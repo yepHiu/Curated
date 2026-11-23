@@ -57,6 +57,26 @@ const baseProps = {
 }
 
 describe("SettingsLibraryPathList", () => {
+  it("keeps the same directory rows when access becomes read-only and hides an open editor", async () => {
+    const wrapper = mount(SettingsLibraryPathList, {
+      props: { ...baseProps, editingLibraryPathId: "a" },
+    })
+    expect(wrapper.find("input").exists()).toBe(true)
+
+    await wrapper.setProps({ readOnly: true })
+
+    expect(wrapper.findAll("[data-library-path]")).toHaveLength(paths.length)
+    for (const path of paths) {
+      const row = wrapper.get(`[data-library-path='${path.id}']`)
+      expect(row.text()).toContain(path.title)
+      expect(row.text()).toContain(path.path)
+    }
+    expect(wrapper.get("[data-default-import-path]").attributes("data-library-path")).toBe("a")
+    expect(wrapper.find("button, input, select").exists()).toBe(false)
+    expect(wrapper.emitted()).toEqual({})
+    wrapper.unmount()
+  })
+
   it("renders path rows without batch selection and forwards row actions", async () => {
     const wrapper = mount(SettingsLibraryPathList, {
       props: baseProps,

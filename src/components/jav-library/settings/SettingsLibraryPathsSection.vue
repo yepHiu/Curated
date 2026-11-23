@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { useLibraryPathAccess } from "@/composables/use-library-path-access"
-import SettingsReadOnlyLibraryPaths from "./SettingsReadOnlyLibraryPaths.vue"
 import { useI18n } from "vue-i18n"
 import { Database, Download, RefreshCw } from "lucide-vue-next"
 import type { LibraryPathDTO, LibraryPathStorageStatusDTO } from "@/api/types"
@@ -76,16 +75,9 @@ const { canManagePaths } = useLibraryPathAccess()
 </script>
 
 <template>
-  <SettingsReadOnlyLibraryPaths
-    v-if="!canManagePaths"
-    :title="t('settings.storageCardTitle')"
-    :paths="paths"
-    :default-import-library-path-id="defaultImportLibraryPathId"
-    :storage-statuses="storageStatuses"
-  />
-  <div v-else class="flex w-full flex-col gap-6">
+  <div class="flex w-full flex-col gap-6">
     <p
-      v-if="scanFeedbackError"
+      v-if="canManagePaths && scanFeedbackError"
       class="rounded-2xl border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-destructive"
       role="alert"
     >
@@ -107,18 +99,19 @@ const { canManagePaths } = useLibraryPathAccess()
           </CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-3 pt-0">
-          <p v-if="defaultImportPathError" class="text-sm text-destructive" role="alert">
+          <p v-if="canManagePaths && defaultImportPathError" class="text-sm text-destructive" role="alert">
             {{ defaultImportPathError }}
           </p>
 
           <p v-if="storageStatusError" class="text-sm text-destructive" role="alert">
             {{ storageStatusError }}
           </p>
-          <p v-if="movieCsvExportError" class="text-sm text-destructive" role="alert">
+          <p v-if="canManagePaths && movieCsvExportError" class="text-sm text-destructive" role="alert">
             {{ movieCsvExportError }}
           </p>
 
           <SettingsLibraryPathRemoveDialog
+            v-if="canManagePaths"
             :open="removePathDialogOpen"
             :pending="removePathPending"
             :busy="removePathBusy"
@@ -128,6 +121,7 @@ const { canManagePaths } = useLibraryPathAccess()
           />
 
           <SettingsLibraryPathList
+            :read-only="!canManagePaths"
             :edit-library-title-draft="editLibraryTitleDraft"
             :paths="paths"
             :storage-statuses="storageStatuses"
@@ -150,7 +144,11 @@ const { canManagePaths } = useLibraryPathAccess()
             @remove="emit('remove', $event)"
           />
 
-          <div class="flex flex-wrap justify-end gap-2 pt-1">
+          <p v-if="!canManagePaths && paths.length === 0" class="text-sm text-muted-foreground">
+            {{ t('settings.libraryPathsReadOnlyEmpty') }}
+          </p>
+
+          <div v-if="canManagePaths" class="flex flex-wrap justify-end gap-2 pt-1">
             <SettingsLibraryPathAddDialog
               :open="addPathDialogOpen"
               :new-path="newPath"

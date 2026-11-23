@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useLibraryPathAccess } from "@/composables/use-library-path-access"
-import SettingsReadOnlyLibraryPaths from "./SettingsReadOnlyLibraryPaths.vue"
 import { useI18n } from "vue-i18n"
 import type { PhotoLibrarySetting } from "@/domain/photo/types"
 import { cn } from "@/lib/utils"
@@ -41,13 +40,7 @@ const { canManagePaths } = useLibraryPathAccess()
 </script>
 
 <template>
-  <SettingsReadOnlyLibraryPaths
-    v-if="!canManagePaths"
-    :title="t('settings.photoLibraryPathsTitle')"
-    :paths="paths"
-    :default-import-library-path-id="defaultImportLibraryPathId"
-  />
-  <div v-else
+  <div
     data-photo-paths
     class="flex flex-col gap-3"
   >
@@ -68,6 +61,7 @@ const { canManagePaths } = useLibraryPathAccess()
         </div>
         <span v-if="path.id === defaultImportLibraryPathId" class="sr-only">{{ t('settings.defaultImportPathLabel') }}</span>
         <SettingsPhotoLibraryPathActions
+          v-if="canManagePaths"
           :path="path"
           :is-default="path.id === defaultImportLibraryPathId"
           :default-import-path-saving="props.defaultSaving"
@@ -82,7 +76,7 @@ const { canManagePaths } = useLibraryPathAccess()
       {{ t("settings.photoLibraryPathsEmpty") }}
     </p>
 
-    <div class="flex flex-wrap justify-end gap-2 pt-1">
+    <div v-if="canManagePaths" class="flex flex-wrap justify-end gap-2 pt-1">
       <SettingsLibraryPathAddDialog
         :open="props.addPathDialogOpen"
         :new-path="props.newPath"

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import SettingsLibraryPathActions from "./SettingsLibraryPathActions.vue"
 
 const props = defineProps<{
+  readOnly?: boolean
   paths: readonly LibraryPathDTO[]
   storageStatuses: readonly LibraryPathStorageStatusDTO[]
   storageBindingBusy: string | null
@@ -90,12 +91,12 @@ function canRebindStorage(status?: LibraryPathStorageStatusDTO): boolean {
       :class="cn(
         'min-w-0 rounded-lg border bg-muted/5 px-3 py-1.5',
         path.id === defaultImportLibraryPathId ? 'border-success/70' : 'border-border/50',
-        editingLibraryPathId === path.id && 'py-3',
+        !readOnly && editingLibraryPathId === path.id && 'py-3',
       )"
       :data-library-path="path.id"
       :data-default-import-path="path.id === defaultImportLibraryPathId || undefined"
     >
-      <template v-if="editingLibraryPathId === path.id">
+      <template v-if="!readOnly && editingLibraryPathId === path.id">
         <div class="flex flex-col gap-3">
           <div class="flex flex-col gap-3">
             <p class="text-xs font-medium text-muted-foreground">{{ t("settings.pathReadonly") }}</p>
@@ -158,7 +159,7 @@ function canRebindStorage(status?: LibraryPathStorageStatusDTO): boolean {
           >
             {{ t(storageStatusLabelKey(storageStatusFor(path)!.status)) }}
           </Badge>
-          <div class="library-path-toolbar shrink-0">
+          <div v-if="!readOnly" class="library-path-toolbar shrink-0">
             <SettingsLibraryPathActions
               :path="path"
               :is-default="path.id === defaultImportLibraryPathId"

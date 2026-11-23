@@ -52,6 +52,7 @@ vi.mock("./SettingsLibraryPathList.vue", () => ({
   default: {
     name: "SettingsLibraryPathList",
     props: [
+      "readOnly",
       "paths",
       "storageStatuses",
       "storageBindingBusy",
@@ -76,7 +77,7 @@ vi.mock("./SettingsLibraryPathList.vue", () => ({
       "remove",
     ],
     template:
-      "<div data-list><button data-draft @click=\"$emit('update:editLibraryTitleDraft', 'Renamed')\">draft</button><button data-save @click=\"$emit('saveTitle', paths[0].id)\">save</button><button data-cancel @click=\"$emit('cancelEdit')\">cancel</button><button data-reveal @click=\"$emit('reveal', paths[0])\">reveal</button><button data-edit @click=\"$emit('edit', paths[0])\">edit</button><button data-rescan @click=\"$emit('rescan', paths[0])\">rescan</button><button data-rebind @click=\"$emit('rebindStorage', paths[0])\">rebind</button><button data-remove @click=\"$emit('remove', paths[0])\">remove</button></div>",
+      "<div data-list><template v-if='readOnly'><span v-for='path in paths' :key='path.id'>{{ path.path }}</span></template><template v-else><button data-draft @click=\"$emit('update:editLibraryTitleDraft', 'Renamed')\">draft</button><button data-save @click=\"$emit('saveTitle', paths[0].id)\">save</button><button data-cancel @click=\"$emit('cancelEdit')\">cancel</button><button data-reveal @click=\"$emit('reveal', paths[0])\">reveal</button><button data-edit @click=\"$emit('edit', paths[0])\">edit</button><button data-rescan @click=\"$emit('rescan', paths[0])\">rescan</button><button data-rebind @click=\"$emit('rebindStorage', paths[0])\">rebind</button><button data-remove @click=\"$emit('remove', paths[0])\">remove</button></template></div>",
   },
 }))
 
@@ -294,10 +295,11 @@ it("shows only server path information remotely even when edit dialogs were open
   const wrapper = mount(SettingsLibraryPathsSection, {
     props: { ...baseProps, addPathDialogOpen: true, removePathDialogOpen: true, editingLibraryPathId: libraryPath.id },
   })
-  expect(wrapper.find("[data-readonly-library-paths]").exists()).toBe(true)
+  expect(wrapper.findComponent({ name: "Card" }).exists()).toBe(true)
+  expect(wrapper.getComponent({ name: "SettingsLibraryPathList" }).props("readOnly")).toBe(true)
   expect(wrapper.find("button, input, select, [role=combobox]").exists()).toBe(false)
   for (const path of baseProps.paths) expect(wrapper.text()).toContain(path.path)
-  expect(wrapper.text()).toContain("settings.libraryPathsReadOnly")
+  expect(wrapper.text()).toContain("settings.storageCardTitle")
   expect(wrapper.emitted()).toEqual({})
   wrapper.unmount()
 })

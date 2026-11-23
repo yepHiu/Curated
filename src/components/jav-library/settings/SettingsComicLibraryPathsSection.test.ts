@@ -202,10 +202,10 @@ it("shows only server path information remotely even when edit dialogs were open
   const wrapper = mount(SettingsComicLibraryPathsSection, {
     props: { ...baseProps, addPathDialogOpen: true },
   })
-  expect(wrapper.find("[data-readonly-library-paths]").exists()).toBe(true)
+  expect(wrapper.find("[data-comic-paths]").exists()).toBe(true)
   expect(wrapper.find("button, input, select, [role=combobox]").exists()).toBe(false)
   for (const path of baseProps.paths) expect(wrapper.text()).toContain(path.path)
-  expect(wrapper.text()).toContain("settings.libraryPathsReadOnly")
+  expect(wrapper.findAll("[data-library-path]")).toHaveLength(baseProps.paths.length)
   expect(wrapper.emitted()).toEqual({})
   wrapper.unmount()
 })
@@ -214,7 +214,7 @@ it("shows only server path information remotely even when edit dialogs were open
 it("also makes photo directories and the default import target read-only remotely", () => {
   access.allowed = false
   const wrapper = mount(SettingsPhotoLibraryPathsSection, { props: { ...baseProps, addPathDialogOpen: true } })
-  expect(wrapper.find("[data-readonly-library-paths]").exists()).toBe(true)
+  expect(wrapper.find("[data-photo-paths]").exists()).toBe(true)
   expect(wrapper.find("button, input, select, [role=combobox]").exists()).toBe(false)
   for (const path of baseProps.paths) expect(wrapper.text()).toContain(path.path)
   wrapper.unmount()
