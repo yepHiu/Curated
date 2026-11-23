@@ -28,6 +28,8 @@ Desktop 连接页 Debug 复用右下角入口与 Dialog/Tabs，限高内部滚�
 
 ## 分层（MUST）
 
+- 影片、漫画、写真存储目录的远程只读列表沿用本机紧凑单行、名称/路径省略与默认行 `success` 边框；不额外嵌套大卡片。保留只读标记、空态、完整路径提示和存储状态语义，不显示管理操作。
+
 - Desktop 空白处刷新菜单复用 `DesktopReloadMenu`，仅在主页面/连接页 bridge 存在时挂载。保留交互控件、媒体、选区与业务菜单优先级；自定义区域用 `data-desktop-reload-exclude` 排除。详见 UI 规范 §4。
 
 - **`src/components/ui`**：`shadcn-vue` 基元与通用复合件（Button、Card、Dialog、Input…）。不放影片/库领域逻辑。
