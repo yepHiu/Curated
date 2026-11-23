@@ -171,6 +171,8 @@ AI 字幕任务支持侧栏进度与恢复弹窗，成品按历史记录展示�
 
 Android 播放启动优化：片源能力协商、恢复与大 MP4 索引无损封装已接入源码；两端构建及真机验收边界见[性能计划](docs/plan/2026-11-23-android-media-loading-performance.md)。
 
+Server 支持系统代理、手动配置与不使用代理三种模式，作用于刮削、AI 和更新检查。见[配置说明与平台支持](docs/guide.md#server-outbound-proxy-modes)。
+
 ## License
 
 Copyright (c) 2026 yepHiu and Curated contributors. Curated is licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-only`). Third-party components retain their respective licenses.

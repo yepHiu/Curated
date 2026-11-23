@@ -1052,3 +1052,17 @@ Android 首轮对单视频/单音频、8-bit H.264 或 HEVC Main、AAC-LC/MP3 �
 native-playback-v1 的支持源若 MP4 moov >4 MiB、推流可用、时间戳正常且可无损复制，则优先 remux-hls，reasonCode=native_large_mp4_index，避免手机先下载大索引。保持原文件与音视频编码；旧客户端、小索引、HEVC 不因此转码。只读扫描最多64个顶层box头；无新端点、配置或数据库迁移。MOGI-141 的 moov 为16,650,985字节，无损封装服务端准备约1秒；手机首帧需另测。证据见媒体性能计划。
 
 Android HLS 播放必须按 descriptor.mode 使用 Media3 的 application/x-mpegURL；直接透传服务端 application/vnd.apple.mpegurl 会错误进入 progressive extractor。本次已修正、构建并覆盖安装测试 APK；首帧结论以真机日志为准。
+
+<a id="server-outbound-proxy-modes"></a>
+
+## Server 出站代理模式（2026-11-24）
+
+设置 → 网络 → 出站 HTTP 代理提供「系统代理」「手动配置」「不使用代理」。选择后点击「保存代理设置」；系统/手动模式保存后会测试连通性，也可单独测试 Google / JavBus。设置影响 Server 的刮削、图片下载、AI 请求及更新检查，与 Desktop 的本机代理设置独立。需要升级 Server 与前端；保存后后续请求生效，已建立的下载或流式连接继续使用原连接。
+
+- 系统代理：读取运行 Server 的账户，而不是浏览器或远程 Desktop 所在机器。Windows 使用 Internet Options，支持 HTTP/HTTPS 分协议地址、SOCKS、绕过列表、PAC 与 WPAD；未配置代理时直连，显式 PAC 解析失败时报告错误，不自动绕过。作为服务运行时应配置服务账户的代理。
+- macOS 系统模式读取活动网络服务的 HTTP/HTTPS/SOCKS 与绕过设置；自动配置脚本/自动发现暂不支持，会明确报错，可改用手动配置。
+- Linux 等无统一桌面代理接口的平台使用 Server 启动时的 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY / NO_PROXY（含小写形式）；修改启动环境后需重启 Server。系统模式没有配置代理时直连。
+- 手动配置：填写 HTTP 或 SOCKS5 地址、端口和可选认证。模式不借用系统代理；不使用代理模式直接连接。回环地址保持直连。
+- 旧配置未包含 mode 时，enabled=true 对应手动配置，false/缺省对应直连；升级不会自行开启系统代理。新配置以 mode 为准，enabled 继续返回给旧客户端。切换到系统/直连并保存会移除手动地址和认证字段。
+
+现有 GET/PATCH /api/settings 与 POST /api/proxy/ping-google、/api/proxy/ping-javbus 的 proxy 对象增加可选 mode（system/manual/direct）；不新增公共端点。远程连接继续只读展示 Server 范围设置，不允许更改或探测服务器出站代理。

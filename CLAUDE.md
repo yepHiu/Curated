@@ -884,3 +884,8 @@ Android 首轮对单视频/单音频、8-bit H.264 或 HEVC Main、AAC-LC/MP3 �
 native-playback-v1 的支持源若 MP4 moov >4 MiB、推流可用、时间戳正常且可无损复制，则优先 remux-hls，reasonCode=native_large_mp4_index，避免手机先下载大索引。保持原文件与音视频编码；旧客户端、小索引、HEVC 不因此转码。只读扫描最多64个顶层box头；无新端点、配置或数据库迁移。MOGI-141 的 moov 为16,650,985字节，无损封装服务端准备约1秒；手机首帧需另测。证据见媒体性能计划。
 
 Android HLS 播放必须按 descriptor.mode 使用 Media3 的 application/x-mpegURL；直接透传服务端 application/vnd.apple.mpegurl 会错误进入 progressive extractor。本次已修正、构建并覆盖安装测试 APK；首帧结论以真机日志为准。
+
+
+## Server proxy modes — 2026-11-24
+
+GET/PATCH /api/settings and POST /api/proxy/ping-google, /api/proxy/ping-javbus now accept/return proxy.mode (direct/system/manual), with legacy enabled compatibility. Windows system mode reads the Server account's static/PAC/WPAD settings; macOS supports static settings, other platforms use startup proxy environment. No new public API. Update checks and SDK requests share the current Server policy through proxyenv (legacy SDK uses an authenticated loopback bridge). See docs/guide.md#server-outbound-proxy-modes for operation and platform limits.

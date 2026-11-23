@@ -145,3 +145,11 @@ Web 模式的开关和偏好由 `PATCH /api/settings` 原子持久化。写真�
 字幕识别模型改为右侧下拉：千问3.1文件转写 `qwen-audio-3.1-asr-flash-filetrans`（默认）和千问3文件转写 `qwen3-asr-flash-filetrans`。`subtitleProvider.recognitionModel`随设置保存；旧配置缺失默认3.1。任务创建时冻结recognitionModel，重试/恢复继续使用原模型，旧任务缺失仍按3.1处理。上传授权使用对应模型；3.1提交file_urls/language_hints并解析results，3提交file_url/language并解析result。测试密钥按当前已保存的识别模型检查上传授权。无新增端点/数据表，识别模型进入任务JSON元数据。
 
 配置校验、两代协议分支（含千问3单结果）、字幕/Server测试通过；38项相关前端测试、typecheck、定向ESLint通过。浏览器确认两个选项及切换；未进行本轮付费云调用，两代模型既有真实demo记录见2026-10-15调研。
+
+## Server proxy.mode（2026-11-24）
+
+`library-config.cfg` 的 `proxy` 支持 `mode: "direct" | "system" | "manual"`。缺少 mode 时沿用 enabled：true=manual，false=direct。新安装默认直连，不自动改变旧配置；显式 mode 优先。manual 需要有效 HTTP/HTTPS/SOCKS5 URL，可选 username/password；system/direct 保存时清除这些字段，enabled 同步为 mode != direct。非法模式/地址拒绝保存。
+
+示例：`{"proxy":{"mode":"system","enabled":true}}`；手动：`{"proxy":{"mode":"manual","enabled":true,"url":"http://127.0.0.1:7897"}}`；直连：`{"proxy":{"mode":"direct","enabled":false}}`。
+
+系统设置属于运行 Server 的账户；Windows 支持静态、PAC/WPAD 与绕过规则，macOS 支持静态规则（自动脚本会报错），其它平台使用启动环境。保存后后续请求生效；详情见 [代理操作说明](../guide.md#server-outbound-proxy-modes)。不新增数据库迁移。
