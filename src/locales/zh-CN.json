@@ -1552,7 +1552,7 @@
     "aboutHarmonyFontNotice": "本软件使用此字体 · © 2021 Huawei Device Co., Ltd.",
     "aboutViewLicense": "查看许可",
     "aboutViewLicenseFor": "查看 {name} 的使用许可",
-    "aboutThirdPartyTitle": "更多开源组件（{count}）",
+    "aboutThirdPartyTitle": "查看本项目使用的开源组件",
     "aboutThirdPartyFonts": "字体",
     "aboutThirdPartyFrontend": "前端",
     "aboutThirdPartyBackend": "后端",

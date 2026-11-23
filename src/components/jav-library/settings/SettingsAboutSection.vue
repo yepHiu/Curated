@@ -92,7 +92,6 @@ const thirdPartyGroups = computed<Array<{
   },
 ])
 
-const thirdPartyCount = computed(() => thirdPartyGroups.value.reduce((count, group) => count + group.items.length, 0))
 </script>
 
 <template>
@@ -305,7 +304,7 @@ const thirdPartyCount = computed(() => thirdPartyGroups.value.reduce((count, gro
         </div>
         <details class="group mt-3 rounded-lg border border-border/50 bg-muted/5">
           <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg p-4 text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-            {{ t("settings.aboutThirdPartyTitle", { count: thirdPartyCount }) }}
+            {{ t("settings.aboutThirdPartyTitle") }}
             <ChevronDown class="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
           <div class="border-t border-border/50 px-4 pb-4">
