@@ -8,9 +8,10 @@ defineProps<{ label: string }>()
 
 const open = ref(false)
 const point = ref({ x: 0, y: 0 })
-const reference = computed(() => ({
-  getBoundingClientRect: () => new DOMRect(point.value.x, point.value.y, 0, 0),
-}))
+const reference = computed(() => {
+  const { x, y } = point.value
+  return { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) }
+})
 const excluded = [
   "input", "textarea", "select", "option", "button", "a", "label", "summary",
   "[contenteditable]:not([contenteditable='false'])", "[role='textbox']",
