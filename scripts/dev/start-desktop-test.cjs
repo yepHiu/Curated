@@ -21,18 +21,32 @@ function buildTestDesktop() {
   }
 }
 
-/** 启动独立测试配置的 Desktop；静态页面由 Electron 自己托管。 */
-function startTestDesktop() {
-  if (!fs.existsSync(path.join(frontend, "index.html")) || !fs.existsSync(path.join(root, "electron-dist", "main.js"))) {
-    throw new Error("测试产物尚未准备，请先运行 pnpm desktop:test:build。")
+/** 复用测试 profile；热更新模式连接既有 Vite，默认模式托管静态页面。 */
+async function startTestDesktop(hot) {
+  if (!fs.existsSync(path.join(root, "electron-dist", "main.js"))) {
+    throw new Error("Electron 产物尚未准备，请先运行 pnpm build:electron。")
+  }
+  if (!hot && !fs.existsSync(path.join(frontend, "index.html"))) {
+    throw new Error("测试页面尚未准备，请先运行 pnpm desktop:test:build。")
+  }
+  const frontendUrl = hot ? "http://127.0.0.1:5173" : "http://127.0.0.1:5183"
+  if (hot) {
+    let ready = false
+    try {
+      const response = await fetch(frontendUrl, { signal: AbortSignal.timeout(3000) })
+      ready = response.ok && /src="\/@vite\/client"/.test(await response.text())
+    } catch { /* 下方给出可执行的启动说明。 */ }
+    if (!ready) throw new Error("热更新前端未就绪。请先设置 VITE_USE_WEB_API=true，运行 pnpm dev --host 127.0.0.1 --port 5173 --strictPort，并保持该终端运行。")
   }
   fs.mkdirSync(profile, { recursive: true })
   const env = {
     ...process.env,
     CURATED_ELECTRON_BACKEND_URL: "http://127.0.0.1:8080",
-    CURATED_ELECTRON_FRONTEND_URL: "http://127.0.0.1:5183",
+    CURATED_ELECTRON_FRONTEND_URL: frontendUrl,
     CURATED_ELECTRON_FRONTEND_DIR: frontend,
   }
+  // 防止父终端遗留的静态目录覆盖热更新页面选择。
+  if (hot) delete env.CURATED_ELECTRON_FRONTEND_DIR
   delete env.ELECTRON_RUN_AS_NODE
   const stdout = fs.openSync(path.join(workspace, "desktop-native-test.log"), "a")
   const stderr = fs.openSync(path.join(workspace, "desktop-native-test-error.log"), "a")
@@ -46,15 +60,17 @@ function startTestDesktop() {
   fs.closeSync(stderr)
   fs.writeFileSync(path.join(workspace, "desktop-native-test-process.json"), JSON.stringify({
     pid: child.pid, profile, server: env.CURATED_ELECTRON_BACKEND_URL,
-    frontend: env.CURATED_ELECTRON_FRONTEND_URL, frontendMode: "prebuilt", frontendDirectory: frontend,
+    frontend: env.CURATED_ELECTRON_FRONTEND_URL, frontendMode: hot ? "hot" : "prebuilt", frontendDirectory: hot ? undefined : frontend,
   }, null, 2) + "\n")
-  console.log(JSON.stringify({ pid: child.pid, frontendMode: "prebuilt", profile }))
+  console.log(JSON.stringify({ pid: child.pid, frontendMode: hot ? "hot" : "prebuilt", profile }))
 }
 
-try {
+async function main() {
   if (process.argv.includes("--build-only")) buildTestDesktop()
-  else startTestDesktop()
-} catch (error) {
+  else await startTestDesktop(process.argv.includes("--hot"))
+}
+
+main().catch(error => {
   console.error(error.message)
   process.exitCode = 1
-}
+})
