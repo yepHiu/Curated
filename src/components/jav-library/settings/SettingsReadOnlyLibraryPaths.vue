@@ -24,7 +24,7 @@ const statusLabelKeys = {
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col gap-3" data-readonly-library-paths>
+  <section class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4" data-readonly-library-paths>
     <div class="flex flex-wrap items-center gap-2">
       <h3 class="text-sm font-semibold text-foreground">{{ title }}</h3>
       <Badge variant="secondary">{{ t('settings.libraryPathsReadOnly') }}</Badge>
