@@ -3,7 +3,7 @@
   "description": "Curated — local-first media library (Vue + Go)",
   "private": true,
   "main": "electron-dist/main.js",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "version": "0.0.1-master",
   "type": "module",
   "scripts": {

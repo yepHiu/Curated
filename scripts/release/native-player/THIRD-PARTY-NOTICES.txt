@@ -2,7 +2,7 @@ Curated Windows native playback engine
 
 mpv is a separate, unmodified executable controlled through its documented JSON
 IPC protocol. The original engine and library licenses apply to those files;
-Curated's MIT license does not replace third-party terms. In this distribution,
+Curated's GNU GPL v3.0 license does not replace third-party terms. In this distribution,
 mpv is GPL-2.0-or-later and the bundled FFmpeg libraries are GPL-3.0-or-later.
 The manifest and build-inputs.json list the exact versions and license identifiers
 for each source snapshot. Original binary-package license files and mpv/FFmpeg

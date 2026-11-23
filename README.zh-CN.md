@@ -133,3 +133,7 @@ icon/       品牌源文件（wordmark / appicon / mark）
 - Grok 4.6
 
 Server identity and LAN discovery, Desktop device settings, upgrade compatibility and release packaging: [guide](docs/guide.md).
+
+## 开源许可证
+
+Copyright (c) 2026 yepHiu and Curated contributors。Curated 采用 [GNU 通用公共许可证第 3 版](LICENSE)（`GPL-3.0-only`）。第三方组件保留各自的许可证。

@@ -133,3 +133,7 @@ icon/       ブランド原資料（wordmark / appicon / mark）
 - Grok 4.6
 
 Server identity and LAN discovery, Desktop device settings, upgrade compatibility and release packaging: [guide](docs/guide.md).
+
+## ライセンス
+
+Copyright (c) 2026 yepHiu and Curated contributors. Curated は [GNU General Public License v3.0](LICENSE)（`GPL-3.0-only`）で提供されます。サードパーティのコンポーネントにはそれぞれのライセンスが適用されます。

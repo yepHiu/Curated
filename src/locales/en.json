@@ -1559,7 +1559,7 @@
     "aboutIntro": "Curated is a local-first media library delivered through an Electron desktop shell around a Vue UI and Go backend. Data and metadata live in SQLite; browser access and Mock mode share the same service contracts, while deeper native-player integration remains optional future work.",
     "aboutCopyrightLabel": "Copyright",
     "aboutCopyrightValue": "Copyright (c) 2026 yepHiu and Curated contributors",
-    "aboutLicenseValue": "MIT License",
+    "aboutLicenseValue": "GNU GPL v3.0",
     "aboutUsageLicensesTitle": "Open-source project licenses",
     "aboutHarmonyFontNotice": "Used in this app · © 2021 Huawei Device Co., Ltd.",
     "aboutViewLicense": "View license",

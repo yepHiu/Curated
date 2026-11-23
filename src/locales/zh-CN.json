@@ -1547,7 +1547,7 @@
     "aboutIntro": "Curated 是本地优先的媒体资料库，通过 Electron 桌面壳承载 Vue 界面与 Go 后端，资料和元数据保存在 SQLite；浏览器入口与 Mock 模式共用同一服务契约，更深的原生播放器集成仍是可选后续方向。",
     "aboutCopyrightLabel": "著作信息",
     "aboutCopyrightValue": "Copyright (c) 2026 yepHiu and Curated contributors",
-    "aboutLicenseValue": "MIT License",
+    "aboutLicenseValue": "GNU GPL v3.0",
     "aboutUsageLicensesTitle": "开源项目使用许可",
     "aboutHarmonyFontNotice": "本软件使用此字体 · © 2021 Huawei Device Co., Ltd.",
     "aboutViewLicense": "查看许可",
