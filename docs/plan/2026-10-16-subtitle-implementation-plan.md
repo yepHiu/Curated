@@ -445,3 +445,11 @@ backend/ 目录：
 验证：4 个相关前端测试文件共 13 项通过（含禁止 Function 编译的三语回归、数字编辑回归）；前端 typecheck 和定向 ESLint 通过。权限调整后显式指定现有 MinGW gcc，完整 `pnpm build:electron:main` 成功；随后播放器页面按最终修改重新构建。真实 Windows mpv 集成 2 项通过，覆盖字幕加载、关闭后重开、样式参数与播放控制，解决上一节环境阻断，但不代表 macOS 或用户片源画面验收。
 
 Playwright 使用最终生产播放器页面、保留 CSP，以模拟 Desktop bridge 验证 1000×720、720×480、390×600 面板边界及无横向溢出，检查字号 32、偏移 -1.5、空格切换背景、双语选择、全屏状态下 Esc 只关面板并恢复触发器焦点，以及英文加载失败和日文无字幕状态。截图位于忽略目录 `output/playwright/native-subtitles-*.png`；此 UI 检查不把浏览器画面当作 mpv 视频合成验收。产物已更新至 `electron-dist/`，未修改已安装客户端或发布安装包。
+
+### Windows 原生字幕自动恢复的 IPC 克隆失败（2026-11-24）
+
+本机开发 Desktop 真实复现：STAR-380 第一分部暂停在约 480 秒，界面显示中文启用且字幕资产可用，但 mpv `sid=false`、轨道列表没有字幕。自动恢复将 Vue `ref` 内的响应式 Proxy 直接交给 Electron bridge，触发 `An object could not be cloned.`；原 catch 静默忽略，主进程没有收到命令，也无法发布错误。直接发送普通字段对象后，同一时刻立刻获得中文 `sub-text`。
+
+将原生字幕偏好恢复和提交抽取为 `useNativeSubtitles`，使用现有校验函数生成仅含原始字段的普通 DTO，再跨 bridge 发送；UI 状态与命令参数分别持有副本。增加本地字幕错误提示，覆盖尚未进入主进程的序列化/bridge 失败；后续成功清除，并防止旧会话失败污染新文件。无新增公共 API、配置或生成任务变更。
+
+验证：新增 4 项回归使用 V8 实际序列化拒绝 Proxy，覆盖自动恢复、关闭/重开、失败重试、切文件时迟到错误；连同字幕菜单/三语测试共 9 项通过。typecheck、定向 ESLint、播放器生产构建通过；Windows 真实 mpv 集成 2 项通过。更新本机 `electron-dist/player` 后重开相同影片，未手动发送字幕命令即获得 `sid=1` 和当前中文字幕。对同一暂停帧分别获取 video/subtitles 原生渲染 PNG，差异仅在 (373,602)-(907,634) 字幕区域，裁切图确认中文可读；证据为忽略目录 `.workspace/subtitle-rendered-text.png`。本次更新开发播放器产物，未发布或修改已安装客户端。
