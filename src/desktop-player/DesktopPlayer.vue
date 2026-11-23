@@ -61,6 +61,17 @@ const clipFeedback = capture.clipFeedback
 const state = computed(() => snapshot.value?.state)
 const playing = computed(() => state.value?.status === "playing")
 const active = computed(() => state.value?.status === "playing" || state.value?.status === "paused")
+const bufferedAheadStyle = computed(() => {
+  const total = state.value?.durationSec ?? 0
+  const position = state.value?.positionSec ?? 0
+  const cached = state.value?.diagnostics?.cacheDurationSec ?? 0
+  if (!active.value || !Number.isFinite(total) || total <= 0 || !Number.isFinite(position) || !Number.isFinite(cached) || cached <= 0) return undefined
+  // 缓存终点基于引擎时钟，不能跟随拖动预览移动；只显示已播放色块前方的部分。
+  const start = Math.max(0, position, draft.value ?? position)
+  const end = Math.min(total, position + cached)
+  if (end <= start) return undefined
+  return { left: `${start / total * 100}%`, width: `${(end - start) / total * 100}%` }
+})
 const immersive = usePlayerImmersiveChrome({ hasPlayback: active, isPlaying: playing })
 const chromeShown = computed(() => immersive.chromeVisible.value || diagnostics.value || settings.value || subtitleSettings.value || focusedControl.value || busy.value || capture.busy.value || Boolean(clipFeedback.value) || Boolean(capture.receipt.value) || capture.previewOpen.value || Boolean(error.value))
 const files = computed(() => snapshot.value?.movie?.files.map((file, index) => ({ ...file, partIndex: index + 1 })) ?? [])
@@ -224,7 +235,12 @@ onBeforeUnmount(() => {
       <Alert v-if="error || state?.error || state?.progressError" variant="destructive"><AlertTitle>{{ error || state?.error || t('saveFailed') }}</AlertTitle></Alert>
       <div class="flex items-center justify-between gap-3 text-sm text-white/80 tabular-nums"><span>{{ time(draft ?? state?.positionSec ?? 0) }} / {{ time(state?.durationSec ?? 0) }}</span><span class="max-w-[55%] truncate">{{ currentFile?.fileName }}</span></div>
       <div ref="playbackControls" class="flex flex-col gap-3">
-        <Slider :model-value="[draft ?? state?.positionSec ?? 0]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
+        <div class="relative">
+          <Slider :model-value="[draft ?? state?.positionSec ?? 0]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" class="[&_[data-slot=slider-thumb]]:relative [&_[data-slot=slider-thumb]]:z-20" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
+          <div v-if="bufferedAheadStyle" class="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-1.5 -translate-y-1/2 overflow-hidden rounded-full" aria-hidden="true">
+            <div data-slot="native-player-buffered-ahead" class="absolute inset-y-0 rounded-full bg-white/26" :style="bufferedAheadStyle" />
+          </div>
+        </div>
         <PlayerTransportControls follow-volume-pointer :playing="playing" :disabled="!active || busy" :volume-values="[nativeVolume.percent.value]" :volume-percent="nativeVolume.percent.value" :muted="nativeVolume.percent.value === 0" :labels="labels" @toggle="toggle" @seek-back="seek(-10)" @seek-forward="seek(10)" @mute="mute" @volume="nativeVolume.update">
         <template #previous><Button variant="ghost" size="icon" class="rounded-full" :disabled="queueIndex <= 0 || busy" :aria-label="extra.previous" @click="command({ action: 'movie', movieId: snapshot!.queue[queueIndex - 1]! })"><SkipBack /></Button></template>
         <template #next><Button variant="ghost" size="icon" class="rounded-full" :disabled="queueIndex < 0 || queueIndex >= (snapshot?.queue.length ?? 0) - 1 || busy" :aria-label="extra.next" @click="command({ action: 'movie', movieId: snapshot!.queue[queueIndex + 1]! })"><SkipForward /></Button></template>
