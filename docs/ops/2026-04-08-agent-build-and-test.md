@@ -12,6 +12,8 @@
 
 ## Desktop 日常测试：构建一次，直接运行
 
+主界面热更新：开发 Server 在线后，在根目录 PowerShell 设置 `$env:VITE_USE_WEB_API = 'true'`，运行 `pnpm dev --host 127.0.0.1 --port 5173 --strictPort`；保持 Vite 运行，完全退出旧测试 Desktop，再运行 `pnpm desktop:test:hot`。首次单独运行 `pnpm build:electron` 准备壳层，普通 Vue/CSS 修改无需重建。该入口复用测试 profile，但页面来源变为 `5173`；Electron、本地连接页/播放器及 Go 修改仍需各自构建并重启。详见 guide。
+
 先停止该分支的原生播放并完全退出测试 Desktop，再于根目录运行 `pnpm desktop:test:build`，构建 Web API 页面到 `.workspace/desktop-test-ui` 并构建 Electron 壳和本地播放器，避免 Windows 正在运行的宿主 EXE 锁定输出。后续 `pnpm desktop:test` 只启动已有产物，不自动编译，不需要 `pnpm dev`。需保持开发 Server `127.0.0.1:8080` 在线。源码变化后先退出、重建再启动。Electron 内托管复用 `5183`；首次切换应结束旧测试 Vite，保留其它开发服务。详见 guide。
 
 ## Windows 原生播放原型（2026-10-05）

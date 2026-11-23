@@ -19,6 +19,8 @@ Mac 正式包内置固定版本 libmpv、arm64 dylib 依赖闭包、对应源码
 
 ## Desktop 日常测试启动 — 2026-10-06
 
+2026-11-24：主界面开发可运行 `pnpm desktop:test:hot`，复用测试 profile 和既有 `127.0.0.1:5173` Vite。先设置 `VITE_USE_WEB_API=true` 并运行 `pnpm dev --host 127.0.0.1 --port 5173 --strictPort`；切换模式前从托盘完全退出旧测试 Desktop，首次用 `pnpm build:electron` 准备壳层。Vue/CSS 可热更新；Electron、连接页、原生播放器和 Go 仍需各自构建/重启。静态测试命令继续保留。
+
 日常试用使用已编译页面：根目录 `pnpm desktop:test:build` 更新一次前端/Electron 产物，随后 `pnpm desktop:test` 启动独立测试 profile。需既有开发 Server `127.0.0.1:8080`；页面由 Electron 在 `127.0.0.1:5183` 托管，不启动或复用 Vite。不要再运行 `.workspace/start-desktop-test-vite.ps1`。源码更新后重建；`pnpm dev` / `pnpm dev:electron` 继续用于热更新开发。详见 guide。
 
 ## 正式 Windows 原生播放器联调 — 2026-10-06

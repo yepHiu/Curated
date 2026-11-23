@@ -19,6 +19,7 @@
 
 **规划类文档**：任务规划、实施计划等 Markdown 放在 **`docs/plan/`**（无则创建该目录）。
 **详细手册与文档索引**：**`docs/guide.md`**。根 README 保持短入口。
+**桌面主界面热更新**：开发 Server 与 Web API 模式的 `5173` Vite 就绪后，运行 `pnpm desktop:test:hot`；切换前完全退出旧测试 Desktop。首次需 `pnpm build:electron`；壳层/本地播放器/Go 修改仍需各自构建重启。详见 `docs/guide.md`。
 **新增规则**：凡是输出“方案”“计划”“路线图”“实施建议”等可沉淀内容时，除了在对话中回复，还要同步保存为 **`docs/plan/*.md`** 文档；若同主题已有文档，则优先更新原文档而不是重复创建。
 
 修改架构或新增重要端点后，请同步更新 **`project-facts.mdc`**（必要时 **`workspace-quick-reference.mdc`**）、根 README 短入口、**`docs/guide.md`** 操作说明、**`docs/reference/2026-03-21-library-organize.md`**（若涉及 **`library-config.cfg`**）、**`CLAUDE.md`** API 列表，以及 **`docs/reference/architecture-and-implementation.html`**（实现说明与功能对照表）。

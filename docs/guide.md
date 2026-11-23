@@ -83,6 +83,10 @@ python3 scripts/release/release_cli.py package-macos-desktop --output-dir releas
 
 ## Desktop test runs with prebuilt pages
 
+需要边改边看时使用 `pnpm desktop:test:hot`。先运行开发 Server `127.0.0.1:8080`；在一个 PowerShell 终端执行 `$env:VITE_USE_WEB_API = 'true'`、`pnpm dev --host 127.0.0.1 --port 5173 --strictPort` 并保持运行，再完全退出旧测试 Desktop，在另一个终端运行热更新入口。首次需 `pnpm build:electron` 准备壳层。该入口复用 `.workspace/desktop-native-test-profile`，显式清除静态页面目录环境变量，连接既有 `5173` Vite；不会重建前端或管理 Vite 生命周期。启动前检查 Vite 是否就绪，缺失时给出启动命令。页面来源从 `5183` 切换到 `5173` 后，来源隔离的登录与本地偏好可能需要重新设置。
+
+热更新覆盖主界面的 Vue、CSS 与 Vite 模块；部分模块更新会触发整页刷新。Electron 主进程/preload、连接页与原生播放器仍需退出、`pnpm build:electron`、重新启动；Go 仍需重新编译并重启 Server。切换静态/热更新模式必须从托盘真正退出旧测试 Desktop，避免单实例锁继续复用旧进程。
+
 日常测试 Desktop 使用已编译页面。先停止该分支的原生播放并完全退出测试 Desktop，再在当前测试分支根目录运行 `pnpm desktop:test:build`，一次构建 Web API 前端到 `.workspace/desktop-test-ui`，并构建 Electron 壳、连接页和本地播放器。随后 `pnpm desktop:test` 只读取这些产物；缺失产物会提示先构建。源码更新后同样先退出、重新构建再启动；Windows 无法覆盖正在运行的原生宿主 EXE。
 
 测试端连接既有开发 Server `http://127.0.0.1:8080`，继续使用 `.workspace/desktop-native-test-profile` 的登录、连接和播放偏好。Electron 主进程直接在 `http://127.0.0.1:5183` 托管静态页面，并流式转发同源 `/api`，保留 Cookie、上传、Range 与 SSE。运行期间没有独立 Vite/编译器/文件监听进程，不替换共享 Server 的静态前端目录。关闭窗口仍隐藏到托盘；真正退出后托管监听随 Desktop 回收。
