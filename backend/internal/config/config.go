@@ -158,9 +158,11 @@ type PlayerConfig struct {
 	SeekBackwardStepSec int `json:"seekBackwardStepSec,omitempty"`
 }
 
-// ProxyConfig configures outbound HTTP/SOCKS5 proxy for metadata scraping.
+// ProxyConfig configures the Server outbound proxy policy.
 type ProxyConfig struct {
-	// Enabled toggles HTTP proxy for outbound scraper and metadata requests.
+	// Mode is direct, system or manual. Empty preserves legacy Enabled behavior.
+	Mode string `json:"mode,omitempty"`
+	// Enabled is retained for legacy clients; explicit Mode takes precedence.
 	Enabled bool `json:"enabled"`
 	// URL is the proxy URL (e.g., http://proxy.example.com:8080 or socks5://proxy:1080).
 	URL string `json:"url,omitempty"`

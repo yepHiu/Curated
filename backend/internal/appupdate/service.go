@@ -21,6 +21,7 @@ import (
 	"go.uber.org/zap"
 
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/proxyenv"
 	"curated-backend/internal/storage"
 	"curated-backend/internal/tasks"
 	"curated-backend/internal/version"
@@ -93,7 +94,7 @@ type semanticVersion struct {
 // NewService creates an app update Service that uses ProxyFromEnvironment for outbound requests.
 func NewService(store *storage.SQLiteStore, logger *zap.Logger) *Service {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = http.ProxyFromEnvironment
+	transport.Proxy = proxyenv.ProxyFromEnvironment
 
 	return &Service{
 		store:               store,

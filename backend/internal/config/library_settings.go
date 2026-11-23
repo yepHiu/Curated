@@ -629,6 +629,15 @@ func parseProxyConfig(v any, cfg *ProxyConfig) error {
 	if !ok {
 		return fmt.Errorf("proxy: expected object, got %T", v)
 	}
+	if mode, ok := m["mode"]; ok {
+		s, err := parseJSONStringTrim(mode)
+		if err != nil {
+			return fmt.Errorf("proxy.mode: %w", err)
+		}
+		cfg.Mode = s
+	} else {
+		cfg.Mode = ""
+	}
 	if enabled, ok := m["enabled"]; ok {
 		b, err := parseJSONBool(enabled, "proxy.enabled")
 		if err != nil {
@@ -657,5 +666,9 @@ func parseProxyConfig(v any, cfg *ProxyConfig) error {
 		}
 		cfg.Password = s
 	}
-	return nil
+	normalized, err := NormalizeProxy(*cfg)
+	if err == nil {
+		*cfg = normalized
+	}
+	return err
 }

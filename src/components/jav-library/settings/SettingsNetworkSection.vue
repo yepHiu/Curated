@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import SettingsHint from "./SettingsHint.vue"
+import type { ProxyMode } from "@/api/types"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { computed, ref } from "vue"
 import { useI18n } from "vue-i18n"
@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -35,7 +36,7 @@ const PROXY_SCHEME_OPTIONS: readonly ProxyScheme[] = ["http", "socks5"]
 
 const props = defineProps<{
   useWebApi: boolean
-  proxyEnabled: boolean
+  proxyMode: ProxyMode
   proxyScheme: ProxyScheme
   proxyHost: string
   proxyPort: string
@@ -52,7 +53,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  "update:proxyEnabled": [value: boolean]
+  "update:proxyMode": [value: ProxyMode]
   "update:proxyScheme": [value: ProxyScheme]
   "update:proxyHost": [value: string]
   "update:proxyPort": [value: string]
@@ -113,6 +114,10 @@ async function onLanEnabledChange(next: boolean) {
   } catch (error) {
     lanError.value = formatLanError(error)
   }
+}
+
+function updateProxyMode(value: unknown) {
+  if (value === "direct" || value === "system" || value === "manual") emit("update:proxyMode", value)
 }
 
 /** 代理协议下拉的本地化标签。 */
@@ -248,21 +253,23 @@ function updateProxyPassword(value: unknown) {
             class="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 shadow-sm shadow-black/5"
             :aria-busy="proxySaving"
           >
-            <div class="min-w-0 flex-1 space-y-1">
-              <SettingsHint :text="t('settings.proxyEnabledHint')">
-                <p class="text-sm font-semibold text-foreground">{{ t("settings.proxyEnabled") }}</p>
-              </SettingsHint>
-            </div>
-            <Switch
-              class="motion-safe:transition-colors motion-safe:duration-200"
-              data-proxy-enabled
-              :model-value="proxyEnabled"
-              :disabled="proxySaving"
-              @update:model-value="emit('update:proxyEnabled', $event)"
-            />
+            <p id="server-proxy-mode-label" class="text-sm font-semibold text-foreground">{{ t("settings.proxyMode") }}</p>
+            <Select :model-value="proxyMode" :disabled="proxySaving" @update:model-value="updateProxyMode">
+              <SelectTrigger class="w-auto min-w-36" aria-labelledby="server-proxy-mode-label" data-proxy-mode>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="system">{{ t("settings.proxyModeSystem") }}</SelectItem>
+                  <SelectItem value="manual">{{ t("settings.proxyModeManual") }}</SelectItem>
+                  <SelectItem value="direct">{{ t("settings.proxyModeDirect") }}</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
+          <p v-if="proxyMode === 'system'" class="text-xs leading-relaxed text-muted-foreground">{{ t("settings.proxySystemHint") }}</p>
           <div
-            v-if="proxyEnabled"
+            v-if="proxyMode === 'manual'"
             class="flex flex-col gap-3 rounded-lg border border-border/50 bg-muted/5 p-4"
           >
             <div class="grid gap-3 md:grid-cols-[11rem_minmax(0,1fr)_10rem]">
@@ -277,13 +284,15 @@ function updateProxyPassword(value: unknown) {
                     <SelectValue :placeholder="t('settings.proxySchemeHttp')" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem
-                      v-for="option in PROXY_SCHEME_OPTIONS"
-                      :key="option"
-                      :value="option"
-                    >
-                      {{ proxySchemeLabel(option) }}
-                    </SelectItem>
+                    <SelectGroup>
+                      <SelectItem
+                        v-for="option in PROXY_SCHEME_OPTIONS"
+                        :key="option"
+                        :value="option"
+                      >
+                        {{ proxySchemeLabel(option) }}
+                      </SelectItem>
+                    </SelectGroup>
                   </SelectContent>
                 </Select>
               </div>

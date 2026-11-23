@@ -589,7 +589,11 @@ export interface SettingsDTO {
   backendLog: BackendLogSettingsDTO
 }
 
+export type ProxyMode = "direct" | "system" | "manual"
+
 export interface ProxySettingsDTO {
+  /** Absent on older servers; infer manual/direct from enabled. */
+  mode?: ProxyMode
   enabled: boolean
   url?: string
   username?: string

@@ -79,6 +79,7 @@ vi.mock("@/components/ui/select", () => {
   }
   return {
     Select,
+    SelectGroup: { name: "SelectGroup", template: "<div><slot /></div>" },
     SelectContent: { name: "SelectContent", template: "<div><slot /></div>" },
     SelectItem: { name: "SelectItem", props: ["value"], template: "<div><slot /></div>" },
     SelectTrigger: { name: "SelectTrigger", template: "<div><slot /></div>" },
@@ -98,7 +99,7 @@ vi.mock("@/components/ui/switch", () => ({
 
 const baseProps = {
   useWebApi: true,
-  proxyEnabled: true,
+  proxyMode: "manual" as const,
   proxyScheme: "http" as const,
   proxyHost: "127.0.0.1",
   proxyPort: "7890",
@@ -115,6 +116,15 @@ const baseProps = {
 }
 
 describe("SettingsNetworkSection", () => {
+  it.each(["system", "direct"] as const)("hides manual fields in %s mode and keeps save available", (mode) => {
+    const wrapper = mount(SettingsNetworkSection, { props: { ...baseProps, proxyMode: mode } })
+    expect(wrapper.find("[data-proxy-host]").exists()).toBe(false)
+    expect(wrapper.find("[data-proxy-port]").exists()).toBe(false)
+    expect(wrapper.find("[data-proxy-auth-toggle]").exists()).toBe(false)
+    expect(wrapper.get("[data-proxy-save]").attributes("disabled")).toBeUndefined()
+    expect(wrapper.text().includes("settings.proxySystemHint")).toBe(mode === "system")
+  })
+
   beforeEach(() => {
     lanEnabledState.value = false
     lanListeningState.value = false
@@ -134,11 +144,11 @@ describe("SettingsNetworkSection", () => {
     })
 
     expect(wrapper.text()).toContain("settings.proxyTitle")
-    expect(wrapper.text()).toContain("settings.proxyEnabled")
+    expect(wrapper.text()).toContain("settings.proxyMode")
     expect(wrapper.text()).toContain("settings.proxyPingJavbus")
     expect(wrapper.text()).toContain("settings.proxyPingGoogle")
     expect(wrapper.text()).toContain("connected")
-    expect(wrapper.get(".select-stub").attributes("data-model-value")).toBe("http")
+    expect(wrapper.findAll(".select-stub")[1].attributes("data-model-value")).toBe("http")
   })
 
   it("emits field updates", async () => {
@@ -146,13 +156,13 @@ describe("SettingsNetworkSection", () => {
       props: baseProps,
     })
 
-    await wrapper.get("[data-proxy-enabled]").trigger("click")
-    wrapper.getComponent({ name: "Select" }).vm.$emit("update:modelValue", "socks5")
+    wrapper.findAllComponents({ name: "Select" })[0].vm.$emit("update:modelValue", "system")
+    wrapper.findAllComponents({ name: "Select" })[1].vm.$emit("update:modelValue", "socks5")
     await wrapper.get("[data-proxy-host]").setValue("10.0.0.1")
     await wrapper.get("[data-proxy-port]").setValue("7897")
     await wrapper.get("[data-proxy-auth-toggle]").trigger("click")
 
-    expect(wrapper.emitted("update:proxyEnabled")).toEqual([[false]])
+    expect(wrapper.emitted("update:proxyMode")).toEqual([["system"]])
     expect(wrapper.emitted("update:proxyScheme")).toEqual([["socks5"]])
     expect(wrapper.emitted("update:proxyHost")).toEqual([["10.0.0.1"]])
     expect(wrapper.emitted("update:proxyPort")).toEqual([["7897"]])

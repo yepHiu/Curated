@@ -987,6 +987,7 @@ type PatchBackendLogSettings struct {
 
 // ProxySettingsDTO is the proxy configuration for SettingsDTO.
 type ProxySettingsDTO struct {
+	Mode     string `json:"mode,omitempty"`
 	Enabled  bool   `json:"enabled"`
 	URL      string `json:"url,omitempty"`
 	Username string `json:"username,omitempty"`

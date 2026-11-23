@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"os"
 	"strings"
 
 	"go.uber.org/zap"
@@ -12,56 +11,19 @@ import (
 	"curated-backend/internal/config"
 )
 
-const (
-	envHTTP  = "HTTP_PROXY"
-	envHTTPS = "HTTPS_PROXY"
-	envAll   = "ALL_PROXY"
-)
-
-// Sync sets or clears HTTP_PROXY, HTTPS_PROXY, and ALL_PROXY from library proxy config.
-// Metatube (cleanhttp) and net/http DefaultTransport use http.ProxyFromEnvironment,
-// which reads these variables per request.
+// Sync atomically publishes the Server policy. Requests never mutate OS proxy settings.
 func Sync(cfg config.ProxyConfig, logger *zap.Logger) {
-	if !cfg.Enabled || strings.TrimSpace(cfg.URL) == "" {
-		clearEnv()
-		if logger != nil {
-			logger.Info("outbound proxy disabled; cleared HTTP_PROXY/HTTPS_PROXY/ALL_PROXY")
-		}
-		return
-	}
-
-	rawTrim := strings.TrimSpace(cfg.URL)
-	proxyURL, err := buildProxyURL(cfg)
+	normalized, err := config.NormalizeProxy(cfg)
 	if err != nil {
+		normalized = config.ProxyConfig{Mode: config.ProxyModeDirect}
 		if logger != nil {
-			logger.Warn("invalid proxy URL; clearing proxy env", zap.Error(err))
+			logger.Warn("invalid outbound proxy configuration", zap.Error(err))
 		}
-		clearEnv()
-		return
 	}
-
-	if logger != nil && strings.HasPrefix(strings.ToLower(rawTrim), "https://") &&
-		strings.HasPrefix(strings.ToLower(proxyURL.String()), "http://") {
-		logger.Info(
-			"proxy URL: normalized https to http for loopback (local HTTP proxies use CONNECT over cleartext, not TLS to the proxy)",
-			zap.String("before", redactProxyRawForLog(rawTrim)),
-			zap.String("after", proxyURL.Redacted()),
-		)
-	}
-
-	s := proxyURL.String()
-	_ = os.Setenv(envHTTP, s)
-	_ = os.Setenv(envHTTPS, s)
-	_ = os.Setenv(envAll, s)
+	activeProxy.Store(&normalized)
 	if logger != nil {
-		logger.Info("outbound proxy env applied", zap.String("proxy", proxyURL.Redacted()))
+		logger.Info("outbound proxy mode applied", zap.String("mode", normalized.Mode))
 	}
-}
-
-func clearEnv() {
-	_ = os.Unsetenv(envHTTP)
-	_ = os.Unsetenv(envHTTPS)
-	_ = os.Unsetenv(envAll)
 }
 
 func buildProxyURL(cfg config.ProxyConfig) (*url.URL, error) {

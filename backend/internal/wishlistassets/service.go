@@ -69,33 +69,8 @@ func Download(ctx context.Context, root, id, source string, proxy config.ProxyCo
 		}
 		return validateURL(req.Context(), req.URL)
 	}
-	if !proxy.Enabled {
-		tr := client.Transport.(*http.Transport)
-		tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) { // 直连使用经验证的 IP 防止 DNS 校验和连接之间重绑定。
-			host, port, e := net.SplitHostPort(address)
-			if e != nil {
-				return nil, e
-			}
-			ips, e := net.DefaultResolver.LookupIPAddr(ctx, host)
-			if e != nil {
-				return nil, e
-			}
-			for _, ip := range ips {
-				if !publicIP(ip.IP) {
-					return nil, errors.New("private image address")
-				}
-			}
-			var last error
-			for _, ip := range ips {
-				conn, e := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
-				if e == nil {
-					return conn, nil
-				}
-				last = e
-			}
-			return nil, last
-		}
-	}
+	client.Transport = &imageTransport{base: client.Transport.(*http.Transport)}
+
 	req, e := http.NewRequestWithContext(ctx, "GET", source, nil)
 	if e != nil {
 		return File{}, e
@@ -201,4 +176,53 @@ func writeImmutable(path string, b []byte) error {
 		return e
 	}
 	return os.Rename(tmp, path)
+}
+
+// Resolve once per redirect so a system/PAC DIRECT result keeps the existing DNS guard.
+type imageTransport struct{ base *http.Transport }
+
+func (t *imageTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	tr := t.base.Clone()
+	tr.DisableKeepAlives = true
+	var upstream *url.URL
+	if tr.Proxy != nil {
+		var err error
+		upstream, err = tr.Proxy(req)
+		if err != nil {
+			return nil, err
+		}
+	}
+	tr.Proxy = nil
+	if upstream == nil {
+		tr.DialContext = dialPublicImage
+	} else {
+		tr.Proxy = http.ProxyURL(upstream)
+	}
+	return tr.RoundTrip(req)
+}
+func (t *imageTransport) CloseIdleConnections() { t.base.CloseIdleConnections() }
+
+func dialPublicImage(ctx context.Context, network, address string) (net.Conn, error) { // 直连使用经验证的 IP 防止 DNS 校验和连接之间重绑定。
+	host, port, e := net.SplitHostPort(address)
+	if e != nil {
+		return nil, e
+	}
+	ips, e := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if e != nil {
+		return nil, e
+	}
+	for _, ip := range ips {
+		if !publicIP(ip.IP) {
+			return nil, errors.New("private image address")
+		}
+	}
+	last := errors.New("image host has no addresses")
+	for _, ip := range ips {
+		conn, e := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+		if e == nil {
+			return conn, nil
+		}
+		last = e
+	}
+	return nil, last
 }

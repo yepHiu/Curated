@@ -148,7 +148,7 @@ func (a *App) currentAIProviderConfig() config.AIProviderConfig {
 }
 
 func (a *App) currentProxyConfig() config.ProxyConfig {
-	return a.cfg.Proxy
+	return a.Proxy()
 }
 
 func aiProviderSettingsDTOFromConfig(cfg config.AIProviderConfig) contracts.AIProviderSettingsDTO {

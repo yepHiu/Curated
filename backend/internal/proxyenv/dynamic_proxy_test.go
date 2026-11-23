@@ -7,6 +7,8 @@ import (
 
 // TestDynamicProxyEnvironment 确保修改代理后下一次查询立即读取新值。
 func TestDynamicProxyEnvironment(t *testing.T) {
+	old := activeProxy.Swap(nil)
+	t.Cleanup(func() { activeProxy.Store(old) })
 	t.Setenv("NO_PROXY", "")
 	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:7890")
 	request, _ := http.NewRequest(http.MethodGet, "https://javten.com/search", nil)

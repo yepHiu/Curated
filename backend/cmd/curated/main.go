@@ -199,14 +199,15 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 	if strings.TrimSpace(cfg.LogDir) != "" {
 		startupFields = append(startupFields, zap.String("logDir", cfg.LogDir))
 	}
-	if cfg.Proxy.Enabled && strings.TrimSpace(cfg.Proxy.URL) != "" {
+	startupFields = append(startupFields, zap.String("proxyMode", cfg.Proxy.EffectiveMode()))
+	if cfg.Proxy.EffectiveMode() == config.ProxyModeManual && strings.TrimSpace(cfg.Proxy.URL) != "" {
 		if u, perr := url.Parse(strings.TrimSpace(cfg.Proxy.URL)); perr == nil {
 			startupFields = append(startupFields, zap.String("proxyURL", u.Redacted()))
 		} else {
 			startupFields = append(startupFields, zap.Bool("proxyEnabled", true))
 		}
 	} else {
-		startupFields = append(startupFields, zap.Bool("proxyEnabled", false))
+		startupFields = append(startupFields, zap.Bool("proxyEnabled", cfg.Proxy.EffectiveMode() != config.ProxyModeDirect))
 	}
 	logger.Info("Curated backend starting", startupFields...)
 

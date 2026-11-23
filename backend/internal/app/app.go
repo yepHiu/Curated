@@ -71,6 +71,9 @@ type App struct {
 	appUpdate     *appupdate.Service
 	storageHealth *storagehealth.Checker
 
+	// proxyMu guards the persisted proxy configuration exposed to settings and AI clients.
+	proxyMu sync.RWMutex
+
 	// organizeLibrary is toggled via Settings UI / PATCH and persisted to library-config.cfg.
 	organizeLibrary bool
 	organizeMu      sync.RWMutex
@@ -196,7 +199,15 @@ type App struct {
 //
 // 若 Metatube 刮削服务初始化失败，返回 (nil, err)。
 func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *storage.SQLiteStore, librarySettingsPath string) (*App, error) {
+	normalizedProxy, err := config.NormalizeProxy(cfg.Proxy)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Proxy = normalizedProxy
 	proxyenv.Sync(cfg.Proxy, logger)
+	if err := proxyenv.StartLegacyBridge(); err != nil {
+		return nil, err
+	}
 
 	scraperService, err := metatube.NewService(logger, time.Duration(cfg.Scraper.RequestTimeoutSeconds)*time.Second)
 	if err != nil {
@@ -270,14 +281,6 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 	}
 	app.appUpdate.SetCacheDir(cfg.CacheDir)
 	app.appUpdate.SetTaskManager(app.tasks)
-
-	// 与设置页「保存代理设置」相同：持久化写回 + proxyenv.Sync。进程重启后仅依赖启动时第一次 Sync
-	// 时，部分出站路径可能仍不按 HTTP_PROXY 生效；此处再应用一次，避免必须手动再点保存。
-	if app.librarySettingsPath != "" && cfg.Proxy.Enabled && strings.TrimSpace(cfg.Proxy.URL) != "" {
-		if err := app.SetProxy(cfg.Proxy); err != nil {
-			logger.Warn("startup: reapply proxy settings failed", zap.Error(err))
-		}
-	}
 
 	app.startSubtitles()
 	app.startWishlistWorker()
@@ -1717,40 +1720,30 @@ func (a *App) ListMetadataMovieProviders() []string {
 
 // Proxy returns the current HTTP proxy configuration.
 func (a *App) Proxy() config.ProxyConfig {
+	a.proxyMu.RLock()
+	defer a.proxyMu.RUnlock()
 	return a.cfg.Proxy
 }
 
 // SetProxy persists the proxy configuration to library-config.cfg and updates memory.
 func (a *App) SetProxy(p config.ProxyConfig) error {
-	path := a.librarySettingsPath
-	if path == "" {
+	normalized, err := config.NormalizeProxy(p)
+	if err != nil {
+		return err
+	}
+	a.proxyMu.Lock()
+	defer a.proxyMu.Unlock()
+	if a.librarySettingsPath == "" {
 		return fmt.Errorf("library settings path not configured")
 	}
-	if err := config.WriteLibrarySettingsMerge(path, func(m map[string]any) error {
-		if !p.Enabled {
-			// When disabled, store enabled=false but keep other fields for UI convenience
-			m["proxy"] = map[string]any{
-				"enabled": false,
-			}
-		} else {
-			proxyMap := map[string]any{
-				"enabled": true,
-				"url":     p.URL,
-			}
-			if p.Username != "" {
-				proxyMap["username"] = p.Username
-			}
-			if p.Password != "" {
-				proxyMap["password"] = p.Password
-			}
-			m["proxy"] = proxyMap
-		}
+	if err := config.WriteLibrarySettingsMerge(a.librarySettingsPath, func(m map[string]any) error {
+		m["proxy"] = normalized
 		return nil
 	}); err != nil {
 		return err
 	}
-	a.cfg.Proxy = p
-	proxyenv.Sync(p, a.logger)
+	a.cfg.Proxy = normalized
+	proxyenv.Sync(normalized, a.logger)
 	return nil
 }
 

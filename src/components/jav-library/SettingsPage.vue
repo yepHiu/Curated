@@ -24,6 +24,7 @@ import type {
   LibraryPathStorageStatusDTO,
   ProviderHealthDTO,
   ProxySettingsDTO,
+  ProxyMode,
 } from "@/api/types"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
 import { useScanTaskTracker } from "@/composables/use-scan-task-tracker"
@@ -278,7 +279,7 @@ const curatedExportFormatError = ref("")
 const metadataMovieSaving = ref(false)
 const metadataMovieError = ref("")
 
-const proxyEnabledDraft = ref(false)
+const proxyModeDraft = ref<ProxyMode>("direct")
 const proxySchemeDraft = ref<ProxyScheme>("http")
 const proxyHostDraft = ref(DEFAULT_PROXY_HOST)
 const proxyPortDraft = ref("")
@@ -335,7 +336,7 @@ function syncProxyDraftFromService() {
   runWithoutProxyDraftSideEffects(() => {
     const p = libraryService.proxy.value
     const parsed = parseProxyUrlDraftParts(p.url)
-    proxyEnabledDraft.value = Boolean(p.enabled)
+    proxyModeDraft.value = p.mode ?? (p.enabled ? "manual" : "direct")
     proxySchemeDraft.value = parsed.scheme
     proxyHostDraft.value = parsed.host
     proxyPortDraft.value = parsed.port
@@ -393,8 +394,8 @@ function normalizeProxyHostDraft(): string {
 function buildProxySettingsFromDraft(): ProxySettingsDTO | null {
   proxyError.value = ""
 
-  if (!proxyEnabledDraft.value) {
-    return { enabled: false }
+  if (proxyModeDraft.value !== "manual") {
+    return { mode: proxyModeDraft.value, enabled: proxyModeDraft.value === "system" }
   }
 
   const host = normalizeProxyHostDraft()
@@ -420,6 +421,7 @@ function buildProxySettingsFromDraft(): ProxySettingsDTO | null {
   }
 
   return {
+    mode: "manual",
     enabled: true,
     url: `${proxySchemeDraft.value}://${host}:${port}`,
     username: proxyUsernameDraft.value.trim() || undefined,
@@ -436,7 +438,7 @@ function clearProxyTestResults() {
 
 watch(
   () => [
-    proxyEnabledDraft.value,
+    proxyModeDraft.value,
     proxySchemeDraft.value,
     proxyHostDraft.value,
     proxyPortDraft.value,
@@ -2191,7 +2193,7 @@ async function runFullScan() {
       <SettingsWishlistSection v-if="isServerLocal" />
       <SettingsNetworkSection
         v-if="isServerLocal"
-        v-model:proxy-enabled="proxyEnabledDraft"
+        v-model:proxy-mode="proxyModeDraft"
         v-model:proxy-scheme="proxySchemeDraft"
         v-model:proxy-host="proxyHostDraft"
         v-model:proxy-port="proxyPortDraft"

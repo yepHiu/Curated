@@ -2176,7 +2176,8 @@ func (h *Handler) buildSettingsDTO(ctx context.Context) (contracts.SettingsDTO, 
 	if h.proxyCtl != nil {
 		p := h.proxyCtl.Proxy()
 		dto.Proxy = contracts.ProxySettingsDTO{
-			Enabled:  p.Enabled,
+			Mode:     p.EffectiveMode(),
+			Enabled:  p.EffectiveMode() != config.ProxyModeDirect,
 			URL:      p.URL,
 			Username: p.Username,
 			Password: p.Password,
@@ -2348,7 +2349,7 @@ func (h *Handler) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isDirectLocalRequest(r) {
-		dto.Proxy = contracts.ProxySettingsDTO{Enabled: dto.Proxy.Enabled}
+		dto.Proxy = contracts.ProxySettingsDTO{Mode: dto.Proxy.Mode, Enabled: dto.Proxy.Enabled}
 		dto.AIProvider.APIKey = ""
 		dto.AIProvider.BaseURL = ""
 	}
@@ -2969,15 +2970,18 @@ func (h *Handler) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cfg := config.ProxyConfig{
+			Mode:     body.Proxy.Mode,
 			Enabled:  body.Proxy.Enabled,
 			URL:      strings.TrimSpace(body.Proxy.URL),
 			Username: strings.TrimSpace(body.Proxy.Username),
 			Password: body.Proxy.Password,
 		}
-		if cfg.Enabled && cfg.URL == "" {
-			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "proxy URL is required when enabled")
+		normalized, err := config.NormalizeProxy(cfg)
+		if err != nil {
+			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, err.Error())
 			return
 		}
+		cfg = normalized
 		prev := h.proxyCtl.Proxy()
 		target := cfg
 		ops = append(ops, settingsPatchOperation{
@@ -4085,6 +4089,7 @@ func (h *Handler) handleProxyPingURL(w http.ResponseWriter, r *http.Request, tar
 	var cfg config.ProxyConfig
 	if req.Proxy != nil {
 		cfg = config.ProxyConfig{
+			Mode:     req.Proxy.Mode,
 			Enabled:  req.Proxy.Enabled,
 			URL:      strings.TrimSpace(req.Proxy.URL),
 			Username: strings.TrimSpace(req.Proxy.Username),
@@ -4098,14 +4103,15 @@ func (h *Handler) handleProxyPingURL(w http.ResponseWriter, r *http.Request, tar
 		cfg = h.proxyCtl.Proxy()
 	}
 
-	if cfg.Enabled && strings.TrimSpace(cfg.URL) == "" {
-		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "Proxy URL is required when proxy is enabled")
+	normalized, err := config.NormalizeProxy(cfg)
+	if err != nil {
+		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, err.Error())
 		return
 	}
 
 	// 与设置页「测试 JavBus / Google 连通」一致：超过 5s 即视为超时失败
 	const proxyOutboundPingTimeout = 5 * time.Second
-	client, err := proxyenv.NewHTTPClientForProxy(cfg, proxyOutboundPingTimeout)
+	client, err := proxyenv.NewHTTPClientForProxy(normalized, proxyOutboundPingTimeout)
 	if err != nil {
 		writeJSON(w, http.StatusOK, contracts.ProxyJavBusPingResponse{
 			OK:      false,
