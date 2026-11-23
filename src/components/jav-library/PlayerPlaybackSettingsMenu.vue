@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref } from "vue"
 import { Settings2 } from "lucide-vue-next"
 import { useI18n } from "vue-i18n"
 import Button from "@/components/jav-library/PlayerButton.vue"
@@ -32,6 +32,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const open = ref(false)
 
 const playbackRates = [0.75, 1, 1.25, 1.5, 2]
 
@@ -60,14 +61,15 @@ function selectPlaybackMode(value: PlaybackModeOption) {
 </script>
 
 <template>
-  <DropdownMenu @update:open="emit('update:open', $event)">
+  <DropdownMenu v-model:open="open" @update:open="emit('update:open', $event)">
     <DropdownMenuTrigger as-child>
       <Button
         type="button"
-        variant="secondary"
+        variant="ghost"
         size="icon"
-        class="size-9 shrink-0 rounded-full border-white/10 bg-white/8 text-white backdrop-blur-md hover:bg-white/14"
+        class="size-9 shrink-0 rounded-full"
         :disabled="disabled"
+        :aria-pressed="open"
         :aria-label="t('player.playbackSettingsAria')"
       >
         <Settings2 class="size-4 shrink-0" aria-hidden="true" />
