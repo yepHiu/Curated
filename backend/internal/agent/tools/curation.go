@@ -49,7 +49,11 @@ func curationReadError(err error) core.Result {
 
 // runSavedView returns the page of movie cards selected by a persisted view.
 func runSavedView(store *storage.SQLiteStore) core.ToolDefinition {
-	return core.ToolDefinition{Name: "run_saved_view", Description: "Execute a saved library view by ID using its filters and ordering. Returns paginated movies.", Permission: core.PermissionRead, Domain: core.DomainQuery,
+	return core.ToolDefinition{
+		Name:         "run_saved_view",
+		Description:  "Execute a saved library view by ID using its filters and ordering. Returns paginated movies.",
+		Permission:   core.PermissionRead,
+		Domain:       core.DomainQuery,
 		ParamsSchema: curationPageSchema(map[string]core.Schema{"viewId": strField("ID from list_saved_views")}, "viewId"),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			// Resolve the saved definition at call time so edits take effect immediately.
@@ -64,14 +68,19 @@ func runSavedView(store *storage.SQLiteStore) core.ToolDefinition {
 				items = append(items, movieCard(movie))
 			}
 			return curationPage(map[string]any{"total": page.Total, "items": items}, offset, limit, page.Total), nil
-		}}
+		},
+	}
 }
 
-var issueReasonCode = regexp.MustCompile(`^(?:VOCABULARY_)?(?:AI_[A-Z0-9_]{1,64}|SOURCE_TOO_LONG|MOVIE_UNAVAILABLE|USER_TAGS_CHANGED)$`)
+var issueReasonCode = regexp.MustCompile(`^(?:VOCABULARY_)?(?:AI_[A-Z0-9_]{1,64}|SOURCE_TOO_LONG|MOVIE_UNAVAILABLE|TAG_WRITE_REJECTED|USER_TAGS_CHANGED)$`)
 
 // topicOrganizationStatus returns current coverage and optionally one page of issue codes.
 func topicOrganizationStatus(store *storage.SQLiteStore) core.ToolDefinition {
-	return core.ToolDefinition{Name: "get_topic_organization_status", Description: "Count organized, outdated, unorganized and failed movies. Set includeIssues to page through failures.", Permission: core.PermissionRead, Domain: core.DomainQuery,
+	return core.ToolDefinition{
+		Name:         "get_topic_organization_status",
+		Description:  "Count organized, outdated, unorganized and failed movies. Set includeIssues to page through failures.",
+		Permission:   core.PermissionRead,
+		Domain:       core.DomainQuery,
 		ParamsSchema: curationPageSchema(map[string]core.Schema{"includeIssues": {Type: "boolean", Description: "Include failed items and their reason codes (default false)"}}),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			// Avoid copying source text or arbitrary legacy error messages into MCP results.
@@ -99,12 +108,17 @@ func topicOrganizationStatus(store *storage.SQLiteStore) core.ToolDefinition {
 			}
 			data["items"] = items
 			return curationPage(data, offset, limit, stats.NeedsAttention), nil
-		}}
+		},
+	}
 }
 
 // listResumeCandidates offers recent unfinished parts which fit the user's time budget.
 func listResumeCandidates(store *storage.SQLiteStore) core.ToolDefinition {
-	return core.ToolDefinition{Name: "list_resume_candidates", Description: "List recently played unfinished movie parts. Remaining time is per file. Unknown durations have remainingSec=null and are excluded when a time budget is supplied.", Permission: core.PermissionRead, Domain: core.DomainQuery,
+	return core.ToolDefinition{
+		Name:         "list_resume_candidates",
+		Description:  "List recently played unfinished movie parts. Remaining time is per file. Unknown durations have remainingSec=null and are excluded when a time budget is supplied.",
+		Permission:   core.PermissionRead,
+		Domain:       core.DomainQuery,
 		ParamsSchema: curationPageSchema(map[string]core.Schema{"maxRemainingMinutes": intField("Only parts with this many minutes or less remaining", 1, 10080)}),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			// Fetch one extra row to detect another page without counting all progress.
@@ -116,12 +130,17 @@ func listResumeCandidates(store *storage.SQLiteStore) core.ToolDefinition {
 			}
 			end := offset + len(items)
 			return curationPage(map[string]any{"items": items[:min(len(items), limit)]}, offset, limit, end), nil
-		}}
+		},
+	}
 }
 
 // listMetadataGaps locates missing catalog fields without a filesystem health scan.
 func listMetadataGaps(store *storage.SQLiteStore) core.ToolDefinition {
-	return core.ToolDefinition{Name: "list_metadata_gaps", Description: "Find active movies missing a cover (no cover URL or registered local poster) or an effective summary (empty or pending scrape). Returns total and missing fields.", Permission: core.PermissionRead, Domain: core.DomainQuery,
+	return core.ToolDefinition{
+		Name:         "list_metadata_gaps",
+		Description:  "Find active movies missing a cover (no cover URL or registered local poster) or an effective summary (empty or pending scrape). Returns total and missing fields.",
+		Permission:   core.PermissionRead,
+		Domain:       core.DomainQuery,
 		ParamsSchema: curationPageSchema(map[string]core.Schema{"field": {Type: "string", Enum: []string{"all", "cover", "summary"}, Description: "Field to filter on (default all)"}}),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			// Return all missing fields on each match, even when filtering for one field.
@@ -132,13 +151,18 @@ func listMetadataGaps(store *storage.SQLiteStore) core.ToolDefinition {
 				return curationReadError(err), nil
 			}
 			return curationPage(map[string]any{"items": items, "total": total}, offset, limit, total), nil
-		}}
+		},
+	}
 }
 
 // previewMovieTopicChanges previews membership edits without registering topics or issuing write tokens.
 func previewMovieTopicChanges(store *storage.SQLiteStore) core.ToolDefinition {
 	names := core.Schema{Type: "array", MaxItems: 32, Items: &core.Schema{Type: "string", MinLength: 1, MaxLength: 64}}
-	return core.ToolDefinition{Name: "preview_movie_topic_changes", Description: "Preview movie user-tag membership for up to 50 explicit movie IDs. Supply setTopics, addTopics and/or removeTopics, applied in that order, just like mcp_update_movie_topics. An explicit empty set clears membership. Returns counts and IDs; never writes.", Permission: core.PermissionRead, Domain: core.DomainQuery,
+	return core.ToolDefinition{
+		Name:         "preview_movie_topic_changes",
+		Description:  "Preview movie user-tag membership for up to 50 explicit movie IDs. Supply setTopics, addTopics and/or removeTopics, applied in that order, just like mcp_update_movie_topics. An explicit empty set clears membership. Returns counts and IDs; never writes.",
+		Permission:   core.PermissionRead,
+		Domain:       core.DomainQuery,
 		ParamsSchema: object(map[string]core.Schema{"movieIds": {Type: "array", MinItems: 1, MaxItems: 50, Items: &core.Schema{Type: "string", MinLength: 1, MaxLength: 200}}, "setTopics": names, "addTopics": names, "removeTopics": names}, "movieIds"),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			// Typed decoding preserves the distinction between an omitted set and an explicit empty set.
@@ -162,6 +186,11 @@ func previewMovieTopicChanges(store *storage.SQLiteStore) core.ToolDefinition {
 			if err != nil {
 				return curationReadError(err), nil
 			}
-			return core.Result{OK: true, Data: wrapSource(map[string]any{"wouldChangeCount": len(preview.Changed), "unchangedCount": len(preview.Unchanged), "missingCount": len(preview.Missing), "wouldChangeIds": preview.Changed, "unchangedIds": preview.Unchanged, "missingIds": preview.Missing})}, nil
-		}}
+			return core.Result{OK: true, Data: wrapSource(map[string]any{
+				"wouldChangeCount": len(preview.Changed), "wouldChangeIds": preview.Changed,
+				"unchangedCount": len(preview.Unchanged), "unchangedIds": preview.Unchanged,
+				"missingCount": len(preview.Missing), "missingIds": preview.Missing,
+			})}, nil
+		},
+	}
 }
