@@ -14,7 +14,7 @@ func RegisterCurationTools(reg *core.Registry, store *storage.SQLiteStore) error
 	if store == nil {
 		return nil
 	}
-	for _, def := range []core.ToolDefinition{runSavedView(store), topicOrganizationStatus(store), listResumeCandidates(store)} {
+	for _, def := range []core.ToolDefinition{runSavedView(store), topicOrganizationStatus(store), listResumeCandidates(store), listMetadataGaps(store)} {
 		if err := reg.Register(def); err != nil {
 			return err
 		}
@@ -114,5 +114,21 @@ func listResumeCandidates(store *storage.SQLiteStore) core.ToolDefinition {
 			}
 			end := offset + len(items)
 			return curationPage(map[string]any{"items": items[:min(len(items), limit)]}, offset, limit, end), nil
+		}}
+}
+
+// listMetadataGaps locates missing catalog fields without a filesystem health scan.
+func listMetadataGaps(store *storage.SQLiteStore) core.ToolDefinition {
+	return core.ToolDefinition{Name: "list_metadata_gaps", Description: "Find active movies missing a cover (no cover URL or registered local poster) or an effective summary (empty or pending scrape). Returns total and missing fields.", Permission: core.PermissionRead, Domain: core.DomainQuery,
+		ParamsSchema: curationPageSchema(map[string]core.Schema{"field": {Type: "string", Enum: []string{"all", "cover", "summary"}, Description: "Field to filter on (default all)"}}),
+		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
+			// Return all missing fields on each match, even when filtering for one field.
+			args := decodeArgs(call.Args)
+			limit, offset := intArg(args, "limit", 20), intArg(args, "offset", 0)
+			items, total, err := store.ListMetadataGaps(ctx, strArg(args, "field"), limit, offset)
+			if err != nil {
+				return curationReadError(err), nil
+			}
+			return curationPage(map[string]any{"items": items, "total": total}, offset, limit, total), nil
 		}}
 }

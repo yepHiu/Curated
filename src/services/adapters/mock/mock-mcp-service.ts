@@ -13,6 +13,7 @@ const STORAGE_KEY = "curated-mcp-settings-mock-v1"
 const MOCK_READ_TOOLS: MCPToolSummary[] = [
   { name: "get_library_overview", description: "Read-only library capacity overview.", permission: "read" },
   { name: "search_movies", description: "Search movies in the local library.", permission: "read" },
+  { name: "list_metadata_gaps", description: "Find missing covers and summaries in the catalog.", permission: "read" },
   { name: "get_movie_detail", description: "Get metadata, note, and playback progress for one movie.", permission: "read" },
   { name: "list_actors", description: "List library actors and movie counts.", permission: "read" },
   { name: "get_actor_profile", description: "Get actor aliases, summary, and tags.", permission: "read" },
