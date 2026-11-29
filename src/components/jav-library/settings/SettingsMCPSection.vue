@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
                 type="number"
                 min="1"
                 max="600"
-                class="h-8 min-h-8 w-24 py-1 text-right"
+                class="write-limit-input h-8 min-h-8 w-24 py-1 text-right"
                 :disabled="busy || !cfg.canManage"
                 data-ai-mcp-max-writes-minute
                 @blur="commitWritesPerMinute"
@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
                 type="number"
                 min="1"
                 max="2000"
-                class="h-8 min-h-8 w-24 py-1 text-right"
+                class="write-limit-input h-8 min-h-8 w-24 py-1 text-right"
                 :disabled="busy || !cfg.canManage"
                 data-ai-mcp-max-writes-batch
                 @blur="commitWritesPerBatch"
@@ -428,3 +428,15 @@ onBeforeUnmount(() => {
     </CardContent>
   </Card>
 </template>
+
+<style scoped>
+.write-limit-input {
+  appearance: textfield;
+}
+
+.write-limit-input::-webkit-inner-spin-button,
+.write-limit-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+</style>
