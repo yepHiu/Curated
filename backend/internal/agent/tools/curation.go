@@ -14,7 +14,7 @@ func RegisterCurationTools(reg *core.Registry, store *storage.SQLiteStore) error
 	if store == nil {
 		return nil
 	}
-	for _, def := range []core.ToolDefinition{runSavedView(store), topicOrganizationStatus(store)} {
+	for _, def := range []core.ToolDefinition{runSavedView(store), topicOrganizationStatus(store), listResumeCandidates(store)} {
 		if err := reg.Register(def); err != nil {
 			return err
 		}
@@ -97,5 +97,22 @@ func topicOrganizationStatus(store *storage.SQLiteStore) core.ToolDefinition {
 			}
 			data["items"] = items
 			return curationPage(data, offset, limit, stats.NeedsAttention), nil
+		}}
+}
+
+// listResumeCandidates offers recent unfinished parts which fit the user's time budget.
+func listResumeCandidates(store *storage.SQLiteStore) core.ToolDefinition {
+	return core.ToolDefinition{Name: "list_resume_candidates", Description: "List recently played unfinished movie parts. Remaining time is per file. Unknown durations have remainingSec=null and are excluded when a time budget is supplied.", Permission: core.PermissionRead, Domain: core.DomainQuery,
+		ParamsSchema: curationPageSchema(map[string]core.Schema{"maxRemainingMinutes": intField("Only parts with this many minutes or less remaining", 1, 10080)}),
+		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
+			// Fetch one extra row to detect another page without counting all progress.
+			args := decodeArgs(call.Args)
+			limit, offset := intArg(args, "limit", 20), intArg(args, "offset", 0)
+			items, err := store.ListResumeCandidates(ctx, intArg(args, "maxRemainingMinutes", 0), limit+1, offset)
+			if err != nil {
+				return curationReadError(err), nil
+			}
+			end := offset + len(items)
+			return curationPage(map[string]any{"items": items[:min(len(items), limit)]}, offset, limit, end), nil
 		}}
 }

@@ -18,6 +18,7 @@ const MOCK_READ_TOOLS: MCPToolSummary[] = [
   { name: "get_actor_profile", description: "Get actor aliases, summary, and tags.", permission: "read" },
   { name: "get_insights_overview", description: "Personal watch overview statistics.", permission: "read" },
   { name: "get_insights_breakdown", description: "Watch breakdown by actor, studio, or tag.", permission: "read" },
+  { name: "list_resume_candidates", description: "Find unfinished parts within a remaining time budget.", permission: "read" },
   { name: "get_watch_history", description: "Recent playback history rows.", permission: "read" },
   { name: "search_curated_frames", description: "Search curated stills by query, actor, or tag.", permission: "read" },
   { name: "get_curated_frames_stats", description: "Total curated frame count.", permission: "read" },
