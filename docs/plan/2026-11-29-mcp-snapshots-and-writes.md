@@ -62,4 +62,4 @@
   - `GET /api/ai/mcp/snapshots/{batchId}`（查看批次内全部条目及 before/after Diff）
   - `POST /api/ai/mcp/snapshots/{batchId}/revert`（整批或时间点前热回滚，支持冲突检测与显式 `force`）
   - `POST /api/ai/mcp/snapshots/entries/{entryId}/revert`（单条热回滚）
-- 前端入口：集成于「**设置 → AI → MCP 服务**」卡片，提供独立「允许 MCP 写入（自动快照保护）」开关、写入护栏配置，以及内嵌「**MCP 快照与变更历史**」面板（展开 Diff、单条回滚、整批回滚、回退到此批次之前、冲突提示与强制覆盖确认）。
+- 前端入口：集成于「**设置 → AI → MCP 服务**」卡片，提供独立「允许 MCP 写入（自动快照保护）」开关、写入护栏配置，以及 48 px 高的「**MCP 快照与变更历史**」入口，点击打开二级弹窗（展开 Diff、单条回滚、整批回滚、回退到此批次之前、冲突提示与强制覆盖确认）。

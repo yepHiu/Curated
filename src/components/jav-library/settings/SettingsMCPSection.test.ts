@@ -1,4 +1,4 @@
-import { flushPromises, mount } from "@vue/test-utils"
+import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ref } from "vue"
 import {
@@ -272,25 +272,32 @@ describe("SettingsMCPSection", () => {
       })
       .mockResolvedValueOnce({ mode: "batch", revertedCount: 1, skippedCount: 0, conflicts: [] })
 
-    const wrapper = mount(SettingsMCPSection)
-    await flushPromises()
+    const wrapper = mount(SettingsMCPSection, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const trigger = wrapper.get("[data-ai-mcp-snapshots-toggle]")
+      expect(wrapper.text()).not.toContain("Tag cleanup")
+      await trigger.trigger("click")
+      await flushPromises()
+      const dialog = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][data-ai-mcp-snapshots]')!)
+      await dialog.get('[data-ai-mcp-snapshot-expand="snap_1"]').trigger("click")
+      await flushPromises()
+      expect(dialog.get('[data-ai-mcp-snapshot-entry="42"]').text()).toContain("Great film")
 
-    await wrapper.get("[data-ai-mcp-snapshots-toggle]").trigger("click")
-    await flushPromises()
-    await wrapper.get('[data-ai-mcp-snapshot-expand="snap_1"]').trigger("click")
-    await flushPromises()
+      await dialog.get('[data-ai-mcp-revert-batch="snap_1"]').trigger("click")
+      await flushPromises()
+      expect(mocks.revertSnapshotBatch).toHaveBeenCalledWith("snap_1", { mode: "batch", force: false })
+      expect(dialog.find("[data-ai-mcp-snapshot-conflicts]").exists()).toBe(true)
 
-    expect(wrapper.get('[data-ai-mcp-snapshot-entry="42"]').text()).toContain("Great film")
-
-    await wrapper.get('[data-ai-mcp-revert-batch="snap_1"]').trigger("click")
-    await flushPromises()
-    expect(mocks.revertSnapshotBatch).toHaveBeenCalledWith("snap_1", { mode: "batch", force: false })
-    expect(wrapper.find("[data-ai-mcp-snapshot-conflicts]").exists()).toBe(true)
-
-    await wrapper.get("[data-ai-mcp-snapshot-force-revert]").trigger("click")
-    await flushPromises()
-    expect(mocks.revertSnapshotBatch).toHaveBeenLastCalledWith("snap_1", { mode: "batch", force: true })
-    wrapper.unmount()
+      await dialog.get("[data-ai-mcp-snapshot-force-revert]").trigger("click")
+      await flushPromises()
+      expect(mocks.revertSnapshotBatch).toHaveBeenLastCalledWith("snap_1", { mode: "batch", force: true })
+      await dialog.get('[data-slot="dialog-close"]').trigger("click")
+      await vi.waitFor(() => expect(document.querySelector("[data-ai-mcp-snapshots]")).toBeNull())
+      expect(trigger.attributes("aria-expanded")).toBe("false")
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it("renders read-only state and hides token management for remote clients", async () => {
