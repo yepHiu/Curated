@@ -287,23 +287,19 @@ func TestBuildTranscodeProfilesUsesFastInputSeekWhenKeyframeProbeMisses(t *testi
 	}
 }
 
-func TestBuildTranscodeProfilesUsesKeyframeAlignedFastSeekWhenProbed(t *testing.T) {
-	keyframe := 3719.512
+func TestBuildTranscodeProfilesUsesRequestedInputSeek(t *testing.T) {
 	profiles := buildTranscodeProfiles(
 		Config{HardwareDecode: false},
 		"movie.mkv",
 		"segment-%05d.m4s",
 		"index.m3u8",
-		buildProfileOptions{
-			StartPositionSec:     3723.5,
-			TranscodeKeyframeSec: &keyframe,
-		},
+		buildProfileOptions{StartPositionSec: 3723.5},
 	)
 	if len(profiles) != 1 {
 		t.Fatalf("expected only software fallback, got %d profiles", len(profiles))
 	}
-	if profiles[0].TimelineOriginSec != keyframe {
-		t.Fatalf("timeline origin = %v, want %v", profiles[0].TimelineOriginSec, keyframe)
+	if profiles[0].TimelineOriginSec != 3723.5 {
+		t.Fatalf("timeline origin = %v, want 3723.5", profiles[0].TimelineOriginSec)
 	}
 	args := profiles[0].Args
 	inputIndex := -1
@@ -317,10 +313,10 @@ func TestBuildTranscodeProfilesUsesKeyframeAlignedFastSeekWhenProbed(t *testing.
 		}
 	}
 	if inputIndex < 0 || seekIndex < 0 || seekIndex > inputIndex {
-		t.Fatalf("expected keyframe seek before input, got %q", strings.Join(args, " "))
+		t.Fatalf("expected input seek before input, got %q", strings.Join(args, " "))
 	}
-	if seekIndex+1 >= len(args) || args[seekIndex+1] != "3719.512" {
-		t.Fatalf("expected keyframe seek offset 3719.512, got %q", strings.Join(args, " "))
+	if seekIndex+1 >= len(args) || args[seekIndex+1] != "3723.500" {
+		t.Fatalf("expected requested seek offset 3723.500, got %q", strings.Join(args, " "))
 	}
 	if strings.Count(strings.Join(args, " "), "-ss") != 1 {
 		t.Fatalf("transcode fast seek must not add output-side precise seek, got %q", strings.Join(args, " "))
