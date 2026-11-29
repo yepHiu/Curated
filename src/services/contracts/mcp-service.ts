@@ -23,6 +23,7 @@ export interface MCPSettings {
   tokenHint?: string
   tokenSetAt?: string
   issuedToken?: string
+  serverName?: string // Older servers omit this field.
   endpointPath: string
   canManage: boolean
   tools: MCPToolSummary[]
@@ -111,6 +112,7 @@ export const defaultMCPSettings = (): MCPSettings => ({
   maxWritesPerBatch: 200,
   privacy: "sanitized",
   hasToken: false,
+  serverName: import.meta.env.DEV ? "curated-dev-mcp" : "Curated-mcp",
   endpointPath: "/api/mcp",
   canManage: true,
   tools: [],

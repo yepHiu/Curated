@@ -50,7 +50,7 @@ const configSnippet = computed(() => {
   return JSON.stringify(
     {
       mcpServers: {
-        curated: {
+        [cfg.value.serverName ?? "curated"]: {
           url: endpointUrl.value,
           headers: {
             Authorization: `Bearer ${tokenValue}`,

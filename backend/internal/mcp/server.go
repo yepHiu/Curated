@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"curated-backend/internal/agent/core"
+	"curated-backend/internal/version"
 )
 
 const (
@@ -84,7 +85,7 @@ type Server struct {
 func NewServer(gateway *core.Gateway, opts Options) *Server {
 	name := strings.TrimSpace(opts.ServerName)
 	if name == "" {
-		name = "Curated"
+		name = version.MCPServerName
 	}
 	ver := strings.TrimSpace(opts.ServerVersion)
 	if ver == "" {

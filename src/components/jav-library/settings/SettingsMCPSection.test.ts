@@ -181,6 +181,19 @@ describe("SettingsMCPSection", () => {
     wrapper.unmount()
   })
 
+  it.each([
+    ["curated-dev-mcp", "curated-dev-mcp"],
+    ["Curated-mcp", "Curated-mcp"],
+    [undefined, "curated"],
+  ])("uses the connected server name %s in client configuration", async (serverName, expectedKey) => {
+    currentState = baseSettings({ enabled: true, hasToken: true, serverName })
+    const wrapper = mount(SettingsMCPSection)
+    await flushPromises()
+    const config = JSON.parse(wrapper.get("[data-ai-mcp-config] code").text())
+    expect(Object.keys(config.mcpServers)).toEqual([expectedKey])
+    wrapper.unmount()
+  })
+
   it("rotates and revokes token and updates privacy redaction mode", async () => {
     currentState = baseSettings({ enabled: true, hasToken: true, tokenHint: "cmcp_••••1111" })
     const wrapper = mount(SettingsMCPSection)

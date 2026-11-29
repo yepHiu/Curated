@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"curated-backend/internal/agent/core"
+	"curated-backend/internal/version"
 )
 
 type spyAudit struct {
@@ -80,7 +81,6 @@ func newTestMCPServer(t *testing.T, sanitize string, rpm int) (*Server, *spyAudi
 		return core.Settings{Disabled: true, MCPEnabled: true, MCPWriteExposed: false}
 	})
 	srv := NewServer(gw, Options{
-		ServerName:     "Curated",
 		ServerVersion:  "1.0.0",
 		SanitizeLevel:  func() string { return sanitize },
 		ReadsPerMinute: rpm,
@@ -129,6 +129,13 @@ func TestMCPInitializeListCallAndReadOnlyBoundary(t *testing.T) {
 		t.Fatalf("missing Mcp-Session-Id header: %q", sid)
 	}
 	result := resp["result"].(map[string]any)
+	wantName := "curated-dev-mcp"
+	if version.Channel == "release" {
+		wantName = "Curated-mcp"
+	}
+	if got := result["serverInfo"].(map[string]any)["name"]; got != wantName {
+		t.Fatalf("serverInfo.name = %q, want %q", got, wantName)
+	}
 	if result["protocolVersion"] != "2025-03-26" {
 		t.Fatalf("protocolVersion = %v", result["protocolVersion"])
 	}
