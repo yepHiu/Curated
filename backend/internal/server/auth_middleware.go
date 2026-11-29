@@ -19,6 +19,11 @@ func (h *Handler) withAuthLock(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// MCP 协议入口仅接受直接本机回环且强制校验独立 Bearer Token，不授予其他 API 权限。
+		if r.URL.Path == "/api/mcp" {
+			next.ServeHTTP(w, r)
+			return
+		}
 		settings, err := h.store.GetAppSecuritySettings(r.Context())
 		if err != nil {
 			writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to read auth settings")

@@ -2588,13 +2588,29 @@ Body 可选：
 
 `privacy` 支持 `auto` / `minimal`；步骤 1–30、全局每分钟确认 1–60、保留天数 7–365。保存至 `library-config.cfg.aiGovernance`，并取消正在生成的请求；已接受的确认写事务先完成，再保存策略。禁用时聊天返回 SSE `error` / `AI_DISABLED`；Action/confirm 返回 `403 AI_DISABLED`。只读时写 Action/confirm 为 `403 AI_READ_ONLY`，Gateway 拒绝写预览/应用并记录审计。连通测试与治理查询仍可显式调用。旧浏览器实验开关不会自动赋予全局启用权限。
 
-查询参数：`days`（1–365，默认 30）、`limit`（1–100，默认 25）、`offset`（0–100000，默认 0）、`channel`（省略或 chat/action/test）、`status`。usage 的 status 为 completed/failed/partial/cancelled/needs_input；audit 为 ok/error/previewed/confirmed/rejected，或 failed（匹配 error/rejected）。非法参数返回 400。按时间及 id 降序分页；新请求可能移动 offset 边界，刷新后重新从首页浏览。
+查询参数：`days`（1–365，默认 30）、`limit`（1–100，默认 25）、`offset`（0–100000，默认 0）、`channel`（省略或 chat/action/test/subtitle/mcp）、`status`。usage 的 status 为 completed/failed/partial/cancelled/needs_input；audit 为 ok/error/previewed/confirmed/rejected，或 failed（匹配 error/rejected）。非法参数返回 400。按时间及 id 降序分页；新请求可能移动 offset 边界，刷新后重新从首页浏览。
 
 usage 返回 `{summary,items,total,limit,offset}`。summary 包含 runs/failed/partial/cancelled/modelCalls/usageCalls/toolCalls、promptTokens/completionTokens/totalTokens、avgDurationMs/avgFirstTextMs。items 包含 id/startedAt/channel/action/sessionId/provider（kind）/model/promptVersion/status/errorCode/durationMs/firstTextMs，以及相同调用数、usage 覆盖数和 token 字段。`firstTextMs` 与平均值无样本时为 null；非流式调用不提供首正文延迟。token 累加值只能在 `usageCalls>0` 时作为已知用量展示；`usageCalls<modelCalls` 表示部分缺失，零覆盖必须显示未知，不能把数字 0 当作已测消耗。此数据不是上下文估算或费用报价。
 
 每轮 Chat、Action、连通测试在收尾记录一行。失败类别含 configuration/authentication/rate_limit/provider_http/network/timeout/cancelled/stream_interrupted/invalid_response/operation_failed/empty_response 和具体 AI 工具错误码；不保存原始错误响应。进入 App 之前被 HTTP 参数验证/PIN 拒绝的请求不计为模型轮次。结束前崩溃不保证统计落库；请求取消时使用独立最多 5 秒上下文保存。
 
 audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessionId/tool/permission/result/errorCode/durationMs，不返回 args_summary 或原始文本。新的审计不再保存原始参数摘要。治理查询和新请求完成会自动清理到期统计、审计及未关联聊天会话的 Action 回执；聊天正文、聊天关联回执继续由删除会话管理。清理不撤销业务修改；未用确认票据继续遵循原 TTL。
+
+#### 只读/快照可写 MCP 服务与管理（2026-11-29）
+
+向本机外部 MCP 客户端（Cursor / Claude Code / Claude Desktop 等）提供默认只读、按需开启事务级行快照写入的 Streamable HTTP 接口；独立于内置 AI 聊天开关和 LLM Provider。
+
+| 方法 | 路径 | 行为 |
+| --- | --- | --- |
+| GET | `/api/ai/mcp/settings` | 返回 `MCPSettingsDTO`（含启用状态、`writeEnabled`、`maxWritesPerMinute`、`maxWritesPerBatch`、脱敏级别、令牌脱敏尾号、本机管理标记与当前暴露的工具列表）；远程只读并隐藏令牌信息 |
+| PATCH | `/api/ai/mcp/settings` | 仅本机直连；部分更新 `enabled` / `writeEnabled` / `maxWritesPerMinute`（1–600） / `maxWritesPerBatch`（1–2000） / `privacy`（`sanitized` \| `minimal`）；首次开启且尚无令牌时自动签发并在 `issuedToken` 一次性返回 |
+| POST | `/api/ai/mcp/token/rotate` | 仅本机直连；生成并替换新的随机 Bearer Token，磁盘仅保存 SHA-256 哈希，响应 `issuedToken` 一次性返回明文 |
+| DELETE | `/api/ai/mcp/token` | 仅本机直连；吊销现有令牌并立即关闭 MCP（含 `writeEnabled=false`） |
+| GET | `/api/ai/mcp/snapshots` | 分页返回 `MCPSnapshotBatchListDTO`（`limit` 1–100，`offset` 0–100000），按创建时间降序列出 MCP 写入快照批次 |
+| GET | `/api/ai/mcp/snapshots/{batchId}` | 返回 `MCPSnapshotBatchDetailDTO`，含该批次全部有序行级前后快照（`before`/`after` Diff） |
+| POST | `/api/ai/mcp/snapshots/{batchId}/revert` | 仅本机直连；Body `{mode?:"batch"|"to_before", force?:bool}`，按 `id DESC` 事务热回滚整批或回退至该批次之前；默认检测人工事后修改并跳过冲突项，返回 `MCPSnapshotRevertResultDTO` |
+| POST | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | 仅本机直连；Body `{force?:bool}`，事务热回滚单条快照记录 |
+| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0）；跳过浏览器 Cookie PIN 锁，改由端点强制四重校验：直接本机回环（拒绝 `Forwarded`/`X-Forwarded-*`）+ 拒绝非空浏览器 `Origin` + `mcp.enabled=true` + `Authorization: Bearer <token>`；`writeEnabled=false` 时仅暴露 20 个只读工具，`writeEnabled=true` 时额外开放 13 个自动快照保护的非破坏性 SQLite 写入工具（影片个人数据/评论、题材/视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置）；全部调用经 `core.Gateway` 脱敏投影、读写分别限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
 
 #### `POST /api/ai/provider/test`（连通性）
 
@@ -3548,6 +3564,14 @@ interface ActorMergeValuesSummaryDTO {
 | `DELETE` | `/api/ai/sessions/{sessionId}` | `204` |
 | `POST` | `/api/ai/actions/{name}` | `AIActionPreviewDTO` |
 | `POST` | `/api/ai/confirm` | `AIToolApplyDTO` |
+| `GET/PATCH` | `/api/ai/mcp/settings` | `MCPSettingsDTO` |
+| `POST` | `/api/ai/mcp/token/rotate` | `MCPSettingsDTO`（一次性含 `issuedToken`） |
+| `DELETE` | `/api/ai/mcp/token` | `MCPSettingsDTO` |
+| `GET` | `/api/ai/mcp/snapshots` | `MCPSnapshotBatchListDTO` |
+| `GET` | `/api/ai/mcp/snapshots/{batchId}` | `MCPSnapshotBatchDetailDTO` |
+| `POST` | `/api/ai/mcp/snapshots/{batchId}/revert` | `MCPSnapshotRevertResultDTO` |
+| `POST` | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | `MCPSnapshotRevertResultDTO` |
+| `POST/DELETE` | `/api/mcp` | MCP Streamable HTTP（JSON-RPC 2.0，仅本机回环 + Bearer Token，默认只读/可选快照写入） |
 
 ## 7. 维护规则
 

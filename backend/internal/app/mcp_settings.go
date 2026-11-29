@@ -1,0 +1,211 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"curated-backend/internal/agent/core"
+	"curated-backend/internal/config"
+	"curated-backend/internal/contracts"
+	"curated-backend/internal/mcp"
+	"curated-backend/internal/version"
+)
+
+// MCPConfig returns the current persisted MCP configuration snapshot.
+func (a *App) MCPConfig() config.MCPConfig {
+	a.aiProviderMu.RLock()
+	defer a.aiProviderMu.RUnlock()
+	value := config.DefaultMCPConfig()
+	if a.cfg.MCP != nil {
+		value = *a.cfg.MCP
+	}
+	return value
+}
+
+// MCPServer returns the lazily initialized MCP Streamable HTTP server.
+func (a *App) MCPServer() *mcp.Server {
+	a.agentRT.mcpOnce.Do(func() {
+		a.agentRT.mcpServer = mcp.NewServer(a.ensureAgentGateway(), mcp.Options{
+			ServerName:    "Curated",
+			ServerVersion: version.ProductVersion(),
+			SanitizeLevel: func() string {
+				if a.MCPConfig().Privacy == config.MCPPrivacyMinimal {
+					return core.SanitizeMinimal
+				}
+				return core.SanitizeSanitized
+			},
+			WriteEnabled: func() bool {
+				cfg := a.MCPConfig()
+				return cfg.Enabled && cfg.WriteEnabled
+			},
+			WritesPerMinute: func() int {
+				return a.MCPConfig().MaxWritesPerMinute
+			},
+		})
+	})
+	return a.agentRT.mcpServer
+}
+
+// MCPSettings builds the settings DTO; remote callers never see token metadata.
+func (a *App) MCPSettings(canManage bool) contracts.MCPSettingsDTO {
+	cfg := a.MCPConfig()
+	return a.buildMCPSettingsDTO(cfg, canManage, "")
+}
+
+// UpdateMCPSettings persists MCP switches, guardrails, and privacy mode. Enabling for the first
+// time automatically mints a bearer token and returns it once in IssuedToken.
+func (a *App) UpdateMCPSettings(req contracts.PatchMCPSettingsRequest) (contracts.MCPSettingsDTO, error) {
+	if a.librarySettingsPath == "" {
+		return contracts.MCPSettingsDTO{}, fmt.Errorf("library settings path not configured")
+	}
+	a.aiProviderMu.Lock()
+	next := config.DefaultMCPConfig()
+	if a.cfg.MCP != nil {
+		next = *a.cfg.MCP
+	}
+	if req.Enabled != nil {
+		next.Enabled = *req.Enabled
+	}
+	if req.WriteEnabled != nil {
+		next.WriteEnabled = *req.WriteEnabled
+	}
+	if req.MaxWritesPerMinute != nil {
+		next.MaxWritesPerMinute = *req.MaxWritesPerMinute
+	}
+	if req.MaxWritesPerBatch != nil {
+		next.MaxWritesPerBatch = *req.MaxWritesPerBatch
+	}
+	if req.Privacy != nil {
+		next.Privacy = strings.TrimSpace(*req.Privacy)
+	}
+	issuedToken := ""
+	if next.Enabled && next.TokenHash == "" {
+		token, hash, hint, err := config.GenerateMCPToken()
+		if err != nil {
+			a.aiProviderMu.Unlock()
+			return contracts.MCPSettingsDTO{}, err
+		}
+		issuedToken = token
+		next.TokenHash = hash
+		next.TokenHint = hint
+		next.TokenSetAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	if err := next.Validate(); err != nil {
+		a.aiProviderMu.Unlock()
+		return contracts.MCPSettingsDTO{}, err
+	}
+	if err := config.WriteLibrarySettingsMerge(a.librarySettingsPath, func(m map[string]any) error {
+		m["mcp"] = next
+		return nil
+	}); err != nil {
+		a.aiProviderMu.Unlock()
+		return contracts.MCPSettingsDTO{}, err
+	}
+	copied := next
+	a.cfg.MCP = &copied
+	a.aiProviderMu.Unlock()
+	return a.buildMCPSettingsDTO(next, true, issuedToken), nil
+}
+
+// RotateMCPToken replaces the MCP bearer token hash and returns the new token once.
+func (a *App) RotateMCPToken() (contracts.MCPSettingsDTO, error) {
+	if a.librarySettingsPath == "" {
+		return contracts.MCPSettingsDTO{}, fmt.Errorf("library settings path not configured")
+	}
+	a.aiProviderMu.Lock()
+	next := config.DefaultMCPConfig()
+	if a.cfg.MCP != nil {
+		next = *a.cfg.MCP
+	}
+	token, hash, hint, err := config.GenerateMCPToken()
+	if err != nil {
+		a.aiProviderMu.Unlock()
+		return contracts.MCPSettingsDTO{}, err
+	}
+	next.TokenHash = hash
+	next.TokenHint = hint
+	next.TokenSetAt = time.Now().UTC().Format(time.RFC3339)
+	if err := next.Validate(); err != nil {
+		a.aiProviderMu.Unlock()
+		return contracts.MCPSettingsDTO{}, err
+	}
+	if err := config.WriteLibrarySettingsMerge(a.librarySettingsPath, func(m map[string]any) error {
+		m["mcp"] = next
+		return nil
+	}); err != nil {
+		a.aiProviderMu.Unlock()
+		return contracts.MCPSettingsDTO{}, err
+	}
+	copied := next
+	a.cfg.MCP = &copied
+	a.aiProviderMu.Unlock()
+	return a.buildMCPSettingsDTO(next, true, token), nil
+}
+
+// RevokeMCPToken clears the stored token hash and disables MCP immediately.
+func (a *App) RevokeMCPToken() (contracts.MCPSettingsDTO, error) {
+	if a.librarySettingsPath == "" {
+		return contracts.MCPSettingsDTO{}, fmt.Errorf("library settings path not configured")
+	}
+	a.aiProviderMu.Lock()
+	next := config.DefaultMCPConfig()
+	if a.cfg.MCP != nil {
+		next = *a.cfg.MCP
+	}
+	next.Enabled = false
+	next.WriteEnabled = false
+	next.TokenHash = ""
+	next.TokenHint = ""
+	next.TokenSetAt = ""
+	if err := config.WriteLibrarySettingsMerge(a.librarySettingsPath, func(m map[string]any) error {
+		m["mcp"] = next
+		return nil
+	}); err != nil {
+		a.aiProviderMu.Unlock()
+		return contracts.MCPSettingsDTO{}, err
+	}
+	copied := next
+	a.cfg.MCP = &copied
+	a.aiProviderMu.Unlock()
+	return a.buildMCPSettingsDTO(next, true, ""), nil
+}
+
+// ValidateMCPBearerToken verifies that MCP is enabled and the provided token matches the stored hash.
+func (a *App) ValidateMCPBearerToken(token string) bool {
+	cfg := a.MCPConfig()
+	if !cfg.Enabled || cfg.TokenHash == "" {
+		return false
+	}
+	return config.VerifyMCPToken(token, cfg.TokenHash)
+}
+
+func (a *App) buildMCPSettingsDTO(cfg config.MCPConfig, canManage bool, issuedToken string) contracts.MCPSettingsDTO {
+	exposed := a.MCPServer().ExposedTools()
+	tools := make([]contracts.MCPToolSummaryDTO, 0, len(exposed))
+	for _, item := range exposed {
+		tools = append(tools, contracts.MCPToolSummaryDTO{
+			Name:        item.Name,
+			Description: item.Description,
+			Permission:  item.Permission,
+		})
+	}
+	dto := contracts.MCPSettingsDTO{
+		Enabled:            cfg.Enabled,
+		ReadOnly:           !cfg.WriteEnabled,
+		WriteEnabled:       cfg.WriteEnabled,
+		MaxWritesPerMinute: cfg.MaxWritesPerMinute,
+		MaxWritesPerBatch:  cfg.MaxWritesPerBatch,
+		Privacy:            cfg.Privacy,
+		HasToken:           cfg.TokenHash != "",
+		EndpointPath:       "/api/mcp",
+		CanManage:          canManage,
+		Tools:              tools,
+	}
+	if canManage {
+		dto.TokenHint = cfg.TokenHint
+		dto.TokenSetAt = cfg.TokenSetAt
+		dto.IssuedToken = issuedToken
+	}
+	return dto
+}

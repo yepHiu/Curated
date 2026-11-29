@@ -19,6 +19,7 @@ import (
 	"curated-backend/internal/agent/tools"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
+	"curated-backend/internal/mcp"
 	"curated-backend/internal/storage"
 )
 
@@ -29,6 +30,8 @@ type agentRuntime struct {
 	applyMu    sync.Mutex
 	once       sync.Once
 	gateway    *core.Gateway
+	mcpOnce    sync.Once
+	mcpServer  *mcp.Server
 }
 
 type agentAuditSink struct {
@@ -67,12 +70,24 @@ func (a *App) ensureAgentGateway() *core.Gateway {
 		if err := tools.RegisterQueryTools(reg, a); err != nil && a.logger != nil {
 			a.logger.Warn("register agent query tools failed")
 		}
+		if err := tools.RegisterExtendedQueryTools(reg, a); err != nil && a.logger != nil {
+			a.logger.Warn("register agent extended query tools failed")
+		}
 		if err := tools.RegisterBookQueryTools(reg, a); err != nil && a.logger != nil {
 			a.logger.Warn("register agent book query tools failed")
 		}
 		gw := core.NewGateway(reg, core.NewConfirmStore(), agentAuditSink{store: a.store}, func() core.Settings {
 			cfg := a.AIGovernanceSettings()
-			return core.Settings{Disabled: !cfg.Enabled, ReadOnly: cfg.ReadOnly, GlobalWriteLimit: true, StepLimit: cfg.StepLimit, WritePerMinute: cfg.WritePerMinute}
+			mcpCfg := a.MCPConfig()
+			return core.Settings{
+				Disabled:         !cfg.Enabled,
+				ReadOnly:         cfg.ReadOnly,
+				GlobalWriteLimit: true,
+				MCPEnabled:       mcpCfg.Enabled,
+				MCPWriteExposed:  mcpCfg.Enabled && mcpCfg.WriteEnabled,
+				StepLimit:        cfg.StepLimit,
+				WritePerMinute:   cfg.WritePerMinute,
+			}
 		})
 		if err := tools.RegisterPresentTools(reg, gw.MovieRefs()); err != nil && a.logger != nil {
 			a.logger.Warn("register agent present tools failed")
@@ -91,6 +106,9 @@ func (a *App) ensureAgentGateway() *core.Gateway {
 		}
 		if err := tools.RegisterBookMetadataTool(reg, a); err != nil && a.logger != nil {
 			a.logger.Warn("register book metadata tool failed")
+		}
+		if err := tools.RegisterMCPWriteTools(reg, a); err != nil && a.logger != nil {
+			a.logger.Warn("register mcp snapshot write tools failed")
 		}
 		a.agentRT.gateway = gw
 	})

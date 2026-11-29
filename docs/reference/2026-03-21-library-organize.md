@@ -153,3 +153,18 @@ Web 模式的开关和偏好由 `PATCH /api/settings` 原子持久化。写真�
 示例：`{"proxy":{"mode":"system","enabled":true}}`；手动：`{"proxy":{"mode":"manual","enabled":true,"url":"http://127.0.0.1:7897"}}`；直连：`{"proxy":{"mode":"direct","enabled":false}}`。
 
 系统设置属于运行 Server 的账户；Windows 支持静态、PAC/WPAD 与绕过规则，macOS 支持静态规则（自动脚本会报错），其它平台使用启动环境。保存后后续请求生效；详情见 [代理操作说明](../guide.md#server-outbound-proxy-modes)。不新增数据库迁移。
+
+## MCP Server (`mcp`) — 2026-11-29
+
+`library-config.cfg` 新增 `mcp` 字段，用于配置面向本机外部 Agent 的 MCP 服务（与内置 AI 聊天开关和 LLM Provider 相互独立）：
+
+```json
+{"mcp":{"enabled":false,"writeEnabled":false,"maxWritesPerMinute":60,"maxWritesPerBatch":200,"privacy":"sanitized","tokenHash":"","tokenHint":"","tokenSetAt":""}}
+```
+
+- `enabled`：默认 `false`，热生效无需重启。
+- `writeEnabled`：默认 `false`（严格只读）；开启后允许受事务级行快照保护的非破坏性 SQLite 写入（影片个人数据/评论、题材/视图、漫画/写真元数据与评论、演员标签与外链），不触碰磁盘文件、删除/回收站或系统设置。
+- `maxWritesPerMinute`（默认 `60`，范围 `1–600`）与 `maxWritesPerBatch`（默认 `200`，范围 `1–2000`）：写入速率与单批次数量护栏。
+- `privacy`：仅允许 `sanitized`（默认，始终剥离本机路径）或 `minimal`（进一步剥离标题、简介与个人笔记），永不开放 `full`。
+- `tokenHash` / `tokenHint` / `tokenSetAt`：仅持久化 Bearer Token 的 SHA-256 十六进制哈希、脱敏尾号和 UTC 签发时间，绝不落盘明文令牌。
+- 数据库迁移 `0071_mcp_snapshots.sql` 新增 `mcp_snapshot_batches` 与 `mcp_snapshot_entries`，每次 MCP 写入在同一事务内原子记录前后状态并支持单条/整批/时间点前热回滚与冲突检测。

@@ -1,0 +1,188 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"curated-backend/internal/agent/core"
+	"curated-backend/internal/config"
+	"curated-backend/internal/contracts"
+	"curated-backend/internal/storage"
+)
+
+func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := storage.NewSQLiteStore(filepath.Join(dir, "curated.db"))
+	if err != nil {
+		t.Fatalf("NewSQLiteStore: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+	if err := store.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	// Seed one movie for MCP write testing.
+	seeded, err := store.PersistScanMovie(ctx, contracts.ScanFileResultDTO{
+		TaskID:   "task-seed",
+		Path:     filepath.Join(dir, "MCP-101.mp4"),
+		FileName: "MCP-101.mp4",
+		Number:   "MCP-101",
+	})
+	if err != nil {
+		t.Fatalf("seed movie: %v", err)
+	}
+	movieID := seeded.MovieID
+	origDetail, err := store.GetMovieDetail(ctx, movieID)
+	if err != nil {
+		t.Fatalf("original movie detail: %v", err)
+	}
+
+	cfgPath := filepath.Join(dir, "library-config.cfg")
+	a := &App{
+		cfg:                 config.Default(),
+		store:               store,
+		librarySettingsPath: cfgPath,
+	}
+
+	// 1. Enable MCP read-only first: write tools must NOT be advertised or callable.
+	tTrue := true
+	if _, err := a.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{Enabled: &tTrue}); err != nil {
+		t.Fatalf("enable MCP: %v", err)
+	}
+	srv := a.MCPServer()
+
+	rpcCall := func(sessionID, method string, params any) (map[string]any, string) {
+		t.Helper()
+		payload := map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+		body, _ := json.Marshal(payload)
+		req := httptest.NewRequest(http.MethodPost, "/api/mcp", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if sessionID != "" {
+			req.Header.Set("Mcp-Session-Id", sessionID)
+		}
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status=%d body=%s", method, rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("decode %s: %v", method, err)
+		}
+		return out, rec.Header().Get("Mcp-Session-Id")
+	}
+
+	_, sid := rpcCall("", "initialize", map[string]any{"protocolVersion": "2025-06-18"})
+	if sid == "" {
+		t.Fatal("missing Mcp-Session-Id")
+	}
+	deniedResp, _ := rpcCall(sid, "tools/call", map[string]any{
+		"name":      "mcp_set_movie_comment",
+		"arguments": map[string]any{"movieId": movieID, "body": "should fail"},
+	})
+	resultMap, _ := deniedResp["result"].(map[string]any)
+	if isErr, _ := resultMap["isError"].(bool); !isErr {
+		t.Fatalf("expected error calling write tool while writeEnabled=false, got %+v", deniedResp)
+	}
+
+	// 2. Turn on writeEnabled: write tools become visible and work with atomic snapshots.
+	settings, err := a.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{WriteEnabled: &tTrue})
+	if err != nil {
+		t.Fatalf("enable MCP write: %v", err)
+	}
+	if settings.ReadOnly || !settings.WriteEnabled {
+		t.Fatalf("expected writeEnabled=true, readOnly=false, got %+v", settings)
+	}
+
+	// Internal chat channel must STILL be blocked from calling MCP snapshot write tools directly!
+	chatDenied := a.ensureAgentGateway().Invoke(ctx, core.Call{
+		Name:      "mcp_set_movie_comment",
+		Channel:   core.ChannelChat,
+		SessionID: "chat-1",
+		Args:      json.RawMessage(`{"movieId":"mcp-movie-1","body":"bypass"}`),
+	})
+	if chatDenied.OK || chatDenied.Error == nil {
+		t.Fatalf("ChannelChat should never invoke PermissionSnapshotWrite, got %+v", chatDenied)
+	}
+
+	// Run a real named batch of writes over MCP JSON-RPC.
+	beginResp, _ := rpcCall(sid, "tools/call", map[string]any{
+		"name":      "mcp_begin_change_batch",
+		"arguments": map[string]any{"title": "Cursor curation pass"},
+	})
+	if isErr, _ := beginResp["result"].(map[string]any)["isError"].(bool); isErr {
+		t.Fatalf("begin batch failed: %+v", beginResp)
+	}
+
+	updResp, _ := rpcCall(sid, "tools/call", map[string]any{
+		"name": "mcp_update_movie_user_data",
+		"arguments": map[string]any{
+			"movieId":     movieID,
+			"favorite":    true,
+			"userRating":  4.5,
+			"userTitle":   "Curated Title",
+			"addUserTags": []string{"MustWatch"},
+		},
+	})
+	if isErr, _ := updResp["result"].(map[string]any)["isError"].(bool); isErr {
+		t.Fatalf("update movie failed: %+v", updResp)
+	}
+
+	commentResp, _ := rpcCall(sid, "tools/call", map[string]any{
+		"name":      "mcp_set_movie_comment",
+		"arguments": map[string]any{"movieId": movieID, "body": "Curated via MCP"},
+	})
+	if isErr, _ := commentResp["result"].(map[string]any)["isError"].(bool); isErr {
+		t.Fatalf("set comment failed: %+v", commentResp)
+	}
+
+	endResp, _ := rpcCall(sid, "tools/call", map[string]any{
+		"name":      "mcp_end_change_batch",
+		"arguments": map[string]any{},
+	})
+	if isErr, _ := endResp["result"].(map[string]any)["isError"].(bool); isErr {
+		t.Fatalf("end batch failed: %+v", endResp)
+	}
+
+	// Verify changes took effect in DB.
+	detail, err := store.GetMovieDetail(ctx, movieID)
+	if err != nil {
+		t.Fatalf("GetMovieDetail: %v", err)
+	}
+	if !detail.IsFavorite || detail.Title != "Curated Title" {
+		t.Fatalf("expected updated movie detail, got %+v", detail)
+	}
+	c, _ := store.GetMovieComment(ctx, movieID)
+	if c.Body != "Curated via MCP" {
+		t.Fatalf("expected updated comment, got %q", c.Body)
+	}
+
+	// List batches, inspect detail, and roll back the entire batch!
+	batches, err := a.ListMCPSnapshotBatches(ctx, 10, 0)
+	if err != nil || len(batches.Items) != 1 || batches.Items[0].ChangeCount != 2 || batches.Items[0].Title != "Cursor curation pass" {
+		t.Fatalf("unexpected batches: err=%v items=%+v", err, batches)
+	}
+	revertRes, err := a.RevertMCPSnapshotBatch(ctx, batches.Items[0].ID, "batch", false)
+	if err != nil || revertRes.RevertedCount != 2 || len(revertRes.Conflicts) != 0 {
+		t.Fatalf("unexpected revert result: err=%v res=%+v", err, revertRes)
+	}
+
+	// Verify movie and comment returned to exact original state.
+	restored, err := store.GetMovieDetail(ctx, movieID)
+	if err != nil {
+		t.Fatalf("GetMovieDetail after revert: %v", err)
+	}
+	if restored.IsFavorite || restored.Title != origDetail.Title || len(restored.UserTags) != 0 {
+		t.Fatalf("movie not restored: %+v", restored)
+	}
+	cAfter, _ := store.GetMovieComment(ctx, movieID)
+	if cAfter.Body != "" {
+		t.Fatalf("comment not cleared after revert: %q", cAfter.Body)
+	}
+}

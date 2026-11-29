@@ -323,3 +323,31 @@ func (a *App) PatchPhotoBook(ctx context.Context, photoID string, patch contract
 	}
 	return a.store.PatchPhotoBook(ctx, photoID, patch)
 }
+
+func (a *App) AgentListSavedViews(ctx context.Context) ([]contracts.SavedViewDTO, error) {
+	if a.store == nil {
+		return []contracts.SavedViewDTO{}, nil
+	}
+	return a.store.ListSavedViews(ctx)
+}
+
+func (a *App) AgentSearchWishlist(ctx context.Context, status, q, cursor string, limit int) (contracts.WishlistPageDTO, error) {
+	if a.store == nil {
+		return contracts.WishlistPageDTO{Items: []contracts.WishlistItemDTO{}}, nil
+	}
+	return a.store.ListWishlist(ctx, status, q, cursor, limit)
+}
+
+func (a *App) AgentListTopics(ctx context.Context, limit, offset int) ([]contracts.LibraryTopicDTO, error) {
+	if a.store == nil {
+		return []contracts.LibraryTopicDTO{}, nil
+	}
+	return a.store.ListLibraryTopics(ctx, limit, offset)
+}
+
+func (a *App) AgentListRecentTasks(_ context.Context, limit int) []contracts.TaskDTO {
+	if a.tasks == nil {
+		return []contracts.TaskDTO{}
+	}
+	return a.tasks.ListRecentFinished(limit)
+}

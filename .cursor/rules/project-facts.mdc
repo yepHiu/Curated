@@ -5,6 +5,14 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-11-29 MCP 服务与事务级行快照回滚（外部 Agent 接口）
+
+- 后端新增零第三方依赖的 MCP Streamable HTTP 服务（`backend/internal/mcp`），暴露 `/api/mcp`（JSON-RPC 2.0，支持 `initialize` / `ping` / `tools/list` / `tools/call` / `resources/list` / `resources/read` / `prompts/list` / `prompts/get`）、`/api/ai/mcp/{settings,token/rotate,token}` 与 `/api/ai/mcp/snapshots*` 管理端点。
+- 安全防线：与内置 AI 聊天开关和 LLM Provider 解耦，默认关闭；`/api/mcp` 仅接受直接本机回环（拒绝 `Forwarded`/`X-Forwarded-*`）、拒绝任何非空浏览器 `Origin`、强制独立随机 Bearer Token 校验（`library-config.cfg.mcp` 仅存 SHA-256 哈希，不落盘明文）；默认严格只读（仅开放 `PermissionRead` 且本机 `DomainQuery` 工具），强制 `sanitized` 或 `minimal` 脱敏投影（永不 `full`），全部调用记入 `ai_tool_invocations`（`channel="mcp"`，`/api/ai/audit` 支持 `channel=mcp`）。
+- 事务级行快照与受控写入：迁移 `0071_mcp_snapshots.sql` 新增 `mcp_snapshot_batches` / `mcp_snapshot_entries`；仅在显式开启 `mcp.writeEnabled` 时额外开放 13 个 `PermissionSnapshotWrite` 工具（批次管理、影片个人数据与评论、题材与已保存视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置，且内部聊天通道禁止调用）。所有写入与前后快照在同一 SQLite 事务内提交，支持每分钟/单批次上限护栏，及单条、整批与回退到某批次前的冲突感知热回滚。
+- 共享只读工具扩展：在 `backend/internal/agent/tools/catalog.go` 新增 `list_saved_views`、`search_wishlist`、`list_topics`、`list_recent_tasks`，内部 Agent 与 MCP 共同复用；同步提供只读 Resources（`curated://overview`、`curated://saved-views`、`curated://topics`）与 Prompts。
+- 前端在「设置 → AI」新增独立 `SettingsMCPSection.vue` 与 `SettingsMCPSnapshotsPanel.vue`（Web/Mock 双适配与三语 i18n），支持开关、写入护栏、脱敏级别、令牌轮换/吊销、一次性明文展示、客户端 JSON 配置一键复制，以及快照批次 Diff 展开与冲突感知回滚；远程连接仅只读展示。详见 `docs/plan/2026-11-29-mcp-readonly-interface.md` 与 `docs/plan/2026-11-29-mcp-snapshots-and-writes.md`。
+
 ## Internal Code Atlas — 2026-10-18
 
 `scripts/analysis/` is a standalone developer tool: Vue 3/Vite/shadcn-vue shell, shared isolated explorer, Node HTTP API and Worker-based TS/Vue/Go AST scanner. `pnpm code:atlas` serves `127.0.0.1:8795`; startup scans automatically, manual refresh replaces in-memory results while preserving filters. Build output is `.workspace/code-atlas-dist/`; `code:atlas:preview` runs it, `code:atlas:export` writes an offline HTML. `/api/atlas/{status,snapshot,scan,export}` belong only to this local tool, not Curated Server. No DB/config changes. See guide and 2026-10-17 code-atlas plan.

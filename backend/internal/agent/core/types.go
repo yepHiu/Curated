@@ -9,13 +9,15 @@ import (
 )
 
 const (
-	PermissionRead         = "read"
-	PermissionWritePreview = "write-preview"
-	PermissionWriteApply   = "write-apply"
+	PermissionRead          = "read"
+	PermissionWritePreview  = "write-preview"
+	PermissionWriteApply    = "write-apply"
+	PermissionSnapshotWrite = "snapshot-write"
 
 	DomainQuery      = "query"
 	DomainPresent    = "present"
 	DomainUserWrite  = "user-write"
+	DomainMCPWrite   = "mcp-write"
 	DomainGovernance = "governance"
 	DomainTask       = "task"
 
@@ -147,13 +149,14 @@ type AuditSink interface {
 }
 
 // Settings controls permission overlay switches. Zero value is the safe default:
-// writes disabled, preview still allowed, MCP read-only.
+// writes disabled, preview still allowed, MCP disabled and read-only.
 type Settings struct {
 	Disabled           bool
 	ReadOnly           bool
 	GlobalWriteLimit   bool
 	WriteEnabled       bool
 	LowRiskDirectWrite bool
+	MCPEnabled         bool
 	MCPWriteExposed    bool
 	StepLimit          int
 	WritePerMinute     int

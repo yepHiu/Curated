@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import SettingsSubtitlesSection from "./SettingsSubtitlesSection.vue"
+import SettingsMCPSection from "./SettingsMCPSection.vue"
 import SettingsHint from "./SettingsHint.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
@@ -475,7 +476,7 @@ function auditLine(entry: AIAuditEntry) {
             <div class="flex flex-wrap items-end justify-between gap-4">
               <h3 ref="recordHeading" tabindex="-1" class="text-sm font-semibold text-foreground">{{ t('aiSettings.recentRuns') }}</h3>
               <FieldGroup class="grid w-full grid-cols-2 gap-3 sm:w-80 sm:shrink-0">
-                <Field><FieldLabel for="ai-channel">{{ t('aiSettings.channel') }}</FieldLabel><Select v-model="channel"><SelectTrigger id="ai-channel" class="sm:w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem v-for="item in ['all','chat','action','test','subtitle']" :key="item" :value="item">{{ t(`aiSettings.channels.${item}`) }}</SelectItem></SelectGroup></SelectContent></Select></Field>
+                <Field><FieldLabel for="ai-channel">{{ t('aiSettings.channel') }}</FieldLabel><Select v-model="channel"><SelectTrigger id="ai-channel" class="sm:w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem v-for="item in ['all','chat','action','mcp','test','subtitle']" :key="item" :value="item">{{ t(`aiSettings.channels.${item}`) }}</SelectItem></SelectGroup></SelectContent></Select></Field>
                 <Field><FieldLabel for="ai-status">{{ t('aiSettings.status') }}</FieldLabel><Select v-model="status"><SelectTrigger id="ai-status" class="sm:w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem v-for="item in ['all','completed','failed','partial','cancelled','needs_input','needs_confirmation']" :key="item" :value="item">{{ t(`aiSettings.statuses.${item}`) }}</SelectItem></SelectGroup></SelectContent></Select></Field>
               </FieldGroup>
             </div>
@@ -583,6 +584,7 @@ function auditLine(entry: AIAuditEntry) {
       </Card>
       <SettingsSubtitlesSection />
       </div>
+      <SettingsMCPSection />
     </template>
   </div>
 </template>

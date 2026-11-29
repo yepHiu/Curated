@@ -714,6 +714,15 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/ai/usage", localServerManagement(h.handleAIReport))
 	mux.HandleFunc("GET /api/ai/audit", localServerManagement(h.handleAIAudit))
 	mux.HandleFunc("POST /api/ai/cleanup", localServerManagement(h.handleAICleanup))
+	mux.HandleFunc("GET /api/ai/mcp/settings", h.handleMCPSettings)
+	mux.HandleFunc("PATCH /api/ai/mcp/settings", localServerManagement(h.handleMCPSettings))
+	mux.HandleFunc("POST /api/ai/mcp/token/rotate", localServerManagement(h.handleMCPRotateToken))
+	mux.HandleFunc("DELETE /api/ai/mcp/token", localServerManagement(h.handleMCPRevokeToken))
+	mux.HandleFunc("GET /api/ai/mcp/snapshots", h.handleMCPListSnapshots)
+	mux.HandleFunc("GET /api/ai/mcp/snapshots/{batchId}", h.handleMCPGetSnapshotDetail)
+	mux.HandleFunc("POST /api/ai/mcp/snapshots/{batchId}/revert", localServerManagement(h.handleMCPRevertSnapshotBatch))
+	mux.HandleFunc("POST /api/ai/mcp/snapshots/entries/{entryId}/revert", localServerManagement(h.handleMCPRevertSnapshotEntry))
+	mux.HandleFunc("/api/mcp", h.handleMCPProtocol)
 
 	return WithAccessLog(h.logger, withClientTracking(h.withRequestSecurity(h.withAuthLock(withMovieFileSelection(mux))), h.clientTracker))
 }

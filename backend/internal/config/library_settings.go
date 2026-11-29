@@ -258,6 +258,26 @@ func MergeLibrarySettingsFile(cfg *Config, path string) error {
 		}
 		cfg.AIGovernance = &value
 	}
+	if v, ok := m["mcp"]; ok {
+		value := DefaultMCPConfig()
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return fmt.Errorf("mcp: %w", err)
+		}
+		if value.MaxWritesPerMinute == 0 {
+			value.MaxWritesPerMinute = DefaultMCPWritesPerMin
+		}
+		if value.MaxWritesPerBatch == 0 {
+			value.MaxWritesPerBatch = DefaultMCPWritesPerBatch
+		}
+		if err := value.Validate(); err != nil {
+			return fmt.Errorf("mcp: %w", err)
+		}
+		cfg.MCP = &value
+	}
 	if v, ok := m["logDir"]; ok {
 		s, err := parseJSONStringTrim(v)
 		if err != nil {

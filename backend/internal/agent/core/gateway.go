@@ -122,8 +122,9 @@ func (g *Gateway) invoke(ctx context.Context, call Call) (Result, string, string
 		return fail(ErrPermissionDenied, code, err.Error()), def.Permission, ResultRejected, code
 	}
 
-	// Human confirmation is outside the model's per-turn tool budget.
-	if !apply {
+	// Human confirmation and external read-only MCP sessions are outside the
+	// internal chat per-turn step budget (MCP enforces its own read rate limit).
+	if !apply && call.Channel != ChannelMCP {
 		stepKey := call.SessionID
 		if refs := AnswerRefsFromContext(ctx); refs != nil {
 			stepKey = refs.Scope()
@@ -195,7 +196,7 @@ func (g *Gateway) invoke(ctx context.Context, call Call) (Result, string, string
 	}
 	raw.Data = Project(raw.Data, call.Sanitize)
 	kind := ResultOK
-	if apply {
+	if apply || def.Permission == PermissionSnapshotWrite {
 		kind = ResultConfirmed
 	} else if def.Permission == PermissionWritePreview {
 		kind = ResultPreviewed

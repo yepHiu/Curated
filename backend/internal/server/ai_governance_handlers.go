@@ -71,7 +71,7 @@ func parseAIReportQuery(r *http.Request, audit bool) (contracts.AIReportQuery, e
 		q.Since = start.UTC().Format(time.RFC3339Nano)
 	}
 	switch q.Channel {
-	case "", "chat", "action", "test", "subtitle":
+	case "", "chat", "action", "test", "subtitle", "mcp":
 	default:
 		return q, fmt.Errorf("invalid channel")
 	}

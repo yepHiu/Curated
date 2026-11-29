@@ -231,3 +231,68 @@ func TestGatewayDefaultWriteBudgetAllowsBatchAndStillLimitsExtremeTraffic(t *tes
 		t.Fatalf("window did not recover: %+v", result.Error)
 	}
 }
+
+func TestGatewayMCPChannelEnforcesEnableAndReadOnly(t *testing.T) {
+	t.Parallel()
+	reg := NewRegistry()
+	if err := reg.Register(ToolDefinition{
+		Name:         "get_ping",
+		Description:  "ping",
+		ParamsSchema: objectSchema(nil),
+		Permission:   PermissionRead,
+		Domain:       DomainQuery,
+		Handler: func(context.Context, Call) (Result, error) {
+			return Result{OK: true, Data: map[string]any{"pong": true, "location": `D:\secret.mp4`}}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Register(ToolDefinition{
+		Name:         "propose_note",
+		Description:  "preview write",
+		ParamsSchema: objectSchema(map[string]Schema{"body": {Type: "string"}}, "body"),
+		Permission:   PermissionWritePreview,
+		Domain:       DomainUserWrite,
+		Handler: func(context.Context, Call) (Result, error) {
+			return Result{OK: true, Changes: []Change{{Path: "body", After: "x"}}}, nil
+		},
+		Apply: func(context.Context, Call) (Result, error) {
+			return Result{OK: true}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	mcpEnabled := false
+	audit := &memoryAudit{}
+	gw := NewGateway(reg, NewConfirmStore(), audit, func() Settings {
+		return Settings{Disabled: true, MCPEnabled: mcpEnabled, MCPWriteExposed: false, StepLimit: 1}
+	})
+
+	// Disabled MCP must reject even read tools.
+	denied := gw.Invoke(context.Background(), Call{Name: "get_ping", Args: json.RawMessage(`{}`), SessionID: "mcp_1", Channel: ChannelMCP, Sanitize: SanitizeSanitized})
+	if denied.OK || denied.Error == nil || denied.Error.Code != "AI_TOOL_PERMISSION_DENIED" {
+		t.Fatalf("disabled mcp = %+v", denied)
+	}
+
+	// Enabled MCP allows read tools even when built-in AI chat is disabled, and applies projection.
+	mcpEnabled = true
+	for i := 0; i < 3; i++ {
+		res := gw.Invoke(context.Background(), Call{Name: "get_ping", Args: json.RawMessage(`{}`), SessionID: "mcp_1", Channel: ChannelMCP, Sanitize: SanitizeSanitized})
+		if !res.OK {
+			t.Fatalf("mcp read %d failed: %+v", i, res.Error)
+		}
+		m := res.Data.(map[string]any)
+		if _, leaked := m["location"]; leaked {
+			t.Fatalf("filesystem field leaked via MCP: %+v", m)
+		}
+	}
+
+	// Write-preview must also be rejected when MCPWriteExposed is false (even without token).
+	previewDenied := gw.Invoke(context.Background(), Call{
+		Name: "propose_note", Args: json.RawMessage(`{"body":"x"}`), SessionID: "mcp_1", Channel: ChannelMCP, Sanitize: SanitizeSanitized,
+	})
+	if previewDenied.OK || previewDenied.Error == nil || previewDenied.Error.Code != "AI_TOOL_PERMISSION_DENIED" {
+		t.Fatalf("mcp write-preview should be denied: %+v", previewDenied)
+	}
+}

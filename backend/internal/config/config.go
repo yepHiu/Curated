@@ -101,6 +101,7 @@ type Config struct {
 	SubtitleProvider SubtitleConfig      `json:"subtitleProvider,omitempty"`
 	AIProvider       AIProviderConfig    `json:"aiProvider,omitempty"`
 	AIGovernance     *AIGovernanceConfig `json:"aiGovernance,omitempty"`
+	MCP              *MCPConfig          `json:"mcp,omitempty"`
 }
 
 // TaskConfig holds timeout and concurrency settings for background tasks.
