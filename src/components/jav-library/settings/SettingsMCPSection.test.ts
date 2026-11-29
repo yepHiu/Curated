@@ -104,6 +104,28 @@ beforeEach(() => {
 })
 
 describe("SettingsMCPSection", () => {
+  it("opens the tool list in a dialog and returns to settings when closed", async () => {
+    const wrapper = mount(SettingsMCPSection, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const trigger = wrapper.get("[data-ai-mcp-tools]")
+      expect(trigger.text()).toContain("aiSettings.mcp.toolsCount:2")
+      expect(wrapper.text()).not.toContain("get_library_overview")
+
+      await trigger.trigger("click")
+      await flushPromises()
+      const dialog = document.querySelector('[role="dialog"]')
+      expect(dialog?.textContent).toContain("get_library_overview")
+      expect(dialog?.textContent).toContain("search_movies")
+      dialog?.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')?.click()
+      await flushPromises()
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+      expect(trigger.attributes("aria-expanded")).toBe("false")
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it("enables MCP, toggles snapshot-backed write mode, and injects one-time token into config", async () => {
     const wrapper = mount(SettingsMCPSection)
     await flushPromises()

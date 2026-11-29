@@ -5,7 +5,7 @@ import { Check, ChevronRight, Copy, KeyRound, Plug, RefreshCw, ShieldAlert, Tras
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -26,7 +26,6 @@ const ready = ref(false)
 const busy = ref(false)
 const error = ref("")
 const issuedToken = ref("")
-const toolsOpen = ref(false)
 const copiedKind = ref<"token" | "config" | null>(null)
 const draftWritesPerMinute = ref("60")
 const draftWritesPerBatch = ref("200")
@@ -386,25 +385,29 @@ onBeforeUnmount(() => {
           <pre class="max-w-full overflow-x-auto rounded-lg border border-border/50 bg-background/80 p-3 font-mono text-xs leading-relaxed text-foreground"><code>{{ configSnippet }}</code></pre>
         </section>
 
-        <Collapsible v-if="cfg.tools.length > 0" v-model:open="toolsOpen" data-ai-mcp-tools>
-          <CollapsibleTrigger as-child>
+        <Dialog v-if="cfg.tools.length > 0">
+          <DialogTrigger as-child>
             <button
               type="button"
-              class="group flex min-h-11 w-full items-center justify-between rounded-lg border border-border/50 bg-muted/5 px-4 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              data-ai-mcp-tools
+              class="flex min-h-11 w-full items-center justify-between rounded-lg border border-border/50 bg-muted/5 px-4 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span>{{ t('aiSettings.mcp.toolsCount', { count: cfg.tools.length }) }}</span>
-              <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" aria-hidden="true" />
+              <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <ul class="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          </DialogTrigger>
+          <DialogContent class="flex max-h-[85dvh] flex-col sm:max-w-2xl" :aria-describedby="undefined">
+            <DialogHeader class="pr-6">
+              <DialogTitle>{{ t('aiSettings.mcp.toolsCount', { count: cfg.tools.length }) }}</DialogTitle>
+            </DialogHeader>
+            <ul class="grid min-h-0 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
               <li
                 v-for="tool in cfg.tools"
                 :key="tool.name"
                 class="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border/40 bg-muted/10 px-3 py-2"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class="truncate text-xs font-medium text-foreground">{{ toolLabel(tool.name) }}</span>
+                  <span class="min-w-0 break-words text-xs font-medium text-foreground">{{ toolLabel(tool.name) }}</span>
                   <Badge
                     v-if="tool.permission === 'snapshot-write'"
                     variant="outline"
@@ -413,11 +416,11 @@ onBeforeUnmount(() => {
                     {{ t('aiSettings.mcp.toolWriteTag') }}
                   </Badge>
                 </div>
-                <code class="truncate font-mono text-[11px] text-muted-foreground">{{ tool.name }}</code>
+                <code class="break-all font-mono text-[11px] text-muted-foreground">{{ tool.name }}</code>
               </li>
             </ul>
-          </CollapsibleContent>
-        </Collapsible>
+          </DialogContent>
+        </Dialog>
 
         <SettingsMCPSnapshotsPanel :can-manage="cfg.canManage" />
       </template>
