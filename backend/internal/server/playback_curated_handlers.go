@@ -159,17 +159,11 @@ func (h *Handler) handlePutPlaybackProgress(w http.ResponseWriter, r *http.Reque
 		// 显式分片覆盖当前选中片，避免进度写到上次播放的另一分片。
 		ctx = contracts.WithMovieFileSelection(ctx, fileID)
 	}
-	ok, err := h.store.MovieExists(ctx, movieID)
-	if err != nil {
-		h.logger.Error("movie exists check", zap.Error(err))
-		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to verify movie")
-		return
-	}
-	if !ok {
-		writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "movie not found")
-		return
-	}
 	if err := h.store.UpsertPlaybackProgress(ctx, movieID, req.PositionSec, req.DurationSec); err != nil {
+		if errors.Is(err, storage.ErrPlaybackMovieNotFound) {
+			writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "movie not found")
+			return
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "movie file not found")
 			return
