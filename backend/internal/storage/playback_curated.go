@@ -36,12 +36,16 @@ func (s *SQLiteStore) MovieExists(ctx context.Context, movieID string) (bool, er
 }
 
 // UpsertPlaybackProgress inserts or updates playback position and duration for a movie.
+// 上下文里的 fileId 必须属于该作品；省略时写入上次播放分片，没有历史则写入首片。
 func (s *SQLiteStore) UpsertPlaybackProgress(ctx context.Context, movieID string, positionSec, durationSec float64) error {
 	detail, err := s.GetMoviePlaybackDetail(ctx, movieID)
 	if err != nil {
 		return err
 	}
 	fileID := detail.SelectedFileID
+	if requested := contracts.MovieFileSelection(ctx); requested != "" && requested != fileID {
+		return sql.ErrNoRows
+	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
