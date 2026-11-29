@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
+	"time"
 
 	_ "github.com/glebarez/go-sqlite"
 )
@@ -17,9 +19,19 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
+// streamPathEntry 记住已校验过的绝对媒体路径，过期后重新查询。
+type streamPathEntry struct {
+	abs     string
+	expires time.Time
+}
+
 // SQLiteStore is the primary persistence store backed by a SQLite database.
 type SQLiteStore struct {
-	db *sql.DB
+	db               *sql.DB
+	streamMu         sync.Mutex
+	streamRoots      []string
+	streamRootsFresh bool
+	streamPaths      map[string]streamPathEntry
 }
 
 // NewSQLiteStore opens the SQLite database at path, creates parent directories, and verifies connectivity.

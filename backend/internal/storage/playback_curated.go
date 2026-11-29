@@ -35,13 +35,23 @@ func (s *SQLiteStore) MovieExists(ctx context.Context, movieID string) (bool, er
 	return true, nil
 }
 
+// ErrPlaybackMovieNotFound 表示进度目标作品不存在。
+var ErrPlaybackMovieNotFound = errors.New("playback movie not found")
+
 // UpsertPlaybackProgress inserts or updates playback position and duration for a movie.
+// 只解析分片身份，不读取作品详情。
 func (s *SQLiteStore) UpsertPlaybackProgress(ctx context.Context, movieID string, positionSec, durationSec float64) error {
-	detail, err := s.GetMoviePlaybackDetail(ctx, movieID)
+	ref, err := s.lookupMovieFileRef(ctx, movieID)
 	if err != nil {
 		return err
 	}
-	fileID := detail.SelectedFileID
+	if !ref.movieExists {
+		return ErrPlaybackMovieNotFound
+	}
+	if requested := contracts.MovieFileSelection(ctx); requested != "" && ref.fileID == "" {
+		return sql.ErrNoRows
+	}
+	fileID := ref.fileID
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

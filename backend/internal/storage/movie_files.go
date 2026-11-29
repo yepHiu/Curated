@@ -102,5 +102,9 @@ func (s *SQLiteStore) RelocateMovieFile(ctx context.Context, oldPath, newPath st
 	if _, err := tx.ExecContext(ctx, `UPDATE movies SET location=? WHERE location=?`, newPath, oldPath); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.InvalidateStreamPathCache()
+	return nil
 }

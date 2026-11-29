@@ -216,6 +216,7 @@ func (s *SQLiteStore) ApplyPathMigration(ctx context.Context, options PathMigrat
 	if err := tx.Commit(); err != nil {
 		return result, fmt.Errorf("commit path migration: %w", err)
 	}
+	s.InvalidateStreamPathCache()
 	result.Applied = true
 	result.AppliedRows = len(changes)
 	result.AuditID = auditID

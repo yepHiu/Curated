@@ -137,6 +137,7 @@ func (s *SQLiteStore) AddLibraryPath(ctx context.Context, path, title string) (c
 		}
 		return contracts.LibraryPathDTO{}, err
 	}
+	s.InvalidateStreamPathCache()
 
 	return contracts.LibraryPathDTO{ID: id, Path: path, Title: title, FirstLibraryScanPending: true}, nil
 }
@@ -207,6 +208,7 @@ func (s *SQLiteStore) DeleteLibraryPath(ctx context.Context, id string) error {
 	if n == 0 {
 		return ErrLibraryPathNotFound
 	}
+	s.InvalidateStreamPathCache()
 	return nil
 }
 
@@ -329,6 +331,7 @@ func (s *SQLiteStore) DeleteLibraryPathAndPruneOrphanMovies(ctx context.Context,
 	if err := tx.Commit(); err != nil {
 		return pruned, err
 	}
+	s.InvalidateStreamPathCache()
 	return pruned, nil
 }
 
