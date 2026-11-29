@@ -9,6 +9,7 @@ import { emptyNativePlayerState, type NativeLabControl, type NativePlayerState }
 import { diagnosticProperties, projectPlaybackDiagnostics } from "./native-playback-diagnostics.js"
 import { validateSubtitleDisplay, type SubtitleDisplay } from "./subtitle-format.js"
 import { MAC_SUBTITLE_FONT } from "./mac-subtitle-fonts.js"
+import { PositionBroadcastCoalescer } from "./playback-position-broadcast.js"
 
 interface PendingCommand { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }
 const properties = ["time-pos", "duration", "pause", "speed", "volume", "frame-drop-count",
@@ -32,6 +33,7 @@ export class NativeMpvPlayer extends EventEmitter {
   private paused = false
   private diagnosticTimer?: ReturnType<typeof setInterval>
   private diagnosticPending = false
+  private readonly positionBroadcast = new PositionBroadcastCoalescer(() => this.publish())
   private readonly pending = new Map<number, PendingCommand>()
   state: NativePlayerState = emptyNativePlayerState()
 
@@ -217,16 +219,22 @@ export class NativeMpvPlayer extends EventEmitter {
 
   /** 从引擎属性投影允许公开的状态，不泄露 mpv 的源地址。 */
   private update(name: string, value: unknown): void {
+    if (name === "time-pos" && typeof value === "number" && Number.isFinite(value)) {
+      const previous = this.state.status
+      this.state.positionSec = Math.max(0, value)
+      if (["starting", "playing", "paused"].includes(previous) && previous !== "paused") this.state.status = "playing"
+      // 观看时长读取内部时钟；界面广播按间隔合并。
+      this.emit("position", this.state.positionSec)
+      this.positionBroadcast.note(this.state.status !== previous)
+      return
+    }
     if (typeof value === "number" && Number.isFinite(value)) {
-      const fields: Record<string, "positionSec" | "durationSec" | "speed" | "volume" | "droppedFrames" | "decoderDroppedFrames"> = {
-        "time-pos": "positionSec", duration: "durationSec", speed: "speed", volume: "volume",
+      const fields: Record<string, "durationSec" | "speed" | "volume" | "droppedFrames" | "decoderDroppedFrames"> = {
+        duration: "durationSec", speed: "speed", volume: "volume",
         "frame-drop-count": "droppedFrames", "decoder-frame-drop-count": "decoderDroppedFrames",
       }
-      if (fields[name]) this.state[fields[name]] = Math.max(0, value)
-      if (name === "time-pos" && ["starting", "playing", "paused"].includes(this.state.status)) {
-        // pause 属性独立更新，时间事件不覆盖明确暂停状态。
-        if (this.state.status !== "paused") this.state.status = "playing"
-      }
+      const field = fields[name]
+      if (field) this.state[field] = Math.max(0, value)
     }
     if (name === "pause" && typeof value === "boolean") {
       this.paused = value
@@ -234,7 +242,7 @@ export class NativeMpvPlayer extends EventEmitter {
     }
     if (name === "video-codec" && typeof value === "string") this.state.codec = value
     if (name === "hwdec-current" && typeof value === "string") this.state.hwdec = value
-    this.publish()
+    this.positionBroadcast.note(true)
   }
 
   /** 显式枚举控制映射，不把 renderer 内容作为任意 mpv 命令执行。 */
@@ -326,6 +334,7 @@ export class NativeMpvPlayer extends EventEmitter {
   /** 失败使待响应请求全部结束，业务层负责关闭对应代理。 */
   private fail(code: string): void {
     clearInterval(this.diagnosticTimer)
+    this.positionBroadcast.cancel()
     this.state.status = "error"
     this.state.error = code
     this.rejectPending(code)
@@ -354,6 +363,7 @@ export class NativeMpvPlayer extends EventEmitter {
     if (this.closed) return
     this.closed = true
     clearInterval(this.diagnosticTimer)
+    this.positionBroadcast.cancel()
     const child = this.child
     if (child) {
       const exited = new Promise<void>((resolve) => { // 安装退出监听再发送 quit，避免竞争。

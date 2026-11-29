@@ -3105,6 +3105,10 @@ func (h *Handler) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to list library paths")
 		return
 	}
+	// 设置保存后库根可能变化，下一笔流媒体请求重新读取授权。
+	if h.store != nil {
+		h.store.InvalidateStreamPathCache()
+	}
 	writeJSON(w, http.StatusOK, dto)
 }
 
