@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
             class="grid grid-cols-1 gap-3 sm:grid-cols-2"
             data-ai-mcp-write-guardrails
           >
-            <Field orientation="horizontal" class="min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 px-4 py-1.5">
+            <Field orientation="horizontal" class="min-h-12 min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 px-4 py-1.5">
               <SettingsHint :text="t('aiSettings.mcp.maxWritesPerMinuteHint')">
                 <FieldLabel for="ai-mcp-max-writes-minute">{{ t('aiSettings.mcp.maxWritesPerMinute') }}</FieldLabel>
               </SettingsHint>
@@ -265,7 +265,7 @@ onBeforeUnmount(() => {
                 @keydown.enter.prevent="commitWritesPerMinute"
               />
             </Field>
-            <Field orientation="horizontal" class="min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 px-4 py-1.5">
+            <Field orientation="horizontal" class="min-h-12 min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 px-4 py-1.5">
               <SettingsHint :text="t('aiSettings.mcp.maxWritesPerBatchHint')">
                 <FieldLabel for="ai-mcp-max-writes-batch">{{ t('aiSettings.mcp.maxWritesPerBatch') }}</FieldLabel>
               </SettingsHint>
