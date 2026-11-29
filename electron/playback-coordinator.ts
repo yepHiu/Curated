@@ -205,6 +205,7 @@ export class NativePlaybackCoordinator extends EventEmitter {
       } })
       const active: Active = { context, player, proxy, tracker, movie, fileId, tracking: false, locked: false }
       this.active = active
+      player.on("position", (positionSec: number) => this.notePosition(active, positionSec))
       player.on("state", (state: NativePlayerState) => this.receive(active, state))
       proxy.on("diagnostics", () => {
         if (this.active !== active) return
@@ -242,11 +243,17 @@ export class NativePlaybackCoordinator extends EventEmitter {
       throw new Error(this.snapshotState.state.error)
     }
   }
+  /** 用原始时间推进观看统计，不因此复制或广播整份快照。 */
+  private notePosition(active: Active, positionSec: number): void {
+    if (active !== this.active || !Number.isFinite(positionSec)) return
+    const position = Math.max(0, positionSec)
+    if (active.tracking) active.tracker.onTimeUpdate(position)
+    this.snapshotState.state.positionSec = position
+  }
   private receive(active: Active, state: NativePlayerState): void {
     if (active !== this.active) return
     if (state.status === "playing") {
       if (!active.tracking) active.tracker.onPlay(state.positionSec)
-      else active.tracker.onTimeUpdate(state.positionSec)
       active.tracking = true
     } else if (active.tracking) { active.tracker.onPause(state.positionSec); active.tracking = false }
     this.snapshotState.state = { ...state, movieId: active.movie.id, fileId: active.fileId,
