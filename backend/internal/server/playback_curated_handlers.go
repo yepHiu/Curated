@@ -116,6 +116,18 @@ func (h *Handler) handleListPlaybackProgress(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, contracts.PlaybackProgressListDTO{Items: items})
 }
 
+// requestedPlaybackFileID 读取本次进度要写入的分片。查询参数优先于正文；都省略时交给存储层回退。
+func requestedPlaybackFileID(r *http.Request, bodyFileID string) (string, error) {
+	fileID := strings.TrimSpace(contracts.MovieFileSelection(r.Context()))
+	if fileID == "" {
+		fileID = strings.TrimSpace(bodyFileID)
+	}
+	if len(fileID) > 128 {
+		return "", fmt.Errorf("invalid fileId")
+	}
+	return fileID, nil
+}
+
 // handlePutPlaybackProgress 校验文件归属后保存分片进度和作品历史。
 func (h *Handler) handlePutPlaybackProgress(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
@@ -137,18 +149,21 @@ func (h *Handler) handlePutPlaybackProgress(w http.ResponseWriter, r *http.Reque
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid json body")
 		return
 	}
-	ctx := r.Context()
-	ok, err := h.store.MovieExists(ctx, movieID)
+	fileID, err := requestedPlaybackFileID(r, req.FileID)
 	if err != nil {
-		h.logger.Error("movie exists check", zap.Error(err))
-		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to verify movie")
+		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid fileId")
 		return
 	}
-	if !ok {
-		writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "movie not found")
-		return
+	ctx := r.Context()
+	if fileID != "" {
+		// 显式分片覆盖当前选中片，避免进度写到上次播放的另一分片。
+		ctx = contracts.WithMovieFileSelection(ctx, fileID)
 	}
 	if err := h.store.UpsertPlaybackProgress(ctx, movieID, req.PositionSec, req.DurationSec); err != nil {
+		if errors.Is(err, storage.ErrPlaybackMovieNotFound) {
+			writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "movie not found")
+			return
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "movie file not found")
 			return
