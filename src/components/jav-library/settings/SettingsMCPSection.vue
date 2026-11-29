@@ -16,7 +16,7 @@ import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { resolveApiBaseUrl } from "@/api/http-client"
 import { AGENT_TOOL_I18N_KEYS } from "@/lib/agent-tool-labels"
 import { useMCPService } from "@/services/mcp-service"
-import { defaultMCPSettings, type MCPPrivacyMode, type MCPSettings } from "@/services/contracts/mcp-service"
+import { clampMCPWriteLimit, defaultMCPSettings, MCP_WRITE_LIMIT_MAX, type MCPPrivacyMode, type MCPSettings } from "@/services/contracts/mcp-service"
 
 const { t, locale } = useI18n()
 const service = useMCPService()
@@ -27,19 +27,12 @@ const busy = ref(false)
 const error = ref("")
 const issuedToken = ref("")
 const copiedKind = ref<"token" | "config" | null>(null)
-const draftWritesPerMinute = ref("60")
-const draftWritesPerBatch = ref("200")
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
 
 function clearCopiedTimer() {
   if (copiedTimer !== undefined) clearTimeout(copiedTimer)
   copiedTimer = undefined
-}
-
-function syncDrafts(next: MCPSettings) {
-  draftWritesPerMinute.value = String(next.maxWritesPerMinute || 60)
-  draftWritesPerBatch.value = String(next.maxWritesPerBatch || 200)
 }
 
 const endpointUrl = computed(() => {
@@ -88,7 +81,6 @@ async function initialize() {
     const next = await service.getSettings()
     if (disposed) return
     cfg.value = next
-    syncDrafts(next)
     ready.value = true
   } catch (err) {
     if (!disposed) error.value = err instanceof Error ? err.message : String(err)
@@ -103,7 +95,6 @@ async function runMutation(action: () => Promise<MCPSettings>) {
     const next = await action()
     if (disposed) return
     cfg.value = next
-    syncDrafts(next)
     if (next.issuedToken) {
       issuedToken.value = next.issuedToken
     } else if (!next.hasToken) {
@@ -124,24 +115,14 @@ function toggleWriteEnabled(nextWriteEnabled: boolean) {
   void runMutation(() => service.updateSettings({ writeEnabled: nextWriteEnabled }))
 }
 
-function commitWritesPerMinute() {
-  const parsed = Number.parseInt(draftWritesPerMinute.value, 10)
-  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 600) {
-    draftWritesPerMinute.value = String(cfg.value.maxWritesPerMinute)
-    return
-  }
-  if (parsed === cfg.value.maxWritesPerMinute) return
-  void runMutation(() => service.updateSettings({ maxWritesPerMinute: parsed }))
-}
-
-function commitWritesPerBatch() {
-  const parsed = Number.parseInt(draftWritesPerBatch.value, 10)
-  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 2000) {
-    draftWritesPerBatch.value = String(cfg.value.maxWritesPerBatch)
-    return
-  }
-  if (parsed === cfg.value.maxWritesPerBatch) return
-  void runMutation(() => service.updateSettings({ maxWritesPerBatch: parsed }))
+async function commitWriteLimit(field: "maxWritesPerMinute" | "maxWritesPerBatch", event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  const saved = cfg.value[field]
+  const value = Number.isFinite(input.valueAsNumber) ? clampMCPWriteLimit(input.valueAsNumber) : saved
+  input.value = String(value)
+  if (value === saved || busy.value) return
+  await runMutation(() => service.updateSettings({ [field]: value }))
+  input.value = String(cfg.value[field])
 }
 
 function updatePrivacy(nextValue: unknown) {
@@ -254,15 +235,15 @@ onBeforeUnmount(() => {
               </SettingsHint>
               <Input
                 id="ai-mcp-max-writes-minute"
-                v-model="draftWritesPerMinute"
+                :model-value="cfg.maxWritesPerMinute"
                 type="number"
                 min="1"
-                max="600"
+                :max="MCP_WRITE_LIMIT_MAX"
                 class="write-limit-input h-8 min-h-8 w-24 py-1 text-right"
                 :disabled="busy || !cfg.canManage"
                 data-ai-mcp-max-writes-minute
-                @blur="commitWritesPerMinute"
-                @keydown.enter.prevent="commitWritesPerMinute"
+                @blur="commitWriteLimit('maxWritesPerMinute', $event)"
+                @keydown.enter.prevent="commitWriteLimit('maxWritesPerMinute', $event)"
               />
             </Field>
             <Field orientation="horizontal" class="min-h-12 min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 px-4 py-1.5">
@@ -271,15 +252,15 @@ onBeforeUnmount(() => {
               </SettingsHint>
               <Input
                 id="ai-mcp-max-writes-batch"
-                v-model="draftWritesPerBatch"
+                :model-value="cfg.maxWritesPerBatch"
                 type="number"
                 min="1"
-                max="2000"
+                :max="MCP_WRITE_LIMIT_MAX"
                 class="write-limit-input h-8 min-h-8 w-24 py-1 text-right"
                 :disabled="busy || !cfg.canManage"
                 data-ai-mcp-max-writes-batch
-                @blur="commitWritesPerBatch"
-                @keydown.enter.prevent="commitWritesPerBatch"
+                @blur="commitWriteLimit('maxWritesPerBatch', $event)"
+                @keydown.enter.prevent="commitWriteLimit('maxWritesPerBatch', $event)"
               />
             </Field>
           </div>

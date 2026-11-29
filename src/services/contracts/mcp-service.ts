@@ -1,3 +1,9 @@
+export const MCP_WRITE_LIMIT_MAX = 999
+
+export function clampMCPWriteLimit(value: number): number {
+  return Math.min(MCP_WRITE_LIMIT_MAX, Math.max(1, Math.trunc(value)))
+}
+
 export interface MCPToolSummary {
   name: string
   description: string

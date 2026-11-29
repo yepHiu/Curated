@@ -76,6 +76,7 @@ func (a *App) UpdateMCPSettings(req contracts.PatchMCPSettingsRequest) (contract
 	if req.MaxWritesPerBatch != nil {
 		next.MaxWritesPerBatch = *req.MaxWritesPerBatch
 	}
+	next.ClampWriteLimits()
 	if req.Privacy != nil {
 		next.Privacy = strings.TrimSpace(*req.Privacy)
 	}

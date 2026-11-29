@@ -1,4 +1,5 @@
 import {
+  clampMCPWriteLimit,
   defaultMCPSettings,
   type MCPService,
   type MCPSettings,
@@ -61,8 +62,8 @@ function readStored(): StoredMockMCP {
     return {
       enabled: Boolean(raw.enabled),
       writeEnabled: Boolean(raw.writeEnabled),
-      maxWritesPerMinute: typeof raw.maxWritesPerMinute === "number" && raw.maxWritesPerMinute >= 1 ? raw.maxWritesPerMinute : 60,
-      maxWritesPerBatch: typeof raw.maxWritesPerBatch === "number" && raw.maxWritesPerBatch >= 1 ? raw.maxWritesPerBatch : 200,
+      maxWritesPerMinute: Number.isFinite(raw.maxWritesPerMinute) ? clampMCPWriteLimit(raw.maxWritesPerMinute) : 60,
+      maxWritesPerBatch: Number.isFinite(raw.maxWritesPerBatch) ? clampMCPWriteLimit(raw.maxWritesPerBatch) : 200,
       privacy: raw.privacy === "minimal" ? "minimal" : "sanitized",
       hasToken: Boolean(raw.hasToken),
       tokenHint: typeof raw.tokenHint === "string" ? raw.tokenHint : undefined,
@@ -124,8 +125,8 @@ export const mockMCPService: MCPService = {
       ...current,
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
       ...(patch.writeEnabled !== undefined ? { writeEnabled: patch.writeEnabled } : {}),
-      ...(patch.maxWritesPerMinute !== undefined ? { maxWritesPerMinute: patch.maxWritesPerMinute } : {}),
-      ...(patch.maxWritesPerBatch !== undefined ? { maxWritesPerBatch: patch.maxWritesPerBatch } : {}),
+      ...(patch.maxWritesPerMinute !== undefined ? { maxWritesPerMinute: clampMCPWriteLimit(patch.maxWritesPerMinute) } : {}),
+      ...(patch.maxWritesPerBatch !== undefined ? { maxWritesPerBatch: clampMCPWriteLimit(patch.maxWritesPerBatch) } : {}),
       ...(patch.privacy !== undefined ? { privacy: patch.privacy } : {}),
     }
     let issued: string | undefined

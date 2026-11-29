@@ -104,6 +104,39 @@ beforeEach(() => {
 })
 
 describe("SettingsMCPSection", () => {
+  it.each([
+    ["minute", "maxWritesPerMinute"],
+    ["batch", "maxWritesPerBatch"],
+  ] as const)("clamps the %s limit on Enter or blur", async (selector, field) => {
+    currentState = baseSettings({ enabled: true, writeEnabled: true })
+    const wrapper = mount(SettingsMCPSection)
+    await flushPromises()
+    const input = wrapper.get<HTMLInputElement>(`[data-ai-mcp-max-writes-${selector}]`)
+
+    await input.setValue("1000")
+    await input.trigger("keydown.enter")
+    await flushPromises()
+    expect(input.element.value).toBe("999")
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({ [field]: 999 })
+
+    await input.setValue("-5")
+    await input.trigger("blur")
+    await flushPromises()
+    expect(input.element.value).toBe("1")
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({ [field]: 1 })
+
+    await input.setValue("812.7")
+    await input.trigger("blur")
+    await flushPromises()
+    expect(input.element.value).toBe("812")
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({ [field]: 812 })
+    await input.setValue("")
+    await input.trigger("blur")
+    expect(input.element.value).toBe("812")
+    expect(mocks.updateSettings).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
+  })
+
   it("opens the tool list in a dialog and returns to settings when closed", async () => {
     const wrapper = mount(SettingsMCPSection, { attachTo: document.body })
     try {

@@ -273,6 +273,7 @@ func MergeLibrarySettingsFile(cfg *Config, path string) error {
 		if value.MaxWritesPerBatch == 0 {
 			value.MaxWritesPerBatch = DefaultMCPWritesPerBatch
 		}
+		value.ClampWriteLimits()
 		if err := value.Validate(); err != nil {
 			return fmt.Errorf("mcp: %w", err)
 		}
