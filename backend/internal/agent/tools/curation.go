@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"errors"
+	"regexp"
 
 	"curated-backend/internal/agent/core"
 	"curated-backend/internal/storage"
@@ -13,7 +14,7 @@ func RegisterCurationTools(reg *core.Registry, store *storage.SQLiteStore) error
 	if store == nil {
 		return nil
 	}
-	for _, def := range []core.ToolDefinition{runSavedView(store)} {
+	for _, def := range []core.ToolDefinition{runSavedView(store), topicOrganizationStatus(store)} {
 		if err := reg.Register(def); err != nil {
 			return err
 		}
@@ -61,5 +62,40 @@ func runSavedView(store *storage.SQLiteStore) core.ToolDefinition {
 				items = append(items, movieCard(movie))
 			}
 			return curationPage(map[string]any{"total": page.Total, "items": items}, offset, limit, page.Total), nil
+		}}
+}
+
+var issueReasonCode = regexp.MustCompile(`^(?:VOCABULARY_)?(?:AI_[A-Z0-9_]{1,64}|SOURCE_TOO_LONG|MOVIE_UNAVAILABLE|USER_TAGS_CHANGED)$`)
+
+// topicOrganizationStatus returns current coverage and optionally one page of issue codes.
+func topicOrganizationStatus(store *storage.SQLiteStore) core.ToolDefinition {
+	return core.ToolDefinition{Name: "get_topic_organization_status", Description: "Count organized, outdated, unorganized and failed movies. Set includeIssues to page through failures.", Permission: core.PermissionRead, Domain: core.DomainQuery,
+		ParamsSchema: curationPageSchema(map[string]core.Schema{"includeIssues": {Type: "boolean", Description: "Include failed items and their reason codes (default false)"}}),
+		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
+			// Avoid copying source text or arbitrary legacy error messages into MCP results.
+			args := decodeArgs(call.Args)
+			stats, err := store.TagOrganizationStats(ctx)
+			if err != nil {
+				return curationReadError(err), nil
+			}
+			data := map[string]any{"stats": stats}
+			if args["includeIssues"] != true {
+				return core.Result{OK: true, Data: wrapSource(data)}, nil
+			}
+			limit, offset := intArg(args, "limit", 20), intArg(args, "offset", 0)
+			issues, err := store.TagOrganizationIssues(ctx, limit, offset)
+			if err != nil {
+				return curationReadError(err), nil
+			}
+			items := make([]map[string]any, 0, len(issues))
+			for _, issue := range issues {
+				reason := issue.Reason
+				if !issueReasonCode.MatchString(reason) {
+					reason = "REVIEW_REQUIRED"
+				}
+				items = append(items, map[string]any{"movieId": issue.MovieID, "title": issue.Title, "reason": reason})
+			}
+			data["items"] = items
+			return curationPage(data, offset, limit, stats.NeedsAttention), nil
 		}}
 }
