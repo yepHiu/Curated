@@ -125,6 +125,9 @@ func TestCreateVerifyPreflightAndRestore(t *testing.T) {
 		t.Fatalf("Restore without confirmation error = %v", err)
 	}
 
+	if err := os.WriteFile(targetDatabase+"-wal", []byte("stale-wal-frame"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	restored, err := Restore(ctx, RestoreOptions{
 		PreflightOptions: PreflightOptions{
 			BackupPath:     backupPath,
@@ -139,6 +142,9 @@ func TestCreateVerifyPreflightAndRestore(t *testing.T) {
 	}
 	if restored.DatabaseRollbackPath == "" || restored.ConfigRollbackPath == "" {
 		t.Fatalf("restore did not retain rollback paths: %+v", restored)
+	}
+	if data, err := os.ReadFile(targetDatabase + "-wal"); err == nil && bytes.Contains(data, []byte("stale-wal-frame")) {
+		t.Fatal("stale wal remained beside the restored database")
 	}
 	assertLibraryPaths(t, targetDatabase, []string{sourceLibrary})
 	restoredDB, err := sql.Open("sqlite", targetDatabase)

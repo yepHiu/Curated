@@ -83,6 +83,12 @@ func Restore(ctx context.Context, options RestoreOptions) (RestoreResult, error)
 	if err != nil {
 		return result, fmt.Errorf("prepare database rollback copy: %w", err)
 	}
+	// 没有主库时也可能留下旧 WAL；安装新快照前清掉，避免重放。
+	for _, sidecar := range storage.DatabaseSidecars(preflight.TargetDatabase) {
+		if err := os.Remove(sidecar); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return result, fmt.Errorf("remove stale sqlite sidecar %s: %w", sidecar, err)
+		}
+	}
 	if err := os.Rename(databaseTemp, preflight.TargetDatabase); err != nil {
 		rollbackErr := restoreRollback(preflight.TargetDatabase, databaseRollback)
 		return result, errors.Join(fmt.Errorf("install restored database: %w", err), rollbackErr)
@@ -178,7 +184,7 @@ func moveExistingToRollback(target string, restoredAt time.Time) (string, error)
 		}
 		candidate := target + suffix
 		if _, err := os.Stat(candidate); errors.Is(err, os.ErrNotExist) {
-			if err := os.Rename(target, candidate); err != nil {
+			if err := storage.MoveDatabaseFiles(target, candidate); err != nil {
 				return "", err
 			}
 			return candidate, nil
@@ -190,14 +196,14 @@ func moveExistingToRollback(target string, restoredAt time.Time) (string, error)
 }
 
 func restoreRollback(target, rollback string) error {
-	if err := os.Remove(target); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove failed restored file %s: %w", target, err)
+	if err := storage.RemoveDatabaseFiles(target); err != nil {
+		return fmt.Errorf("remove failed restored database %s: %w", target, err)
 	}
 	if rollback == "" {
 		return nil
 	}
-	if err := os.Rename(rollback, target); err != nil {
-		return fmt.Errorf("restore rollback file %s: %w", rollback, err)
+	if err := storage.MoveDatabaseFiles(rollback, target); err != nil {
+		return fmt.Errorf("restore rollback database %s: %w", rollback, err)
 	}
 	return nil
 }

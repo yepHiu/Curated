@@ -7,9 +7,11 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,33 +42,115 @@ func NewSQLiteStore(path string) (*SQLiteStore, error) {
 		return nil, err
 	}
 
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", sqliteDataSource(path))
 	if err != nil {
 		return nil, err
 	}
 
-	// Single writer to avoid SQLite busy/locked errors.
+	// 写连接保持一个，迁移和业务写入不并发占同一库。
 	db.SetMaxOpenConns(1)
 
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	if _, err := db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+	if err := verifySQLitePragmas(db); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("enable sqlite foreign keys: %w", err)
-	}
-	var foreignKeysEnabled int
-	if err := db.QueryRow(`PRAGMA foreign_keys`).Scan(&foreignKeysEnabled); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("verify sqlite foreign keys: %w", err)
-	}
-	if foreignKeysEnabled != 1 {
-		_ = db.Close()
-		return nil, fmt.Errorf("verify sqlite foreign keys: pragma remained %d", foreignKeysEnabled)
+		return nil, err
 	}
 
 	return &SQLiteStore{db: db}, nil
+}
+
+// sqliteDataSource 把每次新建连接都要生效的 PRAGMA 放进 DSN。
+func sqliteDataSource(path string) string {
+	query := url.Values{}
+	for _, pragma := range []string{
+		"busy_timeout(5000)",
+		"journal_mode(WAL)",
+		"synchronous(NORMAL)",
+		"foreign_keys(ON)",
+	} {
+		query.Add("_pragma", pragma)
+	}
+	return path + "?" + query.Encode()
+}
+
+// verifySQLitePragmas 确认 WAL、同步级别、锁等待和外键都已生效。
+func verifySQLitePragmas(db *sql.DB) error {
+	var journalMode string
+	if err := db.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		return fmt.Errorf("read sqlite journal mode: %w", err)
+	}
+	if !strings.EqualFold(strings.TrimSpace(journalMode), "wal") {
+		return fmt.Errorf("sqlite journal mode is %q, want wal", journalMode)
+	}
+	var synchronous string
+	if err := db.QueryRow(`PRAGMA synchronous`).Scan(&synchronous); err != nil {
+		return fmt.Errorf("read sqlite synchronous: %w", err)
+	}
+	if strings.TrimSpace(synchronous) != "1" {
+		return fmt.Errorf("sqlite synchronous is %q, want NORMAL (1)", synchronous)
+	}
+	var busyTimeout int
+	if err := db.QueryRow(`PRAGMA busy_timeout`).Scan(&busyTimeout); err != nil {
+		return fmt.Errorf("read sqlite busy timeout: %w", err)
+	}
+	if busyTimeout < 5000 {
+		return fmt.Errorf("sqlite busy timeout is %d, want at least 5000", busyTimeout)
+	}
+	var foreignKeysEnabled int
+	if err := db.QueryRow(`PRAGMA foreign_keys`).Scan(&foreignKeysEnabled); err != nil {
+		return fmt.Errorf("verify sqlite foreign keys: %w", err)
+	}
+	if foreignKeysEnabled != 1 {
+		return fmt.Errorf("verify sqlite foreign keys: pragma remained %d", foreignKeysEnabled)
+	}
+	return nil
+}
+
+// DatabaseSidecars 返回与主库配套的 WAL 和共享内存文件。
+func DatabaseSidecars(path string) []string {
+	return []string{path + "-wal", path + "-shm"}
+}
+
+// RemoveDatabaseFiles 删除主库以及可能残留的 WAL/SHM，避免新库重放旧日志。
+func RemoveDatabaseFiles(path string) error {
+	var joined error
+	for _, candidate := range append([]string{path}, DatabaseSidecars(path)...) {
+		if err := os.Remove(candidate); err != nil && !os.IsNotExist(err) {
+			joined = errorsJoin(joined, fmt.Errorf("remove %s: %w", candidate, err))
+		}
+	}
+	return joined
+}
+
+// MoveDatabaseFiles 把主库和存在的 WAL/SHM 一起改名。
+func MoveDatabaseFiles(from, to string) error {
+	if err := os.Rename(from, to); err != nil {
+		return err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		source := from + suffix
+		if _, err := os.Stat(source); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return err
+		}
+		if err := os.Rename(source, to+suffix); err != nil {
+			return fmt.Errorf("move sqlite sidecar %s: %w", source, err)
+		}
+	}
+	return nil
+}
+
+// errorsJoin 合并删除失败，避免为这个小助手再引入额外包装。
+func errorsJoin(current, next error) error {
+	if current == nil {
+		return next
+	}
+	return fmt.Errorf("%w; %w", current, next)
 }
 
 // Close shuts down the underlying database connection.
