@@ -227,7 +227,7 @@ onMounted(() => {
       <CollapsibleTrigger as-child>
         <button
           type="button"
-          class="group flex min-h-11 flex-1 items-center justify-between rounded-lg border border-border/50 bg-muted/5 px-4 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="group flex min-h-12 flex-1 items-center justify-between rounded-lg border border-border/50 bg-muted/5 px-4 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           data-ai-mcp-snapshots-toggle
         >
           <span class="flex items-center gap-2">
