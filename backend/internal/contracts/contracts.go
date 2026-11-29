@@ -1460,7 +1460,9 @@ type PlaybackProgressListDTO struct {
 }
 
 // PutPlaybackProgressBody is the JSON body for PUT /api/playback/progress/{movieId}.
+// FileID selects the part when the query omits fileId.
 type PutPlaybackProgressBody struct {
+	FileID      string  `json:"fileId,omitempty"`
 	PositionSec float64 `json:"positionSec"`
 	DurationSec float64 `json:"durationSec"`
 }
