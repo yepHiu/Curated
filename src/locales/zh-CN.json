@@ -2486,6 +2486,20 @@
     "viewerNext": "下一张",
     "viewerMode": "模式"
   },
+  "inspector": {
+    "measure": "测量控件",
+    "hint": "移动鼠标测量 · 单击锁定 · Esc 退出",
+    "inner": "内层元素",
+    "parent": "上一级",
+    "padding": "内边距",
+    "border": "边框宽度",
+    "font": "字号",
+    "copy": "复制读数",
+    "copied": "已复制",
+    "copyFailed": "复制失败",
+    "resume": "继续测量",
+    "exit": "退出"
+  },
   "debug": {
     "simulateRemote": "模拟远程端",
     "simulateRemoteHint": "按远程连接展示本机管理权限：资料库路径只读，隐藏服务器播放高级选项和更新操作。只影响当前页面会话，不改变实际连接或服务器权限；刷新页面后重置。",

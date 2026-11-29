@@ -14,6 +14,7 @@ import { useServerLocalAccess } from "@/composables/use-server-local-access"
 
 import { devRemoteSimulation, setDevRemoteSimulation } from "@/lib/dev-remote-simulation"
 
+const emit = defineEmits<{ inspect: [] }>()
 const isDev = import.meta.env.DEV
 const open = defineModel<boolean>("open", { default: false })
 const tab = defineModel<string>("tab", { default: "actions" })
@@ -115,6 +116,9 @@ async function probe(target: "metadata" | "network") {
         </TabsList>
         <div class="min-h-0 overflow-y-auto overscroll-contain">
           <TabsContent value="actions" class="mt-0 space-y-3">
+            <Button variant="outline" size="sm" aria-keyshortcuts="Alt+Shift+M" @click="open = false; emit('inspect')">
+              {{ t("inspector.measure") }} <kbd class="text-xs text-muted-foreground">Alt ⇧ M</kbd>
+            </Button>
             <section class="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
               <div class="flex flex-wrap items-center gap-2">
                 <SettingsHint :text="t('debug.simulateRemoteHint')">

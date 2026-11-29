@@ -2486,6 +2486,20 @@
     "viewerNext": "Next image",
     "viewerMode": "Mode"
   },
+  "inspector": {
+    "measure": "Measure control",
+    "hint": "Hover to measure · Click to pin · Esc to exit",
+    "inner": "Inner element",
+    "parent": "Parent",
+    "padding": "Padding",
+    "border": "Border width",
+    "font": "Font size",
+    "copy": "Copy measurement",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "resume": "Measure another",
+    "exit": "Exit"
+  },
   "debug": {
     "simulateRemote": "Simulate remote client",
     "simulateRemoteHint": "Apply remote-client UI restrictions: library paths are read-only, server playback controls and updates are hidden. Only affects this page session, not the actual connection or server permissions. Resets on reload.",
