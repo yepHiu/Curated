@@ -35,12 +35,16 @@ const (
 	hlsSegmentPattern              = "segment-%05d.m4s"
 	hlsInitFilename                = "init.mp4"
 	hlsFirstSegmentName            = "segment-00000.m4s"
+	hlsSecondSegmentName           = "segment-00001.m4s"
 	hlsFourthSegmentName           = "segment-00003.m4s"
+	hlsReadinessPollInterval       = 50 * time.Millisecond
 	// Remux (stream-copy) can run tens of times realtime, so it stays capped at
 	// 2.5x. Hardware transcode follows the client with pause/resume. Software
-	// libx264 is CPU-bound, so it keeps a modest readrate ceiling.
-	inputReadRateRemux    = "2.5"
-	inputReadRateSoftware = "1.5"
+	// libx264 is CPU-bound, so it keeps a modest readrate ceiling. The initial
+	// burst is only added when FFmpeg is 6.1 or newer.
+	inputReadRateRemux        = "2.5"
+	inputReadRateSoftware     = "1.5"
+	inputReadRateInitialBurst = "4"
 )
 
 // Config holds playback stream push settings including ffmpeg invocation and session lifecycle.
@@ -111,13 +115,10 @@ type buildProfileOptions struct {
 	// RemuxInputSeekSec enables the stream-copy remux profile when non-nil; the
 	// pointed value is the keyframe-aligned input seek for that session.
 	RemuxInputSeekSec *float64
-	// TranscodeKeyframeSec is the last keyframe at or before StartPositionSec.
-	// Nil means the probe missed or was not needed (start at zero).
-	TranscodeKeyframeSec *float64
-	SourceVideoCodec     string
-	SourceAudioCodec     string
-	SourceContainer      string
-	SourcePath           string
+	SourceVideoCodec  string
+	SourceAudioCodec  string
+	SourceContainer   string
+	SourcePath        string
 	// EncoderAvailability filters hardware encoder profiles; nil keeps every
 	// candidate so capability-unknown setups keep the try-and-fail chain.
 	EncoderAvailability map[string]bool
@@ -289,17 +290,16 @@ func (m *Manager) StartHLSSession(ctx context.Context, movieID string, sourcePat
 	if options.StartPositionSec < 0 {
 		options.StartPositionSec = 0
 	}
-	keyframe := probeStartKeyframe(ctx, cfg, sourcePath, options.StartPositionSec)
+	keyframe := probeRemuxStartKeyframe(ctx, cfg, sourcePath, options)
 	profiles := buildTranscodeProfiles(cfg, sourcePath, segmentPattern, "index.m3u8", buildProfileOptions{
-		PreferredProfile:     preferredProfile,
-		StartPositionSec:     options.StartPositionSec,
-		RemuxInputSeekSec:    remuxSeekFromKeyframe(options, keyframe),
-		TranscodeKeyframeSec: keyframe,
-		SourceVideoCodec:     options.SourceVideoCodec,
-		SourceAudioCodec:     options.SourceAudioCodec,
-		SourceContainer:      options.SourceContainer,
-		SourcePath:           sourcePath,
-		EncoderAvailability:  m.encoderAvailabilitySnapshot(cmdName, 2*time.Second),
+		PreferredProfile:    preferredProfile,
+		StartPositionSec:    options.StartPositionSec,
+		RemuxInputSeekSec:   remuxSeekFromKeyframe(options, keyframe),
+		SourceVideoCodec:    options.SourceVideoCodec,
+		SourceAudioCodec:    options.SourceAudioCodec,
+		SourceContainer:     options.SourceContainer,
+		SourcePath:          sourcePath,
+		EncoderAvailability: m.encoderAvailabilitySnapshot(cmdName, 2*time.Second),
 	})
 
 	var lastErr error
@@ -485,23 +485,45 @@ func newSessionID() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
+// errPlaybackProcessExited 表示转码进程在输出就绪前结束，且没有额外错误。
+var errPlaybackProcessExited = errors.New("playback process exited")
+
+// pollPlaybackReady 在短间隔、取消或转码进程退出之间等待。waitCh 为空时只看上下文。
+func pollPlaybackReady(ctx context.Context, waitCh <-chan error) error {
+	timer := time.NewTimer(hlsReadinessPollInterval)
+	defer timer.Stop()
+	var done <-chan struct{}
+	if ctx != nil {
+		done = ctx.Done()
+	}
+	select {
+	case err, ok := <-waitCh:
+		if !ok {
+			return nil
+		}
+		if err == nil {
+			return errPlaybackProcessExited
+		}
+		return err
+	case <-done:
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
 func waitForFile(ctx context.Context, path string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		if _, err := os.Stat(path); err == nil {
 			return nil
 		}
-		if ctx != nil {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			default:
-			}
-		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("timed out waiting for stream output")
 		}
-		time.Sleep(200 * time.Millisecond)
+		if err := pollPlaybackReady(ctx, nil); err != nil {
+			return err
+		}
 	}
 }
 
@@ -511,25 +533,15 @@ func waitForFileOrProcessExit(ctx context.Context, path string, waitCh <-chan er
 		if _, err := os.Stat(path); err == nil {
 			return nil
 		}
-		select {
-		case err := <-waitCh:
-			if err == nil {
-				return fmt.Errorf("transcoder exited before playlist was ready")
-			}
-			return err
-		default:
-		}
-		if ctx != nil {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			default:
-			}
-		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("timed out waiting for stream output")
 		}
-		time.Sleep(200 * time.Millisecond)
+		if err := pollPlaybackReady(ctx, waitCh); err != nil {
+			if errors.Is(err, errPlaybackProcessExited) {
+				return fmt.Errorf("transcoder exited before playlist was ready")
+			}
+			return err
+		}
 	}
 }
 
@@ -557,7 +569,12 @@ func waitForNonEmptyFileOrProcessExit(ctx context.Context, path string, waitCh <
 		if time.Now().After(deadline) {
 			return fmt.Errorf("timed out waiting for populated stream output")
 		}
-		time.Sleep(200 * time.Millisecond)
+		if err := pollPlaybackReady(ctx, waitCh); err != nil {
+			if errors.Is(err, errPlaybackProcessExited) {
+				return fmt.Errorf("transcoder exited before stream file was populated")
+			}
+			return err
+		}
 	}
 }
 
@@ -585,7 +602,12 @@ func waitForPlaylistSegmentReference(ctx context.Context, playlistPath string, s
 		if time.Now().After(deadline) {
 			return fmt.Errorf("timed out waiting for playlist segment reference")
 		}
-		time.Sleep(200 * time.Millisecond)
+		if err := pollPlaybackReady(ctx, waitCh); err != nil {
+			if errors.Is(err, errPlaybackProcessExited) {
+				return fmt.Errorf("transcoder exited before playlist referenced a segment")
+			}
+			return err
+		}
 	}
 }
 
@@ -613,7 +635,12 @@ func waitForPlaylistSegmentReferenceOptional(ctx context.Context, playlistPath s
 		if time.Now().After(deadline) {
 			return false, nil
 		}
-		time.Sleep(200 * time.Millisecond)
+		if err := pollPlaybackReady(ctx, waitCh); err != nil {
+			if errors.Is(err, errPlaybackProcessExited) {
+				return false, nil
+			}
+			return false, err
+		}
 	}
 }
 
@@ -627,7 +654,7 @@ func playlistReferencesSegment(playlistPath string, segmentName string) bool {
 }
 
 // startTranscodeSession 等待完整首片后交付硬编会话，让下载与后续编码并行；
-// CPU 软件转码仍预攒四片，减少低吞吐机器起播后的缓冲耗尽。
+// CPU 软件转码再等第二片，减少低吞吐机器起播后的缓冲耗尽。
 func startTranscodeSession(
 	ctx context.Context,
 	cmdName string,
@@ -719,7 +746,7 @@ func startTranscodeSession(
 	contracts.RecordPlaybackTiming(ctx, "first_segment", firstSegmentStarted)
 	bufferStarted := time.Now()
 	if profile.SessionKind == "transcode-hls" && profile.Name == "libx264" {
-		if _, err := waitForPlaylistSegmentReferenceOptional(ctx, playlistPath, hlsFourthSegmentName, state.waitCh, hlsStartupTranscodeLeadTimeout); err != nil {
+		if _, err := waitForPlaylistSegmentReferenceOptional(ctx, playlistPath, hlsSecondSegmentName, state.waitCh, hlsStartupTranscodeLeadTimeout); err != nil {
 			cancel()
 			stderrText := strings.TrimSpace(stderr.String())
 			return nil, fmt.Errorf("%s startup buffer failed: %w: %s", profile.Name, err, stderrText)
@@ -732,10 +759,11 @@ func startTranscodeSession(
 }
 
 func buildTranscodeProfiles(cfg Config, sourcePath string, segmentPattern string, playlistPath string, options buildProfileOptions) []transcodeProfile {
-	remuxInputPrefix := buildHLSInputPrefix(inputReadRateRemux)
+	allowBurst := ffmpegSupportsInitialBurst(cfg.FFmpegCommand)
+	remuxInputPrefix := buildHLSInputPrefix(inputReadRateRemux, allowBurst)
 	// Even if OS process control is unavailable, never leave a hardware encoder
 	// unpaced. Suspension handles the client-relative high/low watermarks.
-	transcodeInputPrefix := buildHLSInputPrefix(inputReadRateRemux)
+	transcodeInputPrefix := buildHLSInputPrefix(inputReadRateRemux, allowBurst)
 	seekPlan := buildTranscodeSeekPlan(options)
 	inputSeekArgs, accurateSeekArgs := seekPlan.InputArgs, seekPlan.AccurateArgs
 	configuredPreference := normalizeHardwareEncoderProfileName(cfg.HardwareEncoder)
@@ -814,7 +842,7 @@ func buildTranscodeProfiles(cfg Config, sourcePath string, segmentPattern string
 	}
 	profiles = preferHardwareTranscodeProfile(profiles, options.PreferredProfile)
 
-	softwarePrefix := buildHLSInputPrefix(inputReadRateSoftware)
+	softwarePrefix := buildHLSInputPrefix(inputReadRateSoftware, allowBurst)
 	profiles = append(profiles, transcodeProfile{
 		Name:              "libx264",
 		SessionKind:       "transcode-hls",
@@ -849,10 +877,15 @@ func preferHardwareTranscodeProfile(profiles []transcodeProfile, name string) []
 	return profiles
 }
 
-func buildHLSInputPrefix(readRate string) []string {
+// buildHLSInputPrefix 组装读取限速。6.1 及以上才附加初始突发，避免旧版 FFmpeg 拒绝参数。
+func buildHLSInputPrefix(readRate string, allowInitialBurst bool) []string {
 	prefix := []string{"-y", "-progress", "pipe:1"}
-	if strings.TrimSpace(readRate) != "" {
-		prefix = append(prefix, "-readrate", readRate)
+	if strings.TrimSpace(readRate) == "" {
+		return prefix
+	}
+	prefix = append(prefix, "-readrate", readRate)
+	if allowInitialBurst {
+		prefix = append(prefix, "-readrate_initial_burst", inputReadRateInitialBurst)
 	}
 	return prefix
 }
@@ -869,6 +902,22 @@ func buildProfileArgs(inputPrefix []string, inputSeekArgs []string, sourcePath s
 	args = append(args, encoderArgs...)
 	args = append(args, hlsArgs...)
 	return args
+}
+
+// probeRemuxStartKeyframe 只在可能无损复制的中段起播时探测关键帧。转码直接使用输入侧 -ss。
+func probeRemuxStartKeyframe(ctx context.Context, cfg Config, sourcePath string, options StartHLSSessionOptions) *float64 {
+	if !remuxCanUseProbedKeyframe(options) {
+		return nil
+	}
+	return probeStartKeyframe(ctx, cfg, sourcePath, options.StartPositionSec)
+}
+
+// remuxCanUseProbedKeyframe 判断这次起播是否需要为 remux 找关键帧。
+func remuxCanUseProbedKeyframe(options StartHLSSessionOptions) bool {
+	if options.StartPositionSec <= 0.001 || !options.PreferRemux {
+		return false
+	}
+	return canStreamCopyCodecsForHLS(options.SourceVideoCodec, options.SourceAudioCodec)
 }
 
 func probeStartKeyframe(ctx context.Context, cfg Config, sourcePath string, startPositionSec float64) *float64 {
@@ -901,7 +950,7 @@ func remuxSeekFromKeyframe(options StartHLSSessionOptions, keyframe *float64) *f
 // last keyframe at or before the requested position, otherwise transcode remains
 // the fallback.
 func resolveRemuxInputSeek(ctx context.Context, cfg Config, sourcePath string, options StartHLSSessionOptions) *float64 {
-	return remuxSeekFromKeyframe(options, probeStartKeyframe(ctx, cfg, sourcePath, options.StartPositionSec))
+	return remuxSeekFromKeyframe(options, probeRemuxStartKeyframe(ctx, cfg, sourcePath, options))
 }
 
 func formatSeekOffset(startPositionSec float64) string {
@@ -941,14 +990,8 @@ func buildTranscodeSeekPlan(options buildProfileOptions) seekPlan {
 	if needsSlowTranscodeSeek(options.SourceContainer, options.SourcePath) {
 		return buildHybridSeekPlan(startPositionSec)
 	}
-	origin := startPositionSec
-	if options.TranscodeKeyframeSec != nil {
-		origin = *options.TranscodeKeyframeSec
-		if origin < 0 {
-			origin = 0
-		}
-	}
-	return buildFastInputSeekPlan(origin, startPositionSec)
+	// 转码不跟随关键帧探测，输入侧 -ss 直接使用请求位置。
+	return buildFastInputSeekPlan(startPositionSec, startPositionSec)
 }
 
 func buildFastInputSeekPlan(originSec float64, requestedSec float64) seekPlan {

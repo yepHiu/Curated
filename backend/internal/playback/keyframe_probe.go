@@ -12,9 +12,9 @@ import (
 )
 
 // keyframeProbeWindowSec bounds how far before the requested start we scan for a
-// video keyframe. Remux uses that keyframe for stream-copy; transcode uses it
-// for a fast input seek. Sources whose GOP is longer than this window skip remux
-// and transcode from the requested timestamp instead.
+// video keyframe. Only remux uses that keyframe for stream-copy. Transcode seeks
+// with input -ss and does not probe. Sources whose GOP is longer than this window
+// skip remux and transcode from the requested timestamp instead.
 const keyframeProbeWindowSec = 30.0
 
 // probeKeyframeAtOrBeforeFunc is overridable so tests can exercise keyframe
