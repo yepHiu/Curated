@@ -2,8 +2,10 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
 
 	"curated-backend/internal/agent/core"
 	"curated-backend/internal/storage"
@@ -14,7 +16,7 @@ func RegisterCurationTools(reg *core.Registry, store *storage.SQLiteStore) error
 	if store == nil {
 		return nil
 	}
-	for _, def := range []core.ToolDefinition{runSavedView(store), topicOrganizationStatus(store), listResumeCandidates(store), listMetadataGaps(store)} {
+	for _, def := range []core.ToolDefinition{runSavedView(store), topicOrganizationStatus(store), listResumeCandidates(store), listMetadataGaps(store), previewMovieTopicChanges(store)} {
 		if err := reg.Register(def); err != nil {
 			return err
 		}
@@ -130,5 +132,36 @@ func listMetadataGaps(store *storage.SQLiteStore) core.ToolDefinition {
 				return curationReadError(err), nil
 			}
 			return curationPage(map[string]any{"items": items, "total": total}, offset, limit, total), nil
+		}}
+}
+
+// previewMovieTopicChanges previews membership edits without registering topics or issuing write tokens.
+func previewMovieTopicChanges(store *storage.SQLiteStore) core.ToolDefinition {
+	names := core.Schema{Type: "array", MaxItems: 32, Items: &core.Schema{Type: "string", MinLength: 1, MaxLength: 64}}
+	return core.ToolDefinition{Name: "preview_movie_topic_changes", Description: "Preview movie user-tag membership for up to 50 explicit movie IDs. Supply setTopics, addTopics and/or removeTopics, applied in that order, just like mcp_update_movie_topics. An explicit empty set clears membership. Returns counts and IDs; never writes.", Permission: core.PermissionRead, Domain: core.DomainQuery,
+		ParamsSchema: object(map[string]core.Schema{"movieIds": {Type: "array", MinItems: 1, MaxItems: 50, Items: &core.Schema{Type: "string", MinLength: 1, MaxLength: 200}}, "setTopics": names, "addTopics": names, "removeTopics": names}, "movieIds"),
+		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
+			// Typed decoding preserves the distinction between an omitted set and an explicit empty set.
+			var args struct {
+				MovieIDs                []string
+				SetTopics               *[]string
+				AddTopics, RemoveTopics []string
+			}
+			if err := json.Unmarshal(call.Args, &args); err != nil || args.SetTopics == nil && len(args.AddTopics)+len(args.RemoveTopics) == 0 {
+				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: "Supply movieIds and at least one topic operation."}}, nil
+			}
+			for _, id := range args.MovieIDs {
+				if strings.TrimSpace(id) == "" {
+					return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: "Movie IDs must be nonempty."}}, nil
+				}
+			}
+			preview, err := store.PreviewMovieTopicChanges(ctx, args.MovieIDs, args.SetTopics, args.AddTopics, args.RemoveTopics)
+			if errors.Is(err, storage.ErrInvalidUserTags) {
+				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+			}
+			if err != nil {
+				return curationReadError(err), nil
+			}
+			return core.Result{OK: true, Data: wrapSource(map[string]any{"wouldChangeCount": len(preview.Changed), "unchangedCount": len(preview.Unchanged), "missingCount": len(preview.Missing), "wouldChangeIds": preview.Changed, "unchangedIds": preview.Unchanged, "missingIds": preview.Missing})}, nil
 		}}
 }

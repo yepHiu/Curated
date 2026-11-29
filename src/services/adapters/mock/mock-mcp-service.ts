@@ -27,6 +27,7 @@ const MOCK_READ_TOOLS: MCPToolSummary[] = [
   { name: "list_saved_views", description: "List saved library filter views.", permission: "read" },
   { name: "search_wishlist", description: "Search wishlist items by status and query.", permission: "read" },
   { name: "get_topic_organization_status", description: "Read topic coverage and outstanding issue codes.", permission: "read" },
+  { name: "preview_movie_topic_changes", description: "Preview movie topic membership changes without writing.", permission: "read" },
   { name: "list_topics", description: "List curated topics and movie counts.", permission: "read" },
   { name: "list_recent_tasks", description: "List recent finished background tasks.", permission: "read" },
   { name: "get_task_status", description: "Look up a background task status.", permission: "read" },

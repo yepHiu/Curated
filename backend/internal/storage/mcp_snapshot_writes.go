@@ -154,31 +154,10 @@ func (s *SQLiteStore) MCPSnapshotUpdateMovieUserData(
 	}
 
 	if patch.SetUserTags != nil || len(patch.AddUserTags) > 0 || len(patch.RemoveUserTags) > 0 {
-		candidate := append([]string{}, before.UserTags...)
-		if patch.SetUserTags != nil {
-			candidate = append([]string{}, (*patch.SetUserTags)...)
-		}
-		if len(patch.AddUserTags) > 0 {
-			candidate = append(candidate, patch.AddUserTags...)
-		}
-		if len(patch.RemoveUserTags) > 0 {
-			removeSet := map[string]bool{}
-			for _, r := range patch.RemoveUserTags {
-				removeSet[strings.TrimSpace(r)] = true
-			}
-			filtered := make([]string, 0, len(candidate))
-			for _, tag := range candidate {
-				if !removeSet[strings.TrimSpace(tag)] {
-					filtered = append(filtered, tag)
-				}
-			}
-			candidate = filtered
-		}
-		normalized, err := NormalizeUserTagsForPatch(candidate)
+		sortedNext, err := nextMovieUserTags(before.UserTags, patch.SetUserTags, patch.AddUserTags, patch.RemoveUserTags)
 		if err != nil {
 			return MCPSnapshotWriteReceipt{}, err
 		}
-		sortedNext := sortedUniqueStrings(normalized)
 		if !sameUserTagSet(before.UserTags, sortedNext) {
 			after.UserTags = sortedNext
 			changedFields = append(changedFields, "userTags")
@@ -791,4 +770,33 @@ func (s *SQLiteStore) MCPSnapshotUpdateActorData(
 		return MCPSnapshotWriteReceipt{}, err
 	}
 	return receipt, tx.Commit()
+}
+
+// nextMovieUserTags applies set, add and remove in snapshot-write order for both preview and apply.
+func nextMovieUserTags(before []string, set *[]string, add, remove []string) ([]string, error) {
+	candidate := append([]string{}, before...)
+	if set != nil {
+		candidate = append([]string{}, (*set)...)
+	}
+	if len(add) > 0 {
+		candidate = append(candidate, add...)
+	}
+	if len(remove) > 0 {
+		removeSet := map[string]bool{}
+		for _, r := range remove {
+			removeSet[strings.TrimSpace(r)] = true
+		}
+		filtered := make([]string, 0, len(candidate))
+		for _, tag := range candidate {
+			if !removeSet[strings.TrimSpace(tag)] {
+				filtered = append(filtered, tag)
+			}
+		}
+		candidate = filtered
+	}
+	normalized, err := NormalizeUserTagsForPatch(candidate)
+	if err != nil {
+		return nil, err
+	}
+	return sortedUniqueStrings(normalized), nil
 }
