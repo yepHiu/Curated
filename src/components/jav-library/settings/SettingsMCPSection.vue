@@ -390,13 +390,14 @@ onBeforeUnmount(() => {
             <button
               type="button"
               data-ai-mcp-tools
-              class="flex min-h-11 w-full items-center justify-between rounded-lg border border-border/50 bg-muted/5 px-4 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              data-settings-comfortable-control
+              class="flex min-h-12 w-full items-center justify-between rounded-lg border border-border/50 bg-muted/5 px-4 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span>{{ t('aiSettings.mcp.toolsCount', { count: cfg.tools.length }) }}</span>
               <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </button>
           </DialogTrigger>
-          <DialogContent class="flex max-h-[85dvh] flex-col sm:max-w-2xl" :aria-describedby="undefined">
+          <DialogContent class="flex min-h-[min(28rem,85dvh)] max-h-[85dvh] flex-col sm:max-w-2xl" :aria-describedby="undefined">
             <DialogHeader class="pr-6">
               <DialogTitle>{{ t('aiSettings.mcp.toolsCount', { count: cfg.tools.length }) }}</DialogTitle>
             </DialogHeader>
