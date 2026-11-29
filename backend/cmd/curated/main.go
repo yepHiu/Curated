@@ -130,6 +130,7 @@ func main() {
 			boot.logger.Fatal("HTTP server error", logging.Error(err))
 		}
 	case "stdio":
+		startLibraryWatchesDelayed(ctx, boot, 2*time.Second)
 		if err := boot.backendApp.Run(ctx, os.Stdin, os.Stdout); err != nil && !errors.Is(err, context.Canceled) {
 			boot.logger.Fatal("backend exited with error", logging.Error(err))
 		}
@@ -217,7 +218,7 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 		_ = logger.Sync()
 		return nil, fmt.Errorf("open sqlite database: %w", err)
 	}
-	if err := store.Migrate(ctx); err != nil {
+	if err := store.MigrateForStartup(ctx); err != nil {
 		_ = store.Close()
 		_ = dataLock.Release()
 		_ = logger.Sync()
@@ -247,24 +248,6 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 	backendApp.StartAutoScanLoop(ctx)
 	backendApp.StartTaskJanitor(ctx)
 	backendApp.StartAutoActorProfileScrapeLoop(ctx)
-	if cfg.LibraryWatchOn() {
-		if err := backendApp.EnsureLibraryWatchRunning(); err != nil {
-			_ = store.Close()
-			_ = dataLock.Release()
-			_ = logger.Sync()
-			return nil, fmt.Errorf("init library fsnotify watcher: %w", err)
-		}
-		if err := backendApp.EnsureComicLibraryWatchRunning(); err != nil {
-			_ = store.Close()
-			_ = logger.Sync()
-			return nil, fmt.Errorf("init comic library fsnotify watcher: %w", err)
-		}
-		if err := backendApp.EnsurePhotoLibraryWatchRunning(); err != nil {
-			_ = store.Close()
-			_ = logger.Sync()
-			return nil, fmt.Errorf("init photo library fsnotify watcher: %w", err)
-		}
-	}
 
 	return &bootstrap{
 		cfg:        cfg,
@@ -301,6 +284,8 @@ func runHTTP(ctx context.Context, boot *bootstrap) error {
 		if boot.cfg.LANEnabled && boot.cfg.DiscoveryOn() && !config.HTTPAddrIsLoopback(addr) {
 			stopDiscovery = discovery.Start(ctx, discovery.Options{ID: boot.cfg.ServerID, HTTPAddr: addr, Logger: boot.logger})
 		}
+		// HTTP 就绪后错峰启动目录监听，避免冷启动期间与数据库和首屏请求争抢磁盘 I/O。
+		startLibraryWatchesDelayed(ctx, boot, 2*time.Second)
 	}
 	defer func() {
 		if stopDiscovery != nil {
@@ -308,6 +293,32 @@ func runHTTP(ctx context.Context, boot *bootstrap) error {
 		}
 	}()
 	return server.ListenAndServeWithReady(ctx, boot.cfg.HttpAddr, boot.backendApp.HTTPHandler(), boot.logger, ready)
+}
+
+func startLibraryWatchesDelayed(ctx context.Context, boot *bootstrap, delay time.Duration) {
+	if boot == nil || boot.backendApp == nil || !boot.cfg.LibraryWatchOn() {
+		return
+	}
+	go func() {
+		if delay > 0 {
+			timer := time.NewTimer(delay)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+			}
+		}
+		if err := boot.backendApp.EnsureLibraryWatchRunning(); err != nil && boot.logger != nil {
+			boot.logger.Warn("init library fsnotify watcher failed", zap.Error(err))
+		}
+		if err := boot.backendApp.EnsureComicLibraryWatchRunning(); err != nil && boot.logger != nil {
+			boot.logger.Warn("init comic library fsnotify watcher failed", zap.Error(err))
+		}
+		if err := boot.backendApp.EnsurePhotoLibraryWatchRunning(); err != nil && boot.logger != nil {
+			boot.logger.Warn("init photo library fsnotify watcher failed", zap.Error(err))
+		}
+	}()
 }
 
 func serverListeningReporter() func(string) {

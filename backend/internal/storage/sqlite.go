@@ -64,6 +64,17 @@ func (s *SQLiteStore) Close() error {
 
 // Migrate runs embedded SQL migration files in name order, tracking applied migrations in schema_migrations.
 func (s *SQLiteStore) Migrate(ctx context.Context) error {
+	return s.migrate(ctx, true)
+}
+
+// MigrateForStartup runs pending SQL migrations and skips the full-database
+// foreign_key_check scan when no new migrations were applied (runtime keeps
+// PRAGMA foreign_keys = ON enforced on every connection).
+func (s *SQLiteStore) MigrateForStartup(ctx context.Context) error {
+	return s.migrate(ctx, false)
+}
+
+func (s *SQLiteStore) migrate(ctx context.Context, verifyFKOnNoop bool) error {
 	if _, err := s.db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			name TEXT PRIMARY KEY,
@@ -73,10 +84,27 @@ func (s *SQLiteStore) Migrate(ctx context.Context) error {
 		return err
 	}
 
-	var existingMigrations int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&existingMigrations); err != nil {
+	appliedSet := make(map[string]struct{})
+	appliedRows, err := s.db.QueryContext(ctx, `SELECT name FROM schema_migrations`)
+	if err != nil {
 		return err
 	}
+	for appliedRows.Next() {
+		var name string
+		if err := appliedRows.Scan(&name); err != nil {
+			_ = appliedRows.Close()
+			return err
+		}
+		appliedSet[name] = struct{}{}
+	}
+	if err := appliedRows.Err(); err != nil {
+		_ = appliedRows.Close()
+		return err
+	}
+	if err := appliedRows.Close(); err != nil {
+		return err
+	}
+	existingMigrations := len(appliedSet)
 
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
@@ -87,14 +115,10 @@ func (s *SQLiteStore) Migrate(ctx context.Context) error {
 		return entries[i].Name() < entries[j].Name()
 	})
 
+	appliedNew := 0
 	for _, entry := range entries {
-		var applied string
-		err := s.db.QueryRowContext(ctx, `SELECT name FROM schema_migrations WHERE name = ?`, entry.Name()).Scan(&applied)
-		switch {
-		case err == nil:
+		if _, ok := appliedSet[entry.Name()]; ok {
 			continue
-		case err != nil && err != sql.ErrNoRows:
-			return err
 		}
 
 		statement, err := migrationFiles.ReadFile(filepath.ToSlash(filepath.Join("migrations", entry.Name())))
@@ -132,6 +156,7 @@ func (s *SQLiteStore) Migrate(ctx context.Context) error {
 		if err := tx.Commit(); err != nil {
 			return err
 		}
+		appliedNew++
 	}
 	if err := s.backfillActorNormalizedNames(ctx); err != nil {
 		return fmt.Errorf("backfill normalized actor names: %w", err)
@@ -140,6 +165,9 @@ func (s *SQLiteStore) Migrate(ctx context.Context) error {
 		return fmt.Errorf("backfill normalized actor feedback targets: %w", err)
 	}
 
+	if appliedNew == 0 && !verifyFKOnNoop {
+		return nil
+	}
 	return s.verifyForeignKeyIntegrity(ctx)
 }
 

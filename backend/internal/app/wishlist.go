@@ -23,8 +23,8 @@ func (a *App) startWishlistWorker() {
 	a.wishlistDone = make(chan struct{})
 	go func() { // 独立生命周期持续消费持久队列，不依赖插件或 HTTP 连接。
 		defer close(a.wishlistDone)
-		lastReconcile := time.Time{}
-		lastCleanup := time.Time{}
+		lastReconcile := time.Now().Add(-time.Minute + 15*time.Second)
+		lastCleanup := time.Now()
 		timer := time.NewTicker(2 * time.Second)
 		defer timer.Stop()
 		for {

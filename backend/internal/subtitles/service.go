@@ -85,11 +85,15 @@ func newID() string {
 func New(ctx context.Context, opt Options) *Service {
 	ctx, cancel := context.WithCancel(ctx)
 	s := &Service{opt: opt, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1), active: map[string]context.CancelFunc{}}
-	if err := s.requeueInterruptedJobs(ctx); err != nil {
-		slog.Warn("could not requeue interrupted subtitle tasks", "error", err)
-	}
-	if err := s.reconcileLegacyRestarts(ctx); err != nil {
-		slog.Warn("could not reconcile legacy subtitle restarts", "error", err)
+	if records, err := s.opt.Store.ListSubtitleRecords(ctx, ""); err != nil {
+		slog.Warn("could not load subtitle tasks on startup", "error", err)
+	} else {
+		if err := s.requeueInterruptedRecords(ctx, records); err != nil {
+			slog.Warn("could not requeue interrupted subtitle tasks", "error", err)
+		}
+		if err := s.reconcileLegacyRestartRecords(ctx, records); err != nil {
+			slog.Warn("could not reconcile legacy subtitle restarts", "error", err)
+		}
 	}
 	go s.loop(ctx)
 	return s
@@ -100,10 +104,13 @@ func (s *Service) requeueInterruptedJobs(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, r := range records {
-		if r.Job.State == "running" {
-			r.Job.State = "queued"
-			if err := s.opt.Store.SaveSubtitleRecord(ctx, r); err != nil {
+	return s.requeueInterruptedRecords(ctx, records)
+}
+func (s *Service) requeueInterruptedRecords(ctx context.Context, records []storage.SubtitleRecord) error {
+	for i := range records {
+		if records[i].Job.State == "running" {
+			records[i].Job.State = "queued"
+			if err := s.opt.Store.SaveSubtitleRecord(ctx, records[i]); err != nil {
 				return err
 			}
 		}

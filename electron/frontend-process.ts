@@ -1,6 +1,5 @@
 import { execFile, spawn, type ChildProcessByStdio } from "node:child_process"
 import type { Readable } from "node:stream"
-import { setTimeout as delay } from "node:timers/promises"
 
 type ElectronEnv = Partial<Record<string, string | undefined>>
 
@@ -123,7 +122,7 @@ export async function startFrontend(options: StartFrontendOptions): Promise<Mana
   })
 
   try {
-    await waitForFrontendHealth(baseUrl, fetchImpl, options.timeoutMs ?? 20_000)
+    await waitForFrontendHealth(baseUrl, fetchImpl, options.timeoutMs ?? 20_000, frontendProcess)
   } catch (error) {
     await stopFrontendProcess(frontendProcess)
     throw error
@@ -141,20 +140,68 @@ export function shouldStopFrontendOnQuit(options: { attachedToExistingFrontend: 
   return !options.attachedToExistingFrontend
 }
 
-async function waitForFrontendHealth(baseUrl: string, fetchImpl: typeof fetch, timeoutMs: number): Promise<void> {
+async function waitForFrontendHealth(
+  baseUrl: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+  frontendProcess?: FrontendChildProcess,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs
   let lastError: unknown
-  while (Date.now() < deadline) {
-    try {
-      if (await isFrontendHealthy(baseUrl, fetchImpl)) {
-        return
-      }
-    } catch (error) {
-      lastError = error
-    }
-    await delay(250)
+  let exitedReason: string | undefined
+  let wakeWaiter: (() => void) | undefined
+
+  const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+    exitedReason = `process exited before ready (code=${code ?? "null"}, signal=${signal ?? "null"})`
+    wakeWaiter?.()
   }
-  throw new Error(`Curated frontend did not become ready at ${baseUrl}: ${formatUnknownError(lastError)}`)
+  const onError = (error: Error) => {
+    exitedReason = error.message
+    wakeWaiter?.()
+  }
+  if (frontendProcess) {
+    frontendProcess.once("exit", onExit)
+    frontendProcess.once("error", onError)
+  }
+
+  try {
+    while (Date.now() < deadline) {
+      if (exitedReason) {
+        throw new Error(`Curated frontend failed to start at ${baseUrl}: ${exitedReason}`)
+      }
+      try {
+        if (await isFrontendHealthy(baseUrl, fetchImpl)) {
+          return
+        }
+      } catch (error) {
+        lastError = error
+      }
+      if (exitedReason) {
+        throw new Error(`Curated frontend failed to start at ${baseUrl}: ${exitedReason}`)
+      }
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) break
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          if (wakeWaiter === done) wakeWaiter = undefined
+          resolve()
+        }, Math.min(250, remaining))
+        const done = () => {
+          clearTimeout(timer)
+          if (wakeWaiter === done) wakeWaiter = undefined
+          resolve()
+        }
+        wakeWaiter = done
+      })
+    }
+    throw new Error(`Curated frontend did not become ready at ${baseUrl}: ${formatUnknownError(exitedReason ?? lastError)}`)
+  } finally {
+    if (frontendProcess) {
+      frontendProcess.removeListener("exit", onExit)
+      frontendProcess.removeListener("error", onError)
+    }
+    wakeWaiter = undefined
+  }
 }
 
 async function isFrontendHealthy(baseUrl: string, fetchImpl: typeof fetch): Promise<boolean> {

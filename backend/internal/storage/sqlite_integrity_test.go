@@ -193,3 +193,45 @@ func TestMigrateRejectsAnUnrepairedForeignKeyViolation(t *testing.T) {
 		t.Fatalf("Migrate() error = %q, want violation details", err)
 	}
 }
+
+func TestMigrateForStartupSkipsNoopForeignKeyScanAndAvoidsRedundantBackfill(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "startup-migrate.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	// 首次运行（有新迁移）必须建表并校验外键。
+	if err := store.MigrateForStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.db.Exec(`INSERT INTO actors (name, normalized_name) VALUES ('Alice', 'alice')`); err != nil {
+		t.Fatal(err)
+	}
+
+	// 禁用外键插入一条孤儿行以验证无新迁移的快速启动路径不会做全库 PRAGMA foreign_key_check。
+	if _, err := store.db.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`
+		INSERT INTO playback_progress (movie_id, position_sec, duration_sec, updated_at)
+		VALUES ('noop-skip-check', 1, 2, '2026-07-19T00:00:00Z')
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.MigrateForStartup(ctx); err != nil {
+		t.Fatalf("MigrateForStartup() without new migrations failed: %v", err)
+	}
+	// 完整 Migrate 仍能捕获孤儿违例。
+	if err := store.Migrate(ctx); err == nil {
+		t.Fatal("Migrate() should still detect foreign key violation")
+	}
+}

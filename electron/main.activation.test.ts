@@ -166,6 +166,24 @@ async function startDesktop(savedServer = true) {
   return { app, BrowserWindow }
 }
 
+// 启动优化：已有目标快速连接时不预先弹出连接管理窗，并限定请求头钩子范围。
+describe("Desktop startup fast path", () => {
+  it("avoids creating the connection manager window on fast auto-connect and scopes header hooks", async () => {
+    const { BrowserWindow } = await startDesktop(true)
+    const win = BrowserWindow.getAllWindows()[0]! as unknown as {
+      loadFile: ReturnType<typeof vi.fn>
+      webContents: { session: { webRequest: { onBeforeSendHeaders: ReturnType<typeof vi.fn> } } }
+    }
+    const allConstructed = (BrowserWindow as unknown as { windows: Array<{ loadFile: ReturnType<typeof vi.fn> }> }).windows
+    expect(allConstructed).toHaveLength(1)
+    expect(win.loadFile).not.toHaveBeenCalled()
+    expect(win.webContents.session.webRequest.onBeforeSendHeaders).toHaveBeenCalledWith(
+      { urls: ["http://test.local:8081/*"] },
+      expect.any(Function),
+    )
+  })
+})
+
 // Dock 激活测试覆盖隐藏、最小化、未连接以及退出边界。
 describe("Desktop Dock activation", () => {
   // 重现关闭后隐藏窗口仍计数、旧 activate 不响应的缺陷，并覆盖最小化。

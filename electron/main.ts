@@ -24,7 +24,7 @@ import { checkDesktopUpdate, desktopInfoChannel, desktopUpdateChannel, isTrusted
 
 import { normalizeServerUrl, probeServer, serverSessionPartition, ServerConnectionStore, type SavedServer } from "./server-connections.js"
 
-import { defaultBackendBaseUrl, startBackend, type ManagedBackend } from "./backend-process.js"
+import { defaultBackendBaseUrl, resolveBackendBaseUrl, startBackend, type ManagedBackend } from "./backend-process.js"
 import {
   buildTrayMenuModel,
   shouldMarkCuratedDesktopRequest,
@@ -119,7 +119,7 @@ if (!singleInstanceLock) {
       preferencesStore = new DesktopPreferencesStore(app.getPath("userData"))
       runningPreferences = preferencesStore.read()
       networkSession = session.fromPartition("curated-connection-probes")
-      await networkSession.setProxy(proxyConfiguration(runningPreferences))
+      const proxyReady = networkSession.setProxy(proxyConfiguration(runningPreferences))
       nativePlayback = installDesktopPlayback({ directory: __dirname, appPath: app.getAppPath(),
         userData: app.getPath("userData"), packaged: app.isPackaged, focusMain: () => { if (!isQuitting) showMainWindow() },
         current: () => !isQuitting && !playbackTransitioning && mainWindow && !mainWindow.isDestroyed() && currentServerUrl && rendererBaseUrl
@@ -127,12 +127,31 @@ if (!singleInstanceLock) {
       registerDesktopIpc()
       createAppTray()
       installApplicationMenu()
+      let slowStartupTimer: ReturnType<typeof setTimeout> | undefined
       try {
         serverStore = new ServerConnectionStore(path.join(app.getPath("userData"), "servers.json"))
-        showConnections()
+        const initialServers = serverStore.snapshot()
+        const explicitUrl = process.env.CURATED_ELECTRON_BACKEND_URL || process.env.CURATED_BACKEND_URL
+        const localSeedNeeded = desktopInfo.distribution === "desktop" && process.platform === "win32" &&
+          process.argv.includes("--curated-connect-local") && initialServers.servers.length === 0
+        const hasStartupTarget = Boolean(
+          initialServers.servers.find(s => s.id === initialServers.lastServerId) ||
+          explicitUrl ||
+          (app.isPackaged && desktopInfo.distribution === "legacy" && initialServers.servers.length === 0),
+        )
+        // 已有连接目标时避免启动即弹出连接窗口产生闪烁；仅无目标、慢连接或失败时展示。
+        if (!hasStartupTarget && !localSeedNeeded) {
+          showConnections()
+        } else {
+          slowStartupTimer = setTimeout(() => {
+            if (!isQuitting && !mainWindow && !connectionWindow) {
+              showConnections()
+            }
+          }, 800)
+        }
+        await proxyReady
         // Full only seeds an empty connection profile, using Server's actual bind address.
-        if (desktopInfo.distribution === "desktop" && process.platform === "win32" &&
-            process.argv.includes("--curated-connect-local") && serverStore.snapshot().servers.length === 0) {
+        if (localSeedNeeded) {
           for (let attempt = 0; attempt < 20; attempt++) {
             try {
               const hint = JSON.parse(readFileSync(path.join(process.env.LOCALAPPDATA || "", "Curated", "server-connection.json"), "utf8"))
@@ -150,25 +169,33 @@ if (!singleInstanceLock) {
         }
         const state = serverStore.snapshot()
         const last = state.servers.find(s => s.id === state.lastServerId)
-        const explicitUrl = process.env.CURATED_ELECTRON_BACKEND_URL || process.env.CURATED_BACKEND_URL
         const useLegacyLocal = app.isPackaged && desktopInfo.distribution === "legacy" && !explicitUrl && (last?.url === defaultBackendBaseUrl(app.isPackaged) || state.servers.length === 0)
         if (!useLegacyLocal && (last || explicitUrl)) {
           const target = last ?? serverStore.save({ name: "Curated Server", url: normalizeServerUrl(explicitUrl) })
           await connectServer(target, false)
         } else if (useLegacyLocal) {
           connecting = true
-          managedBackend = await startBackend({ appPath: app.getAppPath(), env: process.env, isPackaged: app.isPackaged })
-          if (shouldStartDevFrontend({ isPackaged: app.isPackaged })) {
-            managedFrontend = await startFrontend({ appPath: app.getAppPath(), backendBaseUrl: managedBackend.baseUrl, env: process.env })
-          }
+          const backendBaseUrl = resolveBackendBaseUrl(process.env, app.isPackaged)
+          const [backend, frontend] = await Promise.all([
+            startBackend({ appPath: app.getAppPath(), baseUrl: backendBaseUrl, env: process.env, isPackaged: app.isPackaged }),
+            shouldStartDevFrontend({ isPackaged: app.isPackaged })
+              ? startFrontend({ appPath: app.getAppPath(), backendBaseUrl, env: process.env })
+              : Promise.resolve(undefined),
+          ])
+          managedBackend = backend
+          managedFrontend = frontend
           const local = last ?? serverStore.save({ name: "本机服务器", url: managedBackend.baseUrl })
           connecting = false
           await connectServer(local, false)
+        } else {
+          showConnections()
         }
       } catch (error) {
         connecting = false
         connectionError = error instanceof Error ? error.message : "连接失败，请重试。"
         showConnections()
+      } finally {
+        clearTimeout(slowStartupTimer)
       }
     })
     .catch((error: unknown) => {
@@ -291,15 +318,19 @@ function createMainWindow(
 }
 
 function installDesktopClientMarker(window: BrowserWindow, backendBaseUrl: string): void {
-  window.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
-    if (!shouldMarkCuratedDesktopRequest(details.url, backendBaseUrl)) {
-      callback({ requestHeaders: details.requestHeaders })
-      return
-    }
-    callback({
-      requestHeaders: withCuratedDesktopRequestHeaders(details.requestHeaders, desktopInfo.version),
-    })
-  })
+  const origin = new URL(backendBaseUrl).origin
+  window.webContents.session.webRequest.onBeforeSendHeaders(
+    { urls: [`${origin}/*`] },
+    (details, callback) => {
+      if (!shouldMarkCuratedDesktopRequest(details.url, backendBaseUrl)) {
+        callback({ requestHeaders: details.requestHeaders })
+        return
+      }
+      callback({
+        requestHeaders: withCuratedDesktopRequestHeaders(details.requestHeaders, desktopInfo.version),
+      })
+    },
+  )
 }
 
 function createAppTray(): void {
@@ -699,6 +730,8 @@ async function connectServer(target: SavedServer, confirm: boolean): Promise<voi
     const selectedPartition = hasServerIdentityChanged(target.serverId, info.serverId, target.url)
       ? connectionPartition({ url: target.url, serverId: info.serverId, name: target.name })
       : target.partition ?? serverSessionPartition(target.url)
+    const partitionSession = session.fromPartition(selectedPartition)
+    const proxyPromise = partitionSession.setProxy(proxyConfiguration(runningPreferences))
     // 日常测试复用一次构建的页面；开发热更新与远端服务器仍走原有选择逻辑。
     if (shouldUsePrebuiltFrontend({ backendBaseUrl: target.url, isPackaged: app.isPackaged }) && !prebuiltFrontend) {
       prebuiltFrontend = await startPrebuiltFrontend({
@@ -712,9 +745,9 @@ async function connectServer(target: SavedServer, confirm: boolean): Promise<voi
       : target.url === managedBackend?.baseUrl && managedFrontend
       ? managedFrontend.baseUrl
       : await resolveRendererBaseUrl({ backendBaseUrl: target.url, isPackaged: app.isPackaged, env: process.env, fetchImpl: desktopFetch })
-    candidate = createMainWindow(renderer, appIconPath, target.url, selectedPartition)
-    await candidate.webContents.session.setProxy(proxyConfiguration(runningPreferences))
+    await proxyPromise
     controller.signal.throwIfAborted()
+    candidate = createMainWindow(renderer, appIconPath, target.url, selectedPartition)
     const pending = candidate
     abortCandidate = () => { if (!pending.isDestroyed()) pending.destroy() }
     controller.signal.addEventListener("abort", abortCandidate, { once: true })

@@ -2,7 +2,6 @@ import { spawn, type ChildProcessByStdio } from "node:child_process"
 import { existsSync } from "node:fs"
 import path from "node:path"
 import type { Readable } from "node:stream"
-import { setTimeout as delay } from "node:timers/promises"
 
 type ElectronEnv = Partial<Record<string, string | undefined>>
 
@@ -82,6 +81,19 @@ export function resolveBackendLaunchPlan(options: BackendLaunchPlanOptions): Bac
   }
 }
 
+export function isBackendListeningEvent(line: string): boolean {
+  const trimmed = line.trim()
+  if (!trimmed.startsWith("{")) {
+    return false
+  }
+  try {
+    const parsed = JSON.parse(trimmed) as { kind?: unknown; type?: unknown }
+    return parsed?.kind === "event" && parsed?.type === "server.listening"
+  } catch {
+    return false
+  }
+}
+
 export async function startBackend(options: StartBackendOptions): Promise<ManagedBackend> {
   const fetchImpl = options.fetchImpl ?? fetch
   const baseUrl = options.baseUrl ?? resolveBackendBaseUrl(options.env, options.isPackaged)
@@ -106,15 +118,34 @@ export async function startBackend(options: StartBackendOptions): Promise<Manage
     windowsHide: true,
   })
 
+  let readyHintNotified = false
+  let notifyReadyHint: (() => void) | undefined
+  let stdoutLineBuffer = ""
   backendProcess.stdout.on("data", (chunk: Buffer) => {
-    process.stdout.write(`[curated-backend] ${chunk.toString()}`)
+    const text = chunk.toString()
+    process.stdout.write(`[curated-backend] ${text}`)
+    if (!readyHintNotified) {
+      stdoutLineBuffer += text
+      const lines = stdoutLineBuffer.split(/\r?\n/)
+      stdoutLineBuffer = lines.pop() ?? ""
+      if (lines.some(isBackendListeningEvent)) {
+        readyHintNotified = true
+        notifyReadyHint?.()
+      }
+    }
   })
   backendProcess.stderr.on("data", (chunk: Buffer) => {
     process.stderr.write(`[curated-backend] ${chunk.toString()}`)
   })
 
   try {
-    await waitForBackendHealth(baseUrl, fetchImpl, options.timeoutMs ?? 15_000)
+    await waitForBackendHealth(baseUrl, fetchImpl, options.timeoutMs ?? 15_000, {
+      process: backendProcess,
+      registerReadyHint: (cb) => {
+        notifyReadyHint = cb
+        if (readyHintNotified) cb()
+      },
+    })
   } catch (error) {
     await stopBackendProcess(backendProcess)
     throw error
@@ -128,20 +159,74 @@ export async function startBackend(options: StartBackendOptions): Promise<Manage
   }
 }
 
-async function waitForBackendHealth(baseUrl: string, fetchImpl: typeof fetch, timeoutMs: number): Promise<void> {
+async function waitForBackendHealth(
+  baseUrl: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+  hooks?: {
+    process: BackendChildProcess
+    registerReadyHint: (cb: () => void) => void
+  },
+): Promise<void> {
   const deadline = Date.now() + timeoutMs
   let lastError: unknown
-  while (Date.now() < deadline) {
-    try {
-      if (await isBackendHealthy(baseUrl, fetchImpl)) {
-        return
-      }
-    } catch (error) {
-      lastError = error
-    }
-    await delay(250)
+  let exitedReason: string | undefined
+  let wakeWaiter: (() => void) | undefined
+
+  const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+    exitedReason = `process exited before ready (code=${code ?? "null"}, signal=${signal ?? "null"})`
+    wakeWaiter?.()
   }
-  throw new Error(`Curated backend did not become ready at ${baseUrl}: ${formatUnknownError(lastError)}`)
+  const onError = (error: Error) => {
+    exitedReason = error.message
+    wakeWaiter?.()
+  }
+  if (hooks) {
+    hooks.process.once("exit", onExit)
+    hooks.process.once("error", onError)
+    hooks.registerReadyHint(() => {
+      wakeWaiter?.()
+    })
+  }
+
+  try {
+    while (Date.now() < deadline) {
+      if (exitedReason) {
+        throw new Error(`Curated backend failed to start at ${baseUrl}: ${exitedReason}`)
+      }
+      try {
+        if (await isBackendHealthy(baseUrl, fetchImpl)) {
+          return
+        }
+      } catch (error) {
+        lastError = error
+      }
+      if (exitedReason) {
+        throw new Error(`Curated backend failed to start at ${baseUrl}: ${exitedReason}`)
+      }
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) break
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          if (wakeWaiter === done) wakeWaiter = undefined
+          resolve()
+        }, Math.min(250, remaining))
+        const done = () => {
+          clearTimeout(timer)
+          if (wakeWaiter === done) wakeWaiter = undefined
+          resolve()
+        }
+        wakeWaiter = done
+      })
+    }
+    throw new Error(`Curated backend did not become ready at ${baseUrl}: ${formatUnknownError(exitedReason ?? lastError)}`)
+  } finally {
+    if (hooks) {
+      hooks.process.removeListener("exit", onExit)
+      hooks.process.removeListener("error", onError)
+    }
+    wakeWaiter = undefined
+  }
 }
 
 async function isBackendHealthy(baseUrl: string, fetchImpl: typeof fetch): Promise<boolean> {

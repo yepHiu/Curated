@@ -93,22 +93,26 @@ func (s *SQLiteStore) ResolveActorCanonicalName(ctx context.Context, rawName str
 }
 
 func (s *SQLiteStore) backfillActorNormalizedNames(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name FROM actors ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, COALESCE(normalized_name, '') FROM actors ORDER BY id`)
 	if err != nil {
 		return err
 	}
-	type actorNameRow struct {
-		id   int64
-		name string
+	type actorNameUpdate struct {
+		id         int64
+		normalized string
 	}
-	items := make([]actorNameRow, 0)
+	updates := make([]actorNameUpdate, 0)
 	for rows.Next() {
-		var item actorNameRow
-		if err := rows.Scan(&item.id, &item.name); err != nil {
+		var id int64
+		var name, currentNormalized string
+		if err := rows.Scan(&id, &name, &currentNormalized); err != nil {
 			_ = rows.Close()
 			return err
 		}
-		items = append(items, item)
+		normalized := NormalizeActorIdentity(name)
+		if normalized != currentNormalized {
+			updates = append(updates, actorNameUpdate{id: id, normalized: normalized})
+		}
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
@@ -117,16 +121,19 @@ func (s *SQLiteStore) backfillActorNormalizedNames(ctx context.Context) error {
 	if err := rows.Close(); err != nil {
 		return err
 	}
+	if len(updates) == 0 {
+		return nil
+	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, item := range items {
+	for _, item := range updates {
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE actors SET normalized_name = ? WHERE id = ?`,
-			NormalizeActorIdentity(item.name), item.id,
+			item.normalized, item.id,
 		); err != nil {
 			return err
 		}
@@ -136,7 +143,7 @@ func (s *SQLiteStore) backfillActorNormalizedNames(ctx context.Context) error {
 
 func (s *SQLiteStore) backfillActorFeedbackNormalizedTargets(ctx context.Context) error {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, target_value
+		SELECT id, target_value, COALESCE(normalized_target, '')
 		FROM homepage_recommendation_feedback
 		WHERE action = 'less' AND target_type = 'actor'
 		ORDER BY updated_at DESC, created_at DESC, id ASC`)
@@ -144,13 +151,14 @@ func (s *SQLiteStore) backfillActorFeedbackNormalizedTargets(ctx context.Context
 		return err
 	}
 	type feedbackTargetRow struct {
-		id     string
-		target string
+		id                string
+		target            string
+		currentNormalized string
 	}
 	items := make([]feedbackTargetRow, 0)
 	for rows.Next() {
 		var item feedbackTargetRow
-		if err := rows.Scan(&item.id, &item.target); err != nil {
+		if err := rows.Scan(&item.id, &item.target, &item.currentNormalized); err != nil {
 			_ = rows.Close()
 			return err
 		}
@@ -164,13 +172,8 @@ func (s *SQLiteStore) backfillActorFeedbackNormalizedTargets(ctx context.Context
 		return err
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 	seen := make(map[string]string, len(items))
-	keepNormalized := make(map[string]string, len(items))
+	updateNormalized := make(map[string]string)
 	duplicateIDs := make([]string, 0)
 	for _, item := range items {
 		normalized := NormalizeActorIdentity(item.target)
@@ -182,15 +185,26 @@ func (s *SQLiteStore) backfillActorFeedbackNormalizedTargets(ctx context.Context
 			continue
 		}
 		seen[normalized] = item.id
-		keepNormalized[item.id] = normalized
+		if item.currentNormalized != normalized {
+			updateNormalized[item.id] = normalized
+		}
 	}
+	if len(duplicateIDs) == 0 && len(updateNormalized) == 0 {
+		return nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
 	for _, id := range duplicateIDs {
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM homepage_recommendation_feedback WHERE id = ?`, id); err != nil {
 			return err
 		}
 	}
-	for id, normalized := range keepNormalized {
+	for id, normalized := range updateNormalized {
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE homepage_recommendation_feedback
 			SET normalized_target = ?

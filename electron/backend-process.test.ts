@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   defaultBackendBaseUrl,
+  isBackendListeningEvent,
   isCuratedHealthPayload,
   resolveBackendBaseUrl,
   resolveBackendLaunchPlan,
@@ -78,5 +79,11 @@ describe("Electron backend launch planning", () => {
     expect(isCuratedHealthPayload({ name: "curated-dev" })).toBe(true)
     expect(isCuratedHealthPayload({ name: "other-service" })).toBe(false)
     expect(isCuratedHealthPayload({})).toBe(false)
+  })
+
+  it("recognizes server.listening JSON events emitted by the backend", () => {
+    expect(isBackendListeningEvent('{"kind":"event","type":"server.listening","payload":{"addr":"127.0.0.1:8080"}}')).toBe(true)
+    expect(isBackendListeningEvent('{"kind":"log","msg":"boot"}')).toBe(false)
+    expect(isBackendListeningEvent("not json")).toBe(false)
   })
 })
