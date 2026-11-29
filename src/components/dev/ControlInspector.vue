@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { Button } from "@/components/ui/button"
-import { controlAt, cssPixels, elementName, innerAt } from "./control-measurement"
+import { controlAt, controlSelector, cssPixels, elementName, innerAt } from "./control-measurement"
 
 const props = defineProps<{ page: string; showTrigger: boolean }>()
 const active = defineModel<boolean>("active", { required: true })
@@ -100,10 +100,22 @@ function select(element: Element | null) {
 }
 
 async function copy() {
+  measure()
   const selected = target.value
-  const text = [name.value + " · " + size.value, t("inspector.padding") + " " + padding.value,
-    t("inspector.border") + " " + border.value, t("inspector.font") + " " + font.value].join("\n")
+  if (!selected) return
   try {
+    const attributes = ["id", "name"].flatMap(key => {
+      const value = selected.getAttribute(key)
+      return value === null ? [] : [key + "=" + JSON.stringify(value)]
+    })
+    const text = [
+      name.value + " · " + size.value,
+      "<" + [selected.localName, ...attributes].join(" ") + ">",
+      "CSS: " + controlSelector(selected),
+      t("inspector.padding") + " " + padding.value,
+      t("inspector.border") + " " + border.value,
+      t("inspector.font") + " " + font.value,
+    ].join("\n")
     await navigator.clipboard.writeText(text)
     if (selected === target.value) feedback.value = t("inspector.copied")
   } catch {

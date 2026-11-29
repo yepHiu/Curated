@@ -31,6 +31,33 @@ export function elementName(element: Element) {
   return name.trim().replace(/\s+/g, " ").slice(0, 80) || element.localName
 }
 
+// Generate the locator only when copying. Scope repeated controls to their
+// ancestors, adding a sibling position only when the attribute is ambiguous.
+export function controlSelector(element: Element) {
+  const doc = element.ownerDocument
+  let path = ""
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    let segment = CSS.escape(node.localName)
+    if (node.id) segment = "#" + CSS.escape(node.id)
+    else {
+      for (const key of ["data-testid", "name", "aria-label", "data-slot"]) {
+        const value = node.getAttribute(key)
+        if (value) {
+          segment += `[${key}="${CSS.escape(value)}"]`
+          break
+        }
+      }
+    }
+    const siblings = node.parentElement?.children
+    if (siblings && Array.from(siblings).some(other => other !== node && other.matches(segment))) {
+      segment += `:nth-child(${Array.from(siblings).indexOf(node) + 1})`
+    }
+    path = path ? segment + " > " + path : segment
+    if (doc.querySelectorAll(path).length === 1) break
+  }
+  return path
+}
+
 export function cssPixels(value: number) {
   return Number(value.toFixed(2))
 }
