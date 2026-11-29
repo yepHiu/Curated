@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { devRemoteSimulation } from "@/lib/dev-remote-simulation"
 
+const triggerClass = "pointer-events-auto select-none rounded-md border border-border bg-background px-2 py-1 font-mono text-[0.65rem] font-bold tracking-widest text-muted-foreground uppercase shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 const isDev = import.meta.env.DEV
 const emit = defineEmits<{
   showDebugTools: []
+  inspect: []
 }>()
 </script>
 
@@ -21,13 +23,22 @@ const emit = defineEmits<{
     </span>
     <button
       type="button"
-      class="pointer-events-auto select-none rounded-md border border-border bg-background px-2 py-1 font-mono text-[0.65rem] font-bold tracking-widest text-muted-foreground uppercase shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      :class="triggerClass"
       data-dev-debug-trigger
       aria-label="Open debug tools"
       aria-haspopup="dialog"
       @click="emit('showDebugTools')"
     >
       debug{{ devRemoteSimulation ? " · remote" : "" }}
+    </button>
+    <button
+      type="button"
+      :class="triggerClass"
+      aria-keyshortcuts="Alt+Shift+M"
+      :title="$t('inspector.measure') + ' · Alt ⇧ M'"
+      @click="emit('inspect')"
+    >
+      {{ $t("inspector.measure") }}
     </button>
   </div>
 </template>

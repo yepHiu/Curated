@@ -6,7 +6,6 @@ import { useDevPerformanceMonitor } from "@/composables/use-dev-performance-moni
 
 import DevDebugDialog from "./DevDebugDialog.vue"
 
-const emit = defineEmits<{ inspect: [] }>()
 const debugOpen = defineModel<boolean>("debugOpen", { default: false })
 const debugTab = ref("actions")
 const monitor = useDevPerformanceMonitor()
@@ -49,7 +48,7 @@ const recentRequests = computed(() => monitor.requestSnapshot.value.recentReques
 </script>
 
 <template>
-  <DevDebugDialog v-model:open="debugOpen" v-model:tab="debugTab" @inspect="emit('inspect')">
+  <DevDebugDialog v-model:open="debugOpen" v-model:tab="debugTab">
     <template #performance>
       <section
         class="overflow-hidden rounded-xl border border-border bg-card"

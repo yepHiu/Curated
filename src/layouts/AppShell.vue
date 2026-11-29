@@ -1072,7 +1072,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     <TagOrganizationDialog />
     <SubtitleJobDialog v-if="subtitleJobs.movie.value && subtitleJobs.dialogOpen.value" v-model:open="subtitleJobs.dialogOpen.value" :movie="subtitleJobs.movie.value" :initial-file-id="subtitleJobs.fileId.value" />
     <ScanProgressDock />
-    <DevDebugTools v-if="isDev" v-model:debug-open="debugOpen" @inspect="inspecting = true" />
+    <DevDebugTools v-if="isDev" v-model:debug-open="debugOpen" />
     <Inspector v-if="Inspector" v-model:active="inspecting" :show-trigger="!isDev" :page="route.fullPath" @start="debugOpen = false" />
 
     <Teleport to="body">
@@ -1107,7 +1107,9 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
     <DevEnvironmentBadge
       v-if="isDev"
+      v-show="!inspecting"
       @show-debug-tools="debugOpen = true"
+      @inspect="inspecting = true"
     />
   </div>
 </template>

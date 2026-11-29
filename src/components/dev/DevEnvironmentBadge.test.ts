@@ -2,22 +2,33 @@ import { mount } from "@vue/test-utils"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import DevEnvironmentBadge from "./DevEnvironmentBadge.vue"
 
+function renderBadge() {
+  return mount(DevEnvironmentBadge, { global: { mocks: { $t: (key: string) => key } } })
+}
+
 afterEach(() => vi.unstubAllEnvs())
 
 describe("DevEnvironmentBadge", () => {
   it("does not show developer entries in production", () => {
     vi.stubEnv("DEV", false)
-    expect(mount(DevEnvironmentBadge).find("button").exists()).toBe(false)
+    expect(renderBadge().find("button").exists()).toBe(false)
   })
 
   it("opens debug tools", async () => {
-    const wrapper = mount(DevEnvironmentBadge)
+    const wrapper = renderBadge()
     await wrapper.get('[aria-label="Open debug tools"]').trigger("click")
     expect(wrapper.emitted("showDebugTools")).toHaveLength(1)
   })
 
+  it("opens the inspector directly beside debug", async () => {
+    const wrapper = renderBadge()
+    await wrapper.get("[data-dev-debug-trigger] + button").trigger("click")
+    expect(wrapper.emitted("inspect")).toHaveLength(1)
+    expect(wrapper.emitted("showDebugTools")).toBeUndefined()
+  })
+
   it("keeps the dev watermark without a separate perf entry", () => {
-    const wrapper = mount(DevEnvironmentBadge)
+    const wrapper = renderBadge()
 
     expect(wrapper.text()).toContain("dev")
     expect(wrapper.text()).not.toContain("perf")
