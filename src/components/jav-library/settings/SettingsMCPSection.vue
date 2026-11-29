@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
             class="grid grid-cols-1 gap-3 sm:grid-cols-2"
             data-ai-mcp-write-guardrails
           >
-            <Field orientation="horizontal" class="min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4">
+            <Field orientation="horizontal" class="min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 px-4 py-1.5">
               <SettingsHint :text="t('aiSettings.mcp.maxWritesPerMinuteHint')">
                 <FieldLabel for="ai-mcp-max-writes-minute">{{ t('aiSettings.mcp.maxWritesPerMinute') }}</FieldLabel>
               </SettingsHint>
@@ -258,14 +258,14 @@ onBeforeUnmount(() => {
                 type="number"
                 min="1"
                 max="600"
-                class="w-24 text-right"
+                class="h-8 min-h-8 w-24 py-1 text-right"
                 :disabled="busy || !cfg.canManage"
                 data-ai-mcp-max-writes-minute
                 @blur="commitWritesPerMinute"
                 @keydown.enter.prevent="commitWritesPerMinute"
               />
             </Field>
-            <Field orientation="horizontal" class="min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4">
+            <Field orientation="horizontal" class="min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 px-4 py-1.5">
               <SettingsHint :text="t('aiSettings.mcp.maxWritesPerBatchHint')">
                 <FieldLabel for="ai-mcp-max-writes-batch">{{ t('aiSettings.mcp.maxWritesPerBatch') }}</FieldLabel>
               </SettingsHint>
@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
                 type="number"
                 min="1"
                 max="2000"
-                class="w-24 text-right"
+                class="h-8 min-h-8 w-24 py-1 text-right"
                 :disabled="busy || !cfg.canManage"
                 data-ai-mcp-max-writes-batch
                 @blur="commitWritesPerBatch"
