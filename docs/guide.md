@@ -23,6 +23,18 @@
 
 工具默认只监听 loopback，拒绝其他 Host 和跨来源请求。内部接口为 `GET /api/atlas/status`、`GET /api/atlas/snapshot`、`POST /api/atlas/scan`（需要 `X-Code-Atlas: 1`）、`GET /api/atlas/export`，不属于产品 Go API。代码不会接收任意仓库路径或写入业务数据。设计与验证见 [代码地形图记录](plan/2026-10-17-code-atlas.md)。
 
+## 用 MCP 查询与整理资料库
+
+运行包含这些工具的 Curated Server，在本机「设置 → AI → MCP 服务」开启 MCP，复制客户端配置并连接。已连接的客户端可重新连接以刷新工具列表。以下查询只需读取权限。
+
+| 可以直接问客户端 | 调用方式 |
+| --- | --- |
+| 从我的「周末短片」里挑三部 | 用 `list_saved_views` 找到视图 ID，再用 `run_saved_view` 查询片单 |
+| 哪些影片的题材整理失败了？ | `get_topic_organization_status` 传入 `{"includeIssues":true}` |
+| 我还有半小时，能接着看完哪一段？ | `list_resume_candidates` 传入 `{"maxRemainingMinutes":30}`。剩余时间按单个分片计算 |
+| 哪些影片缺封面？ | `list_metadata_gaps` 传入 `{"field":"cover"}`。它检查数据库里登记的封面信息 |
+| 给选中的影片加「悬疑」，哪些会变？ | `preview_movie_topic_changes` 传入真实 `movieIds` 和 `addTopics: ["悬疑"]`。结果按影片列出变化，实际编辑可使用已有的快照写入工具 |
+
 ## AI subtitle recognition and translation
 
 源码已集成字幕生成与播放，需重新构建并重启 Server；原生字幕控制还需更新 Desktop。当前未发布安装包。

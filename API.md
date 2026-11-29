@@ -2610,7 +2610,17 @@ audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessi
 | GET | `/api/ai/mcp/snapshots/{batchId}` | 返回 `MCPSnapshotBatchDetailDTO`，含该批次全部有序行级前后快照（`before`/`after` Diff） |
 | POST | `/api/ai/mcp/snapshots/{batchId}/revert` | 仅本机直连；Body `{mode?:"batch"|"to_before", force?:bool}`，按 `id DESC` 事务热回滚整批或回退至该批次之前；默认检测人工事后修改并跳过冲突项，返回 `MCPSnapshotRevertResultDTO` |
 | POST | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | 仅本机直连；Body `{force?:bool}`，事务热回滚单条快照记录 |
-| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0）；跳过浏览器 Cookie PIN 锁，改由端点强制四重校验：直接本机回环（拒绝 `Forwarded`/`X-Forwarded-*`）+ 拒绝非空浏览器 `Origin` + `mcp.enabled=true` + `Authorization: Bearer <token>`；`writeEnabled=false` 时仅暴露 20 个只读工具，`writeEnabled=true` 时额外开放 13 个自动快照保护的非破坏性 SQLite 写入工具（影片个人数据/评论、题材/视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置）；全部调用经 `core.Gateway` 脱敏投影、读写分别限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
+| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0）；跳过浏览器 Cookie PIN 锁，改由端点强制四重校验：直接本机回环（拒绝 `Forwarded`/`X-Forwarded-*`）+ 拒绝非空浏览器 `Origin` + `mcp.enabled=true` + `Authorization: Bearer <token>`；`writeEnabled=false` 时开放当前注册的只读工具（完整目录 25 个），`writeEnabled=true` 时额外开放 13 个自动快照保护的非破坏性 SQLite 写入工具（影片个人数据/评论、题材/视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置）；全部调用经 `core.Gateway` 脱敏投影、读写分别限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
+
+新增只读工具均通过 `tools/call` 调用。列表参数 `limit` 默认 20，上限 50，`offset` 从 0 开始。结果中的 `nextCursor` 为下一页的十进制偏移量。
+
+| 工具 | 参数 | 返回 |
+| --- | --- | --- |
+| `run_saved_view` | `viewId`、分页 | 视图筛选和排序后的影片、总数 |
+| `get_topic_organization_status` | `includeIssues` 默认 false、分页 | 整理统计，可附待处理影片与原因码 |
+| `list_resume_candidates` | 可选 `maxRemainingMinutes`、分页 | 各未完成分片的进度和 `remainingSec`，未知时为 null。指定分钟数时仅包含已知时长 |
+| `list_metadata_gaps` | `field` 可为 `all`、`cover`、`summary`，支持分页 | 匹配影片总数、每部影片的缺失字段 |
+| `preview_movie_topic_changes` | `movieIds`（1–50 个）及 `setTopics`、`addTopics`、`removeTopics` 中的操作 | 去重后会变化、已符合与未找到的影片数量及 ID。显式 `setTopics: []` 可预览清空用户标签 |
 
 #### `POST /api/ai/provider/test`（连通性）
 
