@@ -21,6 +21,7 @@ const MOCK_READ_TOOLS: MCPToolSummary[] = [
   { name: "get_watch_history", description: "Recent playback history rows.", permission: "read" },
   { name: "search_curated_frames", description: "Search curated stills by query, actor, or tag.", permission: "read" },
   { name: "get_curated_frames_stats", description: "Total curated frame count.", permission: "read" },
+  { name: "run_saved_view", description: "Execute a saved library view with its filters and ordering.", permission: "read" },
   { name: "list_saved_views", description: "List saved library filter views.", permission: "read" },
   { name: "search_wishlist", description: "Search wishlist items by status and query.", permission: "read" },
   { name: "list_topics", description: "List curated topics and movie counts.", permission: "read" },
