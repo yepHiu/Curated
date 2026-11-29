@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { provide, computed, nextTick, onMounted, onBeforeUnmount, ref } from "vue"
+import { provide, computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef } from "vue"
 import { useI18n } from "vue-i18n"
 import { useElementSize } from "@vueuse/core"
 import { Camera, Film, Info, Loader2, Maximize2, Minimize2, Monitor, Repeat2, SkipBack, SkipForward, X } from "lucide-vue-next"
@@ -25,7 +25,8 @@ import type { DesktopPlaybackCommand, DesktopPlaybackSnapshot } from "../../elec
 import { nativeMessages, type NativeMessage } from "../native-player-prototype/messages"
 
 const bridge = window.curatedPlayer
-const snapshot = ref<DesktopPlaybackSnapshot>()
+const snapshot = shallowRef<DesktopPlaybackSnapshot>()
+const positionSec = ref(0)
 const macChrome = computed(() => bridge?.windowChrome === "macos" && !snapshot.value?.fullscreen)
 const { display: subtitleDisplay, error: subtitleError, update: updateSubtitles } = useNativeSubtitles(bridge, snapshot, receive)
 const busy = ref(false)
@@ -63,7 +64,7 @@ const playing = computed(() => state.value?.status === "playing")
 const active = computed(() => state.value?.status === "playing" || state.value?.status === "paused")
 const bufferedAheadStyle = computed(() => {
   const total = state.value?.durationSec ?? 0
-  const position = state.value?.positionSec ?? 0
+  const position = positionSec.value
   const cached = state.value?.diagnostics?.cacheDurationSec ?? 0
   if (!active.value || !Number.isFinite(total) || total <= 0 || !Number.isFinite(position) || !Number.isFinite(cached) || cached <= 0) return undefined
   // 缓存终点基于引擎时钟，不能跟随拖动预览移动；只显示已播放色块前方的部分。
@@ -86,10 +87,29 @@ const nativeVolume = useNativeVolume(bridge, snapshot, receive, () => { error.va
 function receive(next: DesktopPlaybackSnapshot) {
   if (snapshot.value && snapshot.value.revision > next.revision) return
   const previous = snapshot.value
+  if (previous && positionTick(previous, next)) {
+    positionSec.value = next.state.positionSec
+    previous.state.positionSec = next.state.positionSec
+    previous.revision = next.revision
+    return
+  }
   snapshot.value = next
+  positionSec.value = next.state.positionSec
   locale.value = lang.value
   document.documentElement.lang = lang.value
   if (previous?.sessionId !== next.sessionId) { error.value = ""; infoFeedback.value = ""; immersive.revealChrome() }
+}
+/** 只有播放时间变化时不替换快照，避免整页计算跟着每一帧重跑。 */
+function positionTick(previous: DesktopPlaybackSnapshot, next: DesktopPlaybackSnapshot): boolean {
+  if (previous.sessionId !== next.sessionId || previous.fullscreen !== next.fullscreen || previous.maximized !== next.maximized) return false
+  if (previous.autoAdvance !== next.autoAdvance || previous.locale !== next.locale || previous.movie?.id !== next.movie?.id) return false
+  if (previous.queue.length !== next.queue.length || previous.queue.some((id, index) => id !== next.queue[index])) return false
+  const current = previous.state
+  const incoming = next.state
+  return current.status === incoming.status && current.fileId === incoming.fileId && current.movieId === incoming.movieId
+    && current.durationSec === incoming.durationSec && current.volume === incoming.volume && current.speed === incoming.speed
+    && current.error === incoming.error && current.progressError === incoming.progressError && current.codec === incoming.codec
+    && JSON.stringify(current.diagnostics) === JSON.stringify(incoming.diagnostics)
 }
 function closeDiagnostics() {
   diagnostics.value = false
@@ -126,7 +146,7 @@ async function toggle() {
   immersive.revealChrome()
 }
 async function seek(delta: number) {
-  await command({ action: "seek", value: Math.max(0, Math.min(state.value?.durationSec ?? 0, (state.value?.positionSec ?? 0) + delta)) })
+  await command({ action: "seek", value: Math.max(0, Math.min(state.value?.durationSec ?? 0, positionSec.value + delta)) })
   immersive.showSeekFeedback(delta)
 }
 async function mute() {
@@ -233,10 +253,10 @@ onBeforeUnmount(() => {
     </Dialog>
     <footer ref="footer" class="absolute inset-x-0 bottom-0 flex flex-col gap-3 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-4 pt-12 transition-opacity sm:p-5 sm:pt-12" :class="chromeShown ? 'opacity-100' : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'">
       <Alert v-if="error || state?.error || state?.progressError" variant="destructive"><AlertTitle>{{ error || state?.error || t('saveFailed') }}</AlertTitle></Alert>
-      <div class="flex items-center justify-between gap-3 text-sm text-white/80 tabular-nums"><span>{{ time(draft ?? state?.positionSec ?? 0) }} / {{ time(state?.durationSec ?? 0) }}</span><span class="max-w-[55%] truncate">{{ currentFile?.fileName }}</span></div>
+      <div class="flex items-center justify-between gap-3 text-sm text-white/80 tabular-nums"><span>{{ time(draft ?? positionSec) }} / {{ time(state?.durationSec ?? 0) }}</span><span class="max-w-[55%] truncate">{{ currentFile?.fileName }}</span></div>
       <div ref="playbackControls" class="flex flex-col gap-3">
         <div class="relative">
-          <Slider :model-value="[draft ?? state?.positionSec ?? 0]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" class="[&_[data-slot=slider-thumb]]:relative [&_[data-slot=slider-thumb]]:z-20" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
+          <Slider :model-value="[draft ?? positionSec]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" class="[&_[data-slot=slider-thumb]]:relative [&_[data-slot=slider-thumb]]:z-20" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
           <div v-if="bufferedAheadStyle" class="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-1.5 -translate-y-1/2 overflow-hidden rounded-full" aria-hidden="true">
             <div data-slot="native-player-buffered-ahead" class="absolute inset-y-0 rounded-full bg-white/26" :style="bufferedAheadStyle" />
           </div>

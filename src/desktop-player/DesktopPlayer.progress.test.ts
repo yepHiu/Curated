@@ -44,7 +44,12 @@ describe("native player buffered progress", () => {
       await flushPromises()
       expect(buffer().exists()).toBe(false)
       slider.vm.$emit("update:modelValue", undefined)
-      snapshot = { ...snapshot, revision: 2, state: { ...snapshot.state, status: "paused", positionSec: 90 } }
+      snapshot = { ...snapshot, revision: 2, state: { ...snapshot.state, positionSec: 25 } }
+      receive(snapshot)
+      await flushPromises()
+      expect(style().left).toBe("25%")
+      expect(style().width).toBe("30%")
+      snapshot = { ...snapshot, revision: 3, state: { ...snapshot.state, status: "paused", positionSec: 90 } }
       receive(snapshot)
       await flushPromises()
       expect(style().left).toBe("90%")

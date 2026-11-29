@@ -537,4 +537,18 @@ describe("authenticated session-bound subtitles", () => {
       expect(f.coordinator.snapshot().subtitles?.available).toEqual(["zh-CN"])
     } finally { await f.coordinator.stop() }
   })
+  it("keeps raw playback time without broadcasting every position tick", async () => {
+    const f = fixture()
+    try {
+      await f.coordinator.open(f.context, { movieId: "a", autoplay: true })
+      const revision = f.coordinator.snapshot().revision
+      f.players[0]!.emit("position", 40)
+      expect(f.coordinator.snapshot().state.positionSec).toBe(40)
+      expect(f.coordinator.snapshot().revision).toBe(revision)
+      f.players[0]!.state = { ...f.players[0]!.state, status: "paused", positionSec: 40 }
+      f.players[0]!.emit("state", f.players[0]!.state)
+      expect(f.coordinator.snapshot().revision).toBe(revision + 1)
+      expect(f.coordinator.snapshot().state.status).toBe("paused")
+    } finally { await f.coordinator.stop() }
+  })
 })
