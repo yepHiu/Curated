@@ -1,64 +1,64 @@
 {
   "schema": 1,
   "component": "desktop",
-  "version": "0.2.8",
-  "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
+  "version": "0.2.9",
+  "sourceCommit": "fd6109f3c9905c458c16413d6bd29c1da4d2f8dc",
   "artifacts": [
     {
       "component": "desktop",
       "variant": "standalone",
-      "version": "0.2.8",
+      "version": "0.2.9",
       "channel": "stable",
       "platform": "windows",
       "arch": "x64",
       "format": "exe",
-      "fileName": "Curated-Desktop-Setup-0.2.8-windows-x64.exe",
-      "sha256": "d9df9c479f2f73dbdb4d9584f3216711ffaa0679705a29a31089c1ccf2be8e15",
-      "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
-      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Desktop-Setup-0.2.8-windows-x64.exe"
+      "fileName": "Curated-Desktop-Setup-0.2.9-windows-x64.exe",
+      "sha256": "21b0000b4736c67f83a85f3aa3e8d29aa6664d1cd9b6c3e1cfe869a83092e9d9",
+      "sourceCommit": "fd6109f3c9905c458c16413d6bd29c1da4d2f8dc",
+      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261202/Curated-Desktop-Setup-0.2.9-windows-x64.exe"
     },
     {
       "component": "desktop",
       "variant": "standalone",
-      "version": "0.2.8",
+      "version": "0.2.9",
       "channel": "stable",
       "platform": "windows",
       "arch": "x64",
       "format": "zip",
-      "fileName": "Curated-Desktop-0.2.8-windows-x64.zip",
-      "sha256": "00651c44a8e5928503a92cd7144f39be8735bb81b9fb98595842c68314ba2834",
-      "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
-      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Desktop-0.2.8-windows-x64.zip"
+      "fileName": "Curated-Desktop-0.2.9-windows-x64.zip",
+      "sha256": "c92eb83e7b33b926403cc2f4f33e4f513fe00292b5afc7b5b2e821e9ec349335",
+      "sourceCommit": "fd6109f3c9905c458c16413d6bd29c1da4d2f8dc",
+      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261202/Curated-Desktop-0.2.9-windows-x64.zip"
     },
     {
-      "fileName": "Curated-Desktop-0.2.8-macos-arm64.dmg",
-      "sha256": "6862c8990993fe26546c7d0dbbdb448f22b4e84fd77d2fc21ad80d2a49996af2",
+      "fileName": "Curated-Desktop-0.2.9-macos-arm64.dmg",
+      "sha256": "3b44e6448b86bfe3c4d709761d62447764115e75aa87fc375e033b784de5bcf2",
       "component": "desktop",
       "variant": "standalone",
       "channel": "stable",
-      "version": "0.2.8",
+      "version": "0.2.9",
       "platform": "macos",
       "arch": "arm64",
       "format": "dmg",
       "signing": "ad-hoc",
       "notarized": false,
-      "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
-      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Desktop-0.2.8-macos-arm64.dmg"
+      "sourceCommit": "fd6109f3c9905c458c16413d6bd29c1da4d2f8dc",
+      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261202/Curated-Desktop-0.2.9-macos-arm64.dmg"
     },
     {
-      "fileName": "Curated-Desktop-0.2.8-macos-arm64.zip",
-      "sha256": "de0b2f4d3dcc259fbea451f734ab8c0b799959d0a48ab4278d296227265770d4",
+      "fileName": "Curated-Desktop-0.2.9-macos-arm64.zip",
+      "sha256": "e37c57744a1cd0b545ab1ec2150cb0dcc65fbaad6a8e4268fb46643576fe384e",
       "component": "desktop",
       "variant": "standalone",
       "channel": "stable",
-      "version": "0.2.8",
+      "version": "0.2.9",
       "platform": "macos",
       "arch": "arm64",
       "format": "zip",
       "signing": "ad-hoc",
       "notarized": false,
-      "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
-      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Desktop-0.2.8-macos-arm64.zip"
+      "sourceCommit": "fd6109f3c9905c458c16413d6bd29c1da4d2f8dc",
+      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261202/Curated-Desktop-0.2.9-macos-arm64.zip"
     }
   ]
 }
