@@ -2,6 +2,10 @@
 
 Current Server and Desktop versions, and whether macOS libmpv is bundled, are only in [docs/reference/component-versions.md](docs/reference/component-versions.md). Dated sections below are snapshots. Do not copy their version numbers forward.
 
+## User cover from curated frames — 2026-12-01
+
+Migration `0072_movie_user_covers.sql` stores one optional user cover per movie, separate from scraped cover and thumb files. Detail uses the full frame or baked composition through the existing cover URL. Library wall cards use the manual 2:3 JPEG through the existing thumb URL. Metadata refresh updates scraped assets only. Delete restores scraped delivery. Sources are curated frames from any file of that movie. `POST .../user-cover/preview` bakes 2–8 frames; the preview token lasts 15 minutes in process memory. The API is not FC2-specific. The detail action is currently shown only for FC2. No library-config key. See `docs/plan/2026-12-01-fc2-user-cover-from-frames.md`.
+
 ## Internal Code Atlas — 2026-10-18
 
 `scripts/analysis/` contains the Vue/Vite/shadcn-vue + Node internal analyzer. `pnpm code:atlas` starts loopback port 8795; scan work runs in a Worker, retains last successful results, and coalesces concurrent refreshes. Tool-only APIs: GET `/api/atlas/status`, GET `/api/atlas/snapshot`, POST `/api/atlas/scan` (same origin and `X-Code-Atlas: 1`), GET `/api/atlas/export`. These are not Go product APIs; no database or library-config changes. Build/preview/export/check commands and scope are in guide “Code Atlas”.

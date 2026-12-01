@@ -50,6 +50,18 @@ Migration 0066 stores metadata in subtitle_jobs; cues/audio are temporary cache 
 
 Migration `0064_movie_files.sql` binds old paths/progress/captures to their actual original file. Older index paths already overwritten need rescanning; no new configuration or endpoint is required. File-specific progress is retained while list history has one last-played row per movie.
 
+## User cover from curated frames
+
+2026-12-01. One optional user cover per movie, stored apart from scraped `media_assets`. The HTTP API is not limited to FC2; the current detail entry is.
+
+- `POST /api/library/movies/{movieId}/user-cover/preview` bakes 2–8 curated frames. Body: `{ canvasWidth, canvasHeight, items: [{ frameId, x, y, width, height, z }] }`. Canvas edges are 64–4096. Items stay inside the canvas. Response: `{ previewToken, width, height, imagePath }`. The preview lives in process memory for 15 minutes.
+- `GET /api/library/movies/{movieId}/user-cover/preview/{token}` returns that JPEG with `Cache-Control: private, no-store`. A missing or expired token is `409 USER_COVER_PREVIEW_EXPIRED`.
+- `POST /api/library/movies/{movieId}/user-cover` saves the cover. Single frame: `{ sourceKind: "single_frame", frameId, crop }`. Composition: `{ sourceKind: "composition", previewToken, crop }`. `crop` is `{ x, y, width, height }` normalized to the full image and must be 2:3. The response is the updated `MovieDetailDTO`.
+- `DELETE /api/library/movies/{movieId}/user-cover` removes the user cover and returns the detail with scraped poster URLs. Missing cover is `404 COMMON_NOT_FOUND`.
+- Frames must already belong to the movie. Any of the movie's files may supply them. A frame from another movie is `404 USER_COVER_FRAME_NOT_FOUND`. A bad crop or layout is `400 USER_COVER_INVALID`.
+- While a user cover exists, `GET .../asset/cover` serves the full frame or baked composition, and `GET .../asset/thumb` serves the 2:3 JPEG. List and detail poster URLs, including derived width variants, use those bytes. Scraped cover and thumb files stay in `media_assets`. Metadata refresh may replace those scraped files and must not change the user cover. `userCover` on the detail DTO is `{ sourceKind, updatedAt }` when active.
+- Migration `0072_movie_user_covers.sql`. No new library-config key. Preview images cannot be selected as sources.
+
 ## 1. 快速接入
 
 ### 1.1 Base URL
@@ -3495,6 +3507,10 @@ interface ActorMergeValuesSummaryDTO {
 | `GET` | `/api/insights/breakdown` | `PersonalInsightsBreakdownDTO` |
 | `GET` | `/api/library/movies/{movieId}/asset/preview/{index}` | image |
 | `GET` | `/api/library/movies/{movieId}/asset/{kind}` | image |
+| `POST` | `/api/library/movies/{movieId}/user-cover/preview` | `UserCoverPreviewDTO` |
+| `GET` | `/api/library/movies/{movieId}/user-cover/preview/{token}` | image |
+| `POST` | `/api/library/movies/{movieId}/user-cover` | `MovieDetailDTO` |
+| `DELETE` | `/api/library/movies/{movieId}/user-cover` | `MovieDetailDTO` |
 | `GET` | `/api/library/movies/{movieId}/playback` | `PlaybackDescriptorDTO` |
 | `POST` | `/api/library/movies/{movieId}/playback-session` | `PlaybackDescriptorDTO` |
 | `POST` | `/api/library/movies/{movieId}/native-play` | `NativePlaybackLaunchDTO` |

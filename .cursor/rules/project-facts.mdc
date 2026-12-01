@@ -5,6 +5,12 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-01 从萃取帧设置封面
+
+- 迁移 `0072_movie_user_covers.sql` 为每部作品保存一张可选用户封面。详情用完整原帧或合成图，墙卡用手动 2:3 裁切后的真实 JPEG。刮削 `media_assets` 原图保留；元数据刷新不覆盖用户封面；删除用户封面后同一 cover/thumb 地址回到刮削图。
+- 来源只限该作品已有萃取帧，任意分片均可。单帧直接取景；2–8 张先自由排版，`POST .../user-cover/preview` 合成后再取景。预览只在进程内存中保留 15 分钟。
+- 接口不区分 FC2。当前界面只在 FC2 详情封面提供「从萃取帧设置」和恢复刮削封面。没有新的 library-config 字段。详见 `docs/plan/2026-12-01-fc2-user-cover-from-frames.md`。
+
 ## 2026-11-29 MCP 服务与事务级行快照回滚（外部 Agent 接口）
 
 - 后端新增零第三方依赖的 MCP Streamable HTTP 服务（`backend/internal/mcp`），暴露 `/api/mcp`（JSON-RPC 2.0，支持 `initialize` / `ping` / `tools/list` / `tools/call` / `resources/list` / `resources/read` / `prompts/list` / `prompts/get`）、`/api/ai/mcp/{settings,token/rotate,token}` 与 `/api/ai/mcp/snapshots*` 管理端点。
