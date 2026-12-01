@@ -591,12 +591,61 @@ type MovieDetailDTO struct {
 	MetadataProvider string `json:"metadataProvider,omitempty"`
 	// Homepage is the scraped source-site URL (movies.homepage). Empty when not scraped.
 	Homepage string `json:"homepage,omitempty"`
+	// UserCover is set when a user cover replaces scraped poster delivery. Scraped assets remain stored.
+	UserCover *MovieUserCoverDTO `json:"userCover,omitempty"`
 	// User*Override: in-memory seed only (json:"-"); SQLite applies overrides in SQL. EffectiveXXX for API = merge in EffectiveMovieDetailDTO.
 	UserTitleOverride          *string `json:"-"`
 	UserStudioOverride         *string `json:"-"`
 	UserSummaryOverride        *string `json:"-"`
 	UserReleaseDateOverride    *string `json:"-"`
 	UserRuntimeMinutesOverride *int    `json:"-"`
+}
+
+// MovieUserCoverDTO describes the active user cover without image bytes.
+type MovieUserCoverDTO struct {
+	SourceKind string `json:"sourceKind"`
+	UpdatedAt  string `json:"updatedAt"`
+}
+
+// UserCoverCrop is a normalized rectangle of the full user-cover image.
+type UserCoverCrop struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
+
+// UserCoverLayoutItem is one curated frame placed on the composition canvas.
+type UserCoverLayoutItem struct {
+	FrameID string `json:"frameId"`
+	X       int    `json:"x"`
+	Y       int    `json:"y"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
+	Z       int    `json:"z"`
+}
+
+// PreviewUserCoverRequest asks the server to bake a freeform frame arrangement.
+type PreviewUserCoverRequest struct {
+	CanvasWidth  int                   `json:"canvasWidth"`
+	CanvasHeight int                   `json:"canvasHeight"`
+	Items        []UserCoverLayoutItem `json:"items"`
+}
+
+// UserCoverPreviewDTO identifies a short-lived baked composition.
+type UserCoverPreviewDTO struct {
+	PreviewToken string `json:"previewToken"`
+	Width        int    `json:"width"`
+	Height       int    `json:"height"`
+	ImagePath    string `json:"imagePath"`
+}
+
+// SetUserCoverRequest stores either one cropped frame or a previously baked composition.
+type SetUserCoverRequest struct {
+	SourceKind   string        `json:"sourceKind"`
+	FrameID      string        `json:"frameId,omitempty"`
+	PreviewToken string        `json:"previewToken,omitempty"`
+	Crop         UserCoverCrop `json:"crop"`
 }
 
 // PatchMovieInput is the parsed body for PATCH /api/library/movies/{movieId}.
@@ -1882,6 +1931,9 @@ const (
 	ErrorCodeScraperInit                          = "SCRAPER_INIT_FAILED"
 	ErrorCodeScraperRun                           = "SCRAPER_RUN_FAILED"
 	ErrorCodeAssetDownload                        = "ASSET_DOWNLOAD_FAILED"
+	ErrorCodeUserCoverInvalid                     = "USER_COVER_INVALID"
+	ErrorCodeUserCoverFrameNotFound               = "USER_COVER_FRAME_NOT_FOUND"
+	ErrorCodeUserCoverPreviewExpired              = "USER_COVER_PREVIEW_EXPIRED"
 	ErrorCodeConflict                             = "COMMON_CONFLICT"
 	ErrorCodeSavedViewInvalid                     = "SAVED_VIEW_INVALID"
 	ErrorCodeSavedViewNameConflict                = "SAVED_VIEW_NAME_CONFLICT"

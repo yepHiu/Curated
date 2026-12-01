@@ -373,6 +373,8 @@ type Handler struct {
 	photoSettingsCtl               PhotoSettingsController
 	comicLibraryWatchReloader      ComicLibraryWatchReloader
 	photoLibraryWatchReloader      PhotoLibraryWatchReloader
+	userCoverDraftOnce             sync.Once
+	userCoverDraftStore            *userCoverDraftStore
 }
 
 // Deps bundles all dependencies needed to construct a Handler.
@@ -594,6 +596,10 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/insights/breakdown", h.handleGetPersonalInsightsBreakdown)
 	mux.HandleFunc("GET /api/library/movies/{movieId}/asset/preview/{index}", h.handleGetMoviePreviewAsset)
 	mux.HandleFunc("GET /api/library/movies/{movieId}/asset/{kind}", h.handleGetMovieAsset)
+	mux.HandleFunc("POST /api/library/movies/{movieId}/user-cover/preview", h.handlePreviewUserCover)
+	mux.HandleFunc("GET /api/library/movies/{movieId}/user-cover/preview/{token}", h.handleGetUserCoverPreview)
+	mux.HandleFunc("POST /api/library/movies/{movieId}/user-cover", h.handleSetUserCover)
+	mux.HandleFunc("DELETE /api/library/movies/{movieId}/user-cover", h.handleDeleteUserCover)
 	mux.HandleFunc("GET /api/library/movies/{movieId}/playback", h.handleGetMoviePlayback)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/playback-session", h.handleCreatePlaybackSession)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/native-play", h.handleLaunchNativePlayback)

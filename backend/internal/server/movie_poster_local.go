@@ -57,14 +57,33 @@ func (h *Handler) enrichMovieListItemsLocalPosters(ctx context.Context, items []
 		}
 		return
 	}
+	userCovers := h.userCoverPosters(ctx, ids)
 	for i := range items {
 		flags := ready[items[i].ID]
+		if poster, ok := userCovers[items[i].ID]; ok {
+			flags.Cover = true
+			flags.Thumb = true
+			flags.CoverVersion = poster.CoverVersion
+			flags.ThumbVersion = poster.ThumbVersion
+		}
 		if !flags.Cover && !flags.Thumb {
 			continue
 		}
 		applyLocalPosterURLs(&items[i], flags)
 		h.enrichPosterVariants(&items[i])
 	}
+}
+
+// userCoverPosters 读取用户封面版本。准备失败时保留刮削地址，并留下日志。
+func (h *Handler) userCoverPosters(ctx context.Context, ids []string) map[string]storage.UserCoverPoster {
+	posters, err := h.store.BatchUserCoverPosters(ctx, ids, h.cfg.CacheDir)
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Warn("user cover poster probe failed", zap.Error(err))
+		}
+		return nil
+	}
+	return posters
 }
 
 func (h *Handler) enrichMovieDetailLocalPosters(ctx context.Context, movie *contracts.MovieDetailDTO) {
@@ -75,6 +94,13 @@ func (h *Handler) enrichMovieDetailLocalPosters(ctx context.Context, movie *cont
 		}
 	} else {
 		f := flags[movie.ID]
+		if poster, ok := h.userCoverPosters(ctx, []string{movie.ID})[movie.ID]; ok {
+			f.Cover = true
+			f.Thumb = true
+			f.CoverVersion = poster.CoverVersion
+			f.ThumbVersion = poster.ThumbVersion
+			movie.UserCover = &contracts.MovieUserCoverDTO{SourceKind: poster.SourceKind, UpdatedAt: poster.UpdatedAt}
+		}
 		if f.Cover || f.Thumb {
 			applyLocalPosterURLs(&movie.MovieListItemDTO, f)
 			h.enrichPosterVariants(&movie.MovieListItemDTO)
