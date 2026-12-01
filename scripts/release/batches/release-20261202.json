@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "id": "20261202",
+  "tag": "release-20261202",
+  "serverBridge": false,
+  "modules": {
+    "server": {
+      "before": "1.8.1",
+      "after": "1.8.2",
+      "changed": true,
+      "baselineCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
+      "paths": [
+        "backend/internal/contracts/contracts.go",
+        "backend/internal/server/movie_poster_local.go",
+        "backend/internal/server/server.go",
+        "backend/internal/server/user_cover_handlers.go",
+        "backend/internal/storage/migrations/0072_movie_user_covers.sql",
+        "backend/internal/storage/movie_asset_file.go",
+        "backend/internal/storage/movie_user_cover.go",
+        "backend/internal/usercover/compose.go",
+        "src/api/endpoints.ts",
+        "src/api/guards.ts",
+        "src/api/types.ts",
+        "src/components/jav-library/DetailPage.vue",
+        "src/components/jav-library/DetailPanel.vue",
+        "src/components/jav-library/LibraryPage.vue",
+        "src/components/jav-library/UserCoverDialog.vue",
+        "src/domain/movie/types.ts",
+        "src/lib/curated-frames/db.ts",
+        "src/lib/user-cover-bake.ts",
+        "src/lib/user-cover.ts",
+        "src/locales/en.json",
+        "src/locales/ja.json",
+        "src/locales/zh-CN.json",
+        "src/services/adapters/mock/mock-library-service.ts",
+        "src/services/adapters/web/mappers.ts",
+        "src/services/adapters/web/web-library-service.ts",
+        "src/services/contracts/library-service.ts",
+        "src/views/DetailView.vue"
+      ],
+      "inputDigest": "16a1e4d25943121038ac36a6147beb86353a6aa32b3a035e3fbceda7f5babbb0",
+      "previousArtifacts": [
+        {
+          "component": "server",
+          "variant": "standalone",
+          "version": "1.8.1",
+          "channel": "stable",
+          "platform": "windows",
+          "arch": "x64",
+          "format": "exe",
+          "fileName": "Curated-Server-Setup-1.8.1-windows-x64.exe",
+          "sha256": "0b794d1a1c7b1f37a30100c24c2c58e086194a339334224c9564c741b24ab3a9",
+          "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
+          "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Server-Setup-1.8.1-windows-x64.exe"
+        },
+        {
+          "component": "server",
+          "variant": "standalone",
+          "version": "1.8.1",
+          "channel": "stable",
+          "platform": "windows",
+          "arch": "x64",
+          "format": "zip",
+          "fileName": "Curated-Server-1.8.1-windows-x64.zip",
+          "sha256": "b0d33ae87a70a0c46a53ca2c569d58cce6689871aa98fd8965f14d520261898e",
+          "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
+          "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Server-1.8.1-windows-x64.zip"
+        }
+      ]
+    },
+    "desktop": {
+      "before": "0.2.8",
+      "after": "0.2.9",
+      "changed": true,
+      "baselineCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
+      "paths": [
+        "src/domain/movie/types.ts",
+        "src/lib/curated-frames/db.ts",
+        "src/lib/user-cover-bake.ts",
+        "src/lib/user-cover.ts"
+      ],
+      "inputDigest": "43e959d401540e02e41df0a6788504405313cbc1c1c9e4614b59c7bdbdab73b7",
+      "previousArtifacts": [
+        {
+          "component": "desktop",
+          "variant": "standalone",
+          "version": "0.2.8",
+          "channel": "stable",
+          "platform": "windows",
+          "arch": "x64",
+          "format": "exe",
+          "fileName": "Curated-Desktop-Setup-0.2.8-windows-x64.exe",
+          "sha256": "d9df9c479f2f73dbdb4d9584f3216711ffaa0679705a29a31089c1ccf2be8e15",
+          "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
+          "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Desktop-Setup-0.2.8-windows-x64.exe"
+        },
+        {
+          "component": "desktop",
+          "variant": "standalone",
+          "version": "0.2.8",
+          "channel": "stable",
+          "platform": "windows",
+          "arch": "x64",
+          "format": "zip",
+          "fileName": "Curated-Desktop-0.2.8-windows-x64.zip",
+          "sha256": "00651c44a8e5928503a92cd7144f39be8735bb81b9fb98595842c68314ba2834",
+          "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
+          "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Desktop-0.2.8-windows-x64.zip"
+        },
+        {
+          "fileName": "Curated-Desktop-0.2.8-macos-arm64.dmg",
+          "sha256": "6862c8990993fe26546c7d0dbbdb448f22b4e84fd77d2fc21ad80d2a49996af2",
+          "component": "desktop",
+          "variant": "standalone",
+          "channel": "stable",
+          "version": "0.2.8",
+          "platform": "macos",
+          "arch": "arm64",
+          "format": "dmg",
+          "signing": "ad-hoc",
+          "notarized": false,
+          "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
+          "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Desktop-0.2.8-macos-arm64.dmg"
+        },
+        {
+          "fileName": "Curated-Desktop-0.2.8-macos-arm64.zip",
+          "sha256": "de0b2f4d3dcc259fbea451f734ab8c0b799959d0a48ab4278d296227265770d4",
+          "component": "desktop",
+          "variant": "standalone",
+          "channel": "stable",
+          "version": "0.2.8",
+          "platform": "macos",
+          "arch": "arm64",
+          "format": "zip",
+          "signing": "ad-hoc",
+          "notarized": false,
+          "sourceCommit": "1436d92f8487e2f0431091c00870a88feabc6eeb",
+          "url": "https://github.com/yepHiu/Curated/releases/download/release-20261130/Curated-Desktop-0.2.8-macos-arm64.zip"
+        }
+      ]
+    }
+  },
+  "desktopNativeSources": true
+}

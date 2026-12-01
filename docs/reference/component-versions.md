@@ -14,8 +14,8 @@ pnpm release:version:show
 
 | 组件 | 唯一版本文件 | 本节核对时的值 | 谁读取 |
 | --- | --- | --- | --- |
-| Server | `backend/internal/version/server.json` 的 `current.major/minor/patch` | 1.8.0 | `backend/internal/version/version.go` 用 `go:embed` 作为健康检查里的产品版本 |
-| Desktop | `scripts/release/versions/desktop.json` 的同样字段 | 0.2.7 | `scripts/release/release_lib/components.py`、`batches.py`、`macos_desktop.py` |
+| Server | `backend/internal/version/server.json` 的 `current.major/minor/patch` | 1.8.2 | `backend/internal/version/version.go` 用 `go:embed` 作为健康检查里的产品版本 |
+| Desktop | `scripts/release/versions/desktop.json` 的同样字段 | 0.2.9 | `scripts/release/release_lib/components.py`、`batches.py`、`macos_desktop.py` |
 
 不要把下面两个文件当成现行 Server 或 Desktop 版本：
 
