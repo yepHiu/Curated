@@ -36,6 +36,8 @@ import type {
   PlaybackSessionStatusDTO,
   PatchBackendLogBody,
   PatchMovieBody,
+  PreviewMovieUserCoverBody,
+  SetMovieUserCoverBody,
   PatchPlayerSettingsBody,
   AIProviderSettingsDTO,
   AIProviderTestResponse,
@@ -67,6 +69,7 @@ import {
 } from "@/lib/movie-import-upload-ledger"
 import type { LibraryService, ResumableMovieImportSession } from "@/services/contracts/library-service"
 import { normalizeHardwareEncoderPreference } from "@/lib/playback-settings-normalize"
+import { bumpMovieImageVersion } from "@/lib/image-version"
 import { mapMovieDetail, mapMovieListItem } from "./mappers"
 
 const moviesState: Ref<Movie[]> = shallowRef([])
@@ -291,6 +294,14 @@ async function ensureLoaded(options?: { includeTrash?: boolean }) {
     setLoadError(err, "library.loadFailed")
     console.error("[web-library-service] failed to load movies", err)
   }
+}
+
+/** 把用户封面写回列表缓存，并让已显示的海报重新加载。 */
+async function applyWebUserCover(dto: Awaited<ReturnType<typeof api.setMovieUserCover>>): Promise<Movie> {
+  const mapped = mapMovieDetail(dto)
+  mergeMovieIntoListState(mapped)
+  bumpMovieImageVersion(mapped.id)
+  return mapped
 }
 
 function mergeMovieIntoListState(movie: Movie) {
@@ -1195,6 +1206,21 @@ function createWebLibraryService(): LibraryService {
 
     async refreshMovieMetadata(movieId: string): Promise<TaskDTO | null> {
       return await api.refreshMovieMetadata(movieId)
+    },
+
+    /** 请求服务端合成多帧封面预览。 */
+    async previewMovieUserCover(movieId: string, body: PreviewMovieUserCoverBody) {
+      return await api.previewMovieUserCover(movieId, body)
+    },
+
+    /** 保存用户封面并刷新列表里的海报地址。 */
+    async setMovieUserCover(movieId: string, body: SetMovieUserCoverBody) {
+      return await applyWebUserCover(await api.setMovieUserCover(movieId, body))
+    },
+
+    /** 恢复刮削封面并刷新列表里的海报地址。 */
+    async restoreMovieUserCover(movieId: string) {
+      return await applyWebUserCover(await api.restoreMovieUserCover(movieId))
     },
 
     async revealMovieInFileManager(movieId: string): Promise<void> {

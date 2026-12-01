@@ -2087,6 +2087,28 @@
     "commentAiApply": "適用",
     "commentAiDiscard": "やめる"
   },
+  "userCover": {
+    "title": "抽出フレームからカバーを設定",
+    "description": "この作品の既存の抽出フレームからカバーを設定します。",
+    "loading": "抽出フレームを読み込み中",
+    "loadFailed": "抽出フレームを読み込めませんでした",
+    "retry": "再試行",
+    "empty": "抽出フレームがありません。先にプレーヤーで画面を保存してください。",
+    "tooMany": "一度に最大 8 枚",
+    "arrange": "並べる",
+    "crop": "2:3 に切り抜く",
+    "back": "戻る",
+    "save": "カバーにする",
+    "saving": "保存中…",
+    "saveFailed": "カバーを保存できませんでした",
+    "invalid": "切り抜きは 2:3 である必要があります",
+    "frameMissing": "この作品にない抽出フレームがあります",
+    "previewExpired": "並べた結果の期限が切れました。もう一度並べてください。",
+    "nothingToRestore": "ユーザーカバーはありません",
+    "cropAria": "ドラッグしてカバーを切り抜く",
+    "resizeCrop": "切り抜きを調整",
+    "resizeFrame": "画面サイズを調整"
+  },
   "detailPanel": {
     "rating": "評価",
     "combined": "総合 {n}/5",
@@ -2170,6 +2192,11 @@
     "ariaMetadataProvider": "メタデータ取得元：{provider}",
     "play": "再生",
     "coverAlt": "{code} カバー",
+    "setCoverFromFrames": "抽出フレームから設定",
+    "restoreScrapedCover": "取得カバーに戻す",
+    "restoreScrapedCoverTitle": "取得カバーに戻す",
+    "restoreScrapedCoverBody": "一覧と詳細は、取得したカバーに戻ります。",
+    "restoreScrapedCoverCancel": "キャンセル",
     "coverViewerAria": "{code} のポスターをビューアで開く"
   },
   "aiSettings": {

@@ -73,5 +73,6 @@ export function mapMovieDetail(dto: MovieDetailDTO): Movie {
         ? { ...dto.actorAvatarUrls }
         : undefined,
     metadataProvider: dto.metadataProvider?.trim() || undefined,
+    userCover: dto.userCover,
   }
 }

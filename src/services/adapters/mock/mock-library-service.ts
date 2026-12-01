@@ -39,6 +39,8 @@ import type {
   PlayerSettingsDTO,
   PatchBackendLogBody,
   PatchMovieBody,
+  PreviewMovieUserCoverBody,
+  SetMovieUserCoverBody,
   PingAllProvidersResponse,
   ProviderHealthDTO,
   ProxyJavBusPingResponse,
@@ -51,7 +53,9 @@ import type { LibrarySetting } from "@/domain/library/types"
 import { isFC2MovieCode } from "@/lib/movie-category"
 import type { Movie } from "@/domain/movie/types"
 import { i18n } from "@/i18n"
-import { countCuratedFrames } from "@/lib/curated-frames/db"
+import { countCuratedFrames, getCuratedFrameImageBlob } from "@/lib/curated-frames/db"
+import { bumpMovieImageVersion } from "@/lib/image-version"
+import { bakeFrameBlobs, cropBlobToDataUrl } from "@/lib/user-cover-bake"
 import { curatedFramesRevision } from "@/lib/curated-frames/revision"
 import { normalizeActorIdentity } from "@/lib/actor-identity"
 import { getCurrentUtcDayKey } from "@/lib/current-utc-day-key"
@@ -1160,6 +1164,38 @@ export const mockTopicServices = createMockTopicServices(
   (id, patch) => mockLibraryService.patchMovie(id, patch),
 )
 
+const mockUserCoverOriginals = new Map<string, { coverUrl?: string; thumbUrl?: string }>()
+const mockUserCoverPreviews = new Map<string, string>()
+
+/** 在 Mock 影片列表里替换一部作品并刷新海报。 */
+function replaceMockMovieCover(movieId: string, patch: Partial<Movie>): Movie {
+  const index = moviesState.value.findIndex((movie) => movie.id === movieId)
+  if (index < 0) throw mockHttpError(404, "COMMON_NOT_FOUND")
+  const next = { ...moviesState.value[index], ...patch }
+  moviesState.value = moviesState.value.map((movie, itemIndex) => (itemIndex === index ? next : movie))
+  bumpMovieImageVersion(movieId)
+  return next
+}
+
+/** 把图片字节转成可直接显示的数据地址。 */
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    // 读完后交给封面地址。
+    reader.onload = () => resolve(String(reader.result))
+    // 读取失败时把原因交给封面保存流程。
+    reader.onerror = () => reject(reader.error ?? new Error("read failed"))
+    reader.readAsDataURL(blob)
+  })
+}
+
+/** 记住第一次设置用户封面之前的刮削地址。 */
+function rememberMockScrapedCover(movie: Movie) {
+  if (!mockUserCoverOriginals.has(movie.id)) {
+    mockUserCoverOriginals.set(movie.id, { coverUrl: movie.coverUrl, thumbUrl: movie.thumbUrl })
+  }
+}
+
 export const mockLibraryService: LibraryService = {
   ...mockTopicServices,
   wishlist: mockWishlistService,
@@ -1928,6 +1964,61 @@ export const mockLibraryService: LibraryService = {
 
   async refreshMovieMetadata() {
     return null
+  },
+
+  /** 用本地萃取帧在画布上合成预览。 */
+  async previewMovieUserCover(movieId: string, body: PreviewMovieUserCoverBody) {
+    const imagePath = await bakeFrameBlobs({
+      canvasWidth: body.canvasWidth,
+      canvasHeight: body.canvasHeight,
+      items: body.items,
+      blobFor: getCuratedFrameImageBlob,
+    })
+    const previewToken = `mock-${movieId}-${Date.now()}`
+    mockUserCoverPreviews.set(previewToken, imagePath)
+    return { previewToken, width: body.canvasWidth, height: body.canvasHeight, imagePath }
+  },
+
+  /** 用单帧裁切或已合成预览替换 Mock 海报，并保留刮削地址。 */
+  async setMovieUserCover(movieId: string, body: SetMovieUserCoverBody) {
+    const current = moviesState.value.find((movie) => movie.id === movieId)
+    if (!current) throw mockHttpError(404, "COMMON_NOT_FOUND")
+    rememberMockScrapedCover(current)
+    const updatedAt = new Date().toISOString()
+    if (body.sourceKind === "single_frame") {
+      const blob = await getCuratedFrameImageBlob(body.frameId ?? "")
+      if (!blob) throw mockHttpError(404, "USER_COVER_FRAME_NOT_FOUND")
+      const coverUrl = await blobToDataUrl(blob)
+      const thumbUrl = await cropBlobToDataUrl(blob, body.crop)
+      return replaceMockMovieCover(movieId, {
+        coverUrl,
+        thumbUrl,
+        userCover: { sourceKind: "single_frame", updatedAt },
+      })
+    }
+    const imagePath = mockUserCoverPreviews.get(body.previewToken ?? "")
+    if (!imagePath) throw mockHttpError(409, "USER_COVER_PREVIEW_EXPIRED")
+    const response = await fetch(imagePath)
+    const blob = await response.blob()
+    const thumbUrl = await cropBlobToDataUrl(blob, body.crop)
+    mockUserCoverPreviews.delete(body.previewToken ?? "")
+    return replaceMockMovieCover(movieId, {
+      coverUrl: imagePath,
+      thumbUrl,
+      userCover: { sourceKind: "composition", updatedAt },
+    })
+  },
+
+  /** 把 Mock 海报恢复成设置用户封面之前的刮削地址。 */
+  async restoreMovieUserCover(movieId: string) {
+    const original = mockUserCoverOriginals.get(movieId)
+    if (!original) throw mockHttpError(404, "COMMON_NOT_FOUND")
+    mockUserCoverOriginals.delete(movieId)
+    return replaceMockMovieCover(movieId, {
+      coverUrl: original.coverUrl,
+      thumbUrl: original.thumbUrl,
+      userCover: undefined,
+    })
   },
 
   async revealMovieInFileManager() {

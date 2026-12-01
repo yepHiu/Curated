@@ -196,6 +196,55 @@ export interface MovieDetailDTO extends MovieListItemDTO {
   actorAvatarUrls?: Record<string, string>
   /** 写出当前元数据的刮削源；尚未刮削时省略 */
   metadataProvider?: string
+  /** 用户封面生效时存在；刮削原图仍保留 */
+  userCover?: MovieUserCoverDTO
+}
+
+/** 当前用户封面的来源，不含图片字节。 */
+export interface MovieUserCoverDTO {
+  sourceKind: "single_frame" | "composition"
+  updatedAt: string
+}
+
+/** 相对整张用户封面的 2:3 取景。 */
+export interface UserCoverCropDTO {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** 自由排版中的一张萃取帧。 */
+export interface UserCoverLayoutItemDTO {
+  frameId: string
+  x: number
+  y: number
+  width: number
+  height: number
+  z: number
+}
+
+/** 请求服务端烘一张尚未保存的合成封面。 */
+export interface PreviewMovieUserCoverBody {
+  canvasWidth: number
+  canvasHeight: number
+  items: UserCoverLayoutItemDTO[]
+}
+
+/** 合成预览的短时结果。 */
+export interface MovieUserCoverPreviewDTO {
+  previewToken: string
+  width: number
+  height: number
+  imagePath: string
+}
+
+/** 保存单帧或已合成的用户封面。 */
+export interface SetMovieUserCoverBody {
+  sourceKind: "single_frame" | "composition"
+  frameId?: string
+  previewToken?: string
+  crop: UserCoverCropDTO
 }
 
 export interface MoviesPageDTO {

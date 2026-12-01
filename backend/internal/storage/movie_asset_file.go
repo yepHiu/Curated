@@ -179,6 +179,7 @@ func (s *SQLiteStore) batchMoviePosterLocalReady(ctx context.Context, movieIDs [
 }
 
 // OpenMovieAssetFile opens a downloaded cover or thumb (kind is "cover" or "thumb") after validating path policy.
+// 已设置用户封面时优先打开用户封面，刮削原图保持不动。
 func (s *SQLiteStore) OpenMovieAssetFile(ctx context.Context, movieID, kind, cacheDir string) (*os.File, error) {
 	kind = strings.TrimSpace(strings.ToLower(kind))
 	if kind != "cover" && kind != "thumb" {
@@ -188,9 +189,16 @@ func (s *SQLiteStore) OpenMovieAssetFile(ctx context.Context, movieID, kind, cac
 	if movieID == "" {
 		return nil, fmt.Errorf("empty movie id")
 	}
+	file, err := s.OpenUserCoverFile(ctx, movieID, kind, cacheDir)
+	if err == nil {
+		return file, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
 
 	var localPath string
-	err := s.db.QueryRowContext(
+	err = s.db.QueryRowContext(
 		ctx,
 		`SELECT local_path FROM media_assets WHERE movie_id = ? AND type = ? AND TRIM(local_path) != '' LIMIT 1`,
 		movieID,

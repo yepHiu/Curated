@@ -3,18 +3,27 @@ import { computed, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import type { PatchMovieBody } from "@/api/types"
 import type { Movie } from "@/domain/movie/types"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import DetailPanel from "@/components/jav-library/DetailPanel.vue"
 import MovieGrid from "@/components/jav-library/MovieGrid.vue"
 import MediaStill from "@/components/jav-library/MediaStill.vue"
 import PreviewImageViewer from "@/components/jav-library/PreviewImageViewer.vue"
 import MovieCommentSection from "@/components/jav-library/MovieCommentSection.vue"
 import CuratedFramesSection from "@/components/jav-library/CuratedFramesSection.vue"
+import UserCoverDialog from "@/components/jav-library/UserCoverDialog.vue"
 import { useRelatedVisibleCount } from "@/composables/use-related-visible-count"
 
 type PreviewImageLoadPayload = {
@@ -58,7 +67,18 @@ const emit = defineEmits<{
   refreshMetadata: [movieId: string]
   revealInFileManager: [movieId: string]
   patchMovieDisplay: [body: PatchMovieBody, done: (err?: unknown) => void]
+  userCoverApplied: [movie: Movie]
+  restoreUserCover: []
 }>()
+
+const userCoverOpen = ref(false)
+const restoreCoverOpen = ref(false)
+
+/** 确认后通知页面恢复刮削封面。 */
+function confirmRestoreScrapedCover() {
+  restoreCoverOpen.value = false
+  emit("restoreUserCover")
+}
 
 const commentReadonly = computed(() => Boolean(props.movie.trashedAt?.trim()))
 
@@ -199,6 +219,28 @@ function openPosterInViewer() {
       @reveal-in-file-manager="emit('revealInFileManager', $event)"
       @patch-movie-display="(body, done) => emit('patchMovieDisplay', body, done)"
       @open-poster-viewer="openPosterInViewer"
+      @open-user-cover="userCoverOpen = true"
+      @request-restore-user-cover="restoreCoverOpen = true"
+    />
+
+    <Dialog v-model:open="restoreCoverOpen">
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{{ t("detailPanel.restoreScrapedCoverTitle") }}</DialogTitle>
+        </DialogHeader>
+        <p class="text-sm text-muted-foreground">{{ t("detailPanel.restoreScrapedCoverBody") }}</p>
+        <DialogFooter>
+          <Button type="button" variant="outline" class="rounded-full" @click="restoreCoverOpen = false">{{ t("detailPanel.restoreScrapedCoverCancel") }}</Button>
+          <Button type="button" class="rounded-full" data-user-cover-restore-confirm @click="confirmRestoreScrapedCover">{{ t("detailPanel.restoreScrapedCover") }}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <UserCoverDialog
+      v-if="!props.readOnly"
+      v-model:open="userCoverOpen"
+      :movie="movie"
+      @applied="emit('userCoverApplied', $event)"
     />
 
     <slot name="after-detail-panel" />

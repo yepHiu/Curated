@@ -39,6 +39,19 @@ export interface CuratedFramePageResult {
   offset: number
 }
 
+/** 读取本地萃取帧原图。Web 模式没有本地图，调用方改走图片地址。 */
+export async function getCuratedFrameImageBlob(id: string): Promise<Blob | undefined> {
+  if (USE_WEB) return undefined
+  const db = await openDb()
+  try {
+    const tx = db.transaction(STORE_IMAGES, "readonly")
+    const image = await reqToPromise(tx.objectStore(STORE_IMAGES).get(id)) as { imageBlob?: Blob } | undefined
+    return image?.imageBlob
+  } finally {
+    db.close()
+  }
+}
+
 /** 将萃取帧资料和来源文件转换为本地记录。 */
 function mapCuratedFrameItem(it: CuratedFrameRecord): CuratedFrameDbRow {
   return {

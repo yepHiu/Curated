@@ -78,6 +78,14 @@ vi.mock("@/components/jav-library/CuratedFramesSection.vue", () => ({
   default: { name: "CuratedFramesSection", props: ["movieId"], template: "<div data-movie-curated-frames />" },
 }))
 
+vi.mock("@/components/jav-library/UserCoverDialog.vue", () => ({
+  default: {
+    name: "UserCoverDialog",
+    props: ["open", "movie"],
+    template: "<div data-user-cover-dialog />",
+  },
+}))
+
 vi.mock("@/components/jav-library/MediaStill.vue", () => ({
   default: {
     name: "MediaStill",

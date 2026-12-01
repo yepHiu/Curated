@@ -198,6 +198,12 @@ HTTP 403 and verification pages are reported as access failures, including when 
 
 The October 6, 2026 read-only check of `FC2-3977618`, using the installed Server's proxy and legacy ordinary-title chain, obtained its title, 85-minute runtime, cover and one preview image from PPVDataBank. The cover returned HTTP 200 and decoded successfully. Javten returned HTTP 403, JavDB returned a verification page, and FC2 official reported the product missing. Browser request characteristics do not guarantee passing site verification. This check did not alter the installed Server or production database. Rebuild/restart or upgrade Server, then use **More actions → Refresh metadata** to apply this behavior to existing movies. See the [implementation record](plan/2026-10-06-fc2-metadata-reliability.md).
 
+## User cover from curated frames
+
+On an FC2 detail page, the cover has **Set from frames** (简体中文：**从萃取帧设置**). It lists curated frames already saved for that title, including frames from any video part. One frame opens a 2:3 crop used by the library wall; the detail image stays the whole frame. Several frames are arranged freely, baked into one image, then cropped to 2:3 for the wall. The detail image shows that full baked image. If the title has no frames, capture them in the player first.
+
+After a user cover is set, refreshing metadata keeps it. **Restore scraped cover** returns the scraped poster. The same stored cover is what existing cover and thumbnail URLs serve, so the wall and detail do not need a separate image path. The action is shown only for FC2 in this version. The saved cover is still one per title, not one per file. See the [implementation note](plan/2026-12-01-fc2-user-cover-from-frames.md).
+
 ## Home and movie library scrolling
 
 Home and All Movies keep scrolling within the current page. Continuing to scroll with a mouse wheel or trackpad, or swiping on a touchscreen at either page boundary, does not switch pages. Use the “Continue to Movies” button at the bottom of Home or the sidebar Movies entry to open the movie library; use the sidebar Home entry to return. Normal scrolling, the movie library’s back-to-top button, and scroll restoration when returning from movie details remain available.
