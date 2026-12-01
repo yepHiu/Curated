@@ -74,6 +74,20 @@ const restoreError = ref("")
 const permanentDeleteBusy = ref(false)
 const permanentDeleteError = ref("")
 const metadataRefreshBusy = ref(false)
+const userCoverError = ref("")
+
+/** 恢复刮削封面，并让详情和墙卡重新使用原图。 */
+async function restoreScrapedCover() {
+  const id = detailMovie.value?.id
+  if (!id) return
+  userCoverError.value = ""
+  try {
+    detailMovie.value = await libraryService.restoreMovieUserCover(id)
+  } catch (err) {
+    const code = err instanceof HttpClientError ? err.apiError?.code : ""
+    userCoverError.value = code === "COMMON_NOT_FOUND" ? t("userCover.nothingToRestore") : t("userCover.saveFailed")
+  }
+}
 
 watch(
   () => movieId.value,
@@ -462,6 +476,12 @@ useEventListener("keydown", (event: KeyboardEvent) => {
       >
         {{ permanentDeleteError }}
       </p>
+      <p
+        v-if="userCoverError"
+        class="mb-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+      >
+        {{ userCoverError }}
+      </p>
       <DetailPage
         :movie="detailMovie"
         :related-movies="relatedMovies"
@@ -482,6 +502,8 @@ useEventListener("keydown", (event: KeyboardEvent) => {
         @refresh-metadata="handleRefreshMetadata"
         @reveal-in-file-manager="handleRevealInFileManager"
         @patch-movie-display="patchMovieDisplay"
+        @user-cover-applied="detailMovie = $event"
+        @restore-user-cover="restoreScrapedCover"
       />
     </template>
     <NotFoundState

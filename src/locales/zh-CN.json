@@ -2087,6 +2087,28 @@
     "commentAiApply": "应用",
     "commentAiDiscard": "放弃"
   },
+  "userCover": {
+    "title": "从萃取帧设置封面",
+    "description": "从这部作品已有的萃取帧设置封面。",
+    "loading": "正在读取萃取帧",
+    "loadFailed": "萃取帧没有加载出来",
+    "retry": "重试",
+    "empty": "还没有萃取帧。请先在播放器里截取画面。",
+    "tooMany": "一次最多 8 张",
+    "arrange": "排列",
+    "crop": "取景",
+    "back": "返回",
+    "save": "设为封面",
+    "saving": "保存中…",
+    "saveFailed": "没能保存封面",
+    "invalid": "取景需要是 2:3",
+    "frameMissing": "有萃取帧已经不在这部作品里",
+    "previewExpired": "排列结果已过期，请重新排列",
+    "nothingToRestore": "当前没有用户封面",
+    "cropAria": "拖动以框选封面",
+    "resizeCrop": "调整取景",
+    "resizeFrame": "调整画面大小"
+  },
   "detailPanel": {
     "rating": "评分",
     "combined": "综合 {n}/5",
@@ -2170,6 +2192,11 @@
     "ariaMetadataProvider": "刮削来源：{provider}",
     "play": "播放",
     "coverAlt": "{code} 封面",
+    "setCoverFromFrames": "从萃取帧设置",
+    "restoreScrapedCover": "恢复刮削封面",
+    "restoreScrapedCoverTitle": "恢复刮削封面",
+    "restoreScrapedCoverBody": "墙卡和详情会改回刮削得到的封面。",
+    "restoreScrapedCoverCancel": "取消",
     "coverViewerAria": "在查看器中打开 {code} 海报大图"
   },
   "aiSettings": {

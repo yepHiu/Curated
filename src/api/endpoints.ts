@@ -12,6 +12,7 @@ import {
   isLibraryHealthRepairDTO,
   isLibraryHealthReportDTO,
   isMovieDetailDTO,
+  isMovieUserCoverPreviewDTO,
   isMoviesPageDTO,
   isImportMovieCodeCheckDTO,
   isSavedViewDTO,
@@ -102,6 +103,9 @@ import type {
   ImportMovieCodeCheckDTO,
   MovieCommentDTO,
   MovieDetailDTO,
+  MovieUserCoverPreviewDTO,
+  PreviewMovieUserCoverBody,
+  SetMovieUserCoverBody,
   MoviesPageDTO,
   PlaybackDescriptorDTO,
   PlaybackSessionStatusDTO,
@@ -590,6 +594,27 @@ export const api = {
     return httpClient
       .get<unknown>(`/library/movies/${encodeURIComponent(movieId)}`)
       .then((value) => assertApiResponse("GET /library/movies/:id", value, isMovieDetailDTO))
+  },
+
+  /** 烘一张尚未保存的多帧封面，供随后框选 2:3。 */
+  previewMovieUserCover(movieId: string, body: PreviewMovieUserCoverBody): Promise<MovieUserCoverPreviewDTO> {
+    return httpClient
+      .post<unknown>(`/library/movies/${encodeURIComponent(movieId)}/user-cover/preview`, body)
+      .then((value) => assertApiResponse("POST /library/movies/:id/user-cover/preview", value, isMovieUserCoverPreviewDTO))
+  },
+
+  /** 保存单帧或已合成的用户封面，并返回更新后的详情。 */
+  setMovieUserCover(movieId: string, body: SetMovieUserCoverBody): Promise<MovieDetailDTO> {
+    return httpClient
+      .post<unknown>(`/library/movies/${encodeURIComponent(movieId)}/user-cover`, body)
+      .then((value) => assertApiResponse("POST /library/movies/:id/user-cover", value, isMovieDetailDTO))
+  },
+
+  /** 删除用户封面，恢复刮削海报。 */
+  restoreMovieUserCover(movieId: string): Promise<MovieDetailDTO> {
+    return httpClient
+      .delete<unknown>(`/library/movies/${encodeURIComponent(movieId)}/user-cover`)
+      .then((value) => assertApiResponse("DELETE /library/movies/:id/user-cover", value, isMovieDetailDTO))
   },
 
   /** 请求所选文件的播放描述，允许带续播目标和取消信号。 */

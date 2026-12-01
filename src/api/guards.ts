@@ -22,6 +22,7 @@ import type {
   LibraryHealthReportDTO,
   LibraryPathStorageStatusDTO,
   MovieDetailDTO,
+  MovieUserCoverPreviewDTO,
   MovieListItemDTO,
   MoviesPageDTO,
   ImportMovieCodeCheckDTO,
@@ -467,7 +468,29 @@ export function isMovieDetailDTO(value: unknown): value is MovieDetailDTO {
     isOptionalStringArray(value.previewImages) &&
     isOptionalString(value.previewVideoUrl) &&
     isOptionalStringRecord(value.actorAvatarUrls) &&
-    isOptionalString(value.metadataProvider)
+    isOptionalString(value.metadataProvider) &&
+    isMovieUserCoverDTO(value.userCover)
+  )
+}
+
+/** 校验可选的用户封面标记。 */
+function isMovieUserCoverDTO(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isRecord(value) &&
+      (value.sourceKind === "single_frame" || value.sourceKind === "composition") &&
+      isString(value.updatedAt))
+  )
+}
+
+/** 校验合成封面预览。 */
+export function isMovieUserCoverPreviewDTO(value: unknown): value is MovieUserCoverPreviewDTO {
+  return (
+    isRecord(value) &&
+    isString(value.previewToken) &&
+    isFiniteNumber(value.width) &&
+    isFiniteNumber(value.height) &&
+    isString(value.imagePath)
   )
 }
 

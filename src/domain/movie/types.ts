@@ -49,6 +49,11 @@ export interface Movie {
   actorAvatarUrls?: Record<string, string>
   /** 当前元数据来自哪个刮削源；未刮削时省略 */
   metadataProvider?: string
+  /** 用户设置的封面；详情图和墙卡都改走这张图 */
+  userCover?: {
+    sourceKind: "single_frame" | "composition"
+    updatedAt: string
+  }
   /** 在回收站时为 RFC3339；正常库中省略 */
   trashedAt?: string
   /**

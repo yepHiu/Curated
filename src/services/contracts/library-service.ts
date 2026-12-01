@@ -47,6 +47,9 @@ import type {
   PatchBackendLogBody,
   PostCuratedFramesExportBody,
   PatchMovieBody,
+  PreviewMovieUserCoverBody,
+  SetMovieUserCoverBody,
+  MovieUserCoverPreviewDTO,
   PatchPlayerSettingsBody,
   PingAllProvidersResponse,
   PlayerSettingsDTO,
@@ -215,6 +218,12 @@ export interface LibraryService extends TopicLibraryService {
   createMovieClip(movieId: string, body: Omit<CreateMovieClipBody, "format"> & { format?: "gif" | "mp4" | "webm" }): Promise<TaskDTO>
   /** 单部影片重新刮削；Web 返回任务供轮询；mock 返回 null。 */
   refreshMovieMetadata(movieId: string): Promise<TaskDTO | null>
+  /** 烘一张多帧封面预览。Web 由服务端合成；Mock 在浏览器画布合成。 */
+  previewMovieUserCover(movieId: string, body: PreviewMovieUserCoverBody): Promise<MovieUserCoverPreviewDTO>
+  /** 用萃取帧保存用户封面，刮削原图保留。 */
+  setMovieUserCover(movieId: string, body: SetMovieUserCoverBody): Promise<Movie>
+  /** 删除用户封面并恢复刮削海报。 */
+  restoreMovieUserCover(movieId: string): Promise<Movie>
   /** Web：请求后端在系统文件管理器中显示该片主视频；Mock 会拒绝。 */
   revealMovieInFileManager(movieId: string): Promise<void>
   /**

@@ -51,6 +51,7 @@ import { useAIService } from "@/services/ai-service"
 import { useTagOrganization } from "@/composables/use-tag-organization"
 import { AIServiceError } from "@/services/contracts/ai-service"
 import { getMovieImageVersion } from "@/lib/image-version"
+import { isFC2MovieCode } from "@/lib/movie-category"
 import { sourcePageLink } from "@/lib/source-page-link"
 import DetailTagAddControl from "./DetailTagAddControl.vue"
 import { cn } from "@/lib/utils"
@@ -187,6 +188,10 @@ const emit = defineEmits<{
   patchMovieDisplay: [body: PatchMovieBody, done: (err?: unknown) => void]
   /** 在详情页用全屏查看器打开海报（与样本图查看器一致） */
   openPosterViewer: []
+  /** 打开从萃取帧设置封面的流程。 */
+  openUserCover: []
+  /** 请求确认恢复刮削封面。 */
+  requestRestoreUserCover: []
 }>()
 
 watch(
@@ -241,6 +246,8 @@ function clearUserRating() {
 
 /** 详情页优先展示封面，其次缩略图 */
 const posterSrc = computed(() => props.movie.coverUrl || props.movie.thumbUrl || "")
+/** 这一版只在 FC2 详情提供从萃取帧设置封面。 */
+const canSetCoverFromFrames = computed(() => !props.readOnly && !isTrashed.value && isFC2MovieCode(props.movie.code))
 
 /** 图片版本号 - 用于强制刷新重新搜刮后的海报 */
 const imageVersion = computed(() => getMovieImageVersion(props.movie.id))
@@ -354,6 +361,28 @@ watch(
             :aria-label="t('detailPanel.coverViewerAria', { code: movie.code })"
             @click="emit('openPosterViewer')"
           />
+
+          <div v-if="canSetCoverFromFrames" class="absolute inset-x-0 bottom-0 z-[4] flex flex-wrap gap-2 p-4">
+            <Button
+              type="button"
+              variant="secondary"
+              data-user-cover-entry
+              class="pointer-events-auto min-h-11 rounded-full bg-background/90 shadow-sm sm:min-h-9"
+              @click.stop="emit('openUserCover')"
+            >
+              {{ t("detailPanel.setCoverFromFrames") }}
+            </Button>
+            <Button
+              v-if="movie.userCover"
+              type="button"
+              variant="secondary"
+              data-user-cover-restore
+              class="pointer-events-auto min-h-11 rounded-full bg-background/90 shadow-sm sm:min-h-9"
+              @click.stop="emit('requestRestoreUserCover')"
+            >
+              {{ t("detailPanel.restoreScrapedCover") }}
+            </Button>
+          </div>
 
           <div class="pointer-events-none absolute inset-x-0 top-0 z-[3] flex justify-start p-4">
             <Badge

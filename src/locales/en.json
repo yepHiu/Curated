@@ -2087,6 +2087,28 @@
     "commentAiApply": "Apply",
     "commentAiDiscard": "Discard"
   },
+  "userCover": {
+    "title": "Set cover from frames",
+    "description": "Set this title's cover from frames already captured for it.",
+    "loading": "Loading frames",
+    "loadFailed": "Could not load frames",
+    "retry": "Retry",
+    "empty": "No frames yet. Capture frames in the player first.",
+    "tooMany": "Up to 8 frames",
+    "arrange": "Arrange",
+    "crop": "Frame 2:3",
+    "back": "Back",
+    "save": "Set cover",
+    "saving": "Saving…",
+    "saveFailed": "Could not save the cover",
+    "invalid": "The frame needs to be 2:3",
+    "frameMissing": "A frame is no longer part of this title",
+    "previewExpired": "The arrangement expired. Arrange it again.",
+    "nothingToRestore": "There is no user cover",
+    "cropAria": "Drag to frame the cover",
+    "resizeCrop": "Resize frame",
+    "resizeFrame": "Resize picture"
+  },
   "detailPanel": {
     "rating": "Rating",
     "combined": "Overall {n}/5",
@@ -2170,6 +2192,11 @@
     "ariaMetadataProvider": "Metadata source: {provider}",
     "play": "Play",
     "coverAlt": "{code} cover",
+    "setCoverFromFrames": "Set from frames",
+    "restoreScrapedCover": "Restore scraped cover",
+    "restoreScrapedCoverTitle": "Restore scraped cover",
+    "restoreScrapedCoverBody": "The wall and detail will use the scraped cover again.",
+    "restoreScrapedCoverCancel": "Cancel",
     "coverViewerAria": "Open {code} poster in viewer"
   },
   "aiSettings": {

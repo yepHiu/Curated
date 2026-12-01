@@ -536,6 +536,27 @@ describe("DetailPanel", () => {
       ],
     ])
   })
+
+  it("shows the frame cover action only for FC2 titles", async () => {
+    const ordinary = mount(DetailPanel, { props: { movie: makeMovie({ code: "SSIS-001" }) } })
+    expect(ordinary.find("[data-user-cover-entry]").exists()).toBe(false)
+
+    const fc2 = mount(DetailPanel, { props: { movie: makeMovie({ code: "FC2-PPV-123" }) } })
+    expect(fc2.get("[data-user-cover-entry]").text()).toContain("detailPanel.setCoverFromFrames")
+    await fc2.get("[data-user-cover-entry]").trigger("click")
+    expect(fc2.emitted("openUserCover")).toHaveLength(1)
+
+    const readOnly = mount(DetailPanel, { props: { movie: makeMovie({ code: "FC2-123" }), readOnly: true } })
+    expect(readOnly.find("[data-user-cover-entry]").exists()).toBe(false)
+  })
+
+  it("offers restore only after a user cover is set", async () => {
+    const wrapper = mount(DetailPanel, {
+      props: { movie: makeMovie({ code: "FC2-1", userCover: { sourceKind: "single_frame", updatedAt: "2026-12-01T00:00:00Z" } }) },
+    })
+    await wrapper.get("[data-user-cover-restore]").trigger("click")
+    expect(wrapper.emitted("requestRestoreUserCover")).toHaveLength(1)
+  })
 })
 
 vi.mock("@/composables/use-tag-organization", async () => {
