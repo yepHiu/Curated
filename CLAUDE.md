@@ -4,7 +4,7 @@ Current Server and Desktop versions, and whether macOS libmpv is bundled, are on
 
 ## User cover from curated frames — 2026-12-01
 
-Migration `0072_movie_user_covers.sql` stores one optional user cover per movie, separate from scraped cover and thumb files. Detail uses the full frame or baked composition through the existing cover URL. Library wall cards use the manual 2:3 JPEG through the existing thumb URL. Metadata refresh updates scraped assets only. Delete restores scraped delivery. Sources are curated frames from any file of that movie. `POST .../user-cover/preview` bakes 2–8 frames; the preview token lasts 15 minutes in process memory. The API is not FC2-specific. The detail action is currently shown only for FC2. No library-config key. See `docs/plan/2026-12-01-fc2-user-cover-from-frames.md`.
+Migration `0072_movie_user_covers.sql` stores one optional user cover per movie, separate from scraped cover and thumb files. Detail uses the full frame or baked composition through the existing cover URL. Library wall cards use an independently arranged or manually cropped 2:3 JPEG through the existing thumb URL. Metadata refresh updates scraped assets only. Delete restores scraped delivery. Sources are curated frames from any file of that movie. `POST .../user-cover/preview` bakes 2–8 frames. Optional `wallItems` lays out the same selection on an 800×1200 card with center-cropped tiles on both canvases. The preview token lasts 15 minutes in process memory. The API is not FC2-specific. The detail action is currently shown only for FC2. No library-config key. See `docs/plan/2026-12-01-fc2-user-cover-from-frames.md`.
 
 ## Internal Code Atlas — 2026-10-18
 

@@ -84,7 +84,7 @@ No new Full packages are built. After the first dated batch is published, Latest
 - Local-first Vue 3 SPA, Go HTTP API, SQLite, and a Windows-oriented Electron tray shell.
 - macOS desktop uses an integrated titlebar with native window controls.
 - Dual-mode development: real Web API or Mock UI behind the same service layer.
-- Library browsing, scraping, import, playback, curated frames, actor identities, recommendations, and personal insights.
+- Library browsing, scraping, import, playback, curated frames, actor identities, recommendations, and personal insights. FC2 detail pages can turn selected frames into a [cover collage](docs/guide.md#user-cover-from-curated-frames).
 - Search duplicate actors, choose the retained identity and preview the merged profile; see [actor merging](docs/guide.md#merging-duplicate-actors).
 - A wishlist with named source-page links, on-demand watch-site availability checks, background metadata enrichment, persistent posters, library matching and browser-plugin intake/status sync controlled by a switch in Settings → Network & devices, with no token required; added entries show green in the updated plugin; see [wishlist setup](docs/guide.md#wishlist).
 - Capture previews with retry/undo, source-file frames and GIF/MP4/WebM clips; see [capture guidance](docs/guide.md#curated-capture-and-inspection).

@@ -200,7 +200,7 @@ The October 6, 2026 read-only check of `FC2-3977618`, using the installed Server
 
 ## User cover from curated frames
 
-On an FC2 detail page, the cover has **Set from frames** (简体中文：**从萃取帧设置**). It lists curated frames already saved for that title, including frames from any video part. One frame opens a 2:3 crop used by the library wall; the detail image stays the whole frame. Several frames are arranged freely, baked into one image, then cropped to 2:3 for the wall. The detail image shows that full baked image. If the title has no frames, capture them in the player first.
+On an FC2 detail page, the cover has **Set from frames** (简体中文：**从萃取帧设置**). It lists curated frames already saved for that title, including frames from any video part. One frame opens a 2:3 crop used by the library wall; the detail image stays the whole frame. Select 2–8 frames and choose **Create collage** to preview a 4:3 detail cover and a 2:3 library card. Each has its own suggested layouts based on the frame proportions. Tap a layout thumbnail under either preview, then save both together. **Arrange manually** opens the freeform canvas and wall crop. If the title has no frames, capture them in the player first.
 
 After a user cover is set, refreshing metadata keeps it. **Restore scraped cover** returns the scraped poster. The same stored cover is what existing cover and thumbnail URLs serve, so the wall and detail do not need a separate image path. The action is shown only for FC2 in this version. The saved cover is still one per title, not one per file. See the [implementation note](plan/2026-12-01-fc2-user-cover-from-frames.md).
 
