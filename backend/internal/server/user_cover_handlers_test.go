@@ -289,3 +289,53 @@ func solidPNG(t *testing.T, width, height int, c color.RGBA) []byte {
 	}
 	return buf.Bytes()
 }
+
+func TestUserCoverIndependentWallLayout(t *testing.T) {
+	h, store, _ := newUserCoverTestHandler(t)
+	movieID := insertUserCoverMovie(t, store, "FC2-123456")
+	path := "/api/library/movies/" + movieID
+	request := contracts.PreviewUserCoverRequest{CanvasWidth: 300, CanvasHeight: 225}
+	colors := []color.RGBA{{R: 200, A: 255}, {G: 200, A: 255}, {B: 200, A: 255}}
+	for i, c := range colors {
+		id := []string{"red", "green", "blue"}[i]
+		insertUserCoverFrame(t, store, id, movieID, "file-a", solidPNG(t, 160, 90, c))
+		request.Items = append(request.Items, contracts.UserCoverLayoutItem{FrameID: id, X: i * 100, Width: 100, Height: 225})
+		request.WallItems = append(request.WallItems, contracts.UserCoverLayoutItem{FrameID: id, Y: (2 - i) * 400, Width: 800, Height: 400})
+	}
+	resp := postUserCoverJSON(t, h, path+"/user-cover/preview", request)
+	var preview contracts.UserCoverPreviewDTO
+	if resp.Code != http.StatusOK || json.Unmarshal(resp.Body, &preview) != nil {
+		t.Fatalf("preview failed: %s", resp.Body)
+	}
+	save := postUserCoverJSON(t, h, path+"/user-cover", contracts.SetUserCoverRequest{SourceKind: "composition", PreviewToken: preview.PreviewToken, Crop: contracts.UserCoverCrop{Width: 1, Height: 1}})
+	if save.Code != http.StatusOK {
+		t.Fatalf("save failed: %s", save.Body)
+	}
+	for _, kind := range []string{"cover", "thumb"} {
+		img, _, err := image.Decode(bytes.NewReader(getUserCoverBytes(t, h, path+"/asset/"+kind)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		width, height := 300, 225
+		if kind == "thumb" {
+			width, height = 800, 1200
+		}
+		if img.Bounds() != image.Rect(0, 0, width, height) {
+			t.Fatalf("wrong %s size: %v", kind, img.Bounds())
+		}
+		for i := range colors {
+			x, y := i*100+50, 100
+			if kind == "thumb" {
+				x, y = 400, (2-i)*400+200
+			}
+			r, g, b, _ := img.At(x, y).RGBA()
+			if []uint32{r, g, b}[i]>>8 < 190 {
+				t.Errorf("%s lost frame %d at %d,%d", kind, i, x, y)
+			}
+		}
+	}
+	request.WallItems[0].FrameID = request.WallItems[1].FrameID
+	if result := postUserCoverJSON(t, h, path+"/user-cover/preview", request); result.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate wall frame status %d", result.Code)
+	}
+}

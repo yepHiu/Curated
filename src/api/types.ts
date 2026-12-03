@@ -226,6 +226,7 @@ export interface UserCoverLayoutItemDTO {
 
 /** 请求服务端烘一张尚未保存的合成封面。 */
 export interface PreviewMovieUserCoverBody {
+  wallItems?: UserCoverLayoutItemDTO[]
   canvasWidth: number
   canvasHeight: number
   items: UserCoverLayoutItemDTO[]

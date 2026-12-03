@@ -10,6 +10,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import UserCoverCollagePreview from './UserCoverCollagePreview.vue'
+import { recommendCollages, type CollageFrame } from '@/lib/user-cover-collage'
 import { HttpClientError } from "@/api/http-client"
 import type { Movie } from "@/domain/movie/types"
 import { curatedFrameImageUrl, curatedFrameThumbnailUrl } from "@/lib/curated-frame-image-url"
@@ -39,8 +41,15 @@ const frames = ref<CuratedFrameDbRow[]>([])
 const loading = ref(false)
 const loadError = ref("")
 const selected = ref<string[]>([])
-const step = ref<"pick" | "arrange" | "crop">("pick")
+const step = ref<"pick" | "collage" | "arrange" | "crop">("pick")
 const items = ref<UserCoverArrangementItem[]>([])
+const aspects = ref<CollageFrame[]>([])
+const detailLayouts = computed(() => recommendCollages(aspects.value, USER_COVER_CANVAS_WIDTH, USER_COVER_CANVAS_HEIGHT))
+const wallLayouts = computed(() => recommendCollages(aspects.value, 800, 1200))
+const detailIndex = ref(0)
+const wallIndex = ref(0)
+const detailLayout = computed(() => detailLayouts.value[detailIndex.value])
+const wallLayout = computed(() => wallLayouts.value[wallIndex.value])
 const crop = ref<NormCrop | null>(null)
 const previewUrl = ref("")
 const previewToken = ref("")
@@ -54,6 +63,7 @@ const objectUrls = new Map<string, string>()
 let stageObserver: ResizeObserver | undefined
 
 const selectedFrames = computed(() => frames.value.filter((frame) => selected.value.includes(frame.id)))
+const frameSources = computed(() => Object.fromEntries(selectedFrames.value.map(frame => [frame.id, frameFullUrl(frame)])))
 const cropSource = computed(() => {
   if (step.value !== "crop") return ""
   if (previewUrl.value) return previewUrl.value
@@ -72,7 +82,7 @@ const displayedImage = computed(() => {
   return { width, height, left: (boxWidth - width) / 2, top: (boxHeight - height) / 2 }
 })
 
-watch(() => props.open, (open) => { if (open) void resetAndLoad() })
+watch(() => props.open, (open) => { if (open) void resetAndLoad() }, { immediate: true })
 watch(stageRef, (element) => {
   stageObserver?.disconnect()
   if (!element) return
@@ -148,12 +158,42 @@ async function continueFromPick() {
     return
   }
   if (selected.value.length > 1) {
-    const aspects = await Promise.all(selectedFrames.value.map(async (frame) => ({
-      id: frame.id,
-      aspect: await readImageAspect(frameFullUrl(frame)),
-    })))
-    items.value = initialFrameArrangement(aspects)
-    step.value = "arrange"
+    busy.value = true
+    try {
+      aspects.value = await Promise.all(selected.value.map(async id => ({ id, aspect: await readImageAspect(frameSources.value[id]) })))
+      detailIndex.value = 0
+      wallIndex.value = 0
+      step.value = "collage"
+    } catch {
+      actionError.value = t("userCover.imageFailed")
+    } finally {
+      busy.value = false
+    }
+  }
+}
+
+function startManualArrangement() {
+  items.value = initialFrameArrangement(aspects.value)
+  step.value = "arrange"
+  actionError.value = ""
+}
+
+/** 同一次预览合成详情图和墙卡，保存后同时更新两张图片。 */
+async function saveCollage() {
+  if (!detailLayout.value || !wallLayout.value || busy.value) return
+  busy.value = true
+  actionError.value = ""
+  try {
+    const preview = await library.previewMovieUserCover(props.movie.id, { ...detailLayout.value, wallItems: wallLayout.value.items })
+    const movie = await library.setMovieUserCover(props.movie.id, {
+      sourceKind: "composition", previewToken: preview.previewToken, crop: { x: 0, y: 0, width: 1, height: 1 },
+    })
+    emit("applied", movie)
+    emit("update:open", false)
+  } catch (error) {
+    actionError.value = messageFor(error)
+  } finally {
+    busy.value = false
   }
 }
 
@@ -213,7 +253,7 @@ function goBack() {
     step.value = "arrange"
     return
   }
-  step.value = "pick"
+  step.value = step.value === "arrange" ? "collage" : "pick"
 }
 
 /** 记录取景图的原始尺寸，并给出初始 2:3 框。 */
@@ -327,12 +367,12 @@ function boardScale(board: HTMLElement) {
   }
 }
 
-/** 读取图片宽高比，失败时用 16:9 先摆开。 */
+/** 读取原帧尺寸以匹配拼图格。 */
 function readImageAspect(url: string): Promise<number> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const image = new Image()
     image.onload = () => resolve(image.naturalWidth > 0 && image.naturalHeight > 0 ? image.naturalWidth / image.naturalHeight : 16 / 9)
-    image.onerror = () => resolve(16 / 9)
+    image.onerror = () => reject(new Error("image unavailable"))
     image.src = url
   })
 }
@@ -408,11 +448,19 @@ function onOpenChange(open: boolean) {
           class="relative aspect-video overflow-hidden rounded-xl border border-border/70 focus-visible:ring-2 focus-visible:ring-ring"
           :class="selected.includes(frame.id) ? 'ring-2 ring-primary' : ''"
           :aria-pressed="selected.includes(frame.id)"
+          :disabled="busy"
+          :aria-label="`${frame.code} · ${frame.positionSec}s`"
           :data-user-cover-frame="frame.id"
           @click="toggleFrame(frame.id)"
         >
-          <img :src="frameThumbUrl(frame)" alt="" class="size-full object-cover" />
+          <span v-if="selected.includes(frame.id)" class="absolute top-1 right-1 grid size-6 place-items-center rounded-full bg-primary text-xs font-medium text-primary-foreground">{{ selected.indexOf(frame.id) + 1 }}</span>
+          <img loading="lazy" :src="frameThumbUrl(frame)" alt="" class="size-full object-cover" />
         </button>
+      </div>
+
+      <div v-else-if="step === 'collage' && detailLayout && wallLayout" data-user-cover-step="collage" class="grid items-start gap-4 sm:grid-cols-[2fr_1fr]">
+        <UserCoverCollagePreview :label="t('userCover.detailLayout')" v-model:index="detailIndex" :layouts="detailLayouts" :sources="frameSources" :disabled="busy" />
+        <UserCoverCollagePreview class="w-full max-w-48 sm:max-w-none" :label="t('userCover.wallLayout')" v-model:index="wallIndex" :layouts="wallLayouts" :sources="frameSources" :disabled="busy" />
       </div>
 
       <div
@@ -435,7 +483,7 @@ function onOpenChange(open: boolean) {
       </div>
 
       <div v-else ref="stageRef" data-user-cover-step="crop" class="relative h-80 w-full overflow-hidden rounded-2xl bg-zinc-950 sm:h-96">
-        <img v-if="cropSource" :src="cropSource" alt="" class="size-full object-contain" @load="onCropImageLoad" />
+        <img v-if="cropSource" :src="cropSource" alt="" class="size-full object-contain" @load="onCropImageLoad" @error="actionError = t('userCover.imageFailed')" />
         <div
           v-if="crop && displayedImage"
           class="absolute touch-none border-2 border-primary shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
@@ -454,8 +502,12 @@ function onOpenChange(open: boolean) {
         <Button v-if="step !== 'pick'" type="button" variant="outline" class="rounded-full" :disabled="busy" @click="goBack">{{ t("userCover.back") }}</Button>
         <div class="flex flex-wrap gap-2 sm:ml-auto">
           <Button v-if="step === 'pick'" type="button" class="rounded-full" :disabled="selected.length === 0 || busy" @click="continueFromPick">
-            {{ selected.length > 1 ? t("userCover.arrange") : t("userCover.crop") }}
+            {{ busy ? t("userCover.loading") : selected.length > 1 ? t("userCover.collage") : t("userCover.crop") }}
           </Button>
+          <template v-else-if="step === 'collage'">
+            <Button type="button" variant="outline" class="rounded-full" :disabled="busy" @click="startManualArrangement">{{ t("userCover.manual") }}</Button>
+            <Button type="button" class="rounded-full" :disabled="busy" @click="saveCollage">{{ busy ? t("userCover.saving") : t("userCover.save") }}</Button>
+          </template>
           <Button v-else-if="step === 'arrange'" type="button" class="rounded-full" :disabled="busy" @click="continueFromArrange">{{ t("userCover.crop") }}</Button>
           <Button v-else type="button" class="rounded-full" :disabled="busy || !crop" @click="saveCover">{{ busy ? t("userCover.saving") : t("userCover.save") }}</Button>
         </div>

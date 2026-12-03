@@ -2088,6 +2088,12 @@
     "commentAiDiscard": "放弃"
   },
   "userCover": {
+    "collage": "生成拼图",
+    "detailLayout": "详情封面",
+    "wallLayout": "资料库墙卡",
+    "layoutOption": "{label}，版式 {n}",
+    "manual": "自由排版",
+    "imageFailed": "原图未能加载，请重试或另选图片。",
     "title": "从萃取帧设置封面",
     "description": "从这部作品已有的萃取帧设置封面。",
     "loading": "正在读取萃取帧",

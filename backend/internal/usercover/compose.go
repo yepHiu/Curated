@@ -51,6 +51,7 @@ type NormRect struct {
 
 // Item 是画布上的一张帧。坐标和尺寸使用画布像素，Z 小的先画。
 type Item struct {
+	CenterCrop    bool
 	Image         image.Image
 	X, Y, W, H, Z int
 }
@@ -126,7 +127,12 @@ func Compose(width, height int, items []Item) (image.Image, error) {
 		if item.X < 0 || item.Y < 0 || item.X+item.W > width || item.Y+item.H > height {
 			return nil, ErrInvalid
 		}
-		fitted := imaging.Resize(item.Image, item.W, item.H, imaging.Lanczos)
+		var fitted *image.NRGBA
+		if item.CenterCrop {
+			fitted = imaging.Fill(item.Image, item.W, item.H, imaging.Center, imaging.Lanczos)
+		} else {
+			fitted = imaging.Resize(item.Image, item.W, item.H, imaging.Lanczos)
+		}
 		canvas = imaging.Paste(canvas, fitted, image.Pt(item.X, item.Y))
 	}
 	return canvas, nil

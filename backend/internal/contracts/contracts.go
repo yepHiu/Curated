@@ -627,6 +627,8 @@ type UserCoverLayoutItem struct {
 
 // PreviewUserCoverRequest asks the server to bake a freeform frame arrangement.
 type PreviewUserCoverRequest struct {
+	// WallItems packs the same frames on a separate 800x1200 wall card.
+	WallItems    []UserCoverLayoutItem `json:"wallItems,omitempty"`
 	CanvasWidth  int                   `json:"canvasWidth"`
 	CanvasHeight int                   `json:"canvasHeight"`
 	Items        []UserCoverLayoutItem `json:"items"`

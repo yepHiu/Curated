@@ -29,6 +29,7 @@ type userCoverDraft struct {
 	movieID    string
 	frameIDs   []string
 	layoutJSON string
+	wall       []byte
 	full       []byte
 	width      int
 	height     int
@@ -100,7 +101,7 @@ func (h *Handler) handlePreviewUserCover(w http.ResponseWriter, r *http.Request)
 	if !decodeUserCoverBody(w, r, &req) {
 		return
 	}
-	full, err := h.bakeUserCover(r.Context(), movieID, req)
+	full, wall, err := h.bakeUserCover(r.Context(), movieID, req)
 	if err != nil {
 		h.writeUserCoverError(w, err)
 		return
@@ -116,6 +117,7 @@ func (h *Handler) handlePreviewUserCover(w http.ResponseWriter, r *http.Request)
 		frameIDs:   userCoverFrameIDs(req.Items),
 		layoutJSON: string(layout),
 		full:       full,
+		wall:       wall,
 		width:      req.CanvasWidth,
 		height:     req.CanvasHeight,
 		expires:    time.Now().Add(userCoverPreviewTTL),
@@ -311,35 +313,59 @@ func (h *Handler) buildSingleUserCover(ctx context.Context, movieID string, req 
 }
 
 // bakeUserCover 按客户端排版合成一张 JPEG，不读取刮削预览图。
-func (h *Handler) bakeUserCover(ctx context.Context, movieID string, req contracts.PreviewUserCoverRequest) ([]byte, error) {
+func (h *Handler) bakeUserCover(ctx context.Context, movieID string, req contracts.PreviewUserCoverRequest) ([]byte, []byte, error) {
 	if len(req.Items) < usercover.MinItems || len(req.Items) > usercover.MaxItems {
-		return nil, usercover.ErrInvalid
+		return nil, nil, usercover.ErrInvalid
 	}
 	ids := userCoverFrameIDs(req.Items)
 	frames, err := h.framesForMovie(ctx, movieID, ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	decoded := map[string]image.Image{}
 	for id, frame := range frames {
 		img, err := usercover.Decode(frame.Blob)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		decoded[id] = img
 	}
-	items := make([]usercover.Item, 0, len(req.Items))
-	for _, item := range req.Items {
+	smart := req.WallItems != nil
+	if smart {
+		if len(req.WallItems) != len(req.Items) {
+			return nil, nil, usercover.ErrInvalid
+		}
+		seen := make(map[string]bool)
+		for _, item := range req.WallItems {
+			id := strings.TrimSpace(item.FrameID)
+			if decoded[id] == nil || seen[id] {
+				return nil, nil, usercover.ErrInvalid
+			}
+			seen[id] = true
+		}
+	}
+	full, err := renderUserCoverLayout(req.CanvasWidth, req.CanvasHeight, req.Items, decoded, smart)
+	if err != nil || !smart {
+		return full, nil, err
+	}
+	wall, err := renderUserCoverLayout(800, 1200, req.WallItems, decoded, true)
+	return full, wall, err
+}
+
+func renderUserCoverLayout(width, height int, layout []contracts.UserCoverLayoutItem, decoded map[string]image.Image, centerCrop bool) ([]byte, error) {
+	items := make([]usercover.Item, 0, len(layout))
+	for _, item := range layout {
 		items = append(items, usercover.Item{
-			Image: decoded[strings.TrimSpace(item.FrameID)],
-			X:     item.X,
-			Y:     item.Y,
-			W:     item.Width,
-			H:     item.Height,
-			Z:     item.Z,
+			CenterCrop: centerCrop,
+			Image:      decoded[strings.TrimSpace(item.FrameID)],
+			X:          item.X,
+			Y:          item.Y,
+			W:          item.Width,
+			H:          item.Height,
+			Z:          item.Z,
 		})
 	}
-	composed, err := usercover.Compose(req.CanvasWidth, req.CanvasHeight, items)
+	composed, err := usercover.Compose(width, height, items)
 	if err != nil {
 		return nil, err
 	}
@@ -348,17 +374,24 @@ func (h *Handler) bakeUserCover(ctx context.Context, movieID string, req contrac
 
 // buildComposedUserCover 把已烘好的合成图按 2:3 取景保存。
 func buildComposedUserCover(draft userCoverDraft, crop contracts.UserCoverCrop) (storage.MovieUserCover, error) {
-	img, err := usercover.Decode(draft.full)
-	if err != nil {
-		return storage.MovieUserCover{}, err
-	}
-	cropped, err := usercover.CropTwoByThree(img, normCrop(crop))
-	if err != nil {
-		return storage.MovieUserCover{}, err
-	}
-	wall, err := usercover.EncodeJPEG(cropped)
-	if err != nil {
-		return storage.MovieUserCover{}, err
+	wall := draft.wall
+	if wall != nil {
+		if crop != (contracts.UserCoverCrop{Width: 1, Height: 1}) {
+			return storage.MovieUserCover{}, usercover.ErrInvalid
+		}
+	} else {
+		img, err := usercover.Decode(draft.full)
+		if err != nil {
+			return storage.MovieUserCover{}, err
+		}
+		cropped, err := usercover.CropTwoByThree(img, normCrop(crop))
+		if err != nil {
+			return storage.MovieUserCover{}, err
+		}
+		wall, err = usercover.EncodeJPEG(cropped)
+		if err != nil {
+			return storage.MovieUserCover{}, err
+		}
 	}
 	cropJSON, _ := json.Marshal(crop)
 	return storage.MovieUserCover{

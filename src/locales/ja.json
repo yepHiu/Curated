@@ -2088,6 +2088,12 @@
     "commentAiDiscard": "やめる"
   },
   "userCover": {
+    "collage": "コラージュを作成",
+    "detailLayout": "詳細カバー",
+    "wallLayout": "ライブラリカード",
+    "layoutOption": "{label}、レイアウト {n}",
+    "manual": "自由に配置",
+    "imageFailed": "画像を読み込めませんでした。再試行するか、別の画像を選んでください。",
     "title": "抽出フレームからカバーを設定",
     "description": "この作品の既存の抽出フレームからカバーを設定します。",
     "loading": "抽出フレームを読み込み中",

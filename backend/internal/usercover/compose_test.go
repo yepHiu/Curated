@@ -54,7 +54,7 @@ func TestCompose_BakesDistinctFrames(t *testing.T) {
 }
 
 // solidImage 生成测试用纯色图。
-func solidImage(width, height int, c color.NRGBA) image.Image {
+func solidImage(width, height int, c color.NRGBA) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, width, height))
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
@@ -62,4 +62,25 @@ func solidImage(width, height int, c color.NRGBA) image.Image {
 		}
 	}
 	return img
+}
+
+func TestComposeCenterCrop(t *testing.T) {
+	wide := solidImage(120, 40, color.NRGBA{R: 255, A: 255})
+	for x := 38; x < 82; x++ {
+		for y := 0; y < 40; y++ {
+			wide.SetNRGBA(x, y, color.NRGBA{G: 255, A: 255})
+		}
+	}
+	result, err := Compose(128, 64, []Item{
+		{Image: wide, W: 64, H: 64, CenterCrop: true},
+		{Image: wide, X: 64, W: 64, H: 64},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, green, _, _ := result.At(2, 32).RGBA()
+	red, _, _, _ := result.At(66, 32).RGBA()
+	if green>>8 < 240 || red>>8 < 240 {
+		t.Fatal("expected the collage to crop the red margin and the freeform image to preserve it")
+	}
 }

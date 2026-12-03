@@ -2088,6 +2088,12 @@
     "commentAiDiscard": "Discard"
   },
   "userCover": {
+    "collage": "Create collage",
+    "detailLayout": "Detail cover",
+    "wallLayout": "Library card",
+    "layoutOption": "{label}, layout {n}",
+    "manual": "Arrange manually",
+    "imageFailed": "Couldn’t load the image. Try again or select another frame.",
     "title": "Set cover from frames",
     "description": "Set this title's cover from frames already captured for it.",
     "loading": "Loading frames",

@@ -4,6 +4,7 @@ import type { NormCrop, UserCoverArrangementItem } from "@/lib/user-cover"
 export async function bakeFrameBlobs(input: {
   canvasWidth: number
   canvasHeight: number
+  centerCrop?: boolean
   items: readonly UserCoverArrangementItem[]
   blobFor: (frameId: string) => Promise<Blob | undefined>
 }): Promise<string> {
@@ -17,7 +18,14 @@ export async function bakeFrameBlobs(input: {
     const blob = await input.blobFor(item.frameId)
     if (!blob) throw new Error("frame missing")
     const image = await loadBlobImage(blob)
-    context.drawImage(image, item.x, item.y, item.width, item.height)
+    if (input.centerCrop) {
+      const scale = Math.max(item.width / image.naturalWidth, item.height / image.naturalHeight)
+      const w = item.width / scale
+      const h = item.height / scale
+      context.drawImage(image, (image.naturalWidth - w) / 2, (image.naturalHeight - h) / 2, w, h, item.x, item.y, item.width, item.height)
+    } else {
+      context.drawImage(image, item.x, item.y, item.width, item.height)
+    }
   }
   return canvas.toDataURL("image/jpeg", 0.9)
 }

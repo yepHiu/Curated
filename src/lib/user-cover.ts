@@ -103,8 +103,8 @@ export function initialFrameArrangement(frames: readonly { id: string; aspect: n
 export function moveArrangementItem(item: UserCoverArrangementItem, dx: number, dy: number): UserCoverArrangementItem {
   return {
     ...item,
-    x: clamp(item.x + dx, 0, USER_COVER_CANVAS_WIDTH - item.width),
-    y: clamp(item.y + dy, 0, USER_COVER_CANVAS_HEIGHT - item.height),
+    x: clamp(Math.round(item.x + dx), 0, USER_COVER_CANVAS_WIDTH - item.width),
+    y: clamp(Math.round(item.y + dy), 0, USER_COVER_CANVAS_HEIGHT - item.height),
   }
 }
 

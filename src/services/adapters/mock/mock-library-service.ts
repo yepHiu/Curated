@@ -1165,7 +1165,7 @@ export const mockTopicServices = createMockTopicServices(
 )
 
 const mockUserCoverOriginals = new Map<string, { coverUrl?: string; thumbUrl?: string }>()
-const mockUserCoverPreviews = new Map<string, string>()
+const mockUserCoverPreviews = new Map<string, { imagePath: string; wall?: string }>()
 
 /** 在 Mock 影片列表里替换一部作品并刷新海报。 */
 function replaceMockMovieCover(movieId: string, patch: Partial<Movie>): Movie {
@@ -1972,10 +1972,14 @@ export const mockLibraryService: LibraryService = {
       canvasWidth: body.canvasWidth,
       canvasHeight: body.canvasHeight,
       items: body.items,
+      centerCrop: !!body.wallItems,
       blobFor: getCuratedFrameImageBlob,
     })
     const previewToken = `mock-${movieId}-${Date.now()}`
-    mockUserCoverPreviews.set(previewToken, imagePath)
+    const wall = body.wallItems && await bakeFrameBlobs({
+      canvasWidth: 800, canvasHeight: 1200, items: body.wallItems, centerCrop: true, blobFor: getCuratedFrameImageBlob,
+    })
+    mockUserCoverPreviews.set(previewToken, { imagePath, wall })
     return { previewToken, width: body.canvasWidth, height: body.canvasHeight, imagePath }
   },
 
@@ -1996,11 +2000,10 @@ export const mockLibraryService: LibraryService = {
         userCover: { sourceKind: "single_frame", updatedAt },
       })
     }
-    const imagePath = mockUserCoverPreviews.get(body.previewToken ?? "")
-    if (!imagePath) throw mockHttpError(409, "USER_COVER_PREVIEW_EXPIRED")
-    const response = await fetch(imagePath)
-    const blob = await response.blob()
-    const thumbUrl = await cropBlobToDataUrl(blob, body.crop)
+    const preview = mockUserCoverPreviews.get(body.previewToken ?? "")
+    if (!preview) throw mockHttpError(409, "USER_COVER_PREVIEW_EXPIRED")
+    const { imagePath, wall } = preview
+    const thumbUrl = wall ?? await cropBlobToDataUrl(await (await fetch(imagePath)).blob(), body.crop)
     mockUserCoverPreviews.delete(body.previewToken ?? "")
     return replaceMockMovieCover(movieId, {
       coverUrl: imagePath,
