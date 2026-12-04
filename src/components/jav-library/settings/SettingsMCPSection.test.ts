@@ -238,6 +238,33 @@ describe("SettingsMCPSection", () => {
     wrapper.unmount()
   })
 
+  it("copies a remote connection with the Server socket address on an HTTP LAN page", async () => {
+    const url = "http://192.168.10.20:9123/api/mcp"
+    currentState = baseSettings({ enabled: true, hasToken: true, canManage: false, lanEndpointUrl: url })
+    let copied = ""
+    const original = Object.getOwnPropertyDescriptor(document, "execCommand")
+    Object.defineProperty(document, "execCommand", { configurable: true, value: () => {
+      copied = document.querySelector("textarea")?.value ?? ""
+      return true
+    } })
+    const wrapper = mount(SettingsMCPSection)
+    try {
+      await flushPromises()
+      const button = wrapper.get("[data-ai-mcp-copy-config]")
+      expect(button.attributes("disabled")).toBeDefined()
+      await wrapper.get("#mcp-connection-token").setValue("cmcp_example")
+      await button.trigger("click")
+      await flushPromises()
+      expect(JSON.parse(copied).mcpServers.curated).toEqual({ url, headers: { Authorization: "Bearer cmcp_example" } })
+      expect(wrapper.text()).not.toContain("cmcp_example")
+      expect(document.querySelector("textarea")).toBeNull()
+    } finally {
+      wrapper.unmount()
+      if (original) Object.defineProperty(document, "execCommand", original)
+      else Reflect.deleteProperty(document, "execCommand")
+    }
+  })
+
   it("renders read-only state and hides token management for remote clients", async () => {
     currentState = baseSettings({ enabled: true, hasToken: true, canManage: false })
     const wrapper = mount(SettingsMCPSection)
@@ -245,6 +272,7 @@ describe("SettingsMCPSection", () => {
 
     expect(wrapper.find("[data-ai-mcp-remote-readonly]").exists()).toBe(true)
     expect(wrapper.find("[data-ai-mcp-token-row]").exists()).toBe(false)
+    expect(wrapper.find("[data-ai-mcp-copy-config]").exists()).toBe(false)
     wrapper.unmount()
   })
 })

@@ -78,6 +78,7 @@ const SettingsComicLibrarySection = defineAsyncComponent(
 const SettingsPhotoLibrarySection = defineAsyncComponent(
   () => import("@/components/jav-library/settings/SettingsPhotoLibrarySection.vue"),
 )
+const SettingsMCPSection = defineAsyncComponent(() => import("@/components/jav-library/settings/SettingsMCPSection.vue"))
 const SettingsAISection = defineAsyncComponent(() => import("@/components/jav-library/settings/SettingsAISection.vue"))
 import SettingsOrganizeSection from "@/components/jav-library/settings/SettingsOrganizeSection.vue"
 import SettingsOverviewSection from "@/components/jav-library/settings/SettingsOverviewSection.vue"
@@ -2302,7 +2303,8 @@ async function runFullScan() {
     >
       <section id="settings-section-ai" :aria-label="t('aiSettings.title')">
         <h2 class="sr-only">{{ t('aiSettings.title') }}</h2>
-        <SettingsAISection :use-web-api="useWebApi" />
+        <SettingsAISection v-if="isServerLocal" :use-web-api="useWebApi" />
+        <SettingsMCPSection v-else-if="isAccessReady" connection-only />
       </section>
     </TabsContent>
 

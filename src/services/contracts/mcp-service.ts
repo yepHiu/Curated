@@ -17,6 +17,7 @@ export interface MCPSettings {
   tokenHint?: string
   tokenSetAt?: string
   issuedToken?: string
+  lanEndpointUrl?: string
   endpointPath: string
   canManage: boolean
   tools: MCPToolSummary[]

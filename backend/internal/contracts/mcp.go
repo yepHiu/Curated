@@ -22,6 +22,7 @@ type MCPSettingsDTO struct {
 	TokenHint          string              `json:"tokenHint,omitempty"`
 	TokenSetAt         string              `json:"tokenSetAt,omitempty"`
 	IssuedToken        string              `json:"issuedToken,omitempty"`
+	LANEndpointURL     string              `json:"lanEndpointUrl,omitempty"`
 	EndpointPath       string              `json:"endpointPath"`
 	CanManage          bool                `json:"canManage"`
 	Tools              []MCPToolSummaryDTO `json:"tools"`

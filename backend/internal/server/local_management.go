@@ -20,11 +20,8 @@ func isDirectLocalRequest(r *http.Request) bool {
 	if err != nil || target.User != nil || !isLocalRequestLoopback(target.Hostname()) {
 		return false
 	}
-	for name := range r.Header {
-		name = strings.ToLower(name)
-		if name == "forwarded" || name == "x-real-ip" || strings.HasPrefix(name, "x-forwarded-") {
-			return false
-		}
+	if hasForwardingHeaders(r) {
+		return false
 	}
 	if origin := r.Header.Get("Origin"); origin != "" {
 		parsed, err := url.Parse(origin)
@@ -33,6 +30,16 @@ func isDirectLocalRequest(r *http.Request) bool {
 		}
 	}
 	return true
+}
+
+func hasForwardingHeaders(r *http.Request) bool {
+	for name := range r.Header {
+		name = strings.ToLower(name)
+		if name == "forwarded" || name == "x-real-ip" || strings.HasPrefix(name, "x-forwarded-") {
+			return true
+		}
+	}
+	return false
 }
 
 func isLocalRequestLoopback(host string) bool {

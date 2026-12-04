@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -204,7 +205,7 @@ func TestMCPProtocolSecurityAndPINIndependence(t *testing.T) {
 		}
 	}
 
-	// Non-loopback or forwarded requests are rejected with 403 even with valid token.
+	// LAN access is off. Forwarded connections are also rejected.
 	remoteReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/api/mcp", strings.NewReader(rpcInit))
 	remoteReq.RemoteAddr = "192.168.1.55:50003"
 	remoteReq.Header.Set("Authorization", "Bearer "+token)
@@ -265,6 +266,79 @@ func TestMCPProtocolSecurityAndPINIndependence(t *testing.T) {
 	}
 	if strings.Contains(callRec.Body.String(), "hidden") {
 		t.Fatalf("location leaked in HTTP MCP response: %s", callRec.Body.String())
+	}
+}
+
+func TestMCPLANConnection(t *testing.T) {
+	provider := newStubMCPProvider(t)
+	enabled := true
+	settings, err := provider.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{Enabled: &enabled})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lan := &stubLANAccessCtl{enabled: true, listening: true}
+	h := NewHandler(Deps{Cfg: config.Config{HttpAddr: ":9123", LANEnabled: true}, Logger: zap.NewNop(), AIChatProvider: provider, LANAccessCtl: lan})
+	routes := h.Routes()
+	request := func(method, path, peer, token string, headers map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "http://192.168.1.100:9123"+path, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		req.RemoteAddr = peer
+		addr := &net.TCPAddr{IP: net.ParseIP("192.168.10.20"), Port: 9123}
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, addr))
+		req.Header.Set("Authorization", "Bearer "+token)
+		for name, value := range headers {
+			req.Header.Set(name, value)
+		}
+		rec := httptest.NewRecorder()
+		routes.ServeHTTP(rec, req)
+		return rec
+	}
+	const peer = "192.168.10.9:54321"
+	const endpoint = "/api/mcp"
+	const settingsPath = "/api/ai/mcp/settings"
+	getSettings := func() contracts.MCPSettingsDTO {
+		rec := request(http.MethodGet, settingsPath, peer, "", nil)
+		var dto contracts.MCPSettingsDTO
+		if rec.Code != http.StatusOK {
+			t.Fatalf("settings status %d", rec.Code)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
+			t.Fatal(err)
+		}
+		return dto
+	}
+	dto := getSettings()
+	if dto.LANEndpointURL != "http://192.168.10.20:9123/api/mcp" || dto.CanManage || dto.IssuedToken != "" || dto.TokenHint != "" {
+		t.Fatal("unexpected LAN settings")
+	}
+	for _, tc := range []struct {
+		name, peer, token string
+		headers           map[string]string
+		want              int
+	}{
+		{"direct LAN", peer, settings.IssuedToken, nil, http.StatusOK},
+		{"bad token", peer, "wrong", nil, http.StatusUnauthorized},
+		{"public peer", "203.0.113.1:8000", settings.IssuedToken, nil, http.StatusForbidden},
+		{"forwarded", peer, settings.IssuedToken, map[string]string{"X-Forwarded-Host": "server"}, http.StatusForbidden},
+		{"browser", peer, settings.IssuedToken, map[string]string{"Origin": "http://192.168.1.100:9123"}, http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := request(http.MethodPost, endpoint, tc.peer, tc.token, tc.headers).Code; got != tc.want {
+				t.Fatalf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
+	for _, path := range []string{"/api/ai/mcp/token/rotate", "/api/ai/mcp/snapshots/example/revert"} {
+		if got := request(http.MethodPost, path, peer, settings.IssuedToken, nil).Code; got != http.StatusForbidden {
+			t.Fatalf("remote management %s status %d", path, got)
+		}
+	}
+	lan.enabled = false
+	if getSettings().LANEndpointURL != "" || request(http.MethodPost, endpoint, peer, settings.IssuedToken, nil).Code != http.StatusForbidden {
+		t.Fatal("LAN preference disabled")
+	}
+	lan.enabled, lan.listening = true, false
+	if getSettings().LANEndpointURL != "" || request(http.MethodPost, endpoint, peer, settings.IssuedToken, nil).Code != http.StatusForbidden {
+		t.Fatal("LAN listener inactive")
 	}
 }
 

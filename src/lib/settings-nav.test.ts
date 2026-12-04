@@ -32,7 +32,8 @@ describe("settings navigation", () => {
 it("keeps Desktop server switching available on remote connections", () => {
   expect(isSettingsSectionAvailable("network", false, true)).toBe(true)
   expect(isSettingsSectionAvailable("network", false, false)).toBe(false)
-  for (const slug of ["metadata", "maintenance", "ai"] as const) {
+  expect(isSettingsSectionAvailable("ai", false, false)).toBe(true)
+  for (const slug of ["metadata", "maintenance"] as const) {
     expect(isSettingsSectionAvailable(slug, true, false)).toBe(true)
     expect(isSettingsSectionAvailable(slug, false, true)).toBe(false)
   }

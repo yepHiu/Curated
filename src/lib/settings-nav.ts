@@ -80,5 +80,5 @@ export function isSettingsSectionSlug(s: string): s is SettingsSectionSlug {
 export function isSettingsSectionAvailable(slug: SettingsSectionSlug, serverLocal: boolean, desktop: boolean): boolean {
   if (serverLocal) return true
   if (slug === "network") return desktop
-  return !(["metadata", "maintenance", "ai"] as SettingsSectionSlug[]).includes(slug)
+  return !(["metadata", "maintenance"] as SettingsSectionSlug[]).includes(slug)
 }

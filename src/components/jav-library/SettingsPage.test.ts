@@ -175,6 +175,10 @@ vi.mock("@/components/jav-library/settings/SettingsLoggingSection.vue", () => ({
     template: '<section data-settings-logging :data-ready="String(autoSaveReady)" />',
   },
 }))
+vi.mock("@/components/jav-library/settings/SettingsMCPSection.vue", () => ({
+  __esModule: true,
+  default: { props: { connectionOnly: Boolean }, template: '<div v-if="connectionOnly" data-ai-mcp-card />' },
+}))
 vi.mock("@/components/jav-library/settings/SettingsMetadataSection.vue", () => ({
   default: { name: "SettingsMetadataSection", template: "<section />" },
 }))
@@ -296,16 +300,25 @@ describe("SettingsPage movie CSV export", () => {
     wrapper.unmount()
   })
 
-  it.each(["metadata", "maintenance", "logging", "ai", "network"])("redirects remote %s deep links and hides both navigation variants", async (section) => {
+  it.each(["metadata", "maintenance", "logging", "network"])("redirects remote %s deep links and hides both navigation variants", async (section) => {
     localAccess.value = false
     routeState.query.section = section
     const wrapper = await mountSettingsPage()
     expect(replaceRoute).toHaveBeenCalledWith({ query: { section: "overview" } })
-    for (const label of ["navMetadata", "navMaintenance", "navAI", "navNetwork"]) {
+    for (const label of ["navMetadata", "navMaintenance", "navNetwork"]) {
       expect(wrapper.text()).not.toContain(`settings.${label}`)
     }
     expect(wrapper.find("#settings-section-overview").exists()).toBe(true)
     expect(wrapper.find("[data-settings-logging]").exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("opens the MCP connection card on the remote AI deep link", async () => {
+    localAccess.value = false
+    routeState.query.section = "ai"
+    const wrapper = await mountSettingsPage()
+    expect(wrapper.find("[data-ai-mcp-card]").exists()).toBe(true)
+    expect(wrapper.find("[data-ai-enabled]").exists()).toBe(false)
     wrapper.unmount()
   })
 

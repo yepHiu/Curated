@@ -18,6 +18,7 @@ import { AGENT_TOOL_I18N_KEYS } from "@/lib/agent-tool-labels"
 import { useMCPService } from "@/services/mcp-service"
 import { defaultMCPSettings, type MCPPrivacyMode, type MCPSettings } from "@/services/contracts/mcp-service"
 
+const props = defineProps<{ connectionOnly?: boolean }>()
 const { t, locale } = useI18n()
 const service = useMCPService()
 
@@ -26,6 +27,8 @@ const ready = ref(false)
 const busy = ref(false)
 const error = ref("")
 const issuedToken = ref("")
+const suppliedToken = ref("")
+const remote = computed(() => props.connectionOnly || !cfg.value.canManage)
 const toolsOpen = ref(false)
 const copiedKind = ref<"token" | "config" | null>(null)
 const draftWritesPerMinute = ref("60")
@@ -44,6 +47,7 @@ function syncDrafts(next: MCPSettings) {
 }
 
 const endpointUrl = computed(() => {
+  if (remote.value) return cfg.value.lanEndpointUrl ?? ""
   const origin = typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:8081"
   const apiBase = resolveApiBaseUrl(import.meta.env, origin)
   const suffix = cfg.value.endpointPath.replace(/^\/api/, "")
@@ -53,8 +57,7 @@ const endpointUrl = computed(() => {
   return `${origin.replace(/\/+$/, "")}${apiBase.replace(/\/+$/, "")}${suffix}`
 })
 
-const configSnippet = computed(() => {
-  const tokenValue = issuedToken.value || "<YOUR_CURATED_MCP_TOKEN>"
+function configSnippet(tokenValue: string) {
   return JSON.stringify(
     {
       mcpServers: {
@@ -69,7 +72,9 @@ const configSnippet = computed(() => {
     null,
     2,
   )
-})
+}
+
+const previewConfig = computed(() => configSnippet(issuedToken.value || "<YOUR_CURATED_MCP_TOKEN>"))
 
 function formatTimestamp(value?: string) {
   if (!value) return ""
@@ -163,7 +168,25 @@ function revokeToken() {
 async function copyText(kind: "token" | "config", text: string) {
   if (!text) return
   try {
-    await navigator.clipboard?.writeText(text)
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      // The Clipboard API is unavailable on ordinary HTTP LAN pages.
+      const field = document.createElement("textarea")
+      const previousFocus = document.activeElement
+      field.value = text
+      field.style.position = "fixed"
+      field.style.opacity = "0"
+      document.body.appendChild(field)
+      try {
+        field.select()
+        if (!document.execCommand?.("copy")) throw new Error(t("aiSettings.mcp.copyFailed"))
+      } finally {
+        field.remove()
+        if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true })
+      }
+    }
+    error.value = ""
     copiedKind.value = kind
     clearCopiedTimer()
     copiedTimer = setTimeout(() => {
@@ -208,12 +231,13 @@ onBeforeUnmount(() => {
         <Button variant="outline" size="sm" @click="initialize">{{ t('aiSettings.retry') }}</Button>
       </div>
       <template v-else>
-        <p v-if="!cfg.canManage" class="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-ai-mcp-remote-readonly>
+        <p v-if="remote" class="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-ai-mcp-remote-readonly>
           <ShieldAlert class="size-4 shrink-0" aria-hidden="true" />
           <span>{{ t('aiSettings.mcp.remoteReadOnly') }}</span>
         </p>
+        <p v-if="remote && (!cfg.enabled || !endpointUrl)" class="text-xs text-muted-foreground">{{ t('aiSettings.mcp.lanUnavailable') }}</p>
 
-        <FieldGroup class="gap-3">
+        <FieldGroup v-if="!remote" class="gap-3">
           <Field orientation="horizontal" class="min-w-0 justify-between rounded-lg border border-border/50 bg-muted/5 p-4">
             <SettingsHint :text="t('aiSettings.mcp.enabledHint')">
               <FieldLabel for="ai-mcp-enabled">{{ t('aiSettings.mcp.enabled') }}</FieldLabel>
@@ -312,7 +336,7 @@ onBeforeUnmount(() => {
         </FieldGroup>
 
         <section
-          v-if="cfg.canManage && (cfg.enabled || cfg.hasToken)"
+          v-if="!remote && (cfg.enabled || cfg.hasToken)"
           class="flex min-w-0 flex-col gap-3 rounded-lg border border-border/50 bg-muted/5 p-4"
           data-ai-mcp-token-row
         >
@@ -368,22 +392,26 @@ onBeforeUnmount(() => {
         </section>
 
         <section
-          v-if="cfg.enabled"
+          v-if="cfg.enabled && endpointUrl"
           class="flex min-w-0 flex-col gap-2 rounded-lg border border-border/50 bg-muted/5 p-4"
           data-ai-mcp-config
         >
+          <Field v-if="remote">
+            <FieldLabel for="mcp-connection-token">{{ t('aiSettings.mcp.connectionToken') }}</FieldLabel>
+            <Input id="mcp-connection-token" v-model="suppliedToken" type="password" autocomplete="off" spellcheck="false" />
+          </Field>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex min-w-0 flex-col gap-0.5">
               <span class="text-sm font-medium text-foreground">{{ t('aiSettings.mcp.clientConfigTitle') }}</span>
               <span class="break-all font-mono text-xs text-muted-foreground" data-ai-mcp-endpoint>{{ endpointUrl }}</span>
             </div>
-            <Button variant="outline" size="sm" class="min-h-9 shrink-0 rounded-full" data-ai-mcp-copy-config @click="copyText('config', configSnippet)">
+            <Button variant="outline" size="sm" class="min-h-9 shrink-0 rounded-full" data-ai-mcp-copy-config :disabled="remote && !suppliedToken.trim()" @click="copyText('config', remote ? configSnippet(suppliedToken.trim()) : previewConfig)">
               <Check v-if="copiedKind === 'config'" data-icon="inline-start" aria-hidden="true" />
               <Copy v-else data-icon="inline-start" aria-hidden="true" />
               {{ copiedKind === 'config' ? t('aiSettings.mcp.copied') : t('aiSettings.mcp.copyConfig') }}
             </Button>
           </div>
-          <pre class="max-w-full overflow-x-auto rounded-lg border border-border/50 bg-background/80 p-3 font-mono text-xs leading-relaxed text-foreground"><code>{{ configSnippet }}</code></pre>
+          <pre class="max-w-full overflow-x-auto rounded-lg border border-border/50 bg-background/80 p-3 font-mono text-xs leading-relaxed text-foreground"><code>{{ previewConfig }}</code></pre>
         </section>
 
         <Collapsible v-if="cfg.tools.length > 0" v-model:open="toolsOpen" data-ai-mcp-tools>
@@ -419,7 +447,7 @@ onBeforeUnmount(() => {
           </CollapsibleContent>
         </Collapsible>
 
-        <SettingsMCPSnapshotsPanel :can-manage="cfg.canManage" />
+        <SettingsMCPSnapshotsPanel v-if="!remote" :can-manage="cfg.canManage" />
       </template>
     </CardContent>
   </Card>

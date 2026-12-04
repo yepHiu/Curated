@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -35,6 +37,33 @@ func (h *Handler) mcpProvider() (MCPProvider, bool) {
 	return p, ok
 }
 
+// Only a direct socket peer may use MCP. The request Host is never used to
+// advertise a destination for a bearer token.
+func (h *Handler) mcpLANActive() bool {
+	if h.lanAccessCtl != nil {
+		return h.lanAccessCtl.LANEnabled() && h.lanAccessCtl.LANListening()
+	}
+	return h.cfg.LANEnabled && !config.HTTPAddrIsLoopback(h.cfg.HttpAddr)
+}
+
+func (h *Handler) directMCPLANRequest(r *http.Request) bool {
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	ip := net.ParseIP(peer)
+	return err == nil && lanAddressAllowed(ip) && !ip.IsLoopback() && h.mcpLANActive() && !hasForwardingHeaders(r)
+}
+
+func (h *Handler) mcpLANEndpointURL(r *http.Request, path string) string {
+	addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	if !ok || !lanAddressAllowed(addr.IP) || addr.IP.IsLoopback() || !h.directMCPLANRequest(r) {
+		return ""
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return (&url.URL{Scheme: scheme, Host: addr.String(), Path: path}).String()
+}
+
 func (h *Handler) handleMCPSettings(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.mcpProvider()
 	if !ok {
@@ -43,7 +72,9 @@ func (h *Handler) handleMCPSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method == http.MethodGet {
-		writeJSON(w, http.StatusOK, p.MCPSettings(isDirectLocalRequest(r)))
+		dto := p.MCPSettings(isDirectLocalRequest(r))
+		dto.LANEndpointURL = h.mcpLANEndpointURL(r, dto.EndpointPath)
+		writeJSON(w, http.StatusOK, dto)
 		return
 	}
 	var req contracts.PatchMCPSettingsRequest
@@ -217,9 +248,9 @@ func (h *Handler) handleMCPRevertSnapshotEntry(w http.ResponseWriter, r *http.Re
 
 func (h *Handler) handleMCPProtocol(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	// 1. Direct loopback only: remote LAN clients and reverse proxies cannot call MCP.
-	if !isDirectLocalRequest(r) {
-		writeAppError(w, http.StatusForbidden, contracts.ErrorCodeForbidden, "MCP is restricted to direct local loopback requests")
+	// Local clients and direct LAN peers share the same bearer-token checks.
+	if !isDirectLocalRequest(r) && !h.directMCPLANRequest(r) {
+		writeAppError(w, http.StatusForbidden, contracts.ErrorCodeForbidden, "MCP requires a direct local or enabled LAN connection")
 		return
 	}
 	// 2. Reject browser Origin headers to block cross-site webpage access to local MCP.
