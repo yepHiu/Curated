@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-04 局域网接入
+
+直接连接 Server 的 LAN 客户端现可使用相同的 Streamable HTTP 接口及 Bearer Token。局域网开关及监听状态共同决定可用性。远程设置页从服务端取得本次连接的实际网卡 IP 和端口，用户输入已有令牌后可复制配置。令牌管理和快照回滚仍在本机操作。下文记录 11 月首版边界；当前操作见[手册](../guide.md#mcp-over-lan)。
+
 ## 1. 目标与核心安全原则
 
 让外部 MCP 客户端（Cursor、Claude Code、Claude Desktop 等）可以通过标准 MCP Streamable HTTP 协议安全访问 Curated 资料库能力，**以数据安全与零误删除为绝对前提**。

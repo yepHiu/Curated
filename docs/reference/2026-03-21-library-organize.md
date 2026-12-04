@@ -156,7 +156,7 @@ Web 模式的开关和偏好由 `PATCH /api/settings` 原子持久化。写真�
 
 ## MCP Server (`mcp`) — 2026-11-29
 
-`library-config.cfg` 新增 `mcp` 字段，用于配置面向本机外部 Agent 的 MCP 服务（与内置 AI 聊天开关和 LLM Provider 相互独立）：
+`library-config.cfg` 新增 `mcp` 字段，用于配置外部 Agent 的 MCP 服务，支持本机及开启 `lanEnabled` 并已监听的局域网直连（与内置 AI 聊天开关和 LLM Provider 相互独立）：
 
 ```json
 {"mcp":{"enabled":false,"writeEnabled":false,"maxWritesPerMinute":60,"maxWritesPerBatch":200,"privacy":"sanitized","tokenHash":"","tokenHint":"","tokenSetAt":""}}

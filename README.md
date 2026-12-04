@@ -89,6 +89,7 @@ No new Full packages are built. After the first dated batch is published, Latest
 - A wishlist with named source-page links, on-demand watch-site availability checks, background metadata enrichment, persistent posters, library matching and browser-plugin intake/status sync controlled by a switch in Settings → Network & devices, with no token required; added entries show green in the updated plugin; see [wishlist setup](docs/guide.md#wishlist).
 - Capture previews with retry/undo, source-file frames and GIF/MP4/WebM clips; see [capture guidance](docs/guide.md#curated-capture-and-inspection).
 - Independent HLS sessions, explicit resume targets, and bounded playback recovery; see [playback guidance](docs/guide.md#playback-recovery).
+- External MCP clients can connect on the Server computer or over the LAN. See [MCP connection setup](docs/guide.md#mcp-over-lan).
 - Optional PIN App Lock, verified backups, path migration, and Library Health repairs.
 - A docked Agent panel with automatic context compaction, persistent conversation summaries and record-backed movie answers; AI settings offer configurable model context windows with capacity presets, optional tool-call limits (unlimited by default), explicit write confirmation, measured token usage, timing and audit records; see the [handbook](docs/guide.md#ai-settings-and-governance).
 - GitHub Releases update checks with in-app installer download; packaged builds ship FFmpeg and a local `hls.js` runtime.

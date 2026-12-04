@@ -2613,11 +2613,11 @@ audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessi
 
 #### 只读/快照可写 MCP 服务与管理（2026-11-29）
 
-向本机外部 MCP 客户端（Cursor / Claude Code / Claude Desktop 等）提供默认只读、按需开启事务级行快照写入的 Streamable HTTP 接口；独立于内置 AI 聊天开关和 LLM Provider。
+向本机及已启用局域网中的直连 MCP 客户端（Cursor / Claude Code / Claude Desktop 等）提供默认只读、按需开启事务级行快照写入的 Streamable HTTP 接口；独立于内置 AI 聊天开关和 LLM Provider。
 
 | 方法 | 路径 | 行为 |
 | --- | --- | --- |
-| GET | `/api/ai/mcp/settings` | 返回 `MCPSettingsDTO`（含启用状态、`writeEnabled`、`maxWritesPerMinute`、`maxWritesPerBatch`、脱敏级别、令牌脱敏尾号、本机管理标记与当前暴露的工具列表）；远程只读并隐藏令牌信息 |
+| GET | `/api/ai/mcp/settings` | 返回 `MCPSettingsDTO`（含启用状态、`writeEnabled`、`maxWritesPerMinute`、`maxWritesPerBatch`、脱敏级别、令牌脱敏尾号、本机管理标记与当前暴露的工具列表）；直连 LAN 时另含 `lanEndpointUrl`，由服务器 TCP 套接字地址及端口生成；远程只读并隐藏令牌信息 |
 | PATCH | `/api/ai/mcp/settings` | 仅本机直连；部分更新 `enabled` / `writeEnabled` / `maxWritesPerMinute`（1–600） / `maxWritesPerBatch`（1–2000） / `privacy`（`sanitized` \| `minimal`）；首次开启且尚无令牌时自动签发并在 `issuedToken` 一次性返回 |
 | POST | `/api/ai/mcp/token/rotate` | 仅本机直连；生成并替换新的随机 Bearer Token，磁盘仅保存 SHA-256 哈希，响应 `issuedToken` 一次性返回明文 |
 | DELETE | `/api/ai/mcp/token` | 仅本机直连；吊销现有令牌并立即关闭 MCP（含 `writeEnabled=false`） |
@@ -2625,7 +2625,7 @@ audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessi
 | GET | `/api/ai/mcp/snapshots/{batchId}` | 返回 `MCPSnapshotBatchDetailDTO`，含该批次全部有序行级前后快照（`before`/`after` Diff） |
 | POST | `/api/ai/mcp/snapshots/{batchId}/revert` | 仅本机直连；Body `{mode?:"batch"|"to_before", force?:bool}`，按 `id DESC` 事务热回滚整批或回退至该批次之前；默认检测人工事后修改并跳过冲突项，返回 `MCPSnapshotRevertResultDTO` |
 | POST | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | 仅本机直连；Body `{force?:bool}`，事务热回滚单条快照记录 |
-| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0）；跳过浏览器 Cookie PIN 锁，改由端点强制四重校验：直接本机回环（拒绝 `Forwarded`/`X-Forwarded-*`）+ 拒绝非空浏览器 `Origin` + `mcp.enabled=true` + `Authorization: Bearer <token>`；`writeEnabled=false` 时仅暴露 20 个只读工具，`writeEnabled=true` 时额外开放 13 个自动快照保护的非破坏性 SQLite 写入工具（影片个人数据/评论、题材/视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置）；全部调用经 `core.Gateway` 脱敏投影、读写分别限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
+| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0）；跳过浏览器 Cookie PIN 锁，改由端点强制四重校验：直连本机回环或已启用并正在监听的 LAN（拒绝 `Forwarded`/`X-Forwarded-*`）+ 拒绝非空浏览器 `Origin` + `mcp.enabled=true` + `Authorization: Bearer <token>`；`writeEnabled=false` 时仅暴露 20 个只读工具，`writeEnabled=true` 时额外开放 13 个自动快照保护的非破坏性 SQLite 写入工具（影片个人数据/评论、题材/视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置）；全部调用经 `core.Gateway` 脱敏投影、读写分别限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
 
 #### `POST /api/ai/provider/test`（连通性）
 
@@ -3590,7 +3590,7 @@ interface ActorMergeValuesSummaryDTO {
 | `GET` | `/api/ai/mcp/snapshots/{batchId}` | `MCPSnapshotBatchDetailDTO` |
 | `POST` | `/api/ai/mcp/snapshots/{batchId}/revert` | `MCPSnapshotRevertResultDTO` |
 | `POST` | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | `MCPSnapshotRevertResultDTO` |
-| `POST/DELETE` | `/api/mcp` | MCP Streamable HTTP（JSON-RPC 2.0，仅本机回环 + Bearer Token，默认只读/可选快照写入） |
+| `POST/DELETE` | `/api/mcp` | MCP Streamable HTTP（JSON-RPC 2.0，本机或已启用的局域网直连 + Bearer Token，默认只读/可选快照写入） |
 
 ## 7. 维护规则
 

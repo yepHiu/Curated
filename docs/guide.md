@@ -300,6 +300,14 @@ Templates use Go `text/template` fields such as `{{.Source}}`, `{{.Locale}}`, `{
 
 When changing rules, update the applicable version in `system.go`, `templates.go` or `app/ai_governance.go` and review the regression expectations. From `backend/`, run `go test ./internal/agent/... ./internal/app/...`; before delivery, run `go test ./...` and `go vet ./...`. TXT assets do not add settings or HTTP endpoints. Task-level immutable prompt snapshots, independent Action versions, model-specific variants and online editing remain future work. See [source research and implementation record](plan/2026-10-02-agent-prompt-management-research.md).
 
+### MCP over LAN
+
+1. 在运行 Curated Server 的电脑上打开「设置 → 网络与设备」，启用局域网访问。如果当前进程仍仅监听本机，请完全退出并重启 Server。
+2. 在 Server 本机的「设置 → AI 助手 → MCP 服务」启用 MCP，并保存首次签发的访问令牌。已启用 MCP 的用户可沿用原令牌。若遗失，可在本机重新生成，并更新已经接入的客户端。
+3. 在另一台设备上用浏览器或 Curated Desktop 直连该 Server。打开「设置 → AI 助手」，填入已保存的令牌，点击「复制 JSON」，将配置粘贴到支持 Streamable HTTP 的 MCP 客户端。
+
+配置使用本次连接到达的服务器网卡 IP 和实际监听端口，例如 `http://192.168.1.20:8081/api/mcp`。远程输入的令牌只保留在当前页面内存中。局域网连接使用 Server 已配置的 MCP 读写权限；令牌签发、轮换和快照回滚在 Server 本机管理。关闭局域网访问会立即停止接受新的局域网 MCP 请求。
+
 ### AI settings and governance
 
 Enable AI in Settings → AI and configure an OpenAI-compatible provider. The backend global enable switch defaults off, including after upgrading from the browser-only experimental switch. Persistent chats and edits require Web API mode and the Go backend. The current reliability implementation and remaining acceptance work are tracked in [the Agent milestone plan, section 14](plan/2026-08-19-agent-milestone-plan.md). The connectivity probe permits up to 1024 output tokens within 30 seconds, so reasoning providers have room to produce a final answer.

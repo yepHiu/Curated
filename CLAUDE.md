@@ -751,6 +751,10 @@ Source targets Full/Server **1.7.3**, Desktop **0.2.1**. Windows setup has Simpl
 
 GitHub Latest now selects the highest public stable Full SemVer; standalone Server/Desktop keep independent component manifests. Component preflight no longer depends on a legacy Latest. Component, legacy and recovery publication share `release_lib/latest_release.py`: list all pages, ignore drafts/prereleases and single-component tags, validate the matching nonempty installer, then set/verify Latest without changing public assets or visibility. No Full means highest legacy fallback. Manual `Release - Reconcile Latest` shares the publication lock. Old installed all-in-one binaries cannot be remotely patched: verified v1.5.8 rejects Full tags and requires a one-time manual Full migration. Full 1.7.3 has passed Windows/Mac CD and is published. No new runtime/API/config changes. See guide §8 and docs/plan/2026-09-27-latest-release-channel-separation.md.
 
+## MCP access
+
+`POST /api/mcp` and `DELETE /api/mcp` accept bearer-authenticated loopback and direct LAN clients when LAN access is enabled and listening. `GET /api/ai/mcp/settings` returns `lanEndpointUrl` for a direct LAN connection. Token issuance, rotation and snapshot rollback require local management. See [API](API.md) and [LAN setup](docs/guide.md#mcp-over-lan).
+
 ## AI user-tag organization and topics (2026-10-01)
 
 All endpoints use the existing authenticated/unlocked API boundary. No endpoint below permits NFO writes. The UI exposes all-library, single-movie (context/More menu) and selected-batch scope using the same POST endpoint; selected remains 1–600 and only one job can be active. Existing user labels and topic aliases are reused, with paged semantic reconciliation and no cumulative 160-topic cap. Sidebar progress and compact latest-50 history use the existing GET endpoints; no new API/configuration/migration.
