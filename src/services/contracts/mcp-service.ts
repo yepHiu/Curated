@@ -100,8 +100,8 @@ export interface MCPSnapshotRevertResult {
 
 export const defaultMCPSettings = (): MCPSettings => ({
   enabled: false,
-  readOnly: true,
-  writeEnabled: false,
+  readOnly: false,
+  writeEnabled: true,
   maxWritesPerMinute: 60,
   maxWritesPerBatch: 200,
   privacy: "sanitized",

@@ -228,7 +228,9 @@ func DefaultHTTPAddr() string {
 // Default returns a Config with sensible defaults for all fields.
 func Default() Config {
 	cacheDir := defaultCacheDir()
+	mcp := DefaultMCPConfig()
 	return Config{
+		MCP:          &mcp,
 		LogLevel:     "info",
 		LogDir:       defaultLogDir(),
 		HttpAddr:     defaultHTTPAddr(),

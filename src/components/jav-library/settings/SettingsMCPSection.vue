@@ -217,6 +217,7 @@ onBeforeUnmount(() => {
         <span>{{ t('aiSettings.mcp.title') }}</span>
         <SettingsScopeBadge scope="server" />
         <Badge
+          v-if="cfg.enabled"
           :variant="cfg.writeEnabled ? 'default' : 'secondary'"
           data-ai-mcp-readonly-badge
         >
@@ -252,7 +253,6 @@ onBeforeUnmount(() => {
           </Field>
 
           <Field
-            v-if="cfg.enabled || cfg.hasToken"
             orientation="horizontal"
             class="min-w-0 justify-between rounded-lg border border-border/50 bg-muted/5 p-4"
           >
@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
           </Field>
 
           <div
-            v-if="cfg.writeEnabled"
+            v-if="cfg.enabled && cfg.writeEnabled"
             class="grid grid-cols-1 gap-3 sm:grid-cols-2"
             data-ai-mcp-write-guardrails
           >

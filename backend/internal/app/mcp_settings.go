@@ -154,7 +154,6 @@ func (a *App) RevokeMCPToken() (contracts.MCPSettingsDTO, error) {
 		next = *a.cfg.MCP
 	}
 	next.Enabled = false
-	next.WriteEnabled = false
 	next.TokenHash = ""
 	next.TokenHint = ""
 	next.TokenSetAt = ""

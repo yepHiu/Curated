@@ -50,7 +50,7 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 		librarySettingsPath: cfgPath,
 	}
 
-	// 1. Enable MCP read-only first: write tools must NOT be advertised or callable.
+	// Enable MCP without specifying a write preference.
 	tTrue := true
 	if _, err := a.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{Enabled: &tTrue}); err != nil {
 		t.Fatalf("enable MCP: %v", err)
@@ -82,24 +82,6 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	if sid == "" {
 		t.Fatal("missing Mcp-Session-Id")
 	}
-	deniedResp, _ := rpcCall(sid, "tools/call", map[string]any{
-		"name":      "mcp_set_movie_comment",
-		"arguments": map[string]any{"movieId": movieID, "body": "should fail"},
-	})
-	resultMap, _ := deniedResp["result"].(map[string]any)
-	if isErr, _ := resultMap["isError"].(bool); !isErr {
-		t.Fatalf("expected error calling write tool while writeEnabled=false, got %+v", deniedResp)
-	}
-
-	// 2. Turn on writeEnabled: write tools become visible and work with atomic snapshots.
-	settings, err := a.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{WriteEnabled: &tTrue})
-	if err != nil {
-		t.Fatalf("enable MCP write: %v", err)
-	}
-	if settings.ReadOnly || !settings.WriteEnabled {
-		t.Fatalf("expected writeEnabled=true, readOnly=false, got %+v", settings)
-	}
-
 	// Internal chat channel must STILL be blocked from calling MCP snapshot write tools directly!
 	chatDenied := a.ensureAgentGateway().Invoke(ctx, core.Call{
 		Name:      "mcp_set_movie_comment",
@@ -161,6 +143,26 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	c, _ := store.GetMovieComment(ctx, movieID)
 	if c.Body != "Curated via MCP" {
 		t.Fatalf("expected updated comment, got %q", c.Body)
+	}
+
+	// An already connected client loses its write tools as soon as the user opts out.
+	allowWrites := false
+	settings, err := a.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{WriteEnabled: &allowWrites})
+	if err != nil || !settings.ReadOnly {
+		t.Fatalf("disable writes: readOnly=%t err=%v", settings.ReadOnly, err)
+	}
+	for _, tool := range settings.Tools {
+		if tool.Permission != core.PermissionRead {
+			t.Fatalf("write tool still advertised: %s", tool.Name)
+		}
+	}
+	deniedResp, _ := rpcCall(sid, "tools/call", map[string]any{
+		"name":      "mcp_set_movie_comment",
+		"arguments": map[string]any{"movieId": movieID, "body": "should fail"},
+	})
+	resultMap, _ := deniedResp["result"].(map[string]any)
+	if isErr, _ := resultMap["isError"].(bool); !isErr {
+		t.Fatalf("expected error calling write tool while writeEnabled=false, got %+v", deniedResp)
 	}
 
 	// List batches, inspect detail, and roll back the entire batch!

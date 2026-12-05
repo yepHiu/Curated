@@ -21,7 +21,7 @@ const (
 	MaxMCPWritesPerBatch     = 2000
 )
 
-// MCPConfig controls the external MCP endpoint (read-only by default, with optional snapshot-guarded writes).
+// MCPConfig controls the external MCP endpoint and its snapshot-guarded write permission.
 // Only the SHA-256 hash of the bearer token is persisted; plaintext tokens are never written to disk.
 type MCPConfig struct {
 	Enabled            bool   `json:"enabled"`
@@ -37,7 +37,7 @@ type MCPConfig struct {
 func DefaultMCPConfig() MCPConfig {
 	return MCPConfig{
 		Enabled:            false,
-		WriteEnabled:       false,
+		WriteEnabled:       true,
 		MaxWritesPerMinute: DefaultMCPWritesPerMin,
 		MaxWritesPerBatch:  DefaultMCPWritesPerBatch,
 		Privacy:            MCPPrivacySanitized,

@@ -10,6 +10,9 @@ import (
 func TestMCPConfigDefaultsAndValidation(t *testing.T) {
 	t.Parallel()
 	cfg := DefaultMCPConfig()
+	if !cfg.WriteEnabled {
+		t.Fatal("MCP writes should be allowed by default")
+	}
 	if cfg.Enabled {
 		t.Fatal("default MCP should be disabled")
 	}
@@ -83,7 +86,7 @@ func TestLoadLibrarySettingsMCP(t *testing.T) {
 	if err := MergeLibrarySettingsFile(&cfg, path); err != nil {
 		t.Fatalf("MergeLibrarySettingsFile: %v", err)
 	}
-	if cfg.MCP == nil || !cfg.MCP.Enabled || cfg.MCP.Privacy != MCPPrivacyMinimal || cfg.MCP.TokenHash != hash {
+	if cfg.MCP == nil || !cfg.MCP.Enabled || cfg.MCP.WriteEnabled || cfg.MCP.Privacy != MCPPrivacyMinimal || cfg.MCP.TokenHash != hash {
 		t.Fatalf("loaded MCP = %+v", cfg.MCP)
 	}
 
@@ -93,5 +96,32 @@ func TestLoadLibrarySettingsMCP(t *testing.T) {
 	cfg2 := Default()
 	if err := MergeLibrarySettingsFile(&cfg2, path); err == nil {
 		t.Fatal("expected invalid mcp privacy to fail load")
+	}
+}
+
+func TestMCPWritePreferenceOnLoad(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		data string
+		want bool
+	}{
+		{"missing preference", `{"mcp":{"enabled":true}}`, true},
+		{"stored opt-out", `{"mcp":{"enabled":true,"writeEnabled":false}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "library-config.cfg")
+			if err := os.WriteFile(path, []byte(tc.data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(path)
+			if err != nil || cfg.MCP == nil || cfg.MCP.WriteEnabled != tc.want {
+				t.Fatalf("base config: MCP=%+v err=%v", cfg.MCP, err)
+			}
+			cfg = Default()
+			if err := MergeLibrarySettingsFile(&cfg, path); err != nil || cfg.MCP == nil || cfg.MCP.WriteEnabled != tc.want {
+				t.Fatalf("library config: MCP=%+v err=%v", cfg.MCP, err)
+			}
+		})
 	}
 }

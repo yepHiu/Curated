@@ -77,8 +77,6 @@ beforeEach(() => {
     currentState = {
       ...currentState,
       enabled: false,
-      writeEnabled: false,
-      readOnly: true,
       hasToken: false,
       tokenHint: undefined,
       issuedToken: undefined,
@@ -108,7 +106,7 @@ describe("SettingsMCPSection", () => {
     const wrapper = mount(SettingsMCPSection)
     await flushPromises()
 
-    expect(wrapper.find("[data-ai-mcp-readonly-badge]").text()).toBe("aiSettings.mcp.readOnlyBadge")
+    expect(wrapper.find("[data-ai-mcp-readonly-badge]").exists()).toBe(false)
     expect(wrapper.find("[data-ai-mcp-config]").exists()).toBe(false)
 
     await wrapper.get("[data-ai-mcp-enabled]").trigger("click")
@@ -118,11 +116,13 @@ describe("SettingsMCPSection", () => {
     expect(wrapper.get("[data-ai-mcp-issued-token]").text()).toContain("cmcp_secret_token_abcd")
     expect(wrapper.get("[data-ai-mcp-config]").text()).toContain("Bearer cmcp_secret_token_abcd")
 
+    expect(wrapper.get("[data-ai-mcp-readonly-badge]").text()).toBe("aiSettings.mcp.writeSnapshotBadge")
+    expect(wrapper.find("[data-ai-mcp-write-guardrails]").exists()).toBe(true)
     await wrapper.get("[data-ai-mcp-write-enabled]").trigger("click")
     await flushPromises()
-    expect(mocks.updateSettings).toHaveBeenLastCalledWith({ writeEnabled: true })
-    expect(wrapper.find("[data-ai-mcp-readonly-badge]").text()).toBe("aiSettings.mcp.writeSnapshotBadge")
-    expect(wrapper.find("[data-ai-mcp-write-guardrails]").exists()).toBe(true)
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({ writeEnabled: false })
+    expect(wrapper.get("[data-ai-mcp-readonly-badge]").text()).toBe("aiSettings.mcp.readOnlyBadge")
+    expect(wrapper.find("[data-ai-mcp-write-guardrails]").exists()).toBe(false)
     wrapper.unmount()
   })
 

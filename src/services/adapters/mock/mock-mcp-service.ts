@@ -60,7 +60,7 @@ function readStored(): StoredMockMCP {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}")
     return {
       enabled: Boolean(raw.enabled),
-      writeEnabled: Boolean(raw.writeEnabled),
+      writeEnabled: typeof raw.writeEnabled === "boolean" ? raw.writeEnabled : defaultMCPSettings().writeEnabled,
       maxWritesPerMinute: typeof raw.maxWritesPerMinute === "number" && raw.maxWritesPerMinute >= 1 ? raw.maxWritesPerMinute : 60,
       maxWritesPerBatch: typeof raw.maxWritesPerBatch === "number" && raw.maxWritesPerBatch >= 1 ? raw.maxWritesPerBatch : 200,
       privacy: raw.privacy === "minimal" ? "minimal" : "sanitized",
@@ -71,7 +71,7 @@ function readStored(): StoredMockMCP {
   } catch {
     return {
       enabled: false,
-      writeEnabled: false,
+      writeEnabled: defaultMCPSettings().writeEnabled,
       maxWritesPerMinute: 60,
       maxWritesPerBatch: 200,
       privacy: "sanitized",
@@ -156,7 +156,6 @@ export const mockMCPService: MCPService = {
     const next: StoredMockMCP = {
       ...current,
       enabled: false,
-      writeEnabled: false,
       hasToken: false,
       tokenHint: undefined,
       tokenSetAt: undefined,

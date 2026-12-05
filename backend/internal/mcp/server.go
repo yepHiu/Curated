@@ -1,7 +1,7 @@
-// Package mcp exposes Curated's strictly read-only agent tools, resources, and
+// Package mcp exposes Curated's library tools, resources, and
 // prompts over the MCP Streamable HTTP JSON-RPC 2.0 protocol.
 // Every tool invocation passes through agent/core.Gateway with ChannelMCP and
-// non-full sanitization; write tools are never advertised or callable.
+// non-full sanitization. Snapshot writes follow the server write preference.
 package mcp
 
 import (
@@ -123,7 +123,7 @@ func NewServer(gateway *core.Gateway, opts Options) *Server {
 	}
 }
 
-// ExposedTools returns the deterministic allowlist of read-only tools visible over MCP.
+// ExposedTools returns the deterministic allowlist of tools visible over MCP.
 func (s *Server) ExposedTools() []ToolSummary {
 	defs := s.exposedDefinitions()
 	out := make([]ToolSummary, 0, len(defs))

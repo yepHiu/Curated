@@ -20,7 +20,7 @@ func TestMCPSettingsLifecycleAndTokenHashing(t *testing.T) {
 	}
 
 	initial := a.MCPSettings(true)
-	if initial.Enabled || !initial.ReadOnly || initial.HasToken || initial.Privacy != config.MCPPrivacySanitized {
+	if initial.Enabled || initial.ReadOnly || !initial.WriteEnabled || initial.HasToken || initial.Privacy != config.MCPPrivacySanitized {
 		t.Fatalf("initial MCPSettings = %+v", initial)
 	}
 	if len(initial.Tools) == 0 {
@@ -78,7 +78,7 @@ func TestMCPSettingsLifecycleAndTokenHashing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("revoke token: %v", err)
 	}
-	if revoked.Enabled || revoked.HasToken || a.ValidateMCPBearerToken(rotated.IssuedToken) {
+	if revoked.Enabled || !revoked.WriteEnabled || revoked.HasToken || a.ValidateMCPBearerToken(rotated.IssuedToken) {
 		t.Fatalf("revoke did not disable/invalidate: %+v", revoked)
 	}
 }
