@@ -302,6 +302,8 @@ When changing rules, update the applicable version in `system.go`, `templates.go
 
 ### MCP over LAN
 
+MCP 服务默认关闭。启用后，持有效令牌的本机和局域网客户端默认可使用快照保护的写入工具。在 Server 本机关闭「允许 MCP 写入」即可切换为只读，对已连接的客户端立即生效。升级时沿用已保存的写入偏好，只有缺少 `writeEnabled` 的配置采用新默认值。
+
 1. 在运行 Curated Server 的电脑上打开「设置 → 网络与设备」，启用局域网访问。如果当前进程仍仅监听本机，请完全退出并重启 Server。
 2. 在 Server 本机的「设置 → AI 助手 → MCP 服务」启用 MCP，并保存首次签发的访问令牌。已启用 MCP 的用户可沿用原令牌。若遗失，可在本机重新生成，并更新已经接入的客户端。
 3. 在另一台设备上用浏览器或 Curated Desktop 直连该 Server。打开「设置 → AI 助手」，填入已保存的令牌，点击「复制 JSON」，将配置粘贴到支持 Streamable HTTP 的 MCP 客户端。

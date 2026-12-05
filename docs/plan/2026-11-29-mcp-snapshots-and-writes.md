@@ -33,7 +33,7 @@
 ## 3. 首批开放的写入范围与硬红线
 
 ### 3.1 独立权限控制
-- `library-config.cfg.mcp` 新增 `writeEnabled`（默认 `false`）、`maxWritesPerMinute`（默认 `60`）、`maxWritesPerBatch`（默认 `200`）。
+- `library-config.cfg.mcp` 新增 `writeEnabled`（2026-12-05 起默认 `true`，已有配置中的 `false` 继续生效）、`maxWritesPerMinute`（默认 `60`）、`maxWritesPerBatch`（默认 `200`）。
 - 未开启 `writeEnabled` 时，`tools/list` 仍仅返回只读工具；开启后由 `core.Gateway` 校验 `ChannelMCP` + `PermissionSnapshotWrite`。
 
 ### 3.2 开放的三类纯 SQLite 用户数据写入

@@ -753,7 +753,7 @@ GitHub Latest now selects the highest public stable Full SemVer; standalone Serv
 
 ## MCP access
 
-`POST /api/mcp` and `DELETE /api/mcp` accept bearer-authenticated loopback and direct LAN clients when LAN access is enabled and listening. `GET /api/ai/mcp/settings` returns `lanEndpointUrl` for a direct LAN connection. Token issuance, rotation and snapshot rollback require local management. See [API](API.md) and [LAN setup](docs/guide.md#mcp-over-lan).
+`POST /api/mcp` and `DELETE /api/mcp` accept bearer-authenticated loopback and direct LAN clients when LAN access is enabled and listening. `GET /api/ai/mcp/settings` returns `lanEndpointUrl` for a direct LAN connection. MCP allows snapshot-backed writes by default when enabled. Setting `writeEnabled` to `false` immediately makes existing and new clients read-only. Token issuance, rotation and snapshot rollback require local management. See [API](API.md) and [LAN setup](docs/guide.md#mcp-over-lan).
 
 ## AI user-tag organization and topics (2026-10-01)
 

@@ -2613,14 +2613,14 @@ audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessi
 
 #### 只读/快照可写 MCP 服务与管理（2026-11-29）
 
-向本机及已启用局域网中的直连 MCP 客户端（Cursor / Claude Code / Claude Desktop 等）提供默认只读、按需开启事务级行快照写入的 Streamable HTTP 接口；独立于内置 AI 聊天开关和 LLM Provider。
+向本机及已启用局域网中的直连 MCP 客户端（Cursor / Claude Code / Claude Desktop 等）提供 Streamable HTTP 接口。启用 MCP 后默认允许事务级行快照写入，关闭写入立即切换为只读；独立于内置 AI 聊天开关和 LLM Provider。
 
 | 方法 | 路径 | 行为 |
 | --- | --- | --- |
 | GET | `/api/ai/mcp/settings` | 返回 `MCPSettingsDTO`（含启用状态、`writeEnabled`、`maxWritesPerMinute`、`maxWritesPerBatch`、脱敏级别、令牌脱敏尾号、本机管理标记与当前暴露的工具列表）；直连 LAN 时另含 `lanEndpointUrl`，由服务器 TCP 套接字地址及端口生成；远程只读并隐藏令牌信息 |
 | PATCH | `/api/ai/mcp/settings` | 仅本机直连；部分更新 `enabled` / `writeEnabled` / `maxWritesPerMinute`（1–600） / `maxWritesPerBatch`（1–2000） / `privacy`（`sanitized` \| `minimal`）；首次开启且尚无令牌时自动签发并在 `issuedToken` 一次性返回 |
 | POST | `/api/ai/mcp/token/rotate` | 仅本机直连；生成并替换新的随机 Bearer Token，磁盘仅保存 SHA-256 哈希，响应 `issuedToken` 一次性返回明文 |
-| DELETE | `/api/ai/mcp/token` | 仅本机直连；吊销现有令牌并立即关闭 MCP（含 `writeEnabled=false`） |
+| DELETE | `/api/ai/mcp/token` | 仅本机直连；吊销现有令牌并立即关闭 MCP，保留写入偏好 |
 | GET | `/api/ai/mcp/snapshots` | 分页返回 `MCPSnapshotBatchListDTO`（`limit` 1–100，`offset` 0–100000），按创建时间降序列出 MCP 写入快照批次 |
 | GET | `/api/ai/mcp/snapshots/{batchId}` | 返回 `MCPSnapshotBatchDetailDTO`，含该批次全部有序行级前后快照（`before`/`after` Diff） |
 | POST | `/api/ai/mcp/snapshots/{batchId}/revert` | 仅本机直连；Body `{mode?:"batch"|"to_before", force?:bool}`，按 `id DESC` 事务热回滚整批或回退至该批次之前；默认检测人工事后修改并跳过冲突项，返回 `MCPSnapshotRevertResultDTO` |
@@ -3590,7 +3590,7 @@ interface ActorMergeValuesSummaryDTO {
 | `GET` | `/api/ai/mcp/snapshots/{batchId}` | `MCPSnapshotBatchDetailDTO` |
 | `POST` | `/api/ai/mcp/snapshots/{batchId}/revert` | `MCPSnapshotRevertResultDTO` |
 | `POST` | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | `MCPSnapshotRevertResultDTO` |
-| `POST/DELETE` | `/api/mcp` | MCP Streamable HTTP（JSON-RPC 2.0，本机或已启用的局域网直连 + Bearer Token，默认只读/可选快照写入） |
+| `POST/DELETE` | `/api/mcp` | MCP Streamable HTTP（JSON-RPC 2.0，本机或已启用的局域网直连 + Bearer Token，默认允许快照写入，可设为只读） |
 
 ## 7. 维护规则
 
