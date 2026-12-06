@@ -5,6 +5,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-07 字幕生成效率
+
+字幕仍逐片提交 ASR，云端识别期间最多提前抽取并上传下一片。翻译预算使用留存的同入口、模型和提示词用量校准。既有创建端点接受可选 `retranslateFromJobId`，对匹配文件修订、音轨和识别模型的已完成任务校验日语 SRT 哈希，按原时间轴生成新版本。字幕任务响应提供 `audioTrack`，含历史任务。详见 [字幕实施记录](../../docs/plan/2026-10-16-subtitle-implementation-plan.md)。
+
 ## 2026-12-01 从萃取帧设置封面
 
 - 迁移 `0072_movie_user_covers.sql` 为每部作品保存一张可选用户封面。详情用完整原帧或合成图，墙卡用手动 2:3 裁切后的真实 JPEG。刮削 `media_assets` 原图保留；元数据刷新不覆盖用户封面；删除用户封面后同一 cover/thumb 地址回到刮削图。

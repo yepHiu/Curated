@@ -800,8 +800,8 @@ All business calls use existing authentication/PIN rules. The write/test/reveal 
 | `PATCH /api/settings` | Optional subtitleProvider: enabled; apiKey; translationModel. Omit apiKey to retain it; explicit empty string clears it. Local only. |
 | `POST /api/subtitles/provider/test` | Local; checks saved-key temporary upload authorization only. Does not upload audio or call ASR. |
 | `GET /api/library/movies/{movieId}/subtitle-audio-tracks?fileId=…` | Audio-relative index; language/title/codec/channels. |
-| `POST /api/library/movies/{movieId}/subtitle-jobs` | Local; JSON requestId (8–128 chars); fileId; translationModel; audioTrack (audio-relative index). Returns 202 job; same request/file reuses existing job. |
-| `GET /api/library/movies/{movieId}/subtitle-jobs` | Persisted jobs and validated output metadata. |
+| `POST /api/library/movies/{movieId}/subtitle-jobs` | Local. Accepts requestId (8–128 chars), fileId, translationModel and audioTrack. Optional retranslateFromJobId seeds translation from a completed job's verified Japanese SRT for the same file revision, audio track and ASR model. Returns 202 with the durable job. |
+| `GET /api/library/movies/{movieId}/subtitle-jobs` | Persisted jobs with audioTrack (also populated for legacy jobs), optional retranslateFromJobId and validated output metadata. |
 | `GET /api/subtitle-jobs` | All persisted subtitle jobs for global sidebar tracking; authenticated read, no task creation. |
 | `GET /api/subtitle-jobs/{jobId}` | State; stage; completed/total for that stage; error; timestamps; assets. |
 | `POST /api/subtitle-jobs/{jobId}/{cancel or retry}` | Local; durable cancellation or retry from checkpoints. |
