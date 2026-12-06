@@ -63,7 +63,7 @@ func TestPublishedAnswerSnapshotSurvivesHistoryWithoutNewAuthority(t *testing.T)
 	if got == nil || got.Items[0].Fields["title"] != "Recorded" {
 		t.Fatal(got)
 	}
-	history, err := a.llmHistoryForSession(ctx, session.ID)
+	history, err := a.prepareAIHistory(ctx, session.ID, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
