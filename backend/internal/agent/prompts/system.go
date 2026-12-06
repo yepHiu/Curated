@@ -9,7 +9,7 @@ import (
 	"curated-backend/internal/contracts"
 )
 
-const Version = "agent-system-v9"
+const Version = "agent-system-v10"
 const maxMentions = 8
 const maxMentionLabelRunes = 80
 

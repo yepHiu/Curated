@@ -78,6 +78,7 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 	needsInput := false
 	repairs := 0
 	overflowRetries := 0
+	lastStepAnnounced := false
 	var answerEvidence *contracts.AIAnswerEvidenceDTO
 	userText := ""
 	for i := len(history) - 1; i >= 0; i-- {
@@ -129,7 +130,7 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 		}
 		availableTools := tools
 		choice := ""
-		if stalled || repairs > 0 || (stepLimit > 0 && steps == stepLimit-1 && len(refs.All()) > 0) {
+		if stalled || repairs > 0 {
 			availableTools = nil
 			for _, spec := range tools {
 				if spec.Name == core.SubmitAnswerName {
@@ -139,6 +140,9 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 			if len(availableTools) == 0 {
 				choice = "none"
 			}
+		} else if !lastStepAnnounced && stepLimit > 0 && steps == stepLimit-1 {
+			messages = append(messages, llm.ChatMessage{Role: "system", Content: prompts.LastToolStepPrompt()})
+			lastStepAnnounced = true
 		}
 		if estimatedRequestBytes(messages, availableTools) > budget.Trigger {
 			emit(contracts.AIChatSSEEvent{Type: "context_status", Seq: nextSeq(), Context: &contracts.AIContextStatusDTO{Phase: "compacting"}})

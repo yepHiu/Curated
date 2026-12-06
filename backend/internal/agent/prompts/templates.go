@@ -86,6 +86,10 @@ func StalledAnswerPrompt() string {
 	return renderPrompt("stalled-answer.txt", nil)
 }
 
+func LastToolStepPrompt() string {
+	return renderPrompt("last-tool-step.txt", nil)
+}
+
 // HistoryOmittedPrompt 返回历史因预算被截断时的补充说明。
 func HistoryOmittedPrompt() string {
 	return renderPrompt("history-omitted.txt", nil)
