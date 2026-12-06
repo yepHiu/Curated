@@ -709,6 +709,16 @@ func (s *Service) translatePending(ctx context.Context, r *storage.SubtitleRecor
 	// Recognition chunks are an upload concern; translation sees the complete
 	// remaining dialogue, in playback order, whenever request capacity permits.
 	sort.SliceStable(pending, func(i, j int) bool { return pending[i].Begin < pending[j].Begin })
+	if len(pending) > 0 {
+		ratio, truncatedAt, err := s.opt.Store.SubtitleTranslationUsage(ctx, *r)
+		if err == nil {
+			limits = limits.calibrated(ratio, truncatedAt)
+		} else if ctx.Err() != nil {
+			return ctx.Err()
+		} else {
+			slog.Warn("subtitle translation usage unavailable; using default budget", "taskId", r.Job.ID)
+		}
+	}
 	const maxOmissionRepairs = 2
 	var translate func([]Cue, int) error
 	translate = func(batch []Cue, repairs int) error {

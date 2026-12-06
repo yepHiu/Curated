@@ -3,6 +3,7 @@ package subtitles
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"unicode/utf8"
 
 	"curated-backend/internal/agent/prompts"
@@ -14,6 +15,7 @@ import (
 type TranslationLimits struct {
 	ContextWindow int
 	OutputBudget  int
+	outputToInput float64
 }
 
 func (l TranslationLimits) normalized() TranslationLimits {
@@ -21,9 +23,18 @@ func (l TranslationLimits) normalized() TranslationLimits {
 		l.ContextWindow = 65536
 	}
 	if l.OutputBudget <= 0 {
-		l.OutputBudget = 32768
+		l.OutputBudget = 12288
 	}
 	l.OutputBudget = min(l.OutputBudget, l.ContextWindow/2)
+	return l
+}
+
+func (l TranslationLimits) calibrated(ratio float64, truncatedAt int) TranslationLimits {
+	l = l.normalized()
+	l.outputToInput = min(ratio, 16)
+	if truncatedAt > 0 {
+		l.OutputBudget = min(l.OutputBudget, max(1, truncatedAt*3/4))
+	}
 	return l
 }
 
@@ -56,6 +67,9 @@ func translationBatches(cues []Cue, limits TranslationLimits) [][]Cue {
 	start, input, output := 0, overhead, 0
 	for i, c := range cues {
 		in, out := translationCost(c)
+		// Approximate the tokenized JSON dialogue as one token per two bytes.
+		// Keep the source-character estimate as a floor for short responses.
+		out = max(out, int(math.Ceil(float64(in)*limits.outputToInput/2)))
 		if i > start && (input+in+output+out > requestLimit || output+out > limits.OutputBudget) {
 			batches = append(batches, cues[start:i])
 			start, input, output = i, overhead, 0
