@@ -2694,6 +2694,8 @@
     "cancel": "Cancel task",
     "retry": "Retry failed stage",
     "regenerate": "Regenerate",
+    "retranslate": "Retranslate only",
+    "retranslationNotice": "Retranslating sends the saved Japanese subtitles to the selected translation model and keeps their timing. Regenerating uploads the audio again and incurs recognition and translation charges.",
     "start": "Start generation",
     "displaySettings": "Subtitle settings",
     "off": "Off",

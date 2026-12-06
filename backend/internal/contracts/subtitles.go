@@ -24,10 +24,11 @@ type SubtitleSettingsPatch struct {
 	TranslationModel *string `json:"translationModel,omitempty"`
 }
 type SubtitleRequest struct {
-	RequestID        string `json:"requestId"`
-	FileID           string `json:"fileId"`
-	TranslationModel string `json:"translationModel"`
-	AudioTrack       int    `json:"audioTrack"`
+	RetranslateFromJobID string `json:"retranslateFromJobId,omitempty"`
+	RequestID            string `json:"requestId"`
+	FileID               string `json:"fileId"`
+	TranslationModel     string `json:"translationModel"`
+	AudioTrack           int    `json:"audioTrack"`
 }
 type SubtitleAsset struct {
 	ID       string `json:"id"`
@@ -40,21 +41,23 @@ type SubtitleAsset struct {
 	Missing  bool   `json:"missing"`
 }
 type SubtitleJob struct {
-	RecognitionModel string          `json:"recognitionModel"`
-	ID               string          `json:"id"`
-	MovieID          string          `json:"movieId"`
-	FileID           string          `json:"fileId"`
-	FileName         string          `json:"fileName"`
-	State            string          `json:"state"`
-	Stage            string          `json:"stage"`
-	TranslationModel string          `json:"translationModel"`
-	Completed        int             `json:"completed"`
-	Total            int             `json:"total"`
-	Error            string          `json:"error,omitempty"`
-	ProviderError    string          `json:"providerError,omitempty"`
-	SupersededBy     string          `json:"supersededBy,omitempty"`
-	CreatedAt        string          `json:"createdAt"`
-	UpdatedAt        string          `json:"updatedAt"`
-	ExpiresAt        string          `json:"expiresAt,omitempty"`
-	Assets           []SubtitleAsset `json:"assets"`
+	AudioTrack           int             `json:"audioTrack"`
+	RetranslateFromJobID string          `json:"retranslateFromJobId,omitempty"`
+	RecognitionModel     string          `json:"recognitionModel"`
+	ID                   string          `json:"id"`
+	MovieID              string          `json:"movieId"`
+	FileID               string          `json:"fileId"`
+	FileName             string          `json:"fileName"`
+	State                string          `json:"state"`
+	Stage                string          `json:"stage"`
+	TranslationModel     string          `json:"translationModel"`
+	Completed            int             `json:"completed"`
+	Total                int             `json:"total"`
+	Error                string          `json:"error,omitempty"`
+	ProviderError        string          `json:"providerError,omitempty"`
+	SupersededBy         string          `json:"supersededBy,omitempty"`
+	CreatedAt            string          `json:"createdAt"`
+	UpdatedAt            string          `json:"updatedAt"`
+	ExpiresAt            string          `json:"expiresAt,omitempty"`
+	Assets               []SubtitleAsset `json:"assets"`
 }

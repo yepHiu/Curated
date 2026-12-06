@@ -12,6 +12,8 @@ export interface SubtitleSettings {
 export interface SubtitleAsset { id: string; fileId: string; name: string; language: string; format: string; size: number; hash: string; missing: boolean }
 export interface SubtitleJob {
   recognitionModel?: RecognitionModel
+  audioTrack?: number
+  retranslateFromJobId?: string
   id: string; movieId: string; fileId: string; fileName: string
   state: string; stage: string; translationModel: SubtitleModel
   completed: number; total: number; error?: string; providerError?: string; expiresAt?: string; supersededBy?: string
@@ -25,7 +27,7 @@ export interface SubtitleService {
   settings(): Promise<SubtitleSettings>
   saveSettings(patch: { recognitionModel?: RecognitionModel; enabled?: boolean; apiKey?: string; translationModel?: SubtitleModel }): Promise<SubtitleSettings>
   jobs(movieId?: string): Promise<SubtitleJob[]>
-  create(movieId: string, request: { requestId: string; fileId?: string; translationModel: SubtitleModel; audioTrack: number }): Promise<SubtitleJob>
+  create(movieId: string, request: { requestId: string; fileId?: string; translationModel: SubtitleModel; audioTrack: number; retranslateFromJobId?: string }): Promise<SubtitleJob>
   action(id: string, action: "cancel" | "retry" | "restart"): Promise<SubtitleJob>
   assets(movieId: string, fileId?: string): Promise<SubtitleAsset[]>
   content(id: string): Promise<string>

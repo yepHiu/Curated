@@ -32,6 +32,11 @@ type RuntimeConfig struct {
 	Text             llm.ClientConfig
 	DefaultModel     string
 }
+
+func (c RuntimeConfig) availableFor(translationModel, sourceJobID string) bool {
+	return c.Enabled && (c.APIKey != "" || (sourceJobID != "" && translationModel == "configured-ai"))
+}
+
 type Options struct {
 	Store     *storage.SQLiteStore
 	Root      string
@@ -152,9 +157,18 @@ func (s *Service) Create(ctx context.Context, movieID string, req contracts.Subt
 			if r.Job.MovieID != movieID || r.Job.FileID != detail.SelectedFileID {
 				return contracts.SubtitleJob{}, fmt.Errorf("request ID belongs to another file")
 			}
+			if r.Job.RetranslateFromJobID != req.RetranslateFromJobID {
+				return contracts.SubtitleJob{}, fmt.Errorf("request ID belongs to another subtitle operation")
+			}
 			return r.Job, nil
 		}
+	}
+	for _, r := range records {
 		if r.Job.FileID == detail.SelectedFileID && active(r.Job.State) {
+			if r.Job.RetranslateFromJobID != req.RetranslateFromJobID ||
+				(req.RetranslateFromJobID != "" && (r.AudioTrack != req.AudioTrack || (req.TranslationModel != "" && r.Job.TranslationModel != req.TranslationModel))) {
+				return contracts.SubtitleJob{}, fmt.Errorf("another subtitle task is already active for this file")
+			}
 			return r.Job, nil
 		}
 	}
@@ -171,7 +185,11 @@ func (s *Service) Create(ctx context.Context, movieID string, req contracts.Subt
 	if e != nil {
 		return contracts.SubtitleJob{}, e
 	}
-	if !cfg.Enabled || cfg.APIKey == "" {
+	model := req.TranslationModel
+	if model == "" {
+		model = cfg.DefaultModel
+	}
+	if !cfg.availableFor(model, req.RetranslateFromJobID) {
 		return contracts.SubtitleJob{}, fmt.Errorf("subtitle provider is not enabled or configured")
 	}
 	rev, e := revision(detail.Location)
@@ -179,11 +197,18 @@ func (s *Service) Create(ctx context.Context, movieID string, req contracts.Subt
 		return contracts.SubtitleJob{}, e
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	model := req.TranslationModel
-	if model == "" {
-		model = cfg.DefaultModel
-	}
 	r := storage.SubtitleRecord{RequestID: req.RequestID, SourcePath: detail.Location, Revision: rev, AudioTrack: req.AudioTrack, TextBaseURL: cfg.Text.BaseURL, TextModel: cfg.Text.Model, PromptVersion: prompts.SubtitleTranslationPrompt().Version, Job: contracts.SubtitleJob{ID: newID(), MovieID: movieID, FileID: detail.SelectedFileID, FileName: filepath.Base(detail.Location), State: "queued", Stage: "preparing", RecognitionModel: cfg.RecognitionModel, TranslationModel: model, CreatedAt: now, UpdatedAt: now, Assets: []contracts.SubtitleAsset{}}}
+	r.Job.AudioTrack = req.AudioTrack
+	r.Job.RetranslateFromJobID = req.RetranslateFromJobID
+	if req.RetranslateFromJobID != "" {
+		cp, err := s.retranslationCheckpoint(ctx, r)
+		if err != nil {
+			return r.Job, err
+		}
+		if err = writeJSON(s.cpPath(r.Job.ID), cp); err != nil {
+			return r.Job, err
+		}
+	}
 	if e = s.opt.Store.SaveSubtitleRecord(ctx, r); e != nil {
 		return r.Job, e
 	}
@@ -273,6 +298,7 @@ func (s *Service) Action(ctx context.Context, id, action string) (contracts.Subt
 		r.PromptVersion = prompts.SubtitleTranslationPrompt().Version
 		r.Job.FileName = filepath.Base(detail.Location)
 		r.Job.RecognitionModel, r.Job.TranslationModel = cfg.RecognitionModel, cfg.DefaultModel
+		r.Job.RetranslateFromJobID = "" // Explicit full restart uses the current recognition settings.
 		r.Job.State, r.Job.Stage = "queued", "preparing"
 		r.Job.Completed, r.Job.Total = 0, 0
 		r.Job.Error, r.Job.ProviderError, r.Job.ExpiresAt = "", "", ""
@@ -489,6 +515,9 @@ func (s *Service) execute(ctx context.Context, r *storage.SubtitleRecord) error 
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return e
 	}
+	if r.Job.RetranslateFromJobID != "" && (cp.Duration <= 0 || len(cp.Parts) != 1 || !cp.Parts[0].Recognized) {
+		return fmt.Errorf("translation source checkpoint missing or damaged; start a new translation")
+	}
 	needsCloud := cp.Duration == 0
 	for _, part := range cp.Parts {
 		if !part.Recognized {
@@ -509,7 +538,7 @@ func (s *Service) execute(ctx context.Context, r *storage.SubtitleRecord) error 
 		if e != nil {
 			return e
 		}
-		if !cfg.Enabled || cfg.APIKey == "" {
+		if !cfg.availableFor(r.Job.TranslationModel, r.Job.RetranslateFromJobID) {
 			return fmt.Errorf("subtitle provider unavailable")
 		}
 		if cfg.Text.Model != r.TextModel || cfg.Text.BaseURL != r.TextBaseURL {
@@ -826,29 +855,37 @@ func (s *Service) AssetPath(ctx context.Context, id string) (string, error) {
 	}
 	for _, a := range r.Job.Assets {
 		if a.ID == id && filepath.Base(a.Name) == a.Name {
-			dir := filepath.Join(filepath.Dir(detail.Location), "sub")
-			parent, e := os.Lstat(dir)
-			if e != nil || !parent.IsDir() || parent.Mode()&os.ModeSymlink != 0 {
-				return "", fmt.Errorf("subtitle directory unavailable")
-			}
-			path := filepath.Join(dir, a.Name)
-			info, e := os.Lstat(path)
-			if e != nil || !info.Mode().IsRegular() || info.Size() != a.Size {
-				return "", fmt.Errorf("subtitle asset missing or changed")
-			}
-			if info.Size() > 16*1024*1024 {
-				return "", fmt.Errorf("subtitle file too large")
-			}
-			raw, e := os.ReadFile(path)
-			if e != nil {
-				return "", e
-			}
-			digest := sha256.Sum256(raw)
-			if hex.EncodeToString(digest[:]) != a.Hash {
-				return "", fmt.Errorf("subtitle asset changed")
-			}
-			return path, nil
+			path, _, err := readSubtitleAsset(detail.Location, a)
+			return path, err
 		}
 	}
 	return "", fmt.Errorf("subtitle asset not found")
+}
+
+func readSubtitleAsset(source string, a contracts.SubtitleAsset) (string, []byte, error) {
+	if filepath.Base(a.Name) != a.Name {
+		return "", nil, fmt.Errorf("invalid subtitle asset name")
+	}
+	dir := filepath.Join(filepath.Dir(source), "sub")
+	parent, e := os.Lstat(dir)
+	if e != nil || !parent.IsDir() || parent.Mode()&os.ModeSymlink != 0 {
+		return "", nil, fmt.Errorf("subtitle directory unavailable")
+	}
+	path := filepath.Join(dir, a.Name)
+	info, e := os.Lstat(path)
+	if e != nil || !info.Mode().IsRegular() || info.Size() != a.Size {
+		return "", nil, fmt.Errorf("subtitle asset missing or changed")
+	}
+	if info.Size() > 16*1024*1024 {
+		return "", nil, fmt.Errorf("subtitle file too large")
+	}
+	raw, e := os.ReadFile(path)
+	if e != nil {
+		return "", nil, e
+	}
+	digest := sha256.Sum256(raw)
+	if hex.EncodeToString(digest[:]) != a.Hash {
+		return "", nil, fmt.Errorf("subtitle asset changed")
+	}
+	return path, raw, nil
 }

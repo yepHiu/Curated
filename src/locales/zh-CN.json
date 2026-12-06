@@ -2694,6 +2694,8 @@
     "cancel": "取消任务",
     "retry": "重试失败阶段",
     "regenerate": "重新生成",
+    "retranslate": "仅重新翻译",
+    "retranslationNotice": "仅重新翻译会将已有日语字幕发送给所选翻译模型，保留原时间轴。重新生成会再次上传音频，并产生识别和翻译费用。",
     "start": "开始生成",
     "displaySettings": "字幕设置",
     "off": "关闭字幕",

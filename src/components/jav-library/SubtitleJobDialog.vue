@@ -34,6 +34,7 @@ const busy = ref(false)
 const loading = ref(false)
 const error = ref("")
 const requestId = ref(randomUuid())
+let lastIntent = ""
 const selectedTaskKey = ref("")
 const setupEl = ref<HTMLElement>()
 let generation = 0, trackRevision = 0
@@ -41,7 +42,16 @@ let generation = 0, trackRevision = 0
 const history = computed(() => jobs.value.filter(job => !fileId.value || job.fileId === fileId.value))
 const activeJob = computed(() => history.value.find(isSubtitleActive))
 const hasAssets = computed(() => history.value.some(job => job.assets.length))
-const ready = computed(() => cfg.value?.canManage && cfg.value.enabled && cfg.value.apiKeyConfigured && (model.value !== "configured-ai" || cfg.value.configuredModel))
+const defaultRecognition = "qwen-audio-3.1-asr-flash-filetrans"
+const reusableJob = computed(() => history.value.find(job =>
+  job.state === "completed" && job.fileId === fileId.value && job.audioTrack === Number(audioTrack.value)
+  && (job.recognitionModel ?? defaultRecognition) === (cfg.value?.recognitionModel ?? defaultRecognition)
+  && job.assets.some(asset => asset.fileId === job.fileId && asset.language === "ja" && asset.format === "srt" && !asset.missing),
+))
+const translationReady = computed(() => cfg.value?.canManage && cfg.value.enabled
+  && (model.value === "configured-ai" ? !!cfg.value.configuredModel : cfg.value.apiKeyConfigured))
+const ready = computed(() => translationReady.value && cfg.value?.apiKeyConfigured)
+const unavailable = computed(() => busy.value || loading.value || tracksLoading.value || !!activeJob.value || !tracking.connected.value)
 watch(activeJob, current => { model.value = current?.translationModel ?? cfg.value?.translationModel ?? "configured-ai" })
 
 watch(tracking.jobs, next => {
@@ -86,12 +96,16 @@ async function showSetup() {
   await nextTick()
   setupEl.value?.focus()
 }
-async function start() {
-  if (!ready.value || busy.value || loading.value || tracksLoading.value || !tracks.value.length || activeJob.value || !tracking.connected.value) return
+async function start(retranslate = false) {
+  if (unavailable.value || (retranslate ? !translationReady.value || !reusableJob.value : !ready.value || !tracks.value.length)) return
+  const sourceId = retranslate ? reusableJob.value?.id : undefined
+  const intent = JSON.stringify([fileId.value, model.value, audioTrack.value, sourceId])
+  if (lastIntent !== intent) requestId.value = randomUuid()
+  lastIntent = intent
   busy.value = true; error.value = ""
   const seq = generation
   try {
-    const result = await service.create(props.movie.id, { requestId: requestId.value, fileId: fileId.value, translationModel: model.value, audioTrack: Number(audioTrack.value) })
+    const result = await service.create(props.movie.id, { requestId: requestId.value, fileId: fileId.value, translationModel: model.value, audioTrack: Number(audioTrack.value), retranslateFromJobId: sourceId })
     // Execution belongs to Server; closing the dialog never cancels a submitted job.
     tracking.remember(result)
     window.dispatchEvent(new Event("curated:task-center-updated"))
@@ -158,11 +172,14 @@ async function start() {
           </li>
         </ol>
       </section>
-      <p class="text-xs text-muted-foreground">{{ activeJob ? t('subtitles.backgroundHint') : t('subtitles.cloudNotice') }}</p>
-      <p v-if="cfg && !ready" class="text-sm text-muted-foreground">{{ cfg.canManage ? t('subtitles.configureFirst') : t('subtitles.localOnly') }}</p>
+      <p class="text-xs text-muted-foreground">{{ activeJob ? t('subtitles.backgroundHint') : reusableJob ? t('subtitles.retranslationNotice') : t('subtitles.cloudNotice') }}</p>
+      <p v-if="cfg && !ready && !(reusableJob && translationReady)" class="text-sm text-muted-foreground">{{ cfg.canManage ? t('subtitles.configureFirst') : t('subtitles.localOnly') }}</p>
       <div class="flex flex-wrap justify-end gap-2">
         <Button v-if="activeJob" class="min-h-11 rounded-full sm:min-h-9" @click="selectedTaskKey = `subtitle:${activeJob.id}`">{{ t('tasks.viewTask') }}</Button>
-        <Button v-else class="min-h-11 rounded-full sm:min-h-9" :disabled="!ready || busy || loading || tracksLoading || !tracks.length || !tracking.connected.value" @click="start">{{ hasAssets ? t('subtitles.regenerate') : t('subtitles.start') }}</Button>
+        <template v-else>
+          <Button v-if="reusableJob" variant="outline" class="min-h-11 rounded-full sm:min-h-9" :disabled="!translationReady || unavailable" @click="start(true)">{{ t('subtitles.retranslate') }}</Button>
+          <Button class="min-h-11 rounded-full sm:min-h-9" :disabled="!ready || unavailable || !tracks.length" @click="start()">{{ hasAssets ? t('subtitles.regenerate') : t('subtitles.start') }}</Button>
+        </template>
       </div>
     </div>
   </TaskDetailDialog>

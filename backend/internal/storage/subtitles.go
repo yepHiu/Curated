@@ -50,6 +50,7 @@ func (s *SQLiteStore) ListSubtitleRecords(ctx context.Context, movieID string) (
 		if err = json.Unmarshal([]byte(raw), &r); err != nil {
 			return nil, err
 		}
+		r.Job.AudioTrack = r.AudioTrack // Existing jobs stored the track outside the public DTO.
 		result = append(result, r)
 	}
 	return result, rows.Err()
@@ -60,6 +61,7 @@ func (s *SQLiteStore) SubtitleRecord(ctx context.Context, id string) (SubtitleRe
 	err := s.db.QueryRowContext(ctx, `SELECT payload FROM subtitle_jobs WHERE id=?`, id).Scan(&raw)
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &r)
+		r.Job.AudioTrack = r.AudioTrack
 	}
 	return r, err
 }
