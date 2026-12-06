@@ -419,6 +419,7 @@
     },
     "outcomeSaved": "已保存",
     "outcomeReasons": {
+      "repeatedReads": "多次查询得到相同结果，任务尚未完成。可以缩小范围，或选定一条记录后继续。",
       "answerRejected": "部分作品信息缺少可核对的依据，未展示该草稿。",
       "toolStepLimit": "已达到你设置的工具调用上限；任务尚未完成，已有结果已保留。可提高或关闭上限后继续。",
       "confirmationRequired": "预览已就绪，尚未保存。请在确认卡片中确认写入。",

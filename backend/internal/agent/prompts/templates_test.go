@@ -17,8 +17,8 @@ func TestTXTTemplatesPreserveMessages(t *testing.T) {
 		"system-empty": SystemPrompt(""), "system-context": SystemPrompt("zh-CN") + PageContextPrompt(page),
 	}
 	expected := map[string]string{
-		"system-empty":   "0cc34a4671602e6f1e983b379b34c9ea74dca9c8dae99f01e350bff1f1d50e7a",
-		"system-context": "095a5554c7b43bfab7ebf2fd0517c1241cc30b0fe577402ac9f442d0c3213eab",
+		"system-empty":   "22a8b7c6266d462f7942ecb3c6afe1ab53e27e18614c1892c966a1a755dddd8c",
+		"system-context": "f1835a55de5d3439f0518c7ca863721600cb540e6e88f5867287e05985b5b822",
 	}
 	for name, value := range cases {
 		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(value))); got != expected[name] {

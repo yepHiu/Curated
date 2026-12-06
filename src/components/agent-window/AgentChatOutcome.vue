@@ -10,6 +10,7 @@ const reasonKeys: Record<string, string> = {
   context_input_too_large: "agentWindow.contextInputTooLarge",
   answer_rejected: "agentWindow.outcomeReasons.answerRejected",
   tool_step_limit: "agentWindow.outcomeReasons.toolStepLimit",
+  repeated_reads: "agentWindow.outcomeReasons.repeatedReads",
   confirmation_required: "agentWindow.outcomeReasons.confirmationRequired",
   write_applied: "agentWindow.outcomeReasons.writeApplied",
   confirmation_unavailable: "agentWindow.outcomeReasons.confirmationUnavailable",

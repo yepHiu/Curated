@@ -78,6 +78,14 @@ func AnswerCorrectionPrompt() string {
 	return renderPrompt("answer-correction.txt", nil)
 }
 
+func RepeatedReadsPrompt() string {
+	return renderPrompt("repeated-reads.txt", nil)
+}
+
+func StalledAnswerPrompt() string {
+	return renderPrompt("stalled-answer.txt", nil)
+}
+
 // HistoryOmittedPrompt 返回历史因预算被截断时的补充说明。
 func HistoryOmittedPrompt() string {
 	return renderPrompt("history-omitted.txt", nil)

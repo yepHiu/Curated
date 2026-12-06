@@ -1,0 +1,1 @@
+These lookups returned the same evidence you already have. Check which part of the user's request remains open. If the evidence is sufficient, answer now. Otherwise use a different relevant tool, filter or continuation cursor. If the remaining fact cannot be obtained, explain what you found and what you still need from the user.
