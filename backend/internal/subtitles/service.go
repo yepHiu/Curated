@@ -19,7 +19,6 @@ import (
 
 	"curated-backend/internal/agent/prompts"
 	"curated-backend/internal/contracts"
-	"curated-backend/internal/executil"
 	"curated-backend/internal/llm"
 	"curated-backend/internal/playback"
 	"curated-backend/internal/storage"
@@ -533,94 +532,8 @@ func (s *Service) execute(ctx context.Context, r *storage.SubtitleRecord) error 
 			return e
 		}
 	}
-	for i := range cp.Parts {
-		if e = s.validateSource(ctx, *r); e != nil {
-			return e
-		}
-		p := &cp.Parts[i]
-		if !p.Recognized {
-			if p.TaskID == "" {
-				if p.Submitted {
-					return fmt.Errorf("recognition submission result unknown; start a new generation to submit again")
-				}
-				if e = s.update(ctx, r, "extracting", i, len(cp.Parts)); e != nil {
-					return e
-				}
-				audio := filepath.Join(s.dir(checkpointID(*r)), fmt.Sprintf("part-%04d.flac", i))
-				if e = os.MkdirAll(s.dir(checkpointID(*r)), 0700); e != nil {
-					return e
-				}
-				extractCtx, stop := context.WithTimeout(ctx, 15*time.Minute)
-				cmd := executil.CommandContext(extractCtx, playback.ResolveFFmpegCommand(s.opt.FFmpeg), "-nostdin", "-v", "error", "-y", "-ss", strconv.FormatFloat(float64(p.Offset)/1000, 'f', 3, 64), "-i", r.SourcePath, "-t", "600", "-map", fmt.Sprintf("0:a:%d", r.AudioTrack), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "flac", audio)
-				err := cmd.Run()
-				stop()
-				if err != nil {
-					return fmt.Errorf("audio extraction failed (check audio track and FFmpeg)")
-				}
-				if e = s.update(ctx, r, "uploading", i, len(cp.Parts)); e != nil {
-					return e
-				}
-				uploaded, err := s.opt.Provider.Upload(ctx, cfg.APIKey, audio, r.Job.RecognitionModel)
-				if err != nil {
-					return err
-				}
-				p.Submitted = true
-				if e = writeJSON(s.cpPath(checkpointID(*r)), cp); e != nil {
-					return e
-				}
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				p.TaskID, e = s.opt.Provider.Submit(ctx, cfg.APIKey, uploaded, r.Job.RecognitionModel)
-				if e != nil {
-					return e
-				}
-				if e = writeJSON(s.cpPath(checkpointID(*r)), cp); e != nil {
-					return e
-				}
-			}
-			if e = s.update(ctx, r, "recognizing", i, len(cp.Parts)); e != nil {
-				return e
-			}
-			pollCtx, stop := context.WithTimeout(ctx, 60*time.Minute)
-			for {
-				cues, done, err := s.opt.Provider.Result(pollCtx, cfg.APIKey, p.TaskID)
-				if err != nil {
-					var failed *RecognitionTaskFailed
-					if errors.As(err, &failed) {
-						p.TaskID = ""
-						p.Submitted = false
-						if e = writeJSON(s.cpPath(checkpointID(*r)), cp); e != nil {
-							stop()
-							return e
-						}
-					}
-					stop()
-					return err
-				}
-				if done {
-					p.Cues = cues
-					p.Recognized = true
-					for j := range p.Cues {
-						p.Cues[j].Begin += p.Offset
-						p.Cues[j].End += p.Offset
-						p.Cues[j].ID = i*100000 + j + 1
-					}
-					break
-				}
-				select {
-				case <-pollCtx.Done():
-					stop()
-					return pollCtx.Err()
-				case <-time.After(3 * time.Second):
-				}
-			}
-			stop()
-			if e = writeJSON(s.cpPath(checkpointID(*r)), cp); e != nil {
-				return e
-			}
-			_ = os.Remove(filepath.Join(s.dir(checkpointID(*r)), fmt.Sprintf("part-%04d.flac", i)))
-		}
+	if e = s.recognizeParts(ctx, r, &cp, cfg.APIKey); e != nil {
+		return e
 	}
 	total, completed := 0, 0
 	for _, p := range cp.Parts {
