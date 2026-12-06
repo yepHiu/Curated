@@ -11,7 +11,7 @@ export interface SubtitleSettings {
 }
 export interface SubtitleAsset { id: string; fileId: string; name: string; language: string; format: string; size: number; hash: string; missing: boolean }
 export interface SubtitleJob {
-  recognitionModel?: RecognitionModel
+  recognitionModel?: RecognitionModel | ""
   audioTrack?: number
   retranslateFromJobId?: string
   id: string; movieId: string; fileId: string; fileName: string

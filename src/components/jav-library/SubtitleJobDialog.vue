@@ -45,7 +45,7 @@ const hasAssets = computed(() => history.value.some(job => job.assets.length))
 const defaultRecognition = "qwen-audio-3.1-asr-flash-filetrans"
 const reusableJob = computed(() => history.value.find(job =>
   job.state === "completed" && job.fileId === fileId.value && job.audioTrack === Number(audioTrack.value)
-  && (job.recognitionModel ?? defaultRecognition) === (cfg.value?.recognitionModel ?? defaultRecognition)
+  && (job.recognitionModel || defaultRecognition) === (cfg.value?.recognitionModel || defaultRecognition)
   && job.assets.some(asset => asset.fileId === job.fileId && asset.language === "ja" && asset.format === "srt" && !asset.missing),
 ))
 const translationReady = computed(() => cfg.value?.canManage && cfg.value.enabled

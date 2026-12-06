@@ -32,7 +32,7 @@ const button = (wrapper: ReturnType<typeof mount>, label: string) => wrapper.fin
 describe("subtitle creation and shared task details", () => {
   it("reuses the matching Japanese SRT with the selected translation model", async () => {
     const asset = { id: "ja", fileId: "part-1", language: "ja", format: "srt", missing: false }
-    const source = { ...running, state: "completed", audioTrack: 0, assets: [asset] }
+    const source = { ...running, state: "completed", recognitionModel: "", audioTrack: 0, assets: [asset] }
     mocks.jobs.mockResolvedValue([
       { ...source, id: "other-track", audioTrack: 1 },
       { ...source, id: "missing", assets: [{ ...asset, missing: true }] },
