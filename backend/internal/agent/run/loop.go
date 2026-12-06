@@ -79,6 +79,8 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 	repairs := 0
 	overflowRetries := 0
 	lastStepAnnounced := false
+	protocolRetried := false
+	awaitingToolCall := false
 	var answerEvidence *contracts.AIAnswerEvidenceDTO
 	userText := ""
 	for i := len(history) - 1; i >= 0; i-- {
@@ -208,6 +210,19 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 			return fmt.Errorf("model response could not be completed")
 		}
 		if len(turn.ToolCalls) == 0 {
+			if awaitingToolCall || hasTextToolEnvelope(turn.Content) {
+				if !protocolRetried && repairs == 0 && !stalled && len(availableTools) > 0 {
+					protocolRetried, awaitingToolCall = true, true
+					messages = append(messages, llm.ChatMessage{Role: "system", Content: prompts.ToolProtocolRecoveryPrompt()})
+					continue
+				}
+				status := "failed"
+				if steps > 0 {
+					status = "partial"
+				}
+				emitDone(status, "The model did not send a structured tool call. The requested action did not run.", true, "provider_tool_protocol")
+				return nil
+			}
 			if proseNeedsReferences(turn.Content, refs) {
 				if reject() {
 					continue
@@ -231,6 +246,7 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 			return nil
 		}
 
+		awaitingToolCall = false
 		invalidBatch := false
 		for _, call := range turn.ToolCalls {
 			if stalled && (call.Name() != core.SubmitAnswerName || len(turn.ToolCalls) != 1) {

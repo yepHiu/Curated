@@ -415,6 +415,7 @@
     },
     "outcomeSaved": "Saved",
     "outcomeReasons": {
+      "providerToolProtocol": "The model did not send a valid tool call. This step did not run. Check that the model supports tool calling.",
       "repeatedReads": "Repeated lookups returned the same results. Narrow the request or select a record to continue.",
       "answerRejected": "Some movie facts could not be verified. The draft was not shown.",
       "toolStepLimit": "Your tool-call limit was reached. The task is unfinished and completed results are preserved. Raise or disable the limit to continue.",

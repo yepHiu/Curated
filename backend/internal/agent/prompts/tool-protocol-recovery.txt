@@ -1,0 +1,1 @@
+Your previous response contained a tool envelope in ordinary text. No action from that text ran. Select an advertised tool and send a structured tool call through the function-calling interface. Use the current request and available evidence to construct its arguments.

@@ -22,6 +22,7 @@ const reasonKeys: Record<string, string> = {
   provider_stream_interrupted: "agentWindow.outcomeReasons.providerStreamInterrupted",
   provider_network: "agentWindow.outcomeReasons.providerNetwork",
   provider_stream_invalid: "agentWindow.outcomeReasons.providerStreamInvalid",
+  provider_tool_protocol: "agentWindow.outcomeReasons.providerToolProtocol",
   provider_failed: "agentWindow.outcomeReasons.providerFailed",
   provider_empty: "agentWindow.outcomeReasons.providerEmpty",
 }
