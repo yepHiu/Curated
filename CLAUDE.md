@@ -2,6 +2,10 @@
 
 Current Server and Desktop versions, and whether macOS libmpv is bundled, are only in [docs/reference/component-versions.md](docs/reference/component-versions.md). Dated sections below are snapshots. Do not copy their version numbers forward.
 
+## Agent chat execution — 2026-12-07
+
+`POST /api/ai/chat` uses `agent-system-v10`. Follow-ups can re-read a displayed card by position and see whether a previous write was confirmed. Completed retries and pagination update the terminal outcome. The existing SSE outcome carries `repeated_reads` for stalled retrieval and `provider_tool_protocol` for unrecovered DSML text. [Agent chat guide](docs/guide.md#agent-chat-follow-ups)
+
 ## User cover from curated frames — 2026-12-01
 
 Migration `0072_movie_user_covers.sql` stores one optional user cover per movie, separate from scraped cover and thumb files. Detail uses the full frame or baked composition through the existing cover URL. Library wall cards use the manual 2:3 JPEG through the existing thumb URL. Metadata refresh updates scraped assets only. Delete restores scraped delivery. Sources are curated frames from any file of that movie. `POST .../user-cover/preview` bakes 2–8 frames; the preview token lasts 15 minutes in process memory. The API is not FC2-specific. The detail action is currently shown only for FC2. No library-config key. See `docs/plan/2026-12-01-fc2-user-cover-from-frames.md`.

@@ -5,6 +5,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-07 Agent 多步执行
+
+聊天提示词为 `agent-system-v10`。模型历史保留已展示卡片的顺序、可重新读取的 ID 和确认回执状态。执行循环按具体请求核对已恢复的失败与分页，重复读取后可调整查法或提交已有证据。用户启用步数上限时，最后一步也可生成写入预览。详见[实施与复现记录](../../docs/plan/2026-09-09-agent-early-completion-analysis.md)。
+
 ## 2026-12-07 字幕生成效率
 
 字幕仍逐片提交 ASR，云端识别期间最多提前抽取并上传下一片。翻译预算使用留存的同入口、模型和提示词用量校准。既有创建端点接受可选 `retranslateFromJobId`，对匹配文件修订、音轨和识别模型的已完成任务校验日语 SRT 哈希，按原时间轴生成新版本。字幕任务响应提供 `audioTrack`，含历史任务。详见 [字幕实施记录](../../docs/plan/2026-10-16-subtitle-implementation-plan.md)。

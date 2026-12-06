@@ -50,6 +50,7 @@ AI organization history supports deleting finished, failed, paused or cancelled 
 
 AI prompt text is maintained as [independent TXT resources](docs/guide.md#ai-prompt-txt-resources) embedded in the Server.
 Agent requests keep stable rules/history before current page data, send action source data once, and log provider-reported cache counts; see [prompt caching](docs/guide.md#agent-prompt-caching).
+Agent chat can follow up on displayed cards, change its lookup when results repeat, and show a selection before preparing a write for confirmation. [Agent chat guide](docs/guide.md#agent-chat-follow-ups)
 
 Server uses a dark icon background; Desktop uses soft off-white (`#F5F6F8`), with the same central artwork. See [brand guidelines](docs/reference/curated-brand-guidelines.md) and [asset preview](icon/brand/index.html).
 
