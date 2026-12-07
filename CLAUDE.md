@@ -2,6 +2,10 @@
 
 Current Server and Desktop versions, and whether macOS libmpv is bundled, are only in [docs/reference/component-versions.md](docs/reference/component-versions.md). Dated sections below are snapshots. Do not copy their version numbers forward.
 
+## Agent chat execution — 2026-12-07
+
+`POST /api/ai/chat` uses `agent-system-v10`. Follow-ups can re-read a displayed card by position and see whether a previous write was confirmed. Completed retries and pagination update the terminal outcome. The existing SSE outcome carries `repeated_reads` for stalled retrieval and `provider_tool_protocol` for unrecovered DSML text. [Agent chat guide](docs/guide.md#agent-chat-follow-ups)
+
 ## User cover from curated frames — 2026-12-01
 
 Migration `0072_movie_user_covers.sql` stores one optional user cover per movie, separate from scraped cover and thumb files. Detail uses the full frame or baked composition through the existing cover URL. Library wall cards use an independently arranged or manually cropped 2:3 JPEG through the existing thumb URL. Metadata refresh updates scraped assets only. Delete restores scraped delivery. Sources are curated frames from any file of that movie. `POST .../user-cover/preview` bakes 2–8 frames. Optional `wallItems` lays out the same selection on an 800×1200 card with center-cropped tiles on both canvases. The preview token lasts 15 minutes in process memory. The API is not FC2-specific. The detail action is currently shown only for FC2. No library-config key. See `docs/plan/2026-12-01-fc2-user-cover-from-frames.md`.
@@ -804,8 +808,8 @@ All business calls use existing authentication/PIN rules. The write/test/reveal 
 | `PATCH /api/settings` | Optional subtitleProvider: enabled; apiKey; translationModel. Omit apiKey to retain it; explicit empty string clears it. Local only. |
 | `POST /api/subtitles/provider/test` | Local; checks saved-key temporary upload authorization only. Does not upload audio or call ASR. |
 | `GET /api/library/movies/{movieId}/subtitle-audio-tracks?fileId=…` | Audio-relative index; language/title/codec/channels. |
-| `POST /api/library/movies/{movieId}/subtitle-jobs` | Local; JSON requestId (8–128 chars); fileId; translationModel; audioTrack (audio-relative index). Returns 202 job; same request/file reuses existing job. |
-| `GET /api/library/movies/{movieId}/subtitle-jobs` | Persisted jobs and validated output metadata. |
+| `POST /api/library/movies/{movieId}/subtitle-jobs` | Local. Accepts requestId (8–128 chars), fileId, translationModel and audioTrack. Optional retranslateFromJobId seeds translation from a completed job's verified Japanese SRT for the same file revision, audio track and ASR model. Returns 202 with the durable job. |
+| `GET /api/library/movies/{movieId}/subtitle-jobs` | Persisted jobs with audioTrack (also populated for legacy jobs), optional retranslateFromJobId and validated output metadata. |
 | `GET /api/subtitle-jobs` | All persisted subtitle jobs for global sidebar tracking; authenticated read, no task creation. |
 | `GET /api/subtitle-jobs/{jobId}` | State; stage; completed/total for that stage; error; timestamps; assets. |
 | `POST /api/subtitle-jobs/{jobId}/{cancel or retry}` | Local; durable cancellation or retry from checkpoints. |

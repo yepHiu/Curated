@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -71,11 +72,15 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 	tools := l.toolSpecs()
 	steps := 0
 	stepLimit := l.gateway.StepLimit()
-	hadFailure := false
-	hadTruncation := false
+	progress := newRetrievalProgress()
+	var repeated repeatedReads
+	stalled := false
 	needsInput := false
 	repairs := 0
 	overflowRetries := 0
+	lastStepAnnounced := false
+	protocolRetried := false
+	awaitingToolCall := false
 	var answerEvidence *contracts.AIAnswerEvidenceDTO
 	userText := ""
 	for i := len(history) - 1; i >= 0; i-- {
@@ -93,6 +98,9 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 	}
 	// 将最终状态及实际展示的来源快照一同持久化。
 	emitDone := func(status, reason string, retryable bool, reasonCode string) {
+		if stalled && (status == "completed" || (status == "partial" && reasonCode == "")) {
+			status, reason, retryable, reasonCode = "partial", "Repeated lookups returned the same results. Narrow the request or select a record to continue.", false, "repeated_reads"
+		}
 		emit(contracts.AIChatSSEEvent{
 			Type: "message_done", SessionID: sessionID, MessageID: messageID, Seq: nextSeq(),
 			Outcome:        &contracts.AIChatOutcomeDTO{Status: status, Reason: reason, Retryable: retryable, ReasonCode: reasonCode},
@@ -124,7 +132,7 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 		}
 		availableTools := tools
 		choice := ""
-		if repairs > 0 || (stepLimit > 0 && steps == stepLimit-1 && len(refs.All()) > 0) {
+		if stalled || repairs > 0 {
 			availableTools = nil
 			for _, spec := range tools {
 				if spec.Name == core.SubmitAnswerName {
@@ -134,6 +142,9 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 			if len(availableTools) == 0 {
 				choice = "none"
 			}
+		} else if !lastStepAnnounced && stepLimit > 0 && steps == stepLimit-1 {
+			messages = append(messages, llm.ChatMessage{Role: "system", Content: prompts.LastToolStepPrompt()})
+			lastStepAnnounced = true
 		}
 		if estimatedRequestBytes(messages, availableTools) > budget.Trigger {
 			emit(contracts.AIChatSSEEvent{Type: "context_status", Seq: nextSeq(), Context: &contracts.AIContextStatusDTO{Phase: "compacting"}})
@@ -199,6 +210,19 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 			return fmt.Errorf("model response could not be completed")
 		}
 		if len(turn.ToolCalls) == 0 {
+			if awaitingToolCall || hasTextToolEnvelope(turn.Content) {
+				if !protocolRetried && repairs == 0 && !stalled && len(availableTools) > 0 {
+					protocolRetried, awaitingToolCall = true, true
+					messages = append(messages, llm.ChatMessage{Role: "system", Content: prompts.ToolProtocolRecoveryPrompt()})
+					continue
+				}
+				status := "failed"
+				if steps > 0 {
+					status = "partial"
+				}
+				emitDone(status, "The model did not send a structured tool call. The requested action did not run.", true, "provider_tool_protocol")
+				return nil
+			}
 			if proseNeedsReferences(turn.Content, refs) {
 				if reject() {
 					continue
@@ -210,20 +234,25 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 				emitDone("failed", "The model returned no answer.", true, "provider_empty")
 			} else if needsInput {
 				emitDone("needs_input", "A local entity needs the user's selection or a more specific name.", false, "")
-			} else if hadFailure || hadTruncation {
+			} else if len(progress.failures)+len(progress.pages) > 0 {
 				reason := "Some requested evidence could not be fully retrieved."
-				if hadFailure {
+				if len(progress.failures) > 0 {
 					reason = "One or more retrievals failed; the answer contains only confirmed results."
 				}
-				emitDone("partial", reason, hadFailure, "")
+				emitDone("partial", reason, len(progress.failures) > 0, "")
 			} else {
 				emitDone("completed", "", false, "")
 			}
 			return nil
 		}
 
+		awaitingToolCall = false
 		invalidBatch := false
 		for _, call := range turn.ToolCalls {
+			if stalled && (call.Name() != core.SubmitAnswerName || len(turn.ToolCalls) != 1) {
+				emitDone("partial", "", false, "")
+				return nil
+			}
 			if (call.Name() == core.SubmitAnswerName && len(turn.ToolCalls) != 1) || (repairs > 0 && call.Name() != core.SubmitAnswerName) {
 				invalidBatch = true
 			}
@@ -241,7 +270,13 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 		}
 		assistant := llm.ChatMessage{Role: "assistant", ToolCalls: turn.ToolCalls}
 		messages = append(messages, assistant)
+		requestHash, observationHash := sha256.New(), sha256.New()
+		readsOnly := true
 		for _, call := range turn.ToolCalls {
+			if ctx.Err() != nil {
+				emitDone("cancelled", "The user cancelled this request before it finished.", false, "")
+				return nil
+			}
 			steps++
 			toolCallID := call.ID
 			if toolCallID == "" {
@@ -253,7 +288,7 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 			})
 			token, args := extractConfirmToken(nonzeroJSON(call.Args()))
 			result := core.Result{}
-			def, _ := l.gateway.Registry().Get(call.Name())
+			def, registered := l.gateway.Registry().Get(call.Name())
 			if def.Permission == core.PermissionWritePreview && writeHasUnsupportedCodes(args, refs, userText) {
 				result = rejectedAnswerResult()
 			} else {
@@ -275,11 +310,13 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 					l.gateway.RememberSourceURLs(scope, core.ExtractSourceURLs(result))
 				}
 			}
-			if !result.OK {
-				hadFailure = true
+			if call.Name() != core.SubmitAnswerName {
+				progress.observe(call.Name(), args, def, result)
 			}
-			if result.Truncated {
-				hadTruncation = true
+			if !registered || (def.Permission == core.PermissionRead && def.Domain == core.DomainQuery && call.Name() != "get_task_status") {
+				fingerprintRead(requestHash, observationHash, call.Name(), args, result)
+			} else {
+				readsOnly = false
 			}
 			resolution := entityResolutionFromResult(call.Name(), result)
 			if resolution != nil {
@@ -348,7 +385,7 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 				if result.Answer.Query != "" {
 					status = "needs_input"
 				}
-				if hadFailure || hadTruncation {
+				if len(progress.failures)+len(progress.pages) > 0 {
 					status = "partial"
 				}
 				if needsInput {
@@ -393,6 +430,20 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 			if stepLimit > 0 && steps >= stepLimit {
 				break
 			}
+		}
+		if !readsOnly {
+			repeated = repeatedReads{}
+			continue
+		}
+		if ctx.Err() != nil || (stepLimit > 0 && steps >= stepLimit) {
+			continue
+		}
+		switch repeated.observe(readBatch{[32]byte(requestHash.Sum(nil)), [32]byte(observationHash.Sum(nil))}) {
+		case 1:
+			messages = append(messages, llm.ChatMessage{Role: "system", Content: prompts.RepeatedReadsPrompt()})
+		case 2:
+			stalled = true
+			messages = append(messages, llm.ChatMessage{Role: "system", Content: prompts.StalledAnswerPrompt()})
 		}
 	}
 }

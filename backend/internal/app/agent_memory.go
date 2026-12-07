@@ -23,6 +23,9 @@ func (a *App) prepareAIHistory(ctx context.Context, sessionID string, streamer l
 	if err != nil {
 		return nil, err
 	}
+	if err := a.projectModelHistory(ctx, sessionID, rows); err != nil {
+		return nil, err
+	}
 	var history []llm.ChatMessage
 	var seqs []int
 	for _, row := range rows {
@@ -56,6 +59,10 @@ func (a *App) prepareAIHistory(ctx context.Context, sessionID string, streamer l
 			break
 		}
 		if len(older) == 0 {
+			break
+		}
+		if err := a.projectModelHistory(compactCtx, sessionID, older); err != nil {
+			limited = true
 			break
 		}
 		if !started {

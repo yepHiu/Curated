@@ -10,6 +10,7 @@ const reasonKeys: Record<string, string> = {
   context_input_too_large: "agentWindow.contextInputTooLarge",
   answer_rejected: "agentWindow.outcomeReasons.answerRejected",
   tool_step_limit: "agentWindow.outcomeReasons.toolStepLimit",
+  repeated_reads: "agentWindow.outcomeReasons.repeatedReads",
   confirmation_required: "agentWindow.outcomeReasons.confirmationRequired",
   write_applied: "agentWindow.outcomeReasons.writeApplied",
   confirmation_unavailable: "agentWindow.outcomeReasons.confirmationUnavailable",
@@ -21,6 +22,7 @@ const reasonKeys: Record<string, string> = {
   provider_stream_interrupted: "agentWindow.outcomeReasons.providerStreamInterrupted",
   provider_network: "agentWindow.outcomeReasons.providerNetwork",
   provider_stream_invalid: "agentWindow.outcomeReasons.providerStreamInvalid",
+  provider_tool_protocol: "agentWindow.outcomeReasons.providerToolProtocol",
   provider_failed: "agentWindow.outcomeReasons.providerFailed",
   provider_empty: "agentWindow.outcomeReasons.providerEmpty",
 }

@@ -5,7 +5,7 @@
 
 Internal code explorer: run `pnpm code:atlas` and open `http://127.0.0.1:8795`. See [Code Atlas](docs/guide.md#code-atlas--代码地形图) for live scans, offline exports, and build commands.
 
-AI 字幕识别与翻译已接入源码：详情页明确发起，千问 3.1 日语识别，用户 AI / Qwen Flash / Qwen Plus 翻译（优先整批，容量不足才拆分），SRT/TXT 保存到影片旁的 `sub/`。Web 与原生播放器提供字幕设置；需更新 Server 和 Desktop。见 [使用与验证边界](docs/guide.md#ai-subtitle-recognition-and-translation)。
+在影片详情页可生成 AI 字幕，或选择「仅重新翻译」沿用已有日语 SRT 的时间轴。可选用户配置的 AI、Qwen Flash 或 Qwen Plus 翻译，成品保存到影片旁的 `sub/`。[字幕使用说明](docs/guide.md#ai-subtitle-recognition-and-translation)
 
 <p align="center">
   English | <a href="README.zh-CN.md">简体中文</a> | <a href="README.ja-JP.md">日本語</a>
@@ -50,6 +50,7 @@ AI organization history supports deleting finished, failed, paused or cancelled 
 
 AI prompt text is maintained as [independent TXT resources](docs/guide.md#ai-prompt-txt-resources) embedded in the Server.
 Agent requests keep stable rules/history before current page data, send action source data once, and log provider-reported cache counts; see [prompt caching](docs/guide.md#agent-prompt-caching).
+Agent chat can follow up on displayed cards, change its lookup when results repeat, and show a selection before preparing a write for confirmation. [Agent chat guide](docs/guide.md#agent-chat-follow-ups)
 
 Server uses a dark icon background; Desktop uses soft off-white (`#F5F6F8`), with the same central artwork. See [brand guidelines](docs/reference/curated-brand-guidelines.md) and [asset preview](icon/brand/index.html).
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
 	"curated-backend/internal/storage"
 )
@@ -76,6 +77,46 @@ func TestTranslationBatchesUseCapacityInsteadOfCueCount(t *testing.T) {
 	}
 	if translationBatches(nil, limits) != nil {
 		t.Fatal("empty pending list created a request")
+	}
+}
+
+func TestFirstTranslationBatchUsesMatchingMeteredHistory(t *testing.T) {
+	opt, r := fixture(t)
+	ctx := context.Background()
+	r.PromptVersion = "v3"
+	sample := contracts.AIRunDTO{ID: "truncated", Channel: "subtitle", Action: r.Job.ID,
+		Model: r.TextModel, Provider: r.Job.TranslationModel, PromptVersion: r.PromptVersion,
+		Status: "failed", ErrorCode: "output_truncated", PromptTokens: 1000, CompletionTokens: 3000}
+	if err := opt.Store.InsertAIRun(ctx, sample); err != nil {
+		t.Fatal(err)
+	}
+	cues := dialogue(120, "こんにちは")
+	cp := checkpoint{Parts: []part{{Recognized: true, Cues: cues}}}
+	var sizes []int
+	translate := opt.Translate
+	opt.Translate = func(ctx context.Context, r storage.SubtitleRecord, c []Cue) ([]Cue, error) {
+		sizes = append(sizes, len(c))
+		return translate(ctx, r, c)
+	}
+	s := Service{opt: opt}
+	completed := 0
+	if err := s.translatePending(ctx, &r, &cp, TranslationLimits{}, &completed, len(cues)); err != nil {
+		t.Fatal(err)
+	}
+	if len(sizes) < 2 || sizes[0] >= 100 || completed != len(cues) {
+		t.Fatalf("batch sizes %v, completed %d", sizes, completed)
+	}
+	for _, change := range []func(*storage.SubtitleRecord){
+		func(r *storage.SubtitleRecord) { r.TextModel = "other" },
+		func(r *storage.SubtitleRecord) { r.PromptVersion = "other" },
+		func(r *storage.SubtitleRecord) { r.TextBaseURL = "http://other" },
+	} {
+		other := r
+		change(&other)
+		ratio, limit, err := opt.Store.SubtitleTranslationUsage(ctx, other)
+		if err != nil || ratio != 0 || limit != 0 {
+			t.Fatalf("unrelated history leaked: %v %v %v", ratio, limit, err)
+		}
 	}
 }
 

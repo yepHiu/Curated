@@ -1,0 +1,61 @@
+# Curated 内置 OpenCode 与 MCP 可行性调研
+
+2026-12-07 · Curated 代码基线 `88ece118` · Windows 本机实验
+
+## 结论
+
+建议用 **OpenCode 接 Curated MCP** 做只读试点。用户继续在 Curated 对话，OpenCode 负责决定下一步、调用工具和组织回答，Curated 负责提供可信的资料库数据和执行用户操作。对“库里有什么、按条件找、根据结果继续问”这类需求，这条路已经有可运行的起点。是否替换现有执行循环，取决于同一模型在 Curated 实际任务上的表现。
+
+选择 OpenCode 的理由是它有独立可执行文件、非交互入口、可限制的工具集，以及支持自定义请求头的远端 MCP 客户端。可直接从现有 Go Server 启动，用户无需另装 Agent 或切换聊天窗口。上游 v2.4.5 也有进程内 TypeScript SDK，适合 JS 宿主。Curated 的模型设置、资料库和 Web 客户端均由独立 Go Server 提供，因此优先验证服务器同机子进程。[上游发行包](https://github.com/anomalyco/opencode/releases/tag/v2.4.5) · [MCP 配置](https://github.com/anomalyco/opencode/blob/v2.4.5/services/site/src/docs/content/mcp-servers.mdx) · [SDK 说明](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/sdk/README.md)
+
+## “直接复刻”可以到哪一层
+
+建议优先直接运行上游发布的 OpenCode 引擎。固定源码基线为 v2.4.5，提交 `891bb1ba27226896e237752663fa4d9e5067ed1d`。MIT 允许复制、修改和分发，分发副本或实质部分时须保留版权与许可声明。若需要修改上游，只在有可复现的产品阻塞时维护小补丁，并记录基线和对应回归用例。[固定版本许可证](https://github.com/anomalyco/opencode/blob/891bb1ba27226896e237752663fa4d9e5067ed1d/LICENSE)
+
+| 复用方式 | 对 Curated 的工程影响 | 选择条件 |
+| --- | --- | --- |
+| 随 Server 提供固定版本的上游程序 | 直接使用上游工具循环、会话执行和上下文压缩。Go 负责启动、传递上下文、消费事件和取消 | 首选。只读试点和同模型对照通过后，再扩大覆盖范围 |
+| 从该版本 fork，构建自己的程序 | 收益是可以修改上游内部行为，代价是自行构建、合并更新和回归 | 例如已经复现某个必需的会话事件在公开接口中无法取得，且插件或宿主适配都无法解决 |
+| 将核心源码移植到 Go | 上游执行层依赖 Effect、会话存储、事件总线和任务服务，压缩也依赖模型请求与历史投影。移植后这些行为需由 Curated 自行维护 | 仅在 Server 必须单进程交付等约束成立时考虑 |
+
+上游的 `interrupt` 表示已接受中断，`awaitIdle` 才等待清理结束。接入 Curated 的“停止生成”时，需验证停止后立即继续提问不会混入上一轮事件。上下文压缩可交给上游，卡片的实际展示顺序、选中项和写入回执仍由 Curated 在下一轮提供。这两项可以直接作为新旧引擎的行为对照。[会话执行](https://github.com/anomalyco/opencode/blob/891bb1ba27226896e237752663fa4d9e5067ed1d/packages/core/src/session/execution.ts) · [上下文压缩](https://github.com/anomalyco/opencode/blob/891bb1ba27226896e237752663fa4d9e5067ed1d/packages/core/src/session/compaction.ts)
+
+具体替换点在 `App.StreamAIChat` 调用 `loop.Run(...)` 的位置。首个可验收的版本只需从现有聊天框发送只读请求，经上游引擎调用 Curated 查询工具，再通过原有 SSE 返回并保存回答。模型凭据由 Server 管理。卡片校验、写入预览和用户确认分别接回后，才具备替换默认引擎的产品条件。[聊天入口](../../backend/internal/app/agent_runtime.go) · [现有执行循环](../../backend/internal/agent/run/loop.go)
+
+## 实际跑通了什么
+
+在临时目录启动本机已有的 **OpenCode 1.2.27**，使用独立配置、空工作目录和一次性凭据。Go 测试宿主直接引用本仓库的 `internal/mcp.Server` 和 `agent/core.Gateway`，注册一个返回固定计数的只读工具。外层 HTTP 包装检查测试 Bearer，模型端点是本机的 OpenAI 兼容脚本服务。实验使用合成元数据，未读取用户资料库或模型密钥。
+
+| 观察点 | 结果 |
+| --- | --- |
+| 模型能看到哪些工具 | 该回合请求中只有 `curated_get_library_overview`，没有 Shell 或文件工具 |
+| 工具是否真的执行 | OpenCode 通过 loopback Streamable HTTP 调用，第二次推理请求带回 `{"ok":true,"data":{"movieCount":12}}` |
+| 宿主能否消费结果 | `opencode run --format json` 输出已完成的 `tool_use`、正文 `12 films` 和完成步骤，进程退出码为 0 |
+| 证据边界 | 覆盖 OpenCode 循环、MCP 传输和 Go 网关。生产 HTTP 中间件按源码核对。实际 SQLite 查询、真实模型选工具、卡片、取消和安装包均待联测 |
+
+**版本需要单独验收。** 核对到的上游 v2.4.5 将配置移至 `mcp.servers`，支持 `protocol: "legacy"` 跳过新版协议探测，权限规则也改用有序列表。Curated 当前接受的最新 MCP 版本是 `2025-06-18`。本机获取 v2.4.5 Release 资产时连接中断，重试时资产域名解析失败，因此本次可执行验证限于 1.2.27。选择发布版本时先重跑同一探针并检查模型实际收到的工具清单。[v2 MCP 协议说明](https://github.com/anomalyco/opencode/blob/v2.4.5/services/site/src/docs/content/mcp-servers.mdx) · [v2 权限说明](https://github.com/anomalyco/opencode/blob/v2.4.5/services/site/src/docs/content/permissions.mdx) · [Curated MCP 处理器](../../backend/internal/mcp/server.go)
+
+## 接入后，用户能得到什么
+
+| 用户请求 | 现有能力 | 内置时需要处理 |
+| --- | --- | --- |
+| “推荐三部没看过的影片，说说理由” | MCP 已有影片检索和观看历史，结果可供模型继续查询 | 纯文本即可验证推荐是否符合条件。需要出卡时，根据本轮真实工具结果校验 ID，再由 Curated 发卡 |
+| “刚才第二本有几页？” | 现有聊天历史保留实际展示顺序和书 ID | 把有序 ID 和页面选中项交给新运行时，按 ID 读详情。只转发聊天正文会丢掉指代依据 |
+| “去资料源核对这部片的信息” | 外部 MCP 排除了提供方检索和来源页读取 | 若要覆盖这项能力，需要评估如何复用现有来源校验和出站规则。只读试点先用本地资料 |
+| “收藏第二部”，或“给这本书加条笔记” | 内置聊天支持预览、用户确认及回执。外部 MCP 另有可选的快照写入，可看差异和回滚 | 默认试点只读。要恢复现有体验，由 Curated 创建预览、接收点击和执行写入。快照记录的是已发生的修改，两种授权时机不同 |
+
+通用运行时最有机会改善的是跨步骤完成任务、工具结果回来后继续工作，以及减少自研循环的维护量。推荐质量还受模型、检索结果、分页、排序和上下文影响。例如“第二本”依赖上轮 UI 实际展示的顺序，仅更换推理循环并不能恢复这个信息。当前基线已专门处理卡片追问、重复读取和复合请求，评估应对照本次代码版本。[现有执行入口](../../backend/internal/app/agent_runtime.go) · [多步执行复现记录](2026-09-09-agent-early-completion-analysis.md) · [快照写入设计](2026-11-29-mcp-snapshots-and-writes.md)
+
+## 建议的集成位置与成本
+
+- **进程放在 Server 一侧。** 当前 `/api/mcp` 校验直接 loopback、无浏览器 Origin、有效 Bearer 和启用状态。Desktop 可连接另一台机器上的库，网页也能单独使用。把 OpenCode 放在所连接的 Server 旁，两种客户端即可共用原聊天入口。Server 按需启动固定版本的程序，处理取消、崩溃和退出。[MCP HTTP 入口](../../backend/internal/server/mcp_handlers.go) · [桌面与 Server 边界](../../.cursor/rules/architecture-boundaries.mdc)
+- **区分试点凭据和内置授权。** 当前外部 MCP 和写入开关默认关闭，配置只保存令牌哈希。开发试点可在独立样本 Server 显式启用只读 MCP 并传入测试令牌。正式内置可给受管子进程发短时、仅限只读的凭据，共用现有工具筛选和数据脱敏，并继承聊天自身的启用和权限检查。这需要新增服务端接入逻辑。即使用户另行开启外部 MCP 写入，内置只读模式也应继续只允许查询工具。[MCP 配置](../../backend/internal/config/mcp.go) · [网关权限](../../backend/internal/agent/core/permission.go)
+- **保留一个对用户可见的会话。** 将已有聊天入口中的循环调用作为替换点。Server 注入选中项、筛选、语言及经过投影的历史，把运行时事件映射为原有 SSE。Curated SQLite 继续保存可显示、可回放的历史，内部映射到 OpenCode 会话 ID。运行时历史和工具输出也要有自己的存储目录、删除策略及恢复约定。保留已校验的结果再出卡或发布正文，避免把模型草稿显示为完成结果。[会话持久化和事件转换位置](../../backend/internal/app/agent_runtime.go)
+- **复用模型设置。** Server 将当前模型、兼容接口地址和所需凭据交给受管进程，同时验证代理、生效的模型窗口、用量记录和取消语义。用独立配置与工作目录，仅开放所需 Curated 工具，避免载入用户已有 OpenCode 项目指令、插件或其他 MCP。工具权限限制与操作系统进程隔离是两层能力。[上游模型配置](https://github.com/anomalyco/opencode/blob/v2.4.5/services/site/src/docs/content/providers.mdx)
+- **计入发行成本。** v2.4.5 独立 CLI 压缩包为 Windows x64 约 129 MiB、macOS arm64 约 112 MiB，实际增量要按目标 Server 包测量。可先作为 Server 可选组件，记录固定版本、校验和、进程冷启动、空闲内存和升级回退。OpenCode 主许可证为 MIT，随包保留版权和许可文本，逐项核对所分发二进制的第三方声明。[发行资产](https://github.com/anomalyco/opencode/releases/tag/v2.4.5) · [许可证](https://github.com/anomalyco/opencode/blob/v2.4.5/LICENSE)
+
+## 怎样判断值得换
+
+1. **先比任务结果。** 用同一真实模型、同一合成资料库、相同工具能力和调用预算，为两个运行时各跑三次。用自然语言提需求，覆盖条件推荐、跨页查全、空结果、同名消歧、工具一次失败后重试、多轮指代。复用已有评测的样本和事实断言，正式比较时删去提示中点名工具的用语。把仅接 MCP 无法完成的任务单列为产品接入缺口。[现有合成评测](../../backend/internal/app/agent_live_eval_test.go) · [现有行为基线](../../backend/internal/agent/eval/baseline_test.go)
+2. **按用户看到的结果计分。** 记录是否完成全部条件、有无编造条目、是否提前收尾、是否需要用户催促。同步记录首个可见结果和整轮耗时、调用次数、token 和失败原因。单次演示无法判定质量提升。
+3. **再决定是否进入产品。** 如果 OpenCode 在多步任务上稳定减少提前结束，且查询准确度、成本和等待时间可接受，就接入现有 UI 验证一条完整链路——展示三项、按展示顺序追问、预览收藏、确认一次、重开后核对回执。若主要差异来自检索数据或页面上下文，优先修对应链路。完整替换应在这些体验与固定发行版本均完成验证后决定。

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"curated-backend/internal/agent/core"
+	"curated-backend/internal/agent/prompts"
 	"curated-backend/internal/agent/tools"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
@@ -16,6 +17,59 @@ import (
 // failingStreamer 用假模型返回指定错误，不访问网络。
 type failingStreamer struct {
 	err error
+}
+
+func TestTextualToolProtocolCanRecoverOnlyWithAStructuredCall(t *testing.T) {
+	const draft = "I will save it. <｜｜DSML｜｜tool_calls>private draft arguments</｜｜DSML｜｜tool_calls>"
+	for _, next := range []string{"structured", "repeated markup", "claims success"} {
+		t.Run(next, func(t *testing.T) {
+			calls := 0
+			s := answerStreamer(func(_ context.Context, req llm.TurnRequest, _ func(string)) (llm.AssistantTurn, error) {
+				calls++
+				switch calls {
+				case 1:
+					return llm.AssistantTurn{Content: draft}, nil
+				case 2:
+					if len(req.Tools) == 0 || req.Messages[len(req.Messages)-1].Content != prompts.ToolProtocolRecoveryPrompt() {
+						t.Fatal("tool interface was unavailable during recovery")
+					}
+					for _, m := range req.Messages {
+						if strings.Contains(m.Content, "private draft arguments") {
+							t.Fatal("replayed protocol text")
+						}
+					}
+					switch next {
+					case "structured":
+						return readTurn("get_movie_detail", `{"movieId":"m1"}`), nil
+					case "repeated markup":
+						return llm.AssistantTurn{Content: draft}, nil
+					default:
+						return llm.AssistantTurn{Content: "Everything was saved."}, nil
+					}
+				case 3:
+					return readTurn(core.SubmitAnswerName, fmt.Sprintf(`{"items":[{"refId":%q}]}`, firstAnswerRef(t, req))), nil
+				default:
+					t.Fatal("unbounded protocol retry")
+					return llm.AssistantTurn{}, nil
+				}
+			})
+			events := collectEvents(t, NewLoop(answerGateway(t), s, core.SanitizeFull, "en"), nil)
+			for _, ev := range events {
+				if ev.Type == "confirm_required" || strings.Contains(ev.Delta, "DSML") || strings.Contains(ev.Delta, "saved") ||
+					(next != "structured" && ev.Type == "tool_call_started") {
+					t.Fatalf("unexecuted draft escaped: %+v", ev)
+				}
+			}
+			done := events[len(events)-1]
+			if next == "structured" {
+				if done.Outcome.Status != "completed" || done.AnswerEvidence == nil {
+					t.Fatal(done)
+				}
+			} else if done.Outcome.Status != "failed" || done.Outcome.ReasonCode != "provider_tool_protocol" || calls != 2 {
+				t.Fatal(done)
+			}
+		})
+	}
 }
 
 // StreamTurn 直接返回预设错误，用来覆盖超时、配置和坏流。

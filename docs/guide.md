@@ -29,9 +29,13 @@
 
 1. 在 **Server 本机**打开「设置 → AI 助手 → AI 字幕识别与翻译」，启用云端字幕识别，保存百炼北京地域 API Key。
 2. 选择字幕翻译模型：**用户配置的 AI 模型**沿用上方 AI 配置；**Qwen Flash**作为经济选项；**Qwen Plus**作为均衡选项。千问识别和千问翻译共用字幕配置中的密钥，和 Agent 写入权限独立。
-3. 打开影片详情的更多菜单 →「AI 字幕识别与翻译」，选择视频文件、识别音轨和本次翻译模型，点击「开始生成」。仅打开弹窗不调用付费识别。识别固定使用 `qwen-audio-3.1-asr-flash-filetrans`，日语转写、简体中文翻译。
+3. 打开影片详情的更多菜单 →「AI 字幕识别与翻译」，选择视频文件、识别音轨和本次翻译模型，点击「开始生成」。识别默认使用 `qwen-audio-3.1-asr-flash-filetrans`，也可在设置中选择千问 3 文件转写。云端识别当前片时，Server 会提前准备下一片音频。
 4. 弹窗显示真实阶段和当前阶段数量。关闭弹窗后任务继续，再次打开可恢复查看。失败、受阻或已取消的字幕任务提供两种操作：“重试未完成部分”复用原检查点，翻译继续使用已识别结果，保存继续使用已完成译文；“重新执行整个任务”在原任务上从头识别和翻译，保留任务编号、创建时间、文件和音轨选择及已有成品，使用当前字幕设置中的识别/翻译模型及最新提示词。清空进度、错误和过期时间后进入排队/执行中，退出“需处理”；整次重试有确认提示，会重新产生识别和翻译费用，检查点过期后仍可用。重复点击不重置活动任务；同文件另有活动任务时拒绝重复执行。详情和深链接保持原任务。取消不能撤销云端已接受的请求，仍可能计费。
 5. 完成后列出文件，可下载；Server 本机具备系统桌面能力时可在文件夹中显示。播放器的字幕按钮提供中文、日文、中日双语、关闭，以及字号、背景、底部位置和时间偏移。正偏移让字幕延后。样式按设备保存，偏移按 Server、影片文件和字幕版本隔离。
+
+**换模型重译**时，在同一弹窗选择翻译模型，点击「仅重新翻译」。此按钮使用当前文件、音轨和识别模型对应的最近一份可用日语 SRT。Server 核对影片修订及字幕哈希，沿用原字幕时间轴，只调用翻译模型，另存一套成品。使用已配置的 AI 模型重译时只需启用字幕功能并配置该翻译模型。需要重做日语识别时选择「重新生成」。
+
+长片翻译会参考同一模型入口和提示词版本近期实际消耗的 token 调整每批大小。未积累用量时先使用保守估算。短片可以一次译完，超限时继续缩批并保存进度。
 
 最终文件和影片放在一起。例如：
 
@@ -273,9 +277,15 @@ Explicit topic renaming is available through `PATCH /api/library/topics/{topicId
 
 Natural-language chat initiation, automatic incremental organization, detail-page recommendations, automatic bulk topic localization/merge and real-provider classification quality acceptance remain pending. See [implementation and limitations](plan/2026-08-19-agent-user-prd.md#11-2026-10-01-实施记录代码已落地真实模型质量待验收).
 
+### Agent chat follow-ups
+
+In the same conversation, ask “How many pages does the second comic have?” after the Agent shows book cards. The Agent can use their display order to look up the selected record again. For a compound request such as “Show the movie and prepare a note saying weekend”, it can show the card and then open the write preview. A saved receipt tells a later turn which change you confirmed.
+
+If the same lookups keep returning the same evidence, the Agent gets a chance to change its approach, then reports the confirmed part if it still cannot progress. When a provider emits a DSML tool call as chat text, the Agent requests a structured call once. The chat reports an execution failure if the required call never arrives.
+
 ### Agent prompt caching
 
-Chat keeps base system rules and admitted history before the current page context and latest question, so navigation does not change the earlier shared prefix. Page projection and working-context compaction still preserve the current selection. Polish, title/synopsis translation and insights send source text/JSON once in a separate user message. Versions are `agent-system-v8` / `agent-actions-v3`. Rebuild and restart the Server to use the changes.
+Chat keeps base system rules and admitted history before the current page context and latest question, so navigation does not change the earlier shared prefix. Page projection and working-context compaction still preserve the current selection. Polish, title/synopsis translation and insights send source text/JSON once in a separate user message. Versions are `agent-system-v10` / `agent-actions-v3`. Rebuild and restart the Server to use the changes.
 
 DeepSeek enables caching automatically. Valid reported cache counts produce Server Info logs named `AI prompt cache usage` with `promptTokens`, `promptCacheHitTokens` and, when reported, `promptCacheMissTokens`, plus run/model/version identifiers. Unknown counts are not zero, and cached tokens are not added to total usage again. Cache counts are currently logs only; the existing AI report still shows total measured usage. Divide summed hits by summed input tokens of calls with reported hits. Cold requests, eviction, compaction and model/toolset changes can reduce reuse. Code checks alone do not establish a real hit-rate improvement. See [implementation and observation limits](plan/2026-10-07-agent-prompt-cache-optimization.md) and [DeepSeek documentation](https://api-docs.deepseek.com/guides/kv_cache).
 

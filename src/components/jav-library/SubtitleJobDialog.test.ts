@@ -30,6 +30,27 @@ afterEach(() => { stopSubtitleTracking(); vi.unstubAllGlobals() })
 const button = (wrapper: ReturnType<typeof mount>, label: string) => wrapper.findAll("button").find(item => item.text() === label)!
 
 describe("subtitle creation and shared task details", () => {
+  it("reuses the matching Japanese SRT with the selected translation model", async () => {
+    const asset = { id: "ja", fileId: "part-1", language: "ja", format: "srt", missing: false }
+    const source = { ...running, state: "completed", recognitionModel: "", audioTrack: 0, assets: [asset] }
+    mocks.jobs.mockResolvedValue([
+      { ...source, id: "other-track", audioTrack: 1 },
+      { ...source, id: "missing", assets: [{ ...asset, missing: true }] },
+      { ...source, id: "other-asr", recognitionModel: "qwen3-asr-flash-filetrans" },
+      source,
+    ])
+    mocks.settings.mockResolvedValue({ enabled: true, canManage: true, apiKeyConfigured: false, translationModel: "configured-ai", configuredModel: "custom" })
+    const wrapper = mount(SubtitleJobDialog, { props: { open: true, movie } })
+    try {
+      await flushPromises()
+      expect(button(wrapper, "subtitles.regenerate").attributes("disabled")).toBeDefined()
+      await button(wrapper, "subtitles.retranslate").trigger("click")
+      await flushPromises()
+      expect(mocks.create).toHaveBeenCalledWith("movie", expect.objectContaining({ fileId: "part-1", audioTrack: 0, translationModel: "configured-ai", retranslateFromJobId: "job" }))
+      expect(wrapper.getComponent(TaskDetailDialog).props("taskKey")).toBe("subtitle:job")
+    } finally { wrapper.unmount() }
+  })
+
   it("mounts while closed and opens remote history on LAN HTTP without randomUUID", async () => {
     const source = globalThis.crypto
     vi.stubGlobal("crypto", { getRandomValues: source.getRandomValues.bind(source) })

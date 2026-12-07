@@ -18,6 +18,14 @@ const maxAnswerBytes = 64 * 1024
 var catalogCodePattern = regexp.MustCompile(`(?i)\b(?:fc2[- _]?(?:ppv[- _]?)?[0-9]{3,10}|[a-z]{2,12}[- _]?[0-9]{2,8}(?:[- _](?:cd)?[0-9]{1,4})?|[0-9]{6}[- _][0-9]{2,4})\b`)
 var answerLinkPattern = regexp.MustCompile(`(?i)(?:https?://|www\.|\]\s*\(|<\s*/?\s*[a-z]|ref_[a-z0-9_]+|/api/library/movies/)`)
 
+// Some compatible providers emit their DSML tool envelope as content.
+// Recognize the marker only. Arguments in prose never enter the gateway.
+var textToolEnvelope = regexp.MustCompile(`<\|{1,2}dsml\|{1,2}(?:tool_calls|function_calls)\s*>`)
+
+func hasTextToolEnvelope(text string) bool {
+	return textToolEnvelope.MatchString(strings.ToLower(norm.NFKC.String(text)))
+}
+
 // normalizedAnswerText 统一全角、HTML 实体与常见排版形式，避免简单格式绕过检查。
 func normalizedAnswerText(text string) string {
 	text = norm.NFKC.String(html.UnescapeString(text))

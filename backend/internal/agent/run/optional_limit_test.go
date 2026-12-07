@@ -3,9 +3,13 @@ package run
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"curated-backend/internal/agent/core"
+	"curated-backend/internal/agent/prompts"
+	"curated-backend/internal/agent/tools"
+	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
 )
 
@@ -36,6 +40,54 @@ func TestLoopUnlimitedContinuesBeyondLegacyLimit(t *testing.T) {
 	}
 	if outcome := events[len(events)-1].Outcome; outcome == nil || outcome.Status != "completed" {
 		t.Fatalf("outcome = %+v", outcome)
+	}
+}
+
+func TestFinalBudgetedCallCanPreviewAfterPresenting(t *testing.T) {
+	reg := core.NewRegistry()
+	gw := core.NewGateway(reg, nil, nil, func() core.Settings { return core.Settings{StepLimit: 3} })
+	query := stubQueryForLoop{movie: contracts.MovieListItemDTO{ID: "m1", Code: "TEST-101", Title: "Recorded title"}}
+	if err := tools.RegisterQueryTools(reg, query); err != nil {
+		t.Fatal(err)
+	}
+	if err := tools.RegisterPresentTools(reg, gw.MovieRefs()); err != nil {
+		t.Fatal(err)
+	}
+	write := &commentWriteStub{exists: true, body: "old"}
+	if err := tools.RegisterWriteTools(reg, write); err != nil {
+		t.Fatal(err)
+	}
+	round := 0
+	s := answerStreamer(func(_ context.Context, req llm.TurnRequest, _ func(string)) (llm.AssistantTurn, error) {
+		round++
+		switch round {
+		case 1:
+			return readTurn("search_movies", "{}"), nil
+		case 2:
+			return readTurn(core.PresentMoviesName, `{"items":[{"movieId":"m1"}]}`), nil
+		case 3:
+			if !slices.ContainsFunc(req.Tools, func(tool llm.ToolSpec) bool { return tool.Name == core.SaveMovieCommentName }) ||
+				req.Messages[len(req.Messages)-1].Content != prompts.LastToolStepPrompt() {
+				t.Fatal("the remaining step must allow and account for the requested preview")
+			}
+			return readTurn(core.SaveMovieCommentName, `{"movieId":"m1","body":"weekend"}`), nil
+		default:
+			t.Fatal("model continued beyond confirmation")
+			return llm.AssistantTurn{}, nil
+		}
+	})
+	events := collectEvents(t, NewLoop(gw, s, core.SanitizeFull, "en"), []llm.ChatMessage{{Role: "user", Content: "Show the movie and add a note saying weekend."}})
+	cards, preview := false, false
+	for _, e := range events {
+		if e.Type == "movie_cards" && len(e.Movies) == 1 && e.Movies[0].MovieID == "m1" {
+			cards = true
+		}
+		if e.Type == "confirm_required" && cards && e.ConfirmToken != "" {
+			preview = true
+		}
+	}
+	if !preview || write.writes != 0 || events[len(events)-1].Outcome.Status != "needs_confirmation" {
+		t.Fatal(events)
 	}
 }
 

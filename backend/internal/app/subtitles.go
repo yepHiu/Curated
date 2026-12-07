@@ -73,6 +73,11 @@ func (a *App) subtitleRuntime(model string) (subtitles.RuntimeConfig, error) {
 	default:
 		return r, fmt.Errorf("unsupported translation model")
 	}
+	// Long Plus translations have exhausted a 32K response on 426 cues.
+	// Reserve headroom even on installations without retained usage records.
+	if r.Text.Model == "qwen-plus" {
+		r.Translation.OutputBudget = 8192
+	}
 	return r, r.Text.Validate()
 }
 func (a *App) startSubtitles() {

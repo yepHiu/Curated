@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"curated-backend/internal/contracts"
@@ -29,7 +30,7 @@ func (s *SQLiteStore) SaveAIContextCheckpoint(ctx context.Context, sessionID str
 // Read forward so legacy conversations longer than the recent-history window
 // can be checkpointed without silently skipping their original goals.
 func (s *SQLiteStore) AIContextRange(ctx context.Context, sessionID string, after, before int) ([]contracts.AIChatStoredMessageDTO, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq,role,content FROM ai_chat_messages
+	rows, err := s.db.QueryContext(ctx, `SELECT seq,role,content,events_json FROM ai_chat_messages
 		WHERE session_id=? AND seq>? AND seq<? AND role IN ('user','assistant') ORDER BY seq,id LIMIT 80`, sessionID, after, before)
 	if err != nil {
 		return nil, err
@@ -38,7 +39,11 @@ func (s *SQLiteStore) AIContextRange(ctx context.Context, sessionID string, afte
 	var out []contracts.AIChatStoredMessageDTO
 	for rows.Next() {
 		var row contracts.AIChatStoredMessageDTO
-		if err := rows.Scan(&row.Seq, &row.Role, &row.Content); err != nil {
+		var events string
+		if err := rows.Scan(&row.Seq, &row.Role, &row.Content, &events); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(events), &row.Events); err != nil {
 			return nil, err
 		}
 		out = append(out, row)

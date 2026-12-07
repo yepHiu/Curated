@@ -381,27 +381,6 @@ func (a *App) resolveAIChatSession(ctx context.Context, req contracts.AIChatRequ
 	return session, nil
 }
 
-func (a *App) llmHistoryForSession(ctx context.Context, sessionID string) ([]llm.ChatMessage, error) {
-	if a.store == nil {
-		return nil, nil
-	}
-	rows, err := a.store.ListAIChatContext(ctx, sessionID, 80)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]llm.ChatMessage, 0, len(rows))
-	for _, row := range rows {
-		switch row.Role {
-		case "user", "assistant":
-			if strings.TrimSpace(row.Content) == "" {
-				continue
-			}
-			out = append(out, llm.ChatMessage{Role: row.Role, Content: row.Content})
-		}
-	}
-	return out, nil
-}
-
 func lastAIChatUser(messages []contracts.AIChatMessage) *contracts.AIChatMessage {
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == "user" && strings.TrimSpace(messages[i].Content) != "" {

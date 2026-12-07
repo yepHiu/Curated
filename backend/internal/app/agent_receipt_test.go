@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -145,6 +146,10 @@ func TestAIReceiptSurvivesRestartAndDoesNotRepeatWrite(t *testing.T) {
 			}
 			if outcome := detail.Messages[0].Events[1].Outcome; outcome.Status != "completed" || outcome.ReasonCode != "write_applied" {
 				t.Fatalf("confirmed history outcome = %+v", outcome)
+			}
+			history, err := restarted.prepareAIHistory(ctx, session.ID, nil, nil)
+			if err != nil || len(history) != 1 || !strings.Contains(history[0].Content, "write_applied") || strings.Contains(history[0].Content, key.TokenHash) {
+				t.Fatalf("model missed the durable write outcome or received a receipt identifier: %v", err)
 			}
 			drift := req
 			drift.SessionID = "another-session"
