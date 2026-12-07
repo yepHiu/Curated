@@ -31,11 +31,16 @@ func TestOpenCodeChatPreview(t *testing.T) {
 		// Simulate one model-requested preview through the configured provider.
 		calls.Add(1)
 		var req struct {
-			Tools []struct{ Function struct{ Name string } }
+			Messages []llm.ChatMessage
+			Tools    []struct{ Function struct{ Name string } }
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Error(err)
 			return
+		}
+		// 确认固定版的执行指令与领域契约共存，且没有将宿主目录传给模型。
+		if len(req.Messages) != 2 || !strings.Contains(req.Messages[0].Content, "running in OpenCode") || !strings.Contains(req.Messages[0].Content, "Curated media-library") || strings.Contains(req.Messages[0].Content, "curated-opencode-") || req.Messages[1].Content != "Save my note." {
+			t.Error("incorrect native agent instructions, environment or user input")
 		}
 		preview := false
 		for _, tool := range req.Tools {
@@ -147,5 +152,48 @@ func TestMissingOpenCodeFailsOnlyChat(t *testing.T) {
 	history, err := a.GetAIChatSession(ctx, done.SessionID)
 	if err != nil || len(history.Messages) != 2 || history.Messages[1].Content != "" {
 		t.Fatal("missing failed turn history", err)
+	}
+}
+
+// TestOpenCodeOwnsRecovery 检查工具失败按原调用 ID 回到引擎，且 Go 不发起额外的模型纠正请求。
+func TestOpenCodeOwnsRecovery(t *testing.T) {
+	a := governanceTestApp(t)
+	var calls atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 首轮引用不存在的记录，第二轮验证工具错误并返回一段应被发布层拒绝的草稿。
+		var request struct{ Messages []llm.ChatMessage }
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+			return
+		}
+		delta := map[string]any{"content": "FAKE-999"}
+		switch calls.Add(1) {
+		case 1:
+			delta = map[string]any{"tool_calls": []llm.ToolCall{{ID: "invalid-ref", Type: "function", Function: llm.ToolCallFunction{Name: "submit_answer", Arguments: `{"items":[{"refId":"missing"}]}`}}}}
+		case 2:
+			last := request.Messages[len(request.Messages)-1]
+			if last.Role != "tool" || last.ToolCallID != "invalid-ref" || !strings.Contains(last.Content, "error") {
+				t.Errorf("missing correlated tool failure: %+v", last)
+			}
+		default:
+			t.Error("unexpected model request after terminal draft")
+		}
+		chunk, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": delta}}})
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", chunk)
+	}))
+	defer provider.Close()
+	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: provider.URL, Model: "fixture"}
+	var outcome *contracts.AIChatOutcomeDTO
+	err := a.StreamAIChat(context.Background(), contracts.AIChatRequest{Messages: []contracts.AIChatMessage{{Role: "user", Content: "Which title?"}}}, func(e contracts.AIChatSSEEvent) {
+		// 只检查完成状态与用户可见文本，拒绝草稿泄漏到增量事件。
+		if strings.Contains(e.Delta, "FAKE-999") {
+			t.Error("draft published")
+		}
+		if e.Outcome != nil {
+			outcome = e.Outcome
+		}
+	})
+	if err != nil || calls.Load() != 2 || outcome == nil || outcome.ReasonCode != "answer_rejected" {
+		t.Fatalf("calls=%d outcome=%+v err=%v", calls.Load(), outcome, err)
 	}
 }

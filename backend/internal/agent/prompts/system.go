@@ -9,7 +9,7 @@ import (
 	"curated-backend/internal/contracts"
 )
 
-const Version = "agent-system-v11"
+const Version = "agent-opencode-v1"
 const maxMentions = 8
 const maxMentionLabelRunes = 80
 
@@ -143,4 +143,9 @@ func clipRunes(value string, max int) string {
 		return value
 	}
 	return string([]rune(value)[:max])
+}
+
+// OpenCodeLibraryPrompt 仅补充资料库契约，执行策略由固定版 OpenCode 提供。
+func OpenCodeLibraryPrompt(locale string) string {
+	return renderPrompt("opencode-library.txt", nil) + "\n\n" + renderPrompt("response-language.txt", map[string]string{"Locale": strings.TrimSpace(locale)})
 }

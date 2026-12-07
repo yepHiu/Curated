@@ -51,11 +51,13 @@ func OpenCodeChat(ctx context.Context, gw *core.Gateway, streamer llm.Streamer, 
 	page = core.MoviePageContext(page)
 	seedTurnEntities(gw, scope, page)
 	t := &chatTurn{ctx: child, stop: stop, gateway: gw, streamer: streamer, refs: refs, emit: emit, session: session, locale: locale, sanitize: sanitize, budget: BudgetForContext(window), progress: newRetrievalProgress(), tools: map[string]llm.ToolSpec{}}
-	t.history = buildMessagesWithBudget(history, page, locale, t.budget)
+
 	for i := len(history) - 1; i >= 0; i-- {
 		if history[i].Role == "user" {
 			t.query = history[i].Content
 			break
+			t.history = publishedHistoryWithBudget(history[:i+1], page, t.budget)
+			t.history = t.history[:len(t.history)-1]
 		}
 	}
 	refs.SetQuery(t.query)
@@ -92,7 +94,11 @@ func OpenCodeChat(ctx context.Context, gw *core.Gateway, streamer llm.Streamer, 
 		t.finish("failed", "opencode_unavailable", err.Error(), true)
 		return err
 	}
-	if proseNeedsReferences(answer, refs) || hasTextToolEnvelope(answer) {
+	if hasTextToolEnvelope(answer) {
+		t.finish("partial", "provider_tool_protocol", "The model did not send a structured tool call.", true)
+		return nil
+	}
+	if proseNeedsReferences(answer, refs) {
 		t.rejectAnswer()
 		return nil
 	}
@@ -148,39 +154,47 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid model request", 400)
 		return
 	}
-	if len(request.Tools) != len(t.tools) {
-		t.failure = fmt.Errorf("OpenCode did not connect to all Curated chat tools")
-		t.finish("failed", "opencode_tools_unavailable", t.failure.Error(), true)
-		http.Error(w, "tools unavailable", 503)
-		return
-	}
 	var specs []llm.ToolSpec
 	for _, tool := range request.Tools {
 		s, ok := t.tools[strings.TrimPrefix(tool.Function.Name, "curated_")]
-		if !ok || tool.Function.Name != "curated_"+s.Name {
+		if !ok || seen[s.Name] || tool.Function.Name != "curated_"+s.Name {
 			http.Error(w, "unexpected tool", 403)
 			return
+	seen := make(map[string]bool, len(request.Tools))
 		}
 		specs = append(specs, s)
 	}
 	if limit := t.gateway.StepLimit(); limit > 0 && t.steps >= limit {
 		t.finish("partial", "tool_step_limit", "The configured tool limit was reached.", true)
 		http.Error(w, "turn closed", 410)
+		seen[s.Name] = true
 		return
 	}
-	start := -1
-	for i, m := range request.Messages {
-		if m.Role == "user" {
-			start = i + 1
-			break
+	if !seen[core.SubmitAnswerName] {
+		t.failure = fmt.Errorf("OpenCode did not connect to Curated chat tools")
+		t.finish("failed", "opencode_tools_unavailable", t.failure.Error(), true)
+		http.Error(w, "tools unavailable", 503)
+		return
+	}
+	// 保留引擎生成的系统指令、当前输入和工具记录，补充用户实际可见的上下文。
+	messages := make([]llm.ChatMessage, 0, len(request.Messages)+len(t.history)+1)
+	seeded := false
+	for _, m := range request.Messages {
+		if !seeded && m.Role == "system" {
+			// 固定版把主机平台与临时绝对路径放在此块；保留其余执行指令。
+			before, rest, found := strings.Cut(m.Content, "<env>")
+			if found {
+				_, after, _ := strings.Cut(rest, "</env>")
+				m.Content = strings.TrimSpace(before + after)
+			}
+			if len(messages) == 0 {
+				m.Content += "\n\n" + prompts.OpenCodeLibraryPrompt(t.locale)
+			}
 		}
-	}
-	if start < 0 {
-		http.Error(w, "missing turn", 400)
-		return
-	}
-	messages := append([]llm.ChatMessage(nil), t.history...)
-	for _, m := range request.Messages[start:] {
+		if !seeded && m.Role == "user" {
+			messages = append(messages, t.history...)
+			seeded = true
+		}
 		for i := range m.ToolCalls {
 			m.ToolCalls[i].Function.Name = strings.TrimPrefix(m.ToolCalls[i].Name(), "curated_")
 		}
@@ -194,6 +208,10 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "turn too large", 413)
 		return
 	}
+	if !seeded {
+		http.Error(w, "missing turn", 400)
+		return
+	}
 	ctx, cancel := context.WithTimeout(t.ctx, 2*time.Minute)
 	stopOnDisconnect := context.AfterFunc(r.Context(), cancel)
 	defer stopOnDisconnect()
@@ -203,29 +221,6 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		input.Messages = append(input.Messages, llm.ChatMessage{Role: "system", Content: prompts.LastToolStepPrompt()})
 	}
 	turn, err := t.streamer.StreamTurn(ctx, input, nil)
-	// Keep provider-specific output repair at the boundary. Only OpenCode dispatches tools.
-	if err == nil && len(turn.ToolCalls) == 0 && ctx.Err() == nil {
-		if hasTextToolEnvelope(turn.Content) {
-			input.Messages = append(input.Messages, llm.ChatMessage{Role: "system", Content: prompts.ToolProtocolRecoveryPrompt()})
-			turn, err = t.streamer.StreamTurn(ctx, input, nil)
-			if err == nil && len(turn.ToolCalls) == 0 {
-				t.finish("partial", "provider_tool_protocol", "The model did not send a structured tool call.", true)
-				http.Error(w, "turn closed", 410)
-				return
-			}
-		} else if proseNeedsReferences(turn.Content, t.refs) {
-			if submit, ok := t.tools[core.SubmitAnswerName]; ok {
-				input.Tools = []llm.ToolSpec{submit}
-				input.Messages = append(input.Messages, llm.ChatMessage{Role: "system", Content: prompts.AnswerCorrectionPrompt()})
-				turn, err = t.streamer.StreamTurn(ctx, input, nil)
-				if len(turn.ToolCalls) > 0 && (len(turn.ToolCalls) != 1 || turn.ToolCalls[0].Name() != core.SubmitAnswerName) {
-					t.rejectAnswer()
-					http.Error(w, "turn closed", 410)
-					return
-				}
-			}
-		}
-	}
 	if err != nil {
 		if t.ctx.Err() == nil {
 			reason, code := providerFailureReason(err)

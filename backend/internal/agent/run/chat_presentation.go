@@ -140,6 +140,11 @@ func buildMessages(history []llm.ChatMessage, page *contracts.AIChatContext, loc
 }
 
 func buildMessagesWithBudget(history []llm.ChatMessage, page *contracts.AIChatContext, locale string, budget ContextBudget) []llm.ChatMessage {
+	return append([]llm.ChatMessage{{Role: "system", Content: prompts.SystemPrompt(locale)}}, publishedHistoryWithBudget(history, page, budget)...)
+}
+
+// publishedHistoryWithBudget 仅提供已发布的历史和本轮页面，用于恢复旧聊天及界面事实。
+func publishedHistoryWithBudget(history []llm.ChatMessage, page *contracts.AIChatContext, budget ContextBudget) []llm.ChatMessage {
 	var memory *llm.ChatMessage
 	if len(history) > 0 && strings.HasPrefix(history[0].Content, memoryLabel) && history[0].Role == "assistant" {
 		m := history[0]
@@ -148,7 +153,7 @@ func buildMessagesWithBudget(history []llm.ChatMessage, page *contracts.AIChatCo
 	}
 	trimmed, omitted := boundedHistoryWithBudget(history, budget.History, budget.Messages)
 	out := make([]llm.ChatMessage, 0, len(trimmed)+1)
-	out = append(out, llm.ChatMessage{Role: "system", Content: prompts.SystemPrompt(locale)})
+
 	if memory != nil {
 		out = append(out, *memory)
 	}

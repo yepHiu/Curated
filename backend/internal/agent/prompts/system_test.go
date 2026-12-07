@@ -79,7 +79,7 @@ func TestSystemPromptUsesExternalTemplate(t *testing.T) {
 	if strings.Contains(systemPromptTemplate, "Visible page context") {
 		t.Fatal("request-scoped context must remain outside the static prompt asset")
 	}
-	if Version != "agent-system-v11" {
+	if Version != "agent-opencode-v1" {
 		t.Fatalf("version = %q", Version)
 	}
 }
