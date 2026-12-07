@@ -9,6 +9,7 @@ from pathlib import Path
 import platform
 import shutil
 import tempfile
+from .opencode import stage_opencode
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from .build_steps import (build_frontend, build_backend, build_electron_main,
@@ -47,7 +48,7 @@ def validate_payload(directory: Path, component: str) -> None:
         if metadata['distribution'] != 'desktop':
             raise ValueError('Desktop metadata must be standalone')
     elif component == 'server':
-        required = {'curated.exe', 'frontend-dist/index.html', 'third_party/ffmpeg/bin/ffmpeg.exe', 'third_party/ffmpeg/bin/ffprobe.exe'}
+        required = {'third_party/opencode/opencode.exe', 'third_party/opencode/license.txt', 'curated.exe', 'frontend-dist/index.html', 'third_party/ffmpeg/bin/ffmpeg.exe', 'third_party/ffmpeg/bin/ffprobe.exe'}
         if any('electron' in p or p.endswith('.asar') or p.startswith('resources/app/') for p in files):
             raise ValueError('Server payload contains Electron')
     else:
@@ -136,6 +137,7 @@ def package_windows(root: Path, output: Path, component: str = 'full', *, releas
                 shutil.copy2(binary, payload / 'curated.exe')
                 shutil.copytree(frontend, payload / 'frontend-dist')
                 _bundle_ffmpeg_runtime(root, payload)
+                stage_opencode(root, payload / 'third_party/opencode', 'windows-x64')
                 shutil.copy2(root / 'backend/internal/assets/curated.ico', payload / 'curated.ico')
                 shutil.copy2(root / 'LICENSE', payload / 'LICENSE-Curated.txt')
                 (payload / 'Start Server.cmd').write_text('@echo off\r\nstart "Curated Server" "%~dp0curated.exe" -mode tray\r\n')

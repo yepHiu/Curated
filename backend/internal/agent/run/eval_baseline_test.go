@@ -1,4 +1,4 @@
-package eval
+package run
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"curated-backend/internal/agent/core"
-	"curated-backend/internal/agent/run"
+	"curated-backend/internal/agent/eval"
 	"curated-backend/internal/agent/tools"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
@@ -16,7 +16,7 @@ import (
 
 func TestR0BaselineContracts(t *testing.T) {
 	t.Parallel()
-	err := Run(context.Background(), []Case{
+	err := eval.Run(context.Background(), []eval.Case{
 		{ID: "EVAL-R0-001", Run: evalSelectedLocalMovie},
 		{ID: "EVAL-R0-002", Run: evalContextFiltersSurface},
 		{ID: "EVAL-R0-003", Run: evalOffLibraryMovieCannotPresent},
@@ -45,7 +45,7 @@ func evalAmbiguousEntityNeedsInput(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	loop := run.NewLoop(core.NewGateway(registry, nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
+	loop := NewLoop(core.NewGateway(registry, nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
 		{ToolCalls: []llm.ToolCall{{ID: "resolve", Function: llm.ToolCallFunction{Name: "resolve_entities", Arguments: `{}`}}}},
 		{Content: "Please choose one candidate."},
 	}}, core.SanitizeFull, "en")
@@ -79,7 +79,7 @@ func evalSelectedLocalMovie(ctx context.Context) error {
 	_ = registry.Register(core.ToolDefinition{Name: "get_movie_detail", Permission: core.PermissionRead, ParamsSchema: evalObjectSchema(), Handler: func(context.Context, core.Call) (core.Result, error) {
 		return core.Result{OK: true, Data: map[string]any{"source": map[string]any{"id": "m1", "code": "TEST-101", "title": "Synthetic local record"}}}, nil
 	}})
-	loop := run.NewLoop(gateway, &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
+	loop := NewLoop(gateway, &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
 		{ToolCalls: []llm.ToolCall{{ID: "detail", Function: llm.ToolCallFunction{Name: "get_movie_detail", Arguments: `{}`}}}},
 		{ToolCalls: []llm.ToolCall{{ID: "present", Function: llm.ToolCallFunction{Name: core.PresentMoviesName, Arguments: `{"items":[{"movieId":"m1","reason":"explicit local selection"}]}`}}}},
 		{Content: "I showed the selected local title."},
@@ -105,7 +105,7 @@ func evalSelectedLocalMovie(ctx context.Context) error {
 func evalContextFiltersSurface(ctx context.Context) error {
 	registry := core.NewRegistry()
 	streamer := &captureStreamer{}
-	loop := run.NewLoop(core.NewGateway(registry, nil, nil, nil), streamer, core.SanitizeFull, "en")
+	loop := NewLoop(core.NewGateway(registry, nil, nil, nil), streamer, core.SanitizeFull, "en")
 	err := loop.Run(ctx, "ses_eval", "msg_eval", []llm.ChatMessage{{Role: "user", Content: "find one"}}, &contracts.AIChatContext{
 		ContextVersion: 1,
 		ActiveFilters:  &contracts.AIChatActiveFilters{Query: "calm", PlayState: "unwatched", Runtime: "short"},
@@ -154,7 +154,7 @@ func evalReadFailureStaysVisible(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	loop := run.NewLoop(core.NewGateway(registry, nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
+	loop := NewLoop(core.NewGateway(registry, nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
 		{ToolCalls: []llm.ToolCall{{ID: "broken", Function: llm.ToolCallFunction{Name: "get_broken_catalog", Arguments: `{}`}}}},
 		{Content: "I could not verify the catalog because that lookup failed."},
 	}}, core.SanitizeFull, "en")
@@ -187,7 +187,7 @@ func evalProviderFailureIsPartialWithEvidence(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	loop := run.NewLoop(core.NewGateway(registry, nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
+	loop := NewLoop(core.NewGateway(registry, nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
 		{ToolCalls: []llm.ToolCall{{ID: "provider", Function: llm.ToolCallFunction{Name: core.SearchProviderTitlesName, Arguments: `{}`}}}},
 		{Content: "The source-site lookup failed, so I can only report confirmed local facts."},
 	}}, core.SanitizeFull, "en")
@@ -225,7 +225,7 @@ func evalTruncatedLookupIsPartialWithEvidence(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	loop := run.NewLoop(core.NewGateway(registry, nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
+	loop := NewLoop(core.NewGateway(registry, nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
 		{ToolCalls: []llm.ToolCall{{ID: "truncated", Function: llm.ToolCallFunction{Name: "search_truncated_catalog", Arguments: `{}`}}}},
 		{Content: "Here are the confirmed results from the first page; the lookup was truncated."},
 	}}, core.SanitizeFull, "en")
@@ -251,7 +251,7 @@ func evalTruncatedLookupIsPartialWithEvidence(ctx context.Context) error {
 }
 
 func evalEmptyModelAnswerFails(ctx context.Context) error {
-	loop := run.NewLoop(core.NewGateway(core.NewRegistry(), nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{{}}}, core.SanitizeFull, "en")
+	loop := NewLoop(core.NewGateway(core.NewRegistry(), nil, nil, nil), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{{}}}, core.SanitizeFull, "en")
 	var outcome *contracts.AIChatOutcomeDTO
 	if err := loop.Run(ctx, "ses_eval", "msg_eval", []llm.ChatMessage{{Role: "user", Content: "answer"}}, nil, func(event contracts.AIChatSSEEvent) {
 		if event.Type == "message_done" {
@@ -269,7 +269,7 @@ func evalEmptyModelAnswerFails(ctx context.Context) error {
 func evalCancellationIsClosed(_ context.Context) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	loop := run.NewLoop(core.NewGateway(core.NewRegistry(), nil, nil, nil), &llm.ScriptedStreamer{}, core.SanitizeFull, "en")
+	loop := NewLoop(core.NewGateway(core.NewRegistry(), nil, nil, nil), &llm.ScriptedStreamer{}, core.SanitizeFull, "en")
 	var outcome *contracts.AIChatOutcomeDTO
 	if err := loop.Run(ctx, "ses_eval", "msg_eval", []llm.ChatMessage{{Role: "user", Content: "stop"}}, nil, func(event contracts.AIChatSSEEvent) {
 		if event.Type == "message_done" {
@@ -300,7 +300,7 @@ func evalForgedConfirmCannotWrite(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	loop := run.NewLoop(core.NewGateway(registry, core.NewConfirmStore(), nil, func() core.Settings {
+	loop := NewLoop(core.NewGateway(registry, core.NewConfirmStore(), nil, func() core.Settings {
 		return core.Settings{WriteEnabled: true}
 	}), &llm.ScriptedStreamer{Turns: []llm.AssistantTurn{
 		{ToolCalls: []llm.ToolCall{{ID: "forged", Function: llm.ToolCallFunction{Name: "save_synthetic_note", Arguments: `{"confirmToken":"cfm_forged"}`}}}},

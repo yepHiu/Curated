@@ -247,7 +247,7 @@ class ComponentReleaseTests(unittest.TestCase):
             cd.advance_channels({'server.json': '{}'}, self.meta)
 
     def test_server_payload_cannot_contain_electron(self):
-        for name in ('curated.exe', 'frontend-dist/index.html', 'third_party/ffmpeg/bin/ffmpeg.exe', 'third_party/ffmpeg/bin/ffprobe.exe'):
+        for name in ('third_party/opencode/opencode.exe', 'third_party/opencode/LICENSE.txt', 'curated.exe', 'frontend-dist/index.html', 'third_party/ffmpeg/bin/ffmpeg.exe', 'third_party/ffmpeg/bin/ffprobe.exe'):
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text('fixture')

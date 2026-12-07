@@ -81,6 +81,11 @@ func AnswerRefsFromContext(ctx context.Context) *AnswerRefStore {
 // arbitrary source-page text and unresolved candidates are never evidence.
 // Call before model privacy projection; only hints are sent to the model.
 func (s *AnswerRefStore) Capture(name string, result Result) []AnswerRefHint {
+	return s.capture(name, result, false)
+}
+
+// capture includes a requested movie note only when the active privacy policy permits its disclosure.
+func (s *AnswerRefStore) capture(name string, result Result, includeNote bool) []AnswerRefHint {
 	if s == nil || !result.OK || result.Error != nil || result.Data == nil {
 		return nil
 	}
@@ -140,6 +145,11 @@ func (s *AnswerRefStore) Capture(name string, result Result) []AnswerRefHint {
 			continue
 		}
 		fields := make(map[string]any)
+		if name == "get_movie_detail" && includeNote {
+			if note, ok := row["comment"].(string); ok && note != "" {
+				fields["comment"] = note
+			}
+		}
 		for _, key := range []string{"code", "title", "actors", "runtimeMinutes", "tags", "userRating", "metadataRating", "metadataProvider", "isFavorite", "year", "studio", "releaseDate", "coverUrl", "thumbUrl", "homepage", "provider", "score", "inLibrary", "playState"} {
 			v, exists := row[key]
 			if !exists || v == nil || v == "" {

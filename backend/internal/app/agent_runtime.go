@@ -115,7 +115,7 @@ func (a *App) ensureAgentGateway() *core.Gateway {
 	return a.agentRT.gateway
 }
 
-// StreamAIChat runs one experimental agent turn (E2: read tools + session persistence).
+// StreamAIChat runs a server-managed OpenCode turn and persists only published chat events.
 func (a *App) StreamAIChat(ctx context.Context, req contracts.AIChatRequest, emit func(contracts.AIChatSSEEvent)) (retErr error) {
 	ctx, observation, finish := a.beginAIRun(ctx, "chat", "")
 	var firstPublishedMs *int64
@@ -167,7 +167,6 @@ func (a *App) StreamAIChat(ctx context.Context, req contracts.AIChatRequest, emi
 	}
 
 	messageID := newAgentID("msg_")
-	loop := run.NewLoop(a.ensureAgentGateway(), streamer, a.aiProjection(cfg.BaseURL), strings.TrimSpace(req.Locale)).WithContextWindow(cfg.ContextWindow)
 	var assistant strings.Builder
 	var events []contracts.AIChatSSEEvent
 	streamSeq := 0
@@ -205,7 +204,7 @@ func (a *App) StreamAIChat(ctx context.Context, req contracts.AIChatRequest, emi
 			}
 			assistant.WriteString(ev.Delta)
 			// Only published text reaches storage; upstream drafts never enter this emitter.
-		case "tool_call_result", "movie_cards", "message_done", "confirm_required", "context_status":
+		case "tool_call_result", "movie_cards", "book_cards", "message_done", "confirm_required", "context_status":
 			stored := ev
 			if stored.ConfirmToken != "" {
 				stored.ReceiptID = storage.NewAIApplyReceiptKey(stored.ConfirmToken, session.ID, stored.Name, "").TokenHash
@@ -230,7 +229,7 @@ func (a *App) StreamAIChat(ctx context.Context, req contracts.AIChatRequest, emi
 		}
 	}
 	page := a.projectAIChatContext(ctx, req.Context)
-	runErr := loop.Run(ctx, session.ID, messageID, history, page, wrapped)
+	runErr := run.OpenCodeChat(ctx, a.ensureAgentGateway(), streamer, session.ID, history, page, a.aiProjection(cfg.BaseURL), req.Locale, cfg.ContextWindow, wrapped)
 	if err := a.persistAIChatTurn(ctx, session.ID, assistant.String(), events); err != nil {
 		return errors.Join(runErr, err)
 	}

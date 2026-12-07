@@ -145,6 +145,11 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
+      - name: Prepare pinned OpenCode for real chat integration tests
+        run: |
+          python3 ../scripts/release/prepare_opencode.py linux-x64
+          echo "CURATED_OPENCODE_BIN=$GITHUB_WORKSPACE/.workspace/opencode/linux-x64/opencode" >> "$GITHUB_ENV"
+
       - name: Run Go tests
         id: go-tests
         run: go test ./... 2>&1 | tee "$RUNNER_TEMP/go-tests.log"

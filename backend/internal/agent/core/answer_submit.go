@@ -20,7 +20,7 @@ type AnswerItem struct {
 
 // SubmitAnswerTool 注册终结回答的只读工具，校验引用和字段后交给服务端渲染。
 func SubmitAnswerTool() ToolDefinition {
-	fields := []string{"code", "title", "actors", "runtimeMinutes", "tags", "userRating", "metadataRating", "isFavorite", "year", "studio", "releaseDate", "score", "playState"}
+	fields := []string{"code", "title", "actors", "runtimeMinutes", "tags", "userRating", "metadataRating", "isFavorite", "year", "studio", "releaseDate", "score", "playState", "comment"}
 	fieldList := Schema{Type: "array", MaxItems: len(fields), Items: &Schema{Type: "string", Enum: fields}}
 	item := Schema{Type: "object", Required: []string{"refId"}, Properties: map[string]Schema{
 		"refId":  {Type: "string", MinLength: 1, MaxLength: 120},

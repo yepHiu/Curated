@@ -49,7 +49,7 @@ func TestOpenCodeReadOnlyPilot(t *testing.T) {
 	}
 }
 
-// TestOpenCodeDeepSeek runs matched natural-language tasks against a disposable library.
+// TestOpenCodeDeepSeek exercises the integrated chat path and the separate external MCP client.
 func TestOpenCodeDeepSeek(t *testing.T) {
 	key := os.Getenv("CURATED_OPENCODE_DEEPSEEK_KEY")
 	if key == "" {
@@ -66,14 +66,14 @@ func TestOpenCodeDeepSeek(t *testing.T) {
 		{"miss", "我的本地资料库里有 SYN-999 这部影片吗？只回复有或没有。", "没有", true, []string{"search_movies"}},
 	}
 	for _, task := range cases {
-		for _, engine := range []string{"curated", "opencode"} {
+		for _, engine := range []string{"server_chat", "external_mcp"} {
 			t.Run(task.name+"/"+engine, func(t *testing.T) {
 				// 每轮重建样本和预算，两个引擎都不能借用上一轮的查询或聊天记录。
 				a, endpoint, token := pilotLibrary(t)
 				provider, calls := pilotDeepSeekProvider(t, key)
 				started := time.Now()
 				var result pilotResult
-				if engine == "curated" {
+				if engine == "server_chat" {
 					result = runCuratedPilot(t, a, provider, task.question)
 				} else {
 					result = runPilot(t, binary, endpoint, token, provider, task.question)

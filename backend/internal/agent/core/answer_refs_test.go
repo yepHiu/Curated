@@ -85,3 +85,16 @@ func TestGatewayCapturesBeforeMinimalProjection(t *testing.T) {
 		t.Fatal("full snapshot lost")
 	}
 }
+
+// TestDetailNoteEvidenceRespectsPrivacy guards the model-visible field list and server renderer.
+func TestDetailNoteEvidenceRespectsPrivacy(t *testing.T) {
+	result := Result{OK: true, Data: map[string]any{"source": map[string]any{"id": "demo", "code": "SYN-001", "comment": "private note"}}}
+	for _, permitted := range []bool{true, false} {
+		refs := NewAnswerRefStore()
+		refs.capture("get_movie_detail", result, permitted)
+		note, ok := refs.All()[0].Fields["comment"]
+		if ok != permitted || permitted && note != "private note" {
+			t.Fatal("note privacy mismatch")
+		}
+	}
+}

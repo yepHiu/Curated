@@ -192,7 +192,7 @@ func (g *Gateway) invoke(ctx context.Context, call Call) (Result, string, string
 		raw.OK = true
 	}
 	if refs := AnswerRefsFromContext(ctx); refs != nil && def.Permission == PermissionRead {
-		raw.AnswerRefs = refs.Capture(call.Name, raw)
+		raw.AnswerRefs = refs.capture(call.Name, raw, call.Sanitize != SanitizeMinimal)
 	}
 	raw.Data = Project(raw.Data, call.Sanitize)
 	kind := ResultOK

@@ -51,6 +51,7 @@ func factLabel(locale, key string) string {
 		"userRating": {"Your rating", "用户评分", "ユーザー評価"}, "metadataRating": {"Source rating", "来源评分", "提供元の評価"},
 		"score": {"Source rating", "来源评分", "提供元の評価"}, "isFavorite": {"Favorite", "已收藏", "お気に入り"},
 		"year": {"Year", "年份", "年"}, "studio": {"Studio", "片商", "メーカー"}, "releaseDate": {"Release date", "发行日期", "発売日"},
+		"comment":   {"Your note", "你的笔记", "メモ"},
 		"playState": {"Playback state", "观看状态", "視聴状態"},
 	}
 	label, ok := labels[key]
