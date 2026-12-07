@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"curated-backend/internal/mcp"
 	"curated-backend/internal/opencode"
 	"curated-backend/internal/storage"
+	"curated-backend/internal/version"
 )
 
 type agentRuntime struct {
@@ -235,13 +237,17 @@ func (a *App) StreamAIChat(ctx context.Context, req contracts.AIChatRequest, emi
 			history = prepared
 		}
 	}
-	page := a.projectAIChatContext(ctx, req.Context)
+	conversationOnly := version.Channel == "dev" && os.Getenv("CURATED_CHAT_CONVERSATION_ONLY") == "1"
+	var page *contracts.AIChatContext
+	if !conversationOnly {
+		page = a.projectAIChatContext(ctx, req.Context)
+	}
 	// 历史摘要、显示回执、模型、隐私或媒体权限变化都使旧引擎状态失效。
 	policy := a.AIGovernanceSettings()
 	comics, photos := a.ComicLibraryEnabled(), a.PhotoLibraryEnabled()
 	stamp := func(messages []llm.ChatMessage) [32]byte {
 		// 只保存摘要，凭据不写入子进程目录或日志。
-		data, _ := json.Marshal([]any{session.ID, cfg, req.Locale, policy, comics, photos, messages})
+		data, _ := json.Marshal([]any{session.ID, cfg, req.Locale, policy, comics, photos, conversationOnly, messages})
 		return sha256.Sum256(data)
 	}
 	prior := history
@@ -249,7 +255,7 @@ func (a *App) StreamAIChat(ctx context.Context, req contracts.AIChatRequest, emi
 		prior = prior[:len(prior)-1]
 	}
 	engine := a.agentRT.engines.Take(session.ID, stamp(prior))
-	runErr := run.OpenCodeChat(ctx, engine, a.ensureAgentGateway(), streamer, session.ID, history, page, a.aiProjection(cfg.BaseURL), req.Locale, cfg.ContextWindow, wrapped)
+	runErr := run.OpenCodeChat(ctx, engine, a.ensureAgentGateway(), streamer, session.ID, history, page, a.aiProjection(cfg.BaseURL), req.Locale, cfg.ContextWindow, conversationOnly, wrapped)
 	if err := a.persistAIChatTurn(ctx, session.ID, assistant.String(), events); err != nil {
 		engine.Discard()
 		return errors.Join(runErr, err)

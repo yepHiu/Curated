@@ -146,6 +146,10 @@ func clipRunes(value string, max int) string {
 }
 
 // OpenCodeLibraryPrompt 仅补充资料库契约，执行策略由固定版 OpenCode 提供。
-func OpenCodeLibraryPrompt(locale string) string {
-	return renderPrompt("opencode-library.txt", nil) + "\n\n" + renderPrompt("response-language.txt", map[string]string{"Locale": strings.TrimSpace(locale)})
+func OpenCodeLibraryPrompt(locale string, conversationOnly bool) string {
+	boundary := "opencode-library.txt"
+	if conversationOnly {
+		boundary = "opencode-conversation-trial.txt"
+	}
+	return renderPrompt("opencode-conversation.txt", nil) + "\n\n" + renderPrompt(boundary, nil) + "\n\n" + renderPrompt("response-language.txt", map[string]string{"Locale": strings.TrimSpace(locale)})
 }

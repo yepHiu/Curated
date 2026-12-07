@@ -33,6 +33,7 @@ type chatTurn struct {
 	pageContext                      string
 	publishedStates                  []string
 	providerRetry                    error
+	conversationOnly                 bool
 	intermediateText                 bool
 	budget                           ContextBudget
 	tools                            map[string]llm.ToolSpec
@@ -45,7 +46,7 @@ type chatTurn struct {
 
 // OpenCodeChat delegates model/tool sequencing to the upstream engine. The host alone
 // publishes verified output, issues previews and retains the user's real credentials.
-func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gateway, streamer llm.Streamer, session string, history []llm.ChatMessage, page *contracts.AIChatContext, sanitize, locale string, window int, emit Emitter) error {
+func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gateway, streamer llm.Streamer, session string, history []llm.ChatMessage, page *contracts.AIChatContext, sanitize, locale string, window int, conversationOnly bool, emit Emitter) error {
 	refs := core.NewAnswerRefStore()
 	child, stop := context.WithCancel(core.WithAnswerRefs(ctx, refs))
 	defer stop()
@@ -70,7 +71,7 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		closed = event.Type == "message_done"
 		emit(event)
 	}
-	t := &chatTurn{ctx: child, stop: stop, gateway: gw, streamer: streamer, refs: refs, emit: publish, session: session, locale: locale, sanitize: sanitize, budget: BudgetForContext(window), progress: newRetrievalProgress(), tools: map[string]llm.ToolSpec{}}
+	t := &chatTurn{conversationOnly: conversationOnly, ctx: child, stop: stop, gateway: gw, streamer: streamer, refs: refs, emit: publish, session: session, locale: locale, sanitize: sanitize, budget: BudgetForContext(window), progress: newRetrievalProgress(), tools: map[string]llm.ToolSpec{}}
 
 	for i := len(history) - 1; i >= 0; i-- {
 		if history[i].Role == "user" {
@@ -99,7 +100,10 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		}
 	}
 	refs.SetQuery(t.query)
-	defs := gw.Registry().ListByPermission(map[string]bool{core.PermissionRead: true, core.PermissionWritePreview: true})
+	var defs []core.ToolDefinition
+	if !conversationOnly {
+		defs = gw.Registry().ListByPermission(map[string]bool{core.PermissionRead: true, core.PermissionWritePreview: true})
+	}
 	if core.IsSingleMovieRequest(t.query) {
 		// Publish a standalone pick once, through the verified terminal submission.
 		defs = slices.DeleteFunc(defs, func(d core.ToolDefinition) bool { return d.Name == core.PresentMoviesName })
@@ -122,7 +126,7 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		mux.ServeHTTP(w, r)
 	})
 	publish(contracts.AIChatSSEEvent{Type: "answer_progress"})
-	answer, err := engine.Run(child, t.query, prompts.OpenCodeLibraryPrompt(locale), handler, func(phase string) {
+	answer, err := engine.Run(child, t.query, prompts.OpenCodeLibraryPrompt(locale, conversationOnly), handler, func(phase string) {
 		// 仅发布引擎报告的进度，不把思考文本或草稿发给界面。
 		if child.Err() == nil {
 			publish(contracts.AIChatSSEEvent{Type: "answer_progress", Name: phase})
@@ -219,7 +223,7 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		seen[s.Name] = true
 		specs = append(specs, s)
 	}
-	if !seen[core.SubmitAnswerName] {
+	if !t.conversationOnly && !seen[core.SubmitAnswerName] {
 		t.failure = fmt.Errorf("OpenCode did not connect to Curated chat tools")
 		t.finish("failed", "opencode_tools_unavailable", t.failure.Error(), true)
 		http.Error(w, "tools unavailable", 503)
@@ -286,7 +290,7 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 	defer stopOnDisconnect()
 	defer cancel()
 	input := llm.TurnRequest{Messages: messages, Tools: specs, MaxTokens: t.budget.Output, MaxOutputBytes: 256 << 10}
-	if limit := t.gateway.StepLimit(); limit > 0 && t.steps == limit-1 {
+	if limit := t.gateway.StepLimit(); !t.conversationOnly && limit > 0 && t.steps == limit-1 {
 		input.Messages = append(input.Messages, llm.ChatMessage{Role: "system", Content: prompts.LastToolStepPrompt()})
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -322,6 +326,10 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.providerRetry = nil
+	if t.conversationOnly && len(turn.ToolCalls) > 0 {
+		t.finish("failed", "provider_tool_protocol", "Unexpected tool call in a conversation-only trial.", false)
+		return
+	}
 	if len(turn.ToolCalls) > 0 && strings.TrimSpace(turn.Content) != "" {
 		t.intermediateText = true
 	}

@@ -372,19 +372,35 @@ func TestOpenCodeProviderRetry(t *testing.T) {
 
 // A page can stay open while the user and assistant talk without library reads.
 func TestOpenCodeConversationOnMoviePage(t *testing.T) {
+	t.Setenv("CURATED_CHAT_CONVERSATION_ONLY", "1")
 	a := governanceTestApp(t)
 	defer a.agentRT.engines.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	movie, err := a.store.PersistScanMovie(ctx, contracts.ScanFileResultDTO{TaskID: "trial", Path: filepath.Join(t.TempDir(), "SYN-164.mp4"), FileName: "SYN-164.mp4", Number: "SYN-164"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	const opening = "今天选片选累了。"
 	const reply = "光是挑就挺累的。你现在还想看点什么，还是想先聊聊？"
 	const followUp = "先聊聊吧，其实是看到一半总惦记着还有更好的。"
 	const followUpReply = "原来是选完还在心里接着选。你上次看得忘了还有别的选择，是什么时候？"
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req struct{ Messages []llm.ChatMessage }
+		var req struct {
+			Messages []llm.ChatMessage
+			Tools    json.RawMessage
+		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) == 0 {
 			http.Error(w, "missing messages", 400)
 			return
+		}
+		if len(req.Tools) != 0 {
+			t.Error("provider received tools in conversation-only trial")
+		}
+		for _, message := range req.Messages {
+			if strings.Contains(message.Content, movie.MovieID) || strings.Contains(message.Content, "submit_answer") {
+				t.Error("page or tool instructions reached trial model")
+			}
 		}
 		text := reply
 		if req.Messages[len(req.Messages)-1].Content == followUp {
@@ -404,7 +420,7 @@ func TestOpenCodeConversationOnMoviePage(t *testing.T) {
 	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: provider.URL, Model: "fixture"}
 	var session string
 	for _, turn := range []struct{ question, reply string }{{opening, reply}, {followUp, followUpReply}} {
-		req := contracts.AIChatRequest{Locale: "zh-CN", SessionID: session, Context: &contracts.AIChatContext{Route: "movie-detail", MovieID: "open-movie"}, Messages: []contracts.AIChatMessage{{Role: "user", Content: turn.question}}}
+		req := contracts.AIChatRequest{Locale: "zh-CN", SessionID: session, Context: &contracts.AIChatContext{Route: "movie-detail", MovieID: movie.MovieID}, Messages: []contracts.AIChatMessage{{Role: "user", Content: turn.question}}}
 		var text strings.Builder
 		var status string
 		err := a.StreamAIChat(ctx, req, func(e contracts.AIChatSSEEvent) {
