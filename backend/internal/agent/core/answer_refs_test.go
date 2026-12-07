@@ -98,3 +98,32 @@ func TestDetailNoteEvidenceRespectsPrivacy(t *testing.T) {
 		}
 	}
 }
+
+func TestMovieFieldRenditionsRequireVisibleSource(t *testing.T) {
+	refs := NewAnswerRefStore()
+	ctx := WithAnswerRefs(context.Background(), refs)
+	hints := refs.capture("get_movie_detail", Result{OK: true, Data: map[string]any{"source": map[string]any{"id": "m1", "title": "Night train", "summary": "A trip on SYN-123."}}}, true)
+	search := refs.Capture("search_movies", answerResult(map[string]any{"id": "m1", "title": "Night train"}))
+	tool := SubmitAnswerTool()
+	for _, tc := range []struct {
+		name, id, field, kind, text, privacy string
+		ok                                   bool
+	}{
+		{"explanation", hints[0].RefID, "title", "explanation", "指夜间运行的火车。", SanitizeFull, true},
+		{"summary", hints[0].RefID, "summary", "summary", "乘坐 SYN-123 出行。", SanitizeFull, true},
+		{"missing field", hints[0].RefID, "tags", "translation", "旅行", SanitizeFull, false},
+		{"private title", hints[0].RefID, "title", "translation", "夜车", SanitizeMinimal, false},
+		{"search only", search[0].RefID, "title", "translation", "夜车", SanitizeFull, false},
+		{"wrong ref", "expired", "title", "translation", "夜车", SanitizeFull, false},
+		{"foreign code", hints[0].RefID, "summary", "summary", "SYN-999", SanitizeFull, false},
+		{"markup", hints[0].RefID, "summary", "summary", "<b>story</b>", SanitizeFull, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args, _ := json.Marshal(map[string]any{"items": []any{map[string]any{"refId": tc.id, "renditions": []FieldRendition{{Field: tc.field, Kind: tc.kind, Text: tc.text}}}}})
+			r, err := tool.Handler(ctx, Call{Args: args, Sanitize: tc.privacy})
+			if err != nil || r.OK != tc.ok {
+				t.Fatal(r, err)
+			}
+		})
+	}
+}

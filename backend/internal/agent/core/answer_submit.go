@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 )
 
 // AnswerSubmission is server-only: it is rendered once, not sent back to the
@@ -17,19 +19,33 @@ type AnswerItem struct {
 	Ref         AnswerRef
 	Fields      []string
 	ReasonFacts []string
+	Renditions  []FieldRendition
+}
+
+// FieldRendition is model-authored text attributed to one field of a current detail read.
+type FieldRendition struct {
+	Field string `json:"field"`
+	Kind  string `json:"kind"`
+	Text  string `json:"text"`
 }
 
 // SubmitAnswerTool 注册终结回答的只读工具，校验引用和字段后交给服务端渲染。
 func SubmitAnswerTool() ToolDefinition {
-	fields := []string{"code", "title", "actors", "runtimeMinutes", "tags", "userRating", "metadataRating", "isFavorite", "year", "studio", "releaseDate", "score", "playState", "comment"}
+	fields := []string{"code", "title", "summary", "actors", "runtimeMinutes", "tags", "userRating", "metadataRating", "isFavorite", "year", "studio", "releaseDate", "score", "playState", "comment"}
 	fieldList := Schema{Type: "array", MaxItems: len(fields), Items: &Schema{Type: "string", Enum: fields}}
+	rendition := Schema{Type: "object", Required: []string{"field", "kind", "text"}, Properties: map[string]Schema{
+		"field": {Type: "string", Enum: []string{"title", "summary", "tags"}},
+		"kind":  {Type: "string", Enum: []string{"translation", "summary", "explanation"}},
+		"text":  {Type: "string", MinLength: 1, MaxLength: 4096},
+	}}
 	item := Schema{Type: "object", Required: []string{"refId"}, Properties: map[string]Schema{
-		"refId":  {Type: "string", MinLength: 1, MaxLength: 120},
-		"fields": fieldList, "reasonFacts": fieldList,
+		"refId":      {Type: "string", MinLength: 1, MaxLength: 120},
+		"renditions": {Type: "array", MaxItems: 3, Items: &rendition, Description: "AI translation, summary or explanation of visible fields from a current get_movie_detail result. Provide one rendition per source field. Omit absent fields."},
+		"fields":     fieldList, "reasonFacts": fieldList,
 	}}
 	return ToolDefinition{
 		Name: SubmitAnswerName, Permission: PermissionRead, Domain: DomainPresent,
-		Description: "Finish a concrete movie answer using this request's answerRefs. Submit this tool ALONE after retrieval. For a request to recommend one movie, set singleRecommendation and put the best match first with relevant reasonFacts. For lists, comparisons or a choice requiring exhaustive search, leave singleRecommendation off. Select 1-6 refIds and available field names; the server fills facts and source labels. Default fields: code,title when available. reasonFacts selects recorded facts, not a claim that user constraints match. Never supply literal titles, codes, actor values or prose. Source-page prose and old conversation are not answerRefs.",
+		Description: "Finish a concrete movie answer using this request's answerRefs. Submit this tool ALONE after retrieval. For a request to recommend one movie, set singleRecommendation and put the best match first with relevant reasonFacts. For lists, comparisons or a choice requiring exhaustive search, leave singleRecommendation off. Select 1-6 refIds and available field names; the server fills facts and source labels. Default fields: code,title when available. reasonFacts selects recorded facts, not a claim that user constraints match. Use renditions for requested translations, summaries or explanations. Only rendition text may contain model-authored wording. Source-page prose and old conversation are not answerRefs.",
 		ParamsSchema: Schema{Type: "object", Properties: map[string]Schema{
 			"items":                {Type: "array", MinItems: 1, MaxItems: PresentMoviesMaxItems, Items: &item},
 			"singleRecommendation": {Type: "boolean", Description: "The user wants just one recommendation from available candidates. More candidate pages are optional."},
@@ -41,9 +57,10 @@ func SubmitAnswerTool() ToolDefinition {
 				QueryRef             string `json:"queryRef"`
 				SingleRecommendation bool   `json:"singleRecommendation"`
 				Items                []struct {
-					RefID       string   `json:"refId"`
-					Fields      []string `json:"fields"`
-					ReasonFacts []string `json:"reasonFacts"`
+					RefID       string           `json:"refId"`
+					Fields      []string         `json:"fields"`
+					ReasonFacts []string         `json:"reasonFacts"`
+					Renditions  []FieldRendition `json:"renditions"`
 				} `json:"items"`
 			}
 			_ = json.Unmarshal(call.Args, &args)
@@ -77,7 +94,10 @@ func SubmitAnswerTool() ToolDefinition {
 						return answerRejected("Requested fact is unavailable. Use only field keys listed in answerRefs."), nil
 					}
 				}
-				submission.Items = append(submission.Items, AnswerItem{Ref: ref, Fields: item.Fields, ReasonFacts: item.ReasonFacts})
+				if !validRenditions(ref, item.Renditions, call.Sanitize) {
+					return answerRejected("Use a visible, nonempty title, summary or tags field from a current movie detail read. Omit links, markup and unrelated identifiers."), nil
+				}
+				submission.Items = append(submission.Items, AnswerItem{Ref: ref, Fields: item.Fields, ReasonFacts: item.ReasonFacts, Renditions: item.Renditions})
 			}
 			if submission.SingleRecommendation {
 				submission.Items = submission.Items[:1]
@@ -90,4 +110,29 @@ func SubmitAnswerTool() ToolDefinition {
 // answerRejected 生成不包含模型草稿的固定拒绝结果。
 func answerRejected(message string) Result {
 	return Result{Error: &ToolError{Code: "AI_ANSWER_REJECTED", Message: message}}
+}
+
+func validRenditions(ref AnswerRef, renditions []FieldRendition, privacy string) bool {
+	seen := map[string]bool{}
+	for _, r := range renditions {
+		if ref.Tool != "get_movie_detail" || seen[r.Field] || (privacy == SanitizeMinimal && isTitleLike(r.Field)) {
+			return false
+		}
+		if strings.TrimSpace(r.Text) == "" || ContainsAnswerLink(r.Text) || HasTextToolEnvelope(r.Text) {
+			return false
+		}
+		source, ok := ref.Fields[r.Field]
+		if !ok {
+			return false
+		}
+		raw, _ := json.Marshal(source)
+		allowed := CatalogCodes(string(raw))
+		for _, code := range CatalogCodes(r.Text) {
+			if !slices.Contains(allowed, code) {
+				return false
+			}
+		}
+		seen[r.Field] = true
+	}
+	return true
 }

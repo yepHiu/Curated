@@ -52,6 +52,7 @@ func factLabel(locale, key string) string {
 		"userRating": {"Your rating", "用户评分", "ユーザー評価"}, "metadataRating": {"Source rating", "来源评分", "提供元の評価"},
 		"score": {"Source rating", "来源评分", "提供元の評価"}, "isFavorite": {"Favorite", "已收藏", "お気に入り"},
 		"year": {"Year", "年份", "年"}, "studio": {"Studio", "片商", "メーカー"}, "releaseDate": {"Release date", "发行日期", "発売日"},
+		"summary":   {"Synopsis", "简介", "あらすじ"},
 		"comment":   {"Your note", "你的笔记", "メモ"},
 		"playState": {"Playback state", "观看状态", "視聴状態"},
 	}
@@ -112,6 +113,17 @@ func renderAnswer(answer *core.AnswerSubmission, locale string) (string, []contr
 				label = answerCopy(locale, "Reason for this pick · ", "推荐依据 · ", "おすすめの理由 · ") + label
 			}
 			fmt.Fprintf(&text, "   - %s：%s\n", label, escapeAnswerValue(v))
+		}
+		for _, rendition := range item.Renditions {
+			label := answerCopy(locale, "AI translation", "AI 译文", "AI 翻訳")
+			switch rendition.Kind {
+			case "summary":
+				label = answerCopy(locale, "AI summary", "AI 摘要", "AI 要約")
+			case "explanation":
+				label = answerCopy(locale, "AI explanation", "AI 解读", "AI 解説")
+			}
+			fmt.Fprintf(&text, "   - %s · %s：%s\n", factLabel(locale, rendition.Field), label, escapeAnswerValue(rendition.Text))
+			displayed[rendition.Field] = ref.Fields[rendition.Field]
 		}
 		text.WriteString("\n")
 		// Only local reads produce actionable local cards; provider rows retain

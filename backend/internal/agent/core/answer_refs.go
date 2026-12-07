@@ -84,8 +84,8 @@ func (s *AnswerRefStore) Capture(name string, result Result) []AnswerRefHint {
 	return s.capture(name, result, false)
 }
 
-// capture includes a requested movie note only when the active privacy policy permits its disclosure.
-func (s *AnswerRefStore) capture(name string, result Result, includeNote bool) []AnswerRefHint {
+// capture includes synopsis and requested note text only when the privacy policy permits them.
+func (s *AnswerRefStore) capture(name string, result Result, includePrivateText bool) []AnswerRefHint {
 	if s == nil || !result.OK || result.Error != nil || result.Data == nil {
 		return nil
 	}
@@ -145,7 +145,10 @@ func (s *AnswerRefStore) capture(name string, result Result, includeNote bool) [
 			continue
 		}
 		fields := make(map[string]any)
-		if name == "get_movie_detail" && includeNote {
+		if name == "get_movie_detail" && includePrivateText {
+			if summary, ok := row["summary"].(string); ok && strings.TrimSpace(summary) != "" {
+				fields["summary"] = summary
+			}
 			if note, ok := row["comment"].(string); ok && note != "" {
 				fields["comment"] = note
 			}

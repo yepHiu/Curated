@@ -2,4 +2,4 @@
 
 ## Visible page context
 
-The user can clear this context. Use it only to resolve words like 这部/这个演员: {{.Context}}. Use it only to resolve words like 这部/这个演员.{{" "}}
+The user can clear this context. Resolve references to the current page or selection using these identifiers, then read the corresponding record for its contents. {{.Context}}.{{" "}}

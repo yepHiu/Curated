@@ -9,7 +9,7 @@ import (
 	"curated-backend/internal/contracts"
 )
 
-const Version = "agent-opencode-v2"
+const Version = "agent-opencode-v3"
 const maxMentions = 8
 const maxMentionLabelRunes = 80
 

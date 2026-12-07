@@ -206,7 +206,7 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 			return fmt.Errorf("model response could not be completed")
 		}
 		if len(turn.ToolCalls) == 0 {
-			if awaitingToolCall || hasTextToolEnvelope(turn.Content) {
+			if awaitingToolCall || core.HasTextToolEnvelope(turn.Content) {
 				if !protocolRetried && repairs == 0 && !stalled && len(availableTools) > 0 {
 					protocolRetried, awaitingToolCall = true, true
 					messages = append(messages, llm.ChatMessage{Role: "system", Content: prompts.ToolProtocolRecoveryPrompt()})

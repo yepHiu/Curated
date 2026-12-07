@@ -146,7 +146,7 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		t.finish("failed", "opencode_unavailable", err.Error(), true)
 		return err
 	}
-	if hasTextToolEnvelope(answer) {
+	if core.HasTextToolEnvelope(answer) {
 		t.finish("partial", "provider_tool_protocol", "The model did not send a structured tool call.", true)
 		return nil
 	}

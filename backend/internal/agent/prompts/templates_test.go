@@ -18,7 +18,7 @@ func TestTXTTemplatesPreserveMessages(t *testing.T) {
 	}
 	expected := map[string]string{
 		"system-empty":   "be64c2e3dbda381ef9bd3eff30d887723f3f09d3d620ca2b2558f794eea58669",
-		"system-context": "db20cba827189154478e36cedef8d1cccff62f2fa69acf494d82dfc16ea9e6d2",
+		"system-context": "932bce671c3cb469e73bab5b8eb905451cc9faba7df86ebfbc9e6e679bfbf9e3",
 	}
 	for name, value := range cases {
 		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(value))); got != expected[name] {
