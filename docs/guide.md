@@ -285,13 +285,15 @@ For a source build, run `python3 scripts/release/prepare_opencode.py macos-arm64
 
 ### Agent chat follow-ups
 
+You can talk through what you feel like watching, even with a movie page open. The assistant can respond directly and carry your preferences into a later request. When you ask for a pick or comparison, it can explain its judgment before showing the matching records.
+
 In the same conversation, ask “How many pages does the second comic have?” after the Agent shows book cards. The Agent can use their display order to look up the selected record again. For a compound request such as “Show the movie and prepare a note saying weekend”, it can show the card and then open the write preview. A saved receipt tells a later turn which change you confirmed.
 
 OpenCode decides the next lookup. The Server tracks failed reads, pagination and the configured per-turn tool limit. A rejected tool call returns its error to OpenCode. A 429 or temporary upstream 5xx before any output can trigger one native retry. A final text-only tool envelope reports `provider_tool_protocol`. The chat window shows model activity on the first engine token and retry progress when the engine schedules it. Published text and cards still require host validation.
 
 ### Agent prompt caching
 
-Chat keeps base system rules and admitted history before the current page context and latest question, so navigation does not change the earlier shared prefix. Page projection and working-context compaction still preserve the current selection. Polish, title/synopsis translation and insights send source text/JSON once in a separate user message. Versions are `agent-opencode-v2` / `agent-actions-v3`. Rebuild and restart the Server to use the changes.
+Chat keeps base system rules and admitted history before the current page context and latest question, so navigation does not change the earlier shared prefix. Page projection and working-context compaction still preserve the current selection. Polish, title/synopsis translation and insights send source text/JSON once in a separate user message. Versions are `agent-opencode-v4` / `agent-actions-v3`. Rebuild and restart the Server to use the changes.
 
 DeepSeek enables caching automatically. Valid reported cache counts produce Server Info logs named `AI prompt cache usage` with `promptTokens`, `promptCacheHitTokens` and, when reported, `promptCacheMissTokens`, plus run/model/version identifiers. Unknown counts are not zero, and cached tokens are not added to total usage again. Cache counts are currently logs only; the existing AI report still shows total measured usage. Divide summed hits by summed input tokens of calls with reported hits. Cold requests, eviction, compaction and model/toolset changes can reduce reuse. Code checks alone do not establish a real hit-rate improvement. See [implementation and observation limits](plan/2026-10-07-agent-prompt-cache-optimization.md) and [DeepSeek documentation](https://api-docs.deepseek.com/guides/kv_cache).
 
