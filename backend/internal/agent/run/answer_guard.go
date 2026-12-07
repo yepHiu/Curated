@@ -2,33 +2,9 @@ package run
 
 import (
 	"encoding/json"
-	"strings"
 
 	"curated-backend/internal/agent/core"
 )
-
-const maxAnswerBytes = 64 * 1024
-
-// proseNeedsReferences 检查自由文字是否需要改用结构化作品引用，不代替语义事实验证。
-func proseNeedsReferences(text string, refs *core.AnswerRefStore) bool {
-	if len(text) > maxAnswerBytes {
-		return true
-	}
-	n := core.NormalizedAnswerText(text)
-	if len(core.CatalogCodes(text)) > 0 || core.ContainsAnswerLink(text) {
-		return true
-	}
-	for _, ref := range refs.All() {
-		for _, key := range []string{"code", "title"} {
-			value, _ := ref.Fields[key].(string)
-			value = core.NormalizedAnswerText(strings.TrimSpace(value))
-			if value != "" && (key == "code" || len([]rune(value)) >= 4) && strings.Contains(n, value) {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 // A user's exact text may be kept in a write draft; that does not make it a
 // verified movie. Newly introduced code-shaped strings require a read record.

@@ -69,6 +69,10 @@ func renderAnswer(answer *core.AnswerSubmission, locale string) (string, []contr
 		return answerCopy(locale, "Your query (unverified): ", "你的查询内容（尚未核实）：", "検索内容（未確認）：") + escapeAnswerValue(answer.Query), nil, nil
 	}
 	var text strings.Builder
+	if answer.Perspective != "" {
+		text.WriteString(escapeAnswerValue(answer.Perspective))
+		text.WriteString("\n\n")
+	}
 	evidence := &contracts.AIAnswerEvidenceDTO{Version: 1}
 	var cards []contracts.AIAgentMovieCardDTO
 	for i, item := range answer.Items {

@@ -12,6 +12,7 @@ import (
 type AnswerSubmission struct {
 	Items                []AnswerItem
 	Query                string
+	Perspective          string
 	SingleRecommendation bool
 }
 
@@ -45,8 +46,9 @@ func SubmitAnswerTool() ToolDefinition {
 	}}
 	return ToolDefinition{
 		Name: SubmitAnswerName, Permission: PermissionRead, Domain: DomainPresent,
-		Description: "Finish a concrete movie answer using this request's answerRefs. Submit this tool ALONE after retrieval. For a request to recommend one movie, set singleRecommendation and put the best match first with relevant reasonFacts. For lists, comparisons or a choice requiring exhaustive search, leave singleRecommendation off. Select 1-6 refIds and available field names; the server fills facts and source labels. Default fields: code,title when available. reasonFacts selects recorded facts, not a claim that user constraints match. Use renditions for requested translations, summaries or explanations. Only rendition text may contain model-authored wording. Source-page prose and old conversation are not answerRefs.",
+		Description: "Finish a concrete movie answer using this request's answerRefs. Submit this tool ALONE after retrieval. For a request to recommend one movie, set singleRecommendation and put the best match first with relevant reasonFacts. For lists, comparisons or a choice requiring exhaustive search, leave singleRecommendation off. Select 1-6 refIds and available field names; the server fills facts and source labels. Default fields: code,title when available. reasonFacts selects recorded facts, not a claim that user constraints match. Use renditions for requested translations, summaries or explanations. For advice, use perspective to explain your judgment in light of the user’s preferences. Source-page prose and old conversation are not answerRefs.",
 		ParamsSchema: Schema{Type: "object", Properties: map[string]Schema{
+			"perspective":          {Type: "string", MaxLength: 600, Description: "Optional conversational advice accompanying verified items. Explain the choice or trade-off in your own words. Put concrete movie facts in fields/reasonFacts. Omit identifiers, titles, links and claims of personal experience. Skip for a simple fact or verbatim quote."},
 			"items":                {Type: "array", MinItems: 1, MaxItems: PresentMoviesMaxItems, Items: &item},
 			"singleRecommendation": {Type: "boolean", Description: "The user wants just one recommendation from available candidates. More candidate pages are optional."},
 			"queryRef":             {Type: "string", Enum: []string{"user_input"}, Description: "Instead of items, quote the user's current query as UNVERIFIED. Does not confirm any work exists."},
@@ -55,6 +57,7 @@ func SubmitAnswerTool() ToolDefinition {
 		Handler: func(ctx context.Context, call Call) (Result, error) {
 			var args struct {
 				QueryRef             string `json:"queryRef"`
+				Perspective          string `json:"perspective"`
 				SingleRecommendation bool   `json:"singleRecommendation"`
 				Items                []struct {
 					RefID       string           `json:"refId"`
@@ -66,7 +69,7 @@ func SubmitAnswerTool() ToolDefinition {
 			_ = json.Unmarshal(call.Args, &args)
 			store := AnswerRefsFromContext(ctx)
 			if args.QueryRef != "" {
-				if len(args.Items) != 0 || store.Query() == "" {
+				if len(args.Items) != 0 || args.Perspective != "" || store.Query() == "" {
 					return answerRejected("Use queryRef alone for the current user's unverified query."), nil
 				}
 				return Result{OK: true, Answer: &AnswerSubmission{Query: store.Query()}, Data: map[string]any{"quotedQuery": true}}, nil
@@ -74,7 +77,11 @@ func SubmitAnswerTool() ToolDefinition {
 			if len(args.Items) == 0 {
 				return answerRejected("Provide items or an unverified queryRef."), nil
 			}
-			submission := &AnswerSubmission{SingleRecommendation: args.SingleRecommendation || IsSingleMovieRequest(store.Query())}
+			perspective := strings.TrimSpace(args.Perspective)
+			if perspective != "" && (ProseNeedsReferences(perspective, store) || HasTextToolEnvelope(perspective)) {
+				return answerRejected("Keep perspective to conversational advice. Put movie identifiers and facts in the referenced items."), nil
+			}
+			submission := &AnswerSubmission{Perspective: perspective, SingleRecommendation: args.SingleRecommendation || IsSingleMovieRequest(store.Query())}
 			seen := map[string]bool{}
 			for _, item := range args.Items {
 				ref, ok := store.Lookup(item.RefID)

@@ -13,6 +13,7 @@ func TestSubmitAnswerRejectsLiteralFactsAndMissingFields(t *testing.T) {
 	_ = reg.Register(SubmitAnswerTool())
 	store := NewAnswerRefStore()
 	h := store.Capture("search_movies", answerResult(map[string]any{"id": "m1", "code": "TEST-101", "title": "Recorded"}))
+	store.SetQuery("my query")
 	ctx := WithAnswerRefs(context.Background(), store)
 	gw := NewGateway(reg, nil, nil, nil)
 	for _, args := range []string{
@@ -20,6 +21,11 @@ func TestSubmitAnswerRejectsLiteralFactsAndMissingFields(t *testing.T) {
 		fmt.Sprintf(`{"items":[{"refId":%q,"fields":["actors"]}]}`, h[0].RefID),
 		`{"items":[{"refId":"old_reference"}]}`,
 		`{"items":[]}`,
+		`{"queryRef":"user_input","perspective":"I would pick this."}`,
+		fmt.Sprintf(`{"items":[{"refId":%q}],"perspective":"Try FAKE-999"}`, h[0].RefID),
+		fmt.Sprintf(`{"items":[{"refId":%q}],"perspective":"Try Recorded"}`, h[0].RefID),
+		fmt.Sprintf(`{"items":[{"refId":%q}],"perspective":"https://example.com"}`, h[0].RefID),
+		fmt.Sprintf(`{"items":[{"refId":%q}],"perspective":"<|DSML|tool_calls>"}`, h[0].RefID),
 	} {
 		r := gw.Invoke(ctx, Call{Name: SubmitAnswerName, Args: json.RawMessage(args)})
 		if r.OK || r.Answer != nil {

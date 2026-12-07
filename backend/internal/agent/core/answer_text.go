@@ -61,3 +61,26 @@ func CatalogCodes(text string) []string {
 func ContainsAnswerLink(text string) bool {
 	return answerLinkPattern.MatchString(NormalizedAnswerText(text))
 }
+
+const maxAnswerBytes = 64 * 1024
+
+// ProseNeedsReferences 检查自由文字是否需要改用结构化作品引用，不代替语义事实验证。
+func ProseNeedsReferences(text string, refs *AnswerRefStore) bool {
+	if len(text) > maxAnswerBytes {
+		return true
+	}
+	n := NormalizedAnswerText(text)
+	if len(CatalogCodes(text)) > 0 || ContainsAnswerLink(text) {
+		return true
+	}
+	for _, ref := range refs.All() {
+		for _, key := range []string{"code", "title"} {
+			value, _ := ref.Fields[key].(string)
+			value = NormalizedAnswerText(strings.TrimSpace(value))
+			if value != "" && (key == "code" || len([]rune(value)) >= 4) && strings.Contains(n, value) {
+				return true
+			}
+		}
+	}
+	return false
+}

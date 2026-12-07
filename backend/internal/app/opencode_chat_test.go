@@ -39,7 +39,7 @@ func TestOpenCodeChatPreview(t *testing.T) {
 			return
 		}
 		// 确认固定版的执行指令与领域契约共存，且没有将宿主目录传给模型。
-		if len(req.Messages) != 2 || !strings.Contains(req.Messages[0].Content, "running in OpenCode") || !strings.Contains(req.Messages[0].Content, "Curated media-library") || strings.Contains(req.Messages[0].Content, "curated-opencode-") || req.Messages[1].Content != "Save my note." {
+		if len(req.Messages) != 2 || !strings.Contains(req.Messages[0].Content, "running in OpenCode") || !strings.Contains(req.Messages[0].Content, "You are Curated, a conversational companion") || strings.Contains(req.Messages[0].Content, "curated-opencode-") || req.Messages[1].Content != "Save my note." {
 			t.Error("incorrect native agent instructions, environment or user input")
 		}
 		preview := false
@@ -367,5 +367,59 @@ func TestOpenCodeProviderRetry(t *testing.T) {
 	})
 	if err != nil || !retried || status != "completed" || calls.Load() != 2 {
 		t.Fatalf("retry=%t status=%s calls=%d err=%v", retried, status, calls.Load(), err)
+	}
+}
+
+// A page can stay open while the user and assistant talk without library reads.
+func TestOpenCodeConversationOnMoviePage(t *testing.T) {
+	a := governanceTestApp(t)
+	defer a.agentRT.engines.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	const opening = "今天选片选累了。"
+	const reply = "光是挑就挺累的。你现在还想看点什么，还是想先聊聊？"
+	const followUp = "先聊聊吧，其实是看到一半总惦记着还有更好的。"
+	const followUpReply = "原来是选完还在心里接着选。你上次看得忘了还有别的选择，是什么时候？"
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Messages []llm.ChatMessage }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) == 0 {
+			http.Error(w, "missing messages", 400)
+			return
+		}
+		text := reply
+		if req.Messages[len(req.Messages)-1].Content == followUp {
+			var hasOpening, hasReply bool
+			for _, m := range req.Messages {
+				hasOpening = hasOpening || m.Role == "user" && m.Content == opening
+				hasReply = hasReply || m.Role == "assistant" && m.Content == reply
+			}
+			if !hasOpening || !hasReply {
+				t.Error("follow-up lost the conversation")
+			}
+			text = followUpReply
+		}
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\ndata: [DONE]\n\n", text)
+	}))
+	defer provider.Close()
+	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: provider.URL, Model: "fixture"}
+	var session string
+	for _, turn := range []struct{ question, reply string }{{opening, reply}, {followUp, followUpReply}} {
+		req := contracts.AIChatRequest{Locale: "zh-CN", SessionID: session, Context: &contracts.AIChatContext{Route: "movie-detail", MovieID: "open-movie"}, Messages: []contracts.AIChatMessage{{Role: "user", Content: turn.question}}}
+		var text strings.Builder
+		var status string
+		err := a.StreamAIChat(ctx, req, func(e contracts.AIChatSSEEvent) {
+			session = e.SessionID
+			switch e.Type {
+			case "tool_call_started", "movie_cards", "confirm_required":
+				t.Errorf("unexpected conversation event %s", e.Type)
+			case "text_delta":
+				text.WriteString(e.Delta)
+			case "message_done":
+				status = e.Outcome.Status
+			}
+		})
+		if err != nil || status != "completed" || text.String() != turn.reply {
+			t.Fatalf("status=%s reply=%q err=%v", status, text.String(), err)
+		}
 	}
 }

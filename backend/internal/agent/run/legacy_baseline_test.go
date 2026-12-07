@@ -219,7 +219,7 @@ func (l *Loop) Run(ctx context.Context, sessionID, messageID string, history []l
 				emitDone(status, "The model did not send a structured tool call. The requested action did not run.", true, "provider_tool_protocol")
 				return nil
 			}
-			if proseNeedsReferences(turn.Content, refs) {
+			if core.ProseNeedsReferences(turn.Content, refs) {
 				if reject() {
 					continue
 				}

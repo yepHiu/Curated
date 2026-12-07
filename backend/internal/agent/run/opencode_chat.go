@@ -150,7 +150,7 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		t.finish("partial", "provider_tool_protocol", "The model did not send a structured tool call.", true)
 		return nil
 	}
-	if proseNeedsReferences(answer, refs) {
+	if core.ProseNeedsReferences(answer, refs) {
 		t.rejectAnswer()
 		return nil
 	}

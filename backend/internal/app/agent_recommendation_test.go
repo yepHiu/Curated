@@ -19,6 +19,7 @@ import (
 // Replay a rejected submission followed by a valid, overfull one, with more
 // candidates still on the server. Exercise the actual chat and history paths.
 func TestChatRecommendationWithUnreadPage(t *testing.T) {
+	const perspective = "你今晚想放松，我会先替你定一部，省得来回挑。"
 	for _, tc := range []struct {
 		query, status string
 		count         int
@@ -76,6 +77,7 @@ func TestChatRecommendationWithUnreadPage(t *testing.T) {
 					submission := map[string]any{"items": items}
 					if tc.structured {
 						submission["singleRecommendation"] = true
+						submission["perspective"] = perspective
 					}
 					payload, _ := json.Marshal(submission)
 					name, args = "submit_answer", string(payload)
@@ -106,6 +108,9 @@ func TestChatRecommendationWithUnreadPage(t *testing.T) {
 			}
 			msg := detail.Messages[len(detail.Messages)-1]
 			done := msg.Events[len(msg.Events)-1]
+			if tc.structured && !strings.HasPrefix(msg.Content, perspective+"\n\n") {
+				t.Fatalf("stored recommendation lost conversational opening: %q", msg.Content)
+			}
 			if done.Outcome == nil || done.Outcome.Status != tc.status || cards != tc.count || done.AnswerEvidence == nil || len(done.AnswerEvidence.Items) != tc.count || !done.AnswerEvidence.Items[0].Truncated || strings.Count(msg.Content, "本地记录") != tc.count {
 				t.Fatalf("status=%+v, cards=%d, text=%q", done.Outcome, cards, msg.Content)
 			}
