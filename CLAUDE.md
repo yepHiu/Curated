@@ -4,7 +4,7 @@ Current Server and Desktop versions, and whether macOS libmpv is bundled, are on
 
 ## Agent chat execution — 2026-12-07
 
-`POST /api/ai/chat` delegates tool sequencing to Server-managed OpenCode 2.4.5, with `agent-system-v11`. Each turn receives private model and MCP endpoints. The host keeps the configured provider credentials, chat gateway, tool evidence and human confirmations. Follow-ups can re-read a displayed card by position and see whether a previous write was confirmed. Completed retries and pagination update the terminal outcome. The existing SSE outcome carries `repeated_reads` for stalled retrieval and `provider_tool_protocol` for unrecovered DSML text. [Agent chat guide](docs/guide.md#agent-chat-follow-ups)
+`POST /api/ai/chat` delegates tool sequencing to Server-managed OpenCode 2.4.5, with `agent-opencode-v2`. Each chat can resume its own local v2 service. Each turn receives fresh private model and MCP endpoints. Native step and retry events drive `answer_progress`. The engine loads the library contract from OpenCode workspace instructions generated from the embedded TXT. The host keeps the configured provider credentials, chat gateway, tool evidence and human confirmations. Follow-ups can re-read a displayed card by position and see whether a previous write was confirmed. Completed retries and pagination update the terminal outcome. A textual tool envelope ends with `provider_tool_protocol`. Unverified movie prose ends with `answer_rejected`. [Agent chat guide](docs/guide.md#agent-chat-follow-ups)
 
 ## User cover from curated frames — 2026-12-01
 
