@@ -91,15 +91,22 @@ func TestOpenCodeChatPreview(t *testing.T) {
 // TestOpenCodeChatCancellation waits for a live child request before cancelling it.
 func TestOpenCodeChatCancellation(t *testing.T) {
 	a := governanceTestApp(t)
+	defer a.agentRT.engines.Close()
 	started := make(chan struct{})
+	var calls atomic.Int32
+	var session string
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Consume the request and wait for the transport to close after user cancellation.
 		var v json.RawMessage
 		_ = json.NewDecoder(r.Body).Decode(&v)
-		close(started)
-		<-r.Context().Done()
+		if calls.Add(1) == 1 {
+			close(started)
+			<-r.Context().Done()
+			return
+		}
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Next answer.\"}}]}\n\ndata: [DONE]\n\n")
 	}))
 	defer server.Close()
 	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: server.URL, Model: "fixture"}
@@ -109,6 +116,7 @@ func TestOpenCodeChatCancellation(t *testing.T) {
 		// Exercise the same entry point used by the HTTP chat handler.
 		done <- a.StreamAIChat(ctx, contracts.AIChatRequest{Messages: []contracts.AIChatMessage{{Role: "user", Content: "hello"}}}, func(e contracts.AIChatSSEEvent) {
 			// Store the terminal status before notifying the test goroutine.
+			session = e.SessionID
 			if e.Outcome != nil {
 				status = e.Outcome.Status
 			}
@@ -129,6 +137,20 @@ func TestOpenCodeChatCancellation(t *testing.T) {
 		}
 	case <-time.After(4 * time.Second):
 		t.Fatal("chat did not release cancelled subprocess")
+	}
+
+	var text strings.Builder
+	err := a.StreamAIChat(context.Background(), contracts.AIChatRequest{SessionID: session, Messages: []contracts.AIChatMessage{{Role: "user", Content: "Next question"}}}, func(e contracts.AIChatSSEEvent) {
+		// 紧接取消请求续问，检查旧回合不会贡献正文或结果。
+		if e.Type == "text_delta" {
+			text.WriteString(e.Delta)
+		}
+		if e.Outcome != nil {
+			status = e.Outcome.Status
+		}
+	})
+	if err != nil || status != "completed" || calls.Load() != 2 || text.String() != "Next answer." {
+		t.Fatalf("follow-up status=%s calls=%d text=%q err=%v", status, calls.Load(), text.String(), err)
 	}
 }
 
