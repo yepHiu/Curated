@@ -56,9 +56,9 @@ func OpenCodeChat(ctx context.Context, gw *core.Gateway, streamer llm.Streamer, 
 	for i := len(history) - 1; i >= 0; i-- {
 		if history[i].Role == "user" {
 			t.query = history[i].Content
-			break
 			t.history = publishedHistoryWithBudget(history[:i+1], page, t.budget)
 			t.history = t.history[:len(t.history)-1]
+			break
 		}
 	}
 	refs.SetQuery(t.query)
@@ -160,25 +160,25 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var specs []llm.ToolSpec
+	seen := make(map[string]bool, len(request.Tools))
 	for _, tool := range request.Tools {
 		s, ok := t.tools[strings.TrimPrefix(tool.Function.Name, "curated_")]
 		if !ok || seen[s.Name] || tool.Function.Name != "curated_"+s.Name {
 			http.Error(w, "unexpected tool", 403)
 			return
-	seen := make(map[string]bool, len(request.Tools))
 		}
-		specs = append(specs, s)
-	}
-	if limit := t.gateway.StepLimit(); limit > 0 && t.steps >= limit {
-		t.finish("partial", "tool_step_limit", "The configured tool limit was reached.", true)
-		http.Error(w, "turn closed", 410)
 		seen[s.Name] = true
-		return
+		specs = append(specs, s)
 	}
 	if !seen[core.SubmitAnswerName] {
 		t.failure = fmt.Errorf("OpenCode did not connect to Curated chat tools")
 		t.finish("failed", "opencode_tools_unavailable", t.failure.Error(), true)
 		http.Error(w, "tools unavailable", 503)
+		return
+	}
+	if limit := t.gateway.StepLimit(); limit > 0 && t.steps >= limit {
+		t.finish("partial", "tool_step_limit", "The configured tool limit was reached.", true)
+		http.Error(w, "turn closed", 410)
 		return
 	}
 	// 保留引擎生成的系统指令、当前输入和工具记录，补充用户实际可见的上下文。
