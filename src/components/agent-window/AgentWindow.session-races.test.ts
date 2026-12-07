@@ -261,8 +261,8 @@ describe("AgentWindow session request ownership", () => {
       await wrapper.find("[data-agent-window-input]").setValue("continue the task")
       await wrapper.find("[data-agent-window-send]").trigger("click")
       await flushPromises()
-      const entries = wrapper.findComponent({ name: "AgentChatThread" }).props("entries") as { kind: string; contextPhase?: string; thinkingActive?: boolean }[]
-      expect(entries.find(entry => entry.kind === "process")).toMatchObject({ contextPhase: "ready", thinkingActive: false })
+      const entries = wrapper.findComponent({ name: "AgentChatThread" }).props("entries") as { kind: string; contextPhase?: string; active?: boolean }[]
+      expect(entries.find(entry => entry.kind === "process")).toMatchObject({ contextPhase: "ready", active: false })
     } finally { wrapper.unmount() }
   })
 

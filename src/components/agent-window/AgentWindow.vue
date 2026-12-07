@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
 import { onKeyStroke, useElementSize } from "@vueuse/core"
@@ -300,28 +300,6 @@ function attachBooks(assistantId: string, books: AIAgentBookCardDTO[]) {
   }
 }
 
-function findProcessFor(assistantId: string) {
-  const index = entries.value.findIndex((entry) => entry.id === assistantId)
-  for (let i = index - 1; i >= 0; i -= 1) {
-    const entry = entries.value[i]
-    if (entry?.kind === "process") return entry
-    if (entry?.kind === "user") break
-  }
-  return null
-}
-
-function collapseProcess(assistantId: string) {
-  const process = findProcessFor(assistantId)
-  if (!process) return
-  process.thinkingActive = false
-  if (process.contextPhase === "compacting") process.contextPhase = "limited"
-  process.open = false
-  if (!process.thinking.trim() && process.tools.length === 0 && !process.contextPhase) {
-    const index = entries.value.findIndex((entry) => entry.id === process.id)
-    if (index >= 0) removeEntryAt(index)
-  }
-}
-
 function chatContextFrom(text: string, active: AgentMention[], omitted: readonly string[] = [], selected?: AIEntityCandidateDTO): AIChatContextDTO | undefined {
   const page: AIChatContextDTO = { ...(agentPageContext(route) ?? {}) }
   const omittedKeys = new Set(omitted)
@@ -400,16 +378,6 @@ function omitContext(key: string) {
   if (!omittedContext.value.includes(key)) omittedContext.value = [...omittedContext.value, key]
 }
 
-function removeAssistantTurn(assistantId: string) {
-  const process = findProcessFor(assistantId)
-  const index = entries.value.findIndex((entry) => entry.id === assistantId)
-  if (index >= 0) removeEntryAt(index)
-  if (process && !process.tools.length && !process.thinking) {
-    const processIndex = entries.value.findIndex((entry) => entry.id === process.id)
-    if (processIndex >= 0) removeEntryAt(processIndex)
-  }
-}
-
 /** 打开影片详情；窄屏先收起 Agent 面板。 */
 function openMovieDetail(movieId: string) {
   const id = movieId.trim()
@@ -463,12 +431,8 @@ function discardConfirm(entryId: string) {
   entry.status = "discarded"
 }
 
-function removeEntryAt(index: number) {
-  entries.value.splice(index, 1)
-}
-
 function stop() {
-  if (!streaming.value) return
+  if (!streaming.value || abortController?.signal.aborted) return
   abortController?.abort()
   entries.value.push({
     id: nextEntryId("outcome"),
@@ -497,14 +461,14 @@ async function send(selected?: AIEntityCandidateDTO) {
   // The server owns session history. Sending it again eventually exceeds the
   // request limit and cannot restore tool evidence or trusted references.
   const history: AIChatMessageDTO[] = [{ role: "user", content }]
-  const process: AgentChatEntry = {
+  const process = reactive<Extract<AgentChatEntry, { kind: "process" }>>({
     id: nextEntryId("process"),
     kind: "process",
     thinking: "",
-    thinkingActive: true,
+    active: true,
     tools: [],
     open: false,
-  }
+  })
   const assistant: AgentChatEntry = { id: nextEntryId("assistant"), kind: "assistant", content: "", movies: [] }
   entries.value.push(process, assistant)
   const assistantId = assistant.id
@@ -513,6 +477,14 @@ async function send(selected?: AIEntityCandidateDTO) {
   providerUnconfigured.value = false
   errorMessage.value = ""
   const controller = new AbortController()
+  // Text, a user decision, or cancellation takes over from the activity row.
+  function finishActivity() {
+    if (!process.active) return
+    process.active = false
+    for (const tool of process.tools) tool.pending = false
+    if (process.contextPhase === "compacting") process.contextPhase = "limited"
+  }
+  controller.signal.addEventListener("abort", finishActivity, { once: true })
   abortController = controller
   const seq = ++streamSeq
   void scrollListToEnd()
@@ -533,28 +505,17 @@ async function send(selected?: AIEntityCandidateDTO) {
         },
         onThinking(delta) {
           if (seq !== streamSeq || controller.signal.aborted) return
-          const current = findProcessFor(assistantId)
-          if (!current || !delta) return
+          if (!delta) return
           // Auto-open once; phase changes and later chunks must preserve the
           // user's disclosure choice until the entire turn finishes.
-          if (!current.thinking) current.open = true
-          current.thinking += delta
-          current.thinkingActive = true
+          if (!process.thinking && process.active) process.open = true
+          process.thinking += delta
           void scrollListToEnd()
         },
         /** 显示服务端处理状态，不接收模型原始思考文本。 */
         onContextStatus(status) {
           if (seq !== streamSeq || controller.signal.aborted) return
-          const current = findProcessFor(assistantId)
-          if (current) {
-            current.contextPhase = status.phase
-            current.thinkingActive = true
-          }
-        },
-        onAnswerProgress() {
-          if (seq !== streamSeq || controller.signal.aborted) return
-          const current = findProcessFor(assistantId)
-          if (current) current.thinkingActive = true
+          process.contextPhase = status.phase
         },
         /** 仅将本请求发布的事实快照附到对应回答，避免异步结果串入其他轮次。 */
         onAnswerEvidence(evidence) {
@@ -564,8 +525,8 @@ async function send(selected?: AIEntityCandidateDTO) {
         },
         onDelta(delta) {
           if (seq !== streamSeq || controller.signal.aborted) return
-          const process = findProcessFor(assistantId)
-          if (process) process.thinkingActive = false
+          if (!delta) return
+          finishActivity()
           const current = entries.value.find((entry) => entry.id === assistantId)
           if (current?.kind === "assistant") {
             current.content += delta
@@ -574,20 +535,17 @@ async function send(selected?: AIEntityCandidateDTO) {
         },
         onToolStart(event) {
           if (seq !== streamSeq || controller.signal.aborted) return
-          const current = findProcessFor(assistantId)
-          if (!current || !isAgentProcessTool(event.name)) return
-          current.thinkingActive = false
-          current.tools.push({
+          if (!isAgentProcessTool(event.name)) return
+          process.tools.push({
             toolCallId: event.toolCallId,
             name: event.name,
-            pending: true,
+            pending: process.active,
           })
           void scrollListToEnd()
         },
         onToolResult(event) {
           if (seq !== streamSeq || controller.signal.aborted) return
-          const current = findProcessFor(assistantId)
-          const card = current?.tools.find((item) => item.toolCallId === event.toolCallId)
+          const card = process.tools.find((item) => item.toolCallId === event.toolCallId)
           if (card) {
             card.pending = false
             card.ok = event.ok
@@ -601,6 +559,7 @@ async function send(selected?: AIEntityCandidateDTO) {
             attachBooks(assistantId, event.books)
           }
           if (event.resolution && event.resolution.status !== "matched") {
+            finishActivity()
             entries.value.push({ id: nextEntryId("resolution"), kind: "resolution", resolution: event.resolution })
           }
           void scrollListToEnd()
@@ -617,6 +576,7 @@ async function send(selected?: AIEntityCandidateDTO) {
         },
         onConfirmRequired(event) {
           if (seq !== streamSeq || controller.signal.aborted) return
+          finishActivity()
           entries.value.push({
             id: nextEntryId("confirm"),
             kind: "confirm",
@@ -632,6 +592,7 @@ async function send(selected?: AIEntityCandidateDTO) {
         },
         onOutcome(outcome) {
           if (seq !== streamSeq || controller.signal.aborted) return
+          finishActivity()
           entries.value.push({ id: nextEntryId("outcome"), kind: "outcome", outcome })
           void scrollListToEnd()
         },
@@ -651,15 +612,16 @@ async function send(selected?: AIEntityCandidateDTO) {
         outcome: { status: "failed", reason: errorMessage.value || t("agentWindow.errorFallback"), retryable: true } })
     }
   } finally {
+    controller.signal.removeEventListener("abort", finishActivity)
     if (seq === streamSeq) {
       streaming.value = false
-      // A transport error/abort can arrive before a tool result event.
-      for (const tool of findProcessFor(assistantId)?.tools ?? []) tool.pending = false
-      collapseProcess(assistantId)
-      const current = entries.value.find((entry) => entry.id === assistantId)
-      if (current?.kind === "assistant" && !current.content && !current.movies?.length && !current.books?.length) {
-        removeAssistantTurn(assistantId)
-      }
+      finishActivity()
+      process.open = false
+      entries.value = entries.value.filter((entry) => {
+        if (entry.id === process.id) return process.thinking || process.tools.length || process.contextPhase
+        if (entry.id === assistantId && entry.kind === "assistant") return entry.content || entry.movies?.length || entry.books?.length
+        return true
+      })
       void scrollListToEnd()
     }
   }

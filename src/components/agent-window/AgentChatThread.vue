@@ -75,7 +75,7 @@ defineExpose({
     </p>
     <template v-for="(entry, index) in entries" :key="entry.id">
       <AgentChatProcess
-        v-if="entry.kind === 'process' && (entry.thinkingActive || entry.thinking || entry.tools.length)"
+        v-if="entry.kind === 'process' && (entry.active || entry.thinking || entry.tools.length || entry.contextPhase)"
         :entry="entry"
         @toggle="entry.open = !entry.open"
       />

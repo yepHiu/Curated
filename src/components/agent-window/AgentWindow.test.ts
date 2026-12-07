@@ -17,7 +17,11 @@ const pushMock = vi.hoisted(() => vi.fn())
 vi.mock("vue-i18n", () => ({
   useI18n: () => ({
     locale: ref("zh-CN"),
-    t: (key: string) => key,
+    t: (key: string, arg?: number | { name?: string }) => {
+      if (key === "agentWindow.processSteps") return `${key} ${arg}`
+      if (key === "agentWindow.toolRunningNamed" && typeof arg === "object") return `${key} ${arg.name}`
+      return key
+    },
   }),
 }))
 
@@ -229,7 +233,7 @@ describe("AgentWindow", () => {
 
     const process = wrapper.find("[data-agent-process]")
     expect(process.exists()).toBe(true)
-    expect(process.text()).toContain("agentWindow.toolOk")
+    expect(process.text()).toContain("agentWindow.processSteps")
     expect(process.text()).not.toContain("search_movies")
     expect(process.text()).not.toContain("total: 5")
     expect(wrapper.find("[data-agent-process-tools]").exists()).toBe(false)
@@ -262,12 +266,83 @@ describe("AgentWindow", () => {
     expect(wrapper.find("[data-agent-thinking]").exists()).toBe(false)
     expect(wrapper.find("[data-agent-answer-evidence]").exists()).toBe(false)
     handlers.onDelta("本地记录：TEST-101")
+    await flushPromises()
+    expect(wrapper.find("[data-agent-process]").exists()).toBe(false)
     handlers.onAnswerEvidence?.({ version: 1, items: [{ refId: "r1", source: "local", tool: "search_movies", retrievedAt: "2026-09-09T00:00:00Z", fields: { code: "TEST-101" } }] })
     handlers.onOutcome?.({ status: "completed" })
     finish()
     await flushPromises()
     expect(wrapper.find("[data-agent-answer-evidence]").text()).toContain("agentWindow.answerEvidenceHint")
     expect(wrapper.text()).toContain("TEST-101")
+  })
+
+  it("shows each lookup, the wait between calls, and the result of each step", async () => {
+    let handlers!: AIChatStreamHandlers
+    let finish!: () => void
+    streamChatMock.mockImplementation((_input, callbacks) => {
+      handlers = callbacks
+      return new Promise<void>(resolve => { finish = resolve })
+    })
+    const wrapper = mountWindow()
+    await flushPromises()
+    await wrapper.get("[data-agent-window-input]").setValue("找最近入库的电影")
+    await wrapper.get("[data-agent-window-send]").trigger("click")
+    const headline = wrapper.get("[data-agent-process-toggle]")
+    expect(headline.text()).toBe("agentWindow.thinking")
+    for (const id of ["first", "second"]) {
+      const tool = { toolCallId: id, name: "search_movies" }
+      handlers.onToolStart?.(tool)
+      await flushPromises()
+      expect(headline.text()).toBe("agentWindow.toolRunningNamed agentWindow.tools.searchMovies")
+      handlers.onToolResult?.({ ...tool, ok: id === "second" })
+      await flushPromises()
+      expect(headline.text()).toBe("agentWindow.analyzingResults")
+    }
+    handlers.onDelta("找到了")
+    await flushPromises()
+    expect(headline.text()).toBe("agentWindow.processSteps 2")
+    await headline.trigger("click")
+    const steps = wrapper.findAll("[data-agent-process-tools] li")
+    expect(steps.map(step => step.text())).toEqual([
+      "agentWindow.tools.searchMoviesagentWindow.toolFailed",
+      "agentWindow.tools.searchMoviesagentWindow.toolOk",
+    ])
+    finish()
+    await flushPromises()
+  })
+
+  it.each(["stop", "confirm", "select"])("ends activity immediately on %s", async (action) => {
+    let handlers!: AIChatStreamHandlers
+    let finish!: () => void
+    streamChatMock.mockImplementation((_input, callbacks) => {
+      handlers = callbacks
+      return new Promise<void>(resolve => { finish = resolve })
+    })
+    const wrapper = mountWindow()
+    await flushPromises()
+    await wrapper.get("[data-agent-window-input]").setValue("处理请求")
+    await wrapper.get("[data-agent-window-send]").trigger("click")
+    const tool = { toolCallId: "one", name: action === "confirm" ? "save_movie_comment" : "resolve_entities" }
+    handlers.onToolStart?.(tool)
+    if (action === "stop") {
+      await wrapper.get("[data-agent-window-send]").trigger("click")
+      handlers.onToolResult?.({ ...tool, ok: true }) // A late result after abort.
+    } else if (action === "confirm") {
+      handlers.onToolResult?.({ ...tool, ok: true })
+      handlers.onConfirmRequired?.({ ...tool, confirmToken: "preview", arguments: {}, changes: [] })
+    } else {
+      handlers.onToolResult?.({ ...tool, ok: true, resolution: {
+        query: "Same", kind: "movie", status: "ambiguous", candidates: [],
+      } })
+    }
+    await flushPromises()
+    const headline = wrapper.get("[data-agent-process-toggle]")
+    expect(headline.text()).toBe("agentWindow.processSteps 1")
+    expect(headline.find(".motion-safe\\:animate-spin").exists()).toBe(false)
+    await headline.trigger("click")
+    expect(wrapper.get("[data-agent-process-tools]").text()).toContain(action === "stop" ? "agentWindow.toolUnknown" : "agentWindow.toolOk")
+    finish()
+    await flushPromises()
   })
 
   it("keeps thinking mounted between streamed tool, reasoning and answer events", async () => {

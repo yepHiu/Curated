@@ -13,7 +13,7 @@ export function restoreChatHistory(messages: AIChatStoredMessageDTO[]): AgentCha
   let contextPhase: import("@/api/types").AIContextStatusDTO["phase"] | undefined
   /** 把尚未挂到助手气泡上的过程工具冲刷成一条 process 条目。 */
   const flush = (id: string) => {
-    if (tools.length || contextPhase) entries.push({ id: `${id}-process`, kind: "process", tools, contextPhase: contextPhase === "compacting" ? "limited" : contextPhase, thinking: "", thinkingActive: false, open: false })
+    if (tools.length || contextPhase) entries.push({ id: `${id}-process`, kind: "process", tools, contextPhase: contextPhase === "compacting" ? "limited" : contextPhase, thinking: "", active: false, open: false })
     tools = []
     contextPhase = undefined
   }

@@ -54,14 +54,3 @@ export function isAgentProcessTool(name: string): boolean {
 export function agentToolI18nKey(name: string): string {
   return AGENT_TOOL_I18N_KEYS[name] || "agentWindow.tools.generic"
 }
-
-export function uniqueProcessToolNames(names: string[]): string[] {
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const name of names) {
-    if (!isAgentProcessTool(name) || seen.has(name)) continue
-    seen.add(name)
-    out.push(name)
-  }
-  return out
-}

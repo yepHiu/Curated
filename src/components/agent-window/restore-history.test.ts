@@ -8,7 +8,7 @@ describe("persisted AI turns", () => {
   it.each(["ready", "limited", "compacting"] as const)("restores %s memory status without a permanent spinner", (phase) => {
     const entries = restoreChatHistory([{ ...base, events: [{ type: "context_status", context: { phase } }] }])
     expect(entries.find(e => e.kind === "process")).toMatchObject({
-      thinkingActive: false, contextPhase: phase === "compacting" ? "limited" : phase,
+      active: false, contextPhase: phase === "compacting" ? "limited" : phase,
     })
   })
   it("restores the published source snapshot without granting a new reference", () => {
