@@ -120,7 +120,7 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		mux.ServeHTTP(w, r)
 	})
 	publish(contracts.AIChatSSEEvent{Type: "answer_progress"})
-	answer, err := engine.Run(child, t.query, handler, func(phase string) {
+	answer, err := engine.Run(child, t.query, prompts.OpenCodeLibraryPrompt(locale), handler, func(phase string) {
 		// 仅发布引擎报告的进度，不把思考文本或草稿发给界面。
 		if child.Err() == nil {
 			publish(contracts.AIChatSSEEvent{Type: "answer_progress", Name: phase})
@@ -235,8 +235,12 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 				_, after, _ := strings.Cut(rest, "</env>")
 				m.Content = strings.TrimSpace(before + after)
 			}
-			if len(messages) == 0 {
-				m.Content += "\n\n" + prompts.OpenCodeLibraryPrompt(t.locale)
+			// 固定版为工作区说明添加绝对文件名；仅隐藏来源路径，保留说明正文。
+			lines := strings.Split(m.Content, "\n")
+			for i, line := range lines {
+				if strings.HasPrefix(line, "Instructions from: ") {
+					lines[i] = "Instructions from: Curated"
+				}
 			}
 		}
 		if !seeded && m.Role == "user" {
@@ -245,6 +249,7 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		}
 		if m.Role == "user" {
 			if userIndex > 0 && userIndex <= len(t.publishedStates) && t.publishedStates[userIndex-1] != "" {
+			m.Content = strings.Join(lines, "\n")
 				messages = append(messages, llm.ChatMessage{Role: "assistant", Content: t.publishedStates[userIndex-1]})
 			}
 			if userIndex == t.nativeTurns && t.pageContext != "" {

@@ -54,7 +54,7 @@ func binary() (string, error) {
 }
 
 // Run 为本轮创建独立授权的回环接口，在原生会话就绪后投递一次用户请求。
-func (s *Session) Run(ctx context.Context, question string, handler http.Handler, progress func(string)) (string, error) {
+func (s *Session) Run(ctx context.Context, question, instructions string, handler http.Handler, progress func(string)) (string, error) {
 	path, err := binary()
 	if err != nil {
 		return "", err
@@ -73,6 +73,12 @@ func (s *Session) Run(ctx context.Context, question string, handler http.Handler
 	work := filepath.Join(home, "work")
 	if err = os.MkdirAll(work, 0700); err != nil {
 		return "", err
+	}
+	// 指令作为 OpenCode 原生工作区资源载入，不在模型代理里重写引擎提示。
+	if s.process == nil {
+		if err = os.WriteFile(filepath.Join(work, "AGENTS.md"), []byte(instructions), 0600); err != nil {
+			return "", err
+		}
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
