@@ -197,3 +197,79 @@ func TestOpenCodeOwnsRecovery(t *testing.T) {
 		t.Fatalf("calls=%d outcome=%+v err=%v", calls.Load(), outcome, err)
 	}
 }
+
+// TestOpenCodeResumesNativeToolHistory 使用真实引擎连续追问，先前工具回执仅存在于原生会话中。
+func TestOpenCodeResumesNativeToolHistory(t *testing.T) {
+	a := governanceTestApp(t)
+	defer a.agentRT.engines.Close()
+	var calls atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 第三次请求跨越用户轮次，须含一次先前查询、一次原生工具结果和当前问题。
+		var request struct{ Messages []llm.ChatMessage }
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+			return
+		}
+		delta := map[string]any{"content": "Found the count."}
+		switch calls.Add(1) {
+		case 1:
+			delta = map[string]any{"tool_calls": []llm.ToolCall{{ID: "native-count", Type: "function", Function: llm.ToolCallFunction{Name: "get_library_overview", Arguments: "{}"}}}}
+		case 3:
+			var prior, current, tools int
+			for _, m := range request.Messages {
+				if m.Role == "user" && m.Content == "Check the count" {
+					prior++
+				}
+				if m.Role == "user" && m.Content == "Continue that check" {
+					current++
+				}
+				if m.Role == "tool" && m.ToolCallID == "native-count" {
+					tools++
+				}
+			}
+			if prior != 1 || current != 1 || tools != 1 {
+				t.Errorf("previous=%d current=%d native tools=%d", prior, current, tools)
+			}
+			delta["content"] = "Continued."
+		case 4:
+			// 切换模型后从已发布历史恢复，不得把上一个提供方的原始工具回执重播出去。
+			var previous bool
+			for _, m := range request.Messages {
+				if m.Role == "tool" {
+					t.Error("stale provider tool history")
+				}
+				if m.Role == "assistant" && m.Content == "Continued." {
+					previous = true
+				}
+			}
+			if !previous {
+				t.Error("published conversation was lost on model change")
+			}
+			delta["content"] = "Restored."
+		}
+		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": delta}}})
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
+	}))
+	defer provider.Close()
+	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: provider.URL, Model: "fixture"}
+	id := ""
+	for _, question := range []string{"Check the count", "Continue that check", "After model change"} {
+		if question == "After model change" {
+			a.cfg.AIProvider.Model = "new-fixture"
+		}
+		var status string
+		err := a.StreamAIChat(context.Background(), contracts.AIChatRequest{SessionID: id, Messages: []contracts.AIChatMessage{{Role: "user", Content: question}}}, func(e contracts.AIChatSSEEvent) {
+			// 每轮用正常聊天入口及已发布的 Curated 会话 ID 续问。
+			id = e.SessionID
+			if e.Outcome != nil {
+				status = e.Outcome.Status
+			}
+		})
+		if err != nil || status != "completed" {
+			t.Fatalf("turn %s calls=%d outcome=%s err=%v", question, calls.Load(), status, err)
+		}
+	}
+	if calls.Load() != 4 {
+		t.Fatalf("model calls=%d", calls.Load())
+	}
+}

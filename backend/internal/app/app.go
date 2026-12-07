@@ -275,6 +275,7 @@ func (a *App) Close() {
 	if a == nil {
 		return
 	}
+	a.agentRT.engines.Close()
 	if a.subtitles != nil {
 		a.subtitles.Close()
 	}

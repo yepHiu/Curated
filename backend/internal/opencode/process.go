@@ -1,19 +1,17 @@
-// Package opencode runs the bundled CLI in a disposable directory for one chat turn.
+// Package opencode manages private OpenCode services for Curated chat sessions.
 package opencode
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	_ "embed"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -55,8 +53,8 @@ func binary() (string, error) {
 	return bundled, nil
 }
 
-// Run starts a private authenticated loopback bridge and joins both server and process on exit.
-func Run(ctx context.Context, question string, handler http.Handler) (string, error) {
+// Run 为本轮创建独立授权的回环接口，在原生会话就绪后投递一次用户请求。
+func (s *Session) Run(ctx context.Context, question string, handler http.Handler, progress func(string)) (string, error) {
 	path, err := binary()
 	if err != nil {
 		return "", err
@@ -64,17 +62,16 @@ func Run(ctx context.Context, question string, handler http.Handler) (string, er
 	if _, err = os.Stat(path); err != nil {
 		return "", errors.New("OpenCode 2.4.5 is missing from the Server installation")
 	}
-	home, err := os.MkdirTemp("", "curated-opencode-")
-	if err != nil {
-		return "", err
+	if s.home == "" {
+		s.home, err = os.MkdirTemp("", "curated-opencode-")
+		if err != nil {
+			return "", err
+		}
 	}
-	defer os.RemoveAll(home)
+	home := s.home
 	cfg := filepath.Join(home, "opencode.json")
-	if err = os.WriteFile(cfg, configuration, 0600); err != nil {
-		return "", err
-	}
 	work := filepath.Join(home, "work")
-	if err = os.Mkdir(work, 0700); err != nil {
+	if err = os.MkdirAll(work, 0700); err != nil {
 		return "", err
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -82,7 +79,10 @@ func Run(ctx context.Context, question string, handler http.Handler) (string, er
 		return "", err
 	}
 	var secret [32]byte
-	rand.Read(secret[:])
+	if _, err = rand.Read(secret[:]); err != nil {
+		listener.Close()
+		return "", err
+	}
 	token := hex.EncodeToString(secret[:])
 	addr := listener.Addr().String()
 	// Both endpoints exist only for this turn. Reject browser, rebinding and unauthenticated requests.
@@ -93,10 +93,9 @@ func Run(ctx context.Context, question string, handler http.Handler) (string, er
 		}
 		handler.ServeHTTP(w, r)
 	})}
-	processCtx, stop := context.WithCancel(ctx)
+
 	// Close the listener before waiting for handlers so no new turn work can enter.
 	defer func() {
-		stop()
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdown); err != nil {
@@ -104,7 +103,7 @@ func Run(ctx context.Context, question string, handler http.Handler) (string, er
 		}
 	}()
 	go srv.Serve(listener)
-	env := []string{"HOME=" + home, "USERPROFILE=" + home, "APPDATA=" + filepath.Join(home, "roaming"), "LOCALAPPDATA=" + filepath.Join(home, "local"), "OPENCODE_CONFIG=" + cfg, "CURATED_TURN_TOKEN=" + token, "CURATED_TURN_URL=http://" + addr}
+	env := []string{"HOME=" + home, "USERPROFILE=" + home, "APPDATA=" + filepath.Join(home, "roaming"), "LOCALAPPDATA=" + filepath.Join(home, "local"), "OPENCODE_CONFIG=" + cfg}
 	for _, name := range []string{"CONFIG", "DATA", "CACHE", "STATE"} {
 		env = append(env, "XDG_"+name+"_HOME="+filepath.Join(home, name))
 	}
@@ -113,50 +112,27 @@ func Run(ctx context.Context, question string, handler http.Handler) (string, er
 			env = append(env, name+"="+value)
 		}
 	}
-	cmd := exec.CommandContext(processCtx, path, "run", "--standalone", "--format", "json", "--title", "Curated")
-	cmd.Stdin = strings.NewReader(question)
-	cmd.Env = env
-	cmd.Dir = work
-	cmd.WaitDelay = 3 * time.Second
-	pipe, err := cmd.StdoutPipe()
-	if err != nil {
+	// 每轮轮换两个私有端点。常驻服务重载字面值，旧令牌和旧监听器随上一轮失效。
+	config := bytes.ReplaceAll(configuration, []byte("{env:CURATED_TURN_URL}"), []byte("http://"+addr))
+	config = bytes.ReplaceAll(config, []byte("{env:CURATED_TURN_TOKEN}"), []byte(token))
+	if err = os.WriteFile(cfg, config, 0600); err != nil {
 		return "", err
 	}
-	if err = cmd.Start(); err != nil {
-		return "", errors.New("OpenCode could not start")
-	}
-	var answer strings.Builder
-	finished := false
-	scan := bufio.NewScanner(pipe)
-	scan.Buffer(make([]byte, 8192), 4<<20)
-	for scan.Scan() {
-		var e struct {
-			Type string
-			Part struct{ Text, Reason string }
-		}
-		if json.Unmarshal(scan.Bytes(), &e) != nil || e.Type == "error" {
-			stop()
-			break
-		}
-		switch e.Type {
-		case "step_start":
-			answer.Reset()
-			finished = false
-		case "text":
-			if answer.Len()+len(e.Part.Text) > 256<<10 {
-				stop()
-			} else {
-				answer.WriteString(e.Part.Text)
-			}
-		case "step_finish":
-			finished = e.Part.Reason == "stop"
+	if s.process != nil {
+		resp, err := s.request(ctx, "POST", "/api/location/reload", nil)
+		if err == nil {
+			resp.Body.Close()
+		} else if ctx.Err() != nil {
+			return "", ctx.Err()
+		} else {
+			// 尚未投递用户消息，空闲服务退出时可从同一原生会话目录启动。
+			s.stopService()
 		}
 	}
-	if scan.Err() != nil {
-		stop()
+	if s.process == nil {
+		if err = s.startService(ctx, path, env); err != nil {
+			return "", err
+		}
 	}
-	if err = cmd.Wait(); err != nil || !finished || processCtx.Err() != nil {
-		return "", errors.New("OpenCode did not finish the chat turn")
-	}
-	return answer.String(), nil
+	return s.prompt(ctx, question, progress)
 }

@@ -28,6 +28,10 @@ type chatTurn struct {
 	emit                             Emitter
 	session, locale, sanitize, query string
 	history                          []llm.ChatMessage
+	nativeTurns                      int
+	pageContext                      string
+	publishedStates                  []string
+	intermediateText                 bool
 	budget                           ContextBudget
 	tools                            map[string]llm.ToolSpec
 	progress                         retrievalProgress
@@ -39,7 +43,7 @@ type chatTurn struct {
 
 // OpenCodeChat delegates model/tool sequencing to the upstream engine. The host alone
 // publishes verified output, issues previews and retains the user's real credentials.
-func OpenCodeChat(ctx context.Context, gw *core.Gateway, streamer llm.Streamer, session string, history []llm.ChatMessage, page *contracts.AIChatContext, sanitize, locale string, window int, emit Emitter) error {
+func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gateway, streamer llm.Streamer, session string, history []llm.ChatMessage, page *contracts.AIChatContext, sanitize, locale string, window int, emit Emitter) error {
 	refs := core.NewAnswerRefStore()
 	child, stop := context.WithCancel(core.WithAnswerRefs(ctx, refs))
 	defer stop()
@@ -56,8 +60,26 @@ func OpenCodeChat(ctx context.Context, gw *core.Gateway, streamer llm.Streamer, 
 	for i := len(history) - 1; i >= 0; i-- {
 		if history[i].Role == "user" {
 			t.query = history[i].Content
-			t.history = publishedHistoryWithBudget(history[:i+1], page, t.budget)
+			t.history = publishedHistoryWithBudget(history[:i+1], nil, t.budget)
 			t.history = t.history[:len(t.history)-1]
+			t.pageContext = prompts.PageContextPrompt(page)
+			if engine.Completed > 0 && len(t.history) != engine.Bootstrap+2*engine.Completed {
+				engine.Discard()
+				*engine = opencode.Session{}
+			}
+			if engine.Completed == 0 {
+				engine.Bootstrap = len(t.history)
+			}
+			t.nativeTurns = engine.Completed
+			for n := 0; n < t.nativeTurns; n++ {
+				text := t.history[engine.Bootstrap+n*2+1].Content
+				state := ""
+				if at := strings.LastIndex(text, "<historical_turn>"); at >= 0 && strings.HasSuffix(text, "</historical_turn>") {
+					state = text[at:]
+				}
+				t.publishedStates = append(t.publishedStates, state)
+			}
+			t.history = t.history[:engine.Bootstrap]
 			break
 		}
 	}
@@ -85,7 +107,14 @@ func OpenCodeChat(ctx context.Context, gw *core.Gateway, streamer llm.Streamer, 
 		mux.ServeHTTP(w, r)
 	})
 	emit(contracts.AIChatSSEEvent{Type: "answer_progress"})
-	answer, err := opencode.Run(child, t.query, handler)
+	answer, err := engine.Run(child, t.query, handler, func(phase string) {
+		// 原生步骤事件只发布状态；与模型和工具回调串行写入 SSE。
+		lock.Lock()
+		defer lock.Unlock()
+		if child.Err() == nil {
+			emit(contracts.AIChatSSEEvent{Type: "answer_progress", Name: phase})
+		}
+	})
 	lock.Lock()
 	defer lock.Unlock()
 	if t.done {
@@ -111,6 +140,8 @@ func OpenCodeChat(ctx context.Context, gw *core.Gateway, streamer llm.Streamer, 
 		t.finish("failed", "provider_empty", "The model returned no answer.", true)
 		return nil
 	}
+	engine.Completed++
+	engine.ResumeOK = !t.intermediateText && ctx.Err() == nil
 	t.text(answer)
 	t.complete(false)
 	return nil
@@ -184,6 +215,7 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 	// 保留引擎生成的系统指令、当前输入和工具记录，补充用户实际可见的上下文。
 	messages := make([]llm.ChatMessage, 0, len(request.Messages)+len(t.history)+1)
 	seeded := false
+	userIndex := 0
 	for _, m := range request.Messages {
 		if !seeded && m.Role == "system" {
 			// 固定版把主机平台与临时绝对路径放在此块；保留其余执行指令。
@@ -200,6 +232,15 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 			messages = append(messages, t.history...)
 			seeded = true
 		}
+		if m.Role == "user" {
+			if userIndex > 0 && userIndex <= len(t.publishedStates) && t.publishedStates[userIndex-1] != "" {
+				messages = append(messages, llm.ChatMessage{Role: "assistant", Content: t.publishedStates[userIndex-1]})
+			}
+			if userIndex == t.nativeTurns && t.pageContext != "" {
+				messages = append(messages, llm.ChatMessage{Role: "system", Content: t.pageContext})
+			}
+			userIndex++
+		}
 		for i := range m.ToolCalls {
 			m.ToolCalls[i].Function.Name = strings.TrimPrefix(m.ToolCalls[i].Name(), "curated_")
 		}
@@ -208,13 +249,13 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		}
 		messages = append(messages, m)
 	}
+	if !seeded {
+		http.Error(w, "missing turn", 400)
+		return
+	}
 	if estimatedRequestBytes(messages, specs) > t.budget.Input {
 		t.finish("partial", "context_input_too_large", "The model context limit was reached.", false)
 		http.Error(w, "turn too large", 413)
-		return
-	}
-	if !seeded {
-		http.Error(w, "missing turn", 400)
 		return
 	}
 	ctx, cancel := context.WithTimeout(t.ctx, 2*time.Minute)
@@ -234,6 +275,9 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Error(w, "provider unavailable", 502)
 		return
+	}
+	if len(turn.ToolCalls) > 0 && strings.TrimSpace(turn.Content) != "" {
+		t.intermediateText = true
 	}
 	// A terminal evidence submission must stand alone before any sibling tool executes.
 	for _, call := range turn.ToolCalls {

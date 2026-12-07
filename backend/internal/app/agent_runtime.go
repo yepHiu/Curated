@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -20,10 +22,12 @@ import (
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
 	"curated-backend/internal/mcp"
+	"curated-backend/internal/opencode"
 	"curated-backend/internal/storage"
 )
 
 type agentRuntime struct {
+	engines    opencode.Sessions
 	runsMu     sync.Mutex
 	activeRuns map[string]context.CancelFunc
 	chatGates  map[string]*aiChatGate
@@ -232,9 +236,29 @@ func (a *App) StreamAIChat(ctx context.Context, req contracts.AIChatRequest, emi
 		}
 	}
 	page := a.projectAIChatContext(ctx, req.Context)
-	runErr := run.OpenCodeChat(ctx, a.ensureAgentGateway(), streamer, session.ID, history, page, a.aiProjection(cfg.BaseURL), req.Locale, cfg.ContextWindow, wrapped)
+	// 历史摘要、显示回执、模型、隐私或媒体权限变化都使旧引擎状态失效。
+	policy := a.AIGovernanceSettings()
+	comics, photos := a.ComicLibraryEnabled(), a.PhotoLibraryEnabled()
+	stamp := func(messages []llm.ChatMessage) [32]byte {
+		// 只保存摘要，凭据不写入子进程目录或日志。
+		data, _ := json.Marshal([]any{session.ID, cfg, req.Locale, policy, comics, photos, messages})
+		return sha256.Sum256(data)
+	}
+	prior := history
+	if len(prior) > 0 {
+		prior = prior[:len(prior)-1]
+	}
+	engine := a.agentRT.engines.Take(session.ID, stamp(prior))
+	runErr := run.OpenCodeChat(ctx, engine, a.ensureAgentGateway(), streamer, session.ID, history, page, a.aiProjection(cfg.BaseURL), req.Locale, cfg.ContextWindow, wrapped)
 	if err := a.persistAIChatTurn(ctx, session.ID, assistant.String(), events); err != nil {
+		engine.Discard()
 		return errors.Join(runErr, err)
+	}
+	if runErr == nil && engine.ResumeOK && a.store != nil {
+		projection := projectTurnHistory(contracts.AIChatStoredMessageDTO{Role: "assistant", Content: assistant.String(), Events: events})
+		a.agentRT.engines.Keep(session.ID, engine, stamp(append(history, llm.ChatMessage{Role: "assistant", Content: projection})))
+	} else {
+		engine.Discard()
 	}
 	return runErr
 }
@@ -362,6 +386,12 @@ func (a *App) DeleteAIChatSession(ctx context.Context, id string) error {
 	if a.store == nil {
 		return sql.ErrNoRows
 	}
+	release, err := a.acquireAIChat(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer release()
+	a.agentRT.engines.Forget(id)
 	return a.store.DeleteAIChatSession(ctx, id)
 }
 
