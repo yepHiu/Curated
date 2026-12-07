@@ -20,3 +20,5 @@
 `ThirdParty_NOTICES.txt` 保留版本、许可标识、核对来源和原始全文，随 `dist` 本地打包。独立的字体与项目许可文件仍提供各自的入口。
 
 2026-11-24 更新：Curated 自有代码由 MIT 改为 GPL-3.0-only；根目录与应用内许可证采用 GNU 官方 GPL v3 完整正文，包元数据、三语关于页、README 和分发说明同步更新。第三方组件与字体许可不变。离线资源与关于页现有测试共 8 项通过。
+
+2026-12-07 增加 Server 聊天组件 OpenCode 2.4.5（MIT）。关于页提供本地许可全文，精选第三方声明保留上游署名，Windows Server 安装器与 ZIP 的 `third_party/opencode/LICENSE.txt` 复用同一份原文。[上游许可](https://github.com/anomalyco/opencode/blob/891bb1ba27226896e237752663fa4d9e5067ed1d/LICENSE)

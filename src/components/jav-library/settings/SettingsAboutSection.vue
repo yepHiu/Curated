@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { formatAboutBackendVersion } from "@/lib/about-version"
+import openCodeLicenseUrl from "@/assets/licenses/OpenCode_LICENSE.txt?url&no-inline"
 import curatedLicenseUrl from "@/assets/licenses/Curated_LICENSE.txt?url&no-inline"
 import harmonySansLicenseUrl from "@/assets/fonts/HarmonyOS_Sans_SC_LICENSE.txt?url&no-inline"
 import notoSansLicenseUrl from "@/assets/fonts/NotoSans_LICENSE.txt?url"
@@ -76,6 +77,7 @@ const thirdPartyGroups = computed<Array<{
   {
     titleKey: "settings.aboutThirdPartyBackend",
     items: [
+      { name: "OpenCode 2.4.5", license: "MIT", url: openCodeLicenseUrl },
       { name: "GORM", license: "MIT" },
       { name: "go-sqlite", license: "BSD-3-Clause" },
       { name: "fsnotify", license: "BSD-3-Clause" },
