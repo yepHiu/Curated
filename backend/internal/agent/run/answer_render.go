@@ -3,6 +3,7 @@ package run
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"curated-backend/internal/agent/core"
@@ -89,14 +90,28 @@ func renderAnswer(answer *core.AnswerSubmission, locale string) (string, []contr
 				displayed[key] = value
 			}
 		}
-		for _, key := range append(append([]string{}, item.Fields...), item.ReasonFacts...) {
+		reasonFacts := item.ReasonFacts
+		if answer.SingleRecommendation && len(reasonFacts) == 0 {
+			// Prefer a recorded selection detail to an invented preference match.
+			for _, key := range []string{"tags", "actors", "runtimeMinutes", "studio", "year"} {
+				if _, ok := ref.Fields[key]; ok {
+					reasonFacts = []string{key}
+					break
+				}
+			}
+		}
+		for _, key := range append(append([]string{}, item.Fields...), reasonFacts...) {
 			if seen[key] {
 				continue
 			}
 			seen[key] = true
 			v := ref.Fields[key]
 			displayed[key] = v
-			fmt.Fprintf(&text, "   - %s：%s\n", factLabel(locale, key), escapeAnswerValue(v))
+			label := factLabel(locale, key)
+			if answer.SingleRecommendation && slices.Contains(reasonFacts, key) {
+				label = answerCopy(locale, "Reason for this pick · ", "推荐依据 · ", "おすすめの理由 · ") + label
+			}
+			fmt.Fprintf(&text, "   - %s：%s\n", label, escapeAnswerValue(v))
 		}
 		text.WriteString("\n")
 		// Only local reads produce actionable local cards; provider rows retain

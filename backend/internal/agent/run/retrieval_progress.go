@@ -14,11 +14,28 @@ import (
 // erase an independent failure or an unread page of another filtered query.
 type retrievalProgress struct {
 	failures map[[32]byte]bool
-	pages    map[[32]byte][32]byte
+	pages    map[[32]byte]unreadPage
+}
+
+type unreadPage struct {
+	next                      [32]byte
+	additionalMovieCandidates bool
+}
+
+func (p *retrievalProgress) incomplete(singleRecommendation bool) bool {
+	if len(p.failures) > 0 {
+		return true
+	}
+	for _, page := range p.pages {
+		if !singleRecommendation || !page.additionalMovieCandidates {
+			return true
+		}
+	}
+	return false
 }
 
 func newRetrievalProgress() retrievalProgress {
-	return retrievalProgress{failures: make(map[[32]byte]bool), pages: make(map[[32]byte][32]byte)}
+	return retrievalProgress{failures: make(map[[32]byte]bool), pages: make(map[[32]byte]unreadPage)}
 }
 
 func readKey(name string, args []byte) [32]byte {
@@ -33,8 +50,8 @@ func (p *retrievalProgress) observe(name string, args json.RawMessage, def core.
 	}
 	delete(p.failures, key)
 	delete(p.pages, key)
-	for previous, next := range p.pages {
-		if next == key {
+	for previous, page := range p.pages {
+		if page.next == key {
 			delete(p.pages, previous)
 		}
 	}
@@ -44,20 +61,25 @@ func (p *retrievalProgress) observe(name string, args json.RawMessage, def core.
 	// A byte-truncated record or an unknown cursor stays incomplete until the
 	// same call succeeds in full. Offset and opaque-cursor tools advertise
 	// their continuation argument in the registry.
-	next := key
+	p.pages[key] = unreadPage{next: key}
 	var fields map[string]any
-	if result.NextCursor != "" && json.Unmarshal(args, &fields) == nil && fields != nil {
-		if _, ok := def.ParamsSchema.Properties["cursor"]; ok {
-			fields["cursor"] = result.NextCursor
-		} else if _, ok := def.ParamsSchema.Properties["offset"]; ok {
-			if offset, err := strconv.Atoi(result.NextCursor); err == nil {
-				fields["offset"] = offset
-			}
-		}
-		encoded, _ := json.Marshal(fields)
-		next = readKey(name, encoded)
+	if result.NextCursor == "" || json.Unmarshal(args, &fields) != nil || fields == nil {
+		return
 	}
-	p.pages[key] = next
+	if _, ok := def.ParamsSchema.Properties["cursor"]; ok {
+		fields["cursor"] = result.NextCursor
+	} else if _, ok := def.ParamsSchema.Properties["offset"]; ok {
+		offset, err := strconv.Atoi(result.NextCursor)
+		if err != nil {
+			return
+		}
+		fields["offset"] = offset
+	} else {
+		return
+	}
+	encoded, _ := json.Marshal(fields)
+	next := readKey(name, encoded)
+	p.pages[key] = unreadPage{next: next, additionalMovieCandidates: next != key && (name == "search_movies" || name == core.SearchProviderTitlesName)}
 }
 
 // Compare complete model-requested batches, after all sibling tool results

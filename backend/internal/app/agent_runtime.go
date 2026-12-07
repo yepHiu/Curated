@@ -186,7 +186,10 @@ func (a *App) StreamAIChat(ctx context.Context, req contracts.AIChatRequest, emi
 		ev.Seq = streamSeq
 		if ev.Outcome != nil {
 			observation.row.Status = ev.Outcome.Status
-			if ev.Outcome.ReasonCode == "answer_rejected" {
+			if ev.Outcome.Status == "completed" {
+				// Recovered tool errors remain in the audit, not on the completed run.
+				observation.row.ErrorCode = ""
+			} else if ev.Outcome.ReasonCode == "answer_rejected" {
 				observation.row.ErrorCode = "answer_rejected"
 			}
 		}

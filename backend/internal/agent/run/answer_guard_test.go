@@ -98,7 +98,7 @@ func TestStructuredAnswerPublishesServerFactsAndSnapshot(t *testing.T) {
 					cards = event.Movies
 				}
 			}
-			if !strings.Contains(text, "TEST-101") || !strings.Contains(text, "85") || !strings.Contains(text, "Recorded actor") || len(cards) != 1 || cards[0].Title != "Recorded title" {
+			if !strings.Contains(text, "TEST-101") || !strings.Contains(text, "推荐依据 · 片长（分钟）：85") || !strings.Contains(text, "Recorded actor") || len(cards) != 1 || cards[0].Title != "Recorded title" {
 				t.Fatal(text, cards)
 			}
 		})

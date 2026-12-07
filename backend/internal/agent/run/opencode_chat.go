@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +63,10 @@ func OpenCodeChat(ctx context.Context, gw *core.Gateway, streamer llm.Streamer, 
 	}
 	refs.SetQuery(t.query)
 	defs := gw.Registry().ListByPermission(map[string]bool{core.PermissionRead: true, core.PermissionWritePreview: true})
+	if core.IsSingleMovieRequest(t.query) {
+		// Publish a standalone pick once, through the verified terminal submission.
+		defs = slices.DeleteFunc(defs, func(d core.ToolDefinition) bool { return d.Name == core.PresentMoviesName })
+	}
 	for _, d := range defs {
 		t.tools[d.Name] = llm.ToolSpec{Name: d.Name, Description: d.Description, Parameters: d.ParamsSchema.JSONSchemaMap()}
 	}
@@ -107,7 +112,7 @@ func OpenCodeChat(ctx context.Context, gw *core.Gateway, streamer llm.Streamer, 
 		return nil
 	}
 	t.text(answer)
-	t.complete()
+	t.complete(false)
 	return nil
 }
 
@@ -125,9 +130,9 @@ func (t *chatTurn) rejectAnswer() {
 }
 
 // complete preserves partial retrieval and ambiguity outcomes for history and follow-ups.
-func (t *chatTurn) complete() {
+func (t *chatTurn) complete(singleRecommendation bool) {
 	status := "completed"
-	if len(t.progress.failures)+len(t.progress.pages) > 0 {
+	if t.progress.incomplete(singleRecommendation) {
 		status = "partial"
 	}
 	if t.needsInput {
@@ -353,7 +358,7 @@ func (t *chatTurn) invoke(name string, args json.RawMessage) core.Result {
 		if result.Answer.Query != "" {
 			t.needsInput = true
 		}
-		t.complete()
+		t.complete(result.Answer.SingleRecommendation)
 		return result
 	}
 	if result.ConfirmToken != "" {

@@ -116,3 +116,25 @@ func TestLoopClearsOnlyRecoveredFailuresAndPages(t *testing.T) {
 		})
 	}
 }
+
+func TestSingleRecommendationStillRequiresSuccessfulReads(t *testing.T) {
+	search := core.ToolDefinition{ParamsSchema: objectSchema(map[string]core.Schema{"offset": {Type: "integer"}})}
+	for _, tc := range []struct {
+		name, tool string
+		result     core.Result
+	}{
+		{"failed search", "search_movies", core.Result{OK: false}},
+		{"incomplete record", "get_movie_detail", core.Result{OK: true, Truncated: true}},
+		{"unrelated page", "list_actors", core.Result{OK: true, Truncated: true, NextCursor: "2"}},
+		{"unknown continuation", "search_movies", core.Result{OK: true, Truncated: true, NextCursor: "?"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newRetrievalProgress()
+			p.observe("search_movies", []byte(`{}`), search, core.Result{OK: true, Truncated: true, NextCursor: "2"})
+			p.observe(tc.tool, []byte(`{"offset":4}`), search, tc.result)
+			if !p.incomplete(true) {
+				t.Fatal("incomplete read was ignored")
+			}
+		})
+	}
+}
