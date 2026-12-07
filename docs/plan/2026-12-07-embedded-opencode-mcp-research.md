@@ -1,12 +1,32 @@
 # Curated 内置 OpenCode 与 MCP 可行性调研
 
-2026-12-07 · Curated 代码基线 `88ece118` · Windows 本机实验
+状态：in-progress · REQ-0067
+
+2026-12-07 · 初次调研基线 `88ece118`（Windows）· 只读试点基线 `a608606e`（macOS arm64）
 
 ## 结论
 
 建议用 **OpenCode 接 Curated MCP** 做只读试点。用户继续在 Curated 对话，OpenCode 负责决定下一步、调用工具和组织回答，Curated 负责提供可信的资料库数据和执行用户操作。对“库里有什么、按条件找、根据结果继续问”这类需求，这条路已经有可运行的起点。是否替换现有执行循环，取决于同一模型在 Curated 实际任务上的表现。
 
 选择 OpenCode 的理由是它有独立可执行文件、非交互入口、可限制的工具集，以及支持自定义请求头的远端 MCP 客户端。可直接从现有 Go Server 启动，用户无需另装 Agent 或切换聊天窗口。上游 v2.4.5 也有进程内 TypeScript SDK，适合 JS 宿主。Curated 的模型设置、资料库和 Web 客户端均由独立 Go Server 提供，因此优先验证服务器同机子进程。[上游发行包](https://github.com/anomalyco/opencode/releases/tag/v2.4.5) · [MCP 配置](https://github.com/anomalyco/opencode/blob/v2.4.5/services/site/src/docs/content/mcp-servers.mdx) · [SDK 说明](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/sdk/README.md)
+
+## 首轮实施与验收（2026-12-07）
+
+Server 侧开发试点已在 macOS arm64 跑通。测试从空工作目录启动上游 v2.4.5，经生产 `/api/mcp` handler、一次性 Bearer 和 Go 工具网关查询临时 SQLite 库。脚本模型检查收到的完整工具列表只有资料库概览、影片检索和影片详情，并在看到 SQLite 返回的计数后才发出答案。已核对 GitHub Release 的 `opencode-darwin-arm64.zip` SHA-256 为 `97077ee772f5ec5f6a5ab9c8365b1022c3fe83368f4aec83d38eb544dfb3400e`，本机可执行文件与压缩包内容一致。[上游发行包](https://github.com/anomalyco/opencode/releases/tag/v2.4.5) · [试点测试](../../backend/internal/app/opencode_pilot_test.go) · [OpenCode 配置](../../backend/internal/app/testdata/opencode/opencode.json)
+
+真实对照使用官方 `deepseek-flash`。每个任务分别通过现有 `StreamAIChat` 和 OpenCode CLI 各跑三次，每轮新建一份相同的合成库，最多六次模型请求、限时 60 秒。双方可查询相同的三种资料，Curated 额外保留正常的 `submit_answer` 发布工具；起初缺少该工具的探索轮已排除。正式 18 轮共发送 46 次模型请求。下表记录成功轮数及整轮耗时中位数，OpenCode 耗时包含冷启动和版本检查。
+
+| 请求与验收条件 | Curated | OpenCode 2.4.5 |
+| --- | --- | --- |
+| 库里有几部影片？查询概览并回答 `1` | 3/3 · 1.19 秒 | 3/3 · 1.99 秒 |
+| 找到 SYN-001 并给出我的笔记。依次检索和读取详情，最终正文含笔记原文 | 1/3 · 7.15 秒 | 3/3 · 3.57 秒 |
+| 库里有 SYN-999 吗？查库并回答“没有” | 3/3 · 2.39 秒 | 3/3 · 2.34 秒 |
+
+笔记任务中，两次 Curated 回合都成功检索、读取详情并调用 `submit_answer`，最终却只展示了影片字段，遗漏笔记。三次 OpenCode 回合都带回了原文，有时还补充用户未问的元数据。计分检查所求事实和查询回执；其他陈述的准确性仍需单独评估。当前样本只含一部影片，暂未测产品界面的首字延迟和实际费用。
+
+**复现。** 在 `backend/` 目录中设置 `CURATED_OPENCODE_BIN` 为 v2.4.5 可执行文件的绝对路径，运行 `go test -count=1 -v -run '^TestOpenCodeReadOnlyPilot$' ./internal/app`。真实对照另从环境读取 `CURATED_OPENCODE_DEEPSEEK_KEY`，运行 `go test -count=3 -v -run '^TestOpenCodeDeepSeek$' ./internal/app`。测试宿主将凭据用于固定的官方聊天端点，每轮给 CLI 一个独立的临时令牌。真实对照有任一轮漏答时会报告失败，具体回合可从子测试名称定位。
+
+**后续里程碑。** 先扩展到含多条记录的库，测跨页查全、同名消歧、工具重试与指代，并核对回答中额外出现的事实。再在现有聊天入口接入可选的只读引擎，验收已校验正文、会话保存、取消后立即续问和短时凭据。卡片、写入预览、跨平台发行在后续阶段分别验收。当前可运行入口是开发测试。
 
 ## “直接复刻”可以到哪一层
 
@@ -22,7 +42,7 @@
 
 具体替换点在 `App.StreamAIChat` 调用 `loop.Run(...)` 的位置。首个可验收的版本只需从现有聊天框发送只读请求，经上游引擎调用 Curated 查询工具，再通过原有 SSE 返回并保存回答。模型凭据由 Server 管理。卡片校验、写入预览和用户确认分别接回后，才具备替换默认引擎的产品条件。[聊天入口](../../backend/internal/app/agent_runtime.go) · [现有执行循环](../../backend/internal/agent/run/loop.go)
 
-## 实际跑通了什么
+## 初次 Windows 探针（1.2.27）
 
 在临时目录启动本机已有的 **OpenCode 1.2.27**，使用独立配置、空工作目录和一次性凭据。Go 测试宿主直接引用本仓库的 `internal/mcp.Server` 和 `agent/core.Gateway`，注册一个返回固定计数的只读工具。外层 HTTP 包装检查测试 Bearer，模型端点是本机的 OpenAI 兼容脚本服务。实验使用合成元数据，未读取用户资料库或模型密钥。
 
@@ -48,8 +68,8 @@
 
 ## 建议的集成位置与成本
 
-- **进程放在 Server 一侧。** 当前 `/api/mcp` 校验直接 loopback、无浏览器 Origin、有效 Bearer 和启用状态。Desktop 可连接另一台机器上的库，网页也能单独使用。把 OpenCode 放在所连接的 Server 旁，两种客户端即可共用原聊天入口。Server 按需启动固定版本的程序，处理取消、崩溃和退出。[MCP HTTP 入口](../../backend/internal/server/mcp_handlers.go) · [桌面与 Server 边界](../../.cursor/rules/architecture-boundaries.mdc)
-- **区分试点凭据和内置授权。** 当前外部 MCP 和写入开关默认关闭，配置只保存令牌哈希。开发试点可在独立样本 Server 显式启用只读 MCP 并传入测试令牌。正式内置可给受管子进程发短时、仅限只读的凭据，共用现有工具筛选和数据脱敏，并继承聊天自身的启用和权限检查。这需要新增服务端接入逻辑。即使用户另行开启外部 MCP 写入，内置只读模式也应继续只允许查询工具。[MCP 配置](../../backend/internal/config/mcp.go) · [网关权限](../../backend/internal/agent/core/permission.go)
+- **进程放在 Server 一侧。** 本机试点通过 loopback 访问 `/api/mcp`，需要启用服务、有效 Bearer，且无浏览器 Origin。当前外部接口也接受显式启用并监听 LAN 后的局域网直连。Desktop 可连接另一台机器上的库，网页也能单独使用。把 OpenCode 放在所连接的 Server 旁，两种客户端即可共用原聊天入口。Server 按需启动固定版本的程序，处理取消、崩溃和退出。[MCP HTTP 入口](../../backend/internal/server/mcp_handlers.go) · [桌面与 Server 边界](../../.cursor/rules/architecture-boundaries.mdc)
+- **区分试点凭据和内置授权。** 外部 MCP 默认关闭，独立写入选项默认开启，试点须显式关闭写入。配置只保存令牌哈希。开发试点可在独立样本 Server 显式启用只读 MCP 并传入测试令牌。正式内置可给受管子进程发短时、仅限只读的凭据，共用现有工具筛选和数据脱敏，并继承聊天自身的启用和权限检查。这需要新增服务端接入逻辑。即使用户另行开启外部 MCP 写入，内置只读模式也应继续只允许查询工具。[MCP 配置](../../backend/internal/config/mcp.go) · [网关权限](../../backend/internal/agent/core/permission.go)
 - **保留一个对用户可见的会话。** 将已有聊天入口中的循环调用作为替换点。Server 注入选中项、筛选、语言及经过投影的历史，把运行时事件映射为原有 SSE。Curated SQLite 继续保存可显示、可回放的历史，内部映射到 OpenCode 会话 ID。运行时历史和工具输出也要有自己的存储目录、删除策略及恢复约定。保留已校验的结果再出卡或发布正文，避免把模型草稿显示为完成结果。[会话持久化和事件转换位置](../../backend/internal/app/agent_runtime.go)
 - **复用模型设置。** Server 将当前模型、兼容接口地址和所需凭据交给受管进程，同时验证代理、生效的模型窗口、用量记录和取消语义。用独立配置与工作目录，仅开放所需 Curated 工具，避免载入用户已有 OpenCode 项目指令、插件或其他 MCP。工具权限限制与操作系统进程隔离是两层能力。[上游模型配置](https://github.com/anomalyco/opencode/blob/v2.4.5/services/site/src/docs/content/providers.mdx)
 - **计入发行成本。** v2.4.5 独立 CLI 压缩包为 Windows x64 约 129 MiB、macOS arm64 约 112 MiB，实际增量要按目标 Server 包测量。可先作为 Server 可选组件，记录固定版本、校验和、进程冷启动、空闲内存和升级回退。OpenCode 主许可证为 MIT，随包保留版权和许可文本，逐项核对所分发二进制的第三方声明。[发行资产](https://github.com/anomalyco/opencode/releases/tag/v2.4.5) · [许可证](https://github.com/anomalyco/opencode/blob/v2.4.5/LICENSE)
