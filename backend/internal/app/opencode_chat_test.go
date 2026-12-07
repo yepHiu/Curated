@@ -314,3 +314,36 @@ func TestOpenCodeProgressBeforePublishedAnswer(t *testing.T) {
 		t.Fatalf("progress=%t text=%q err=%v", seen, text.String(), err)
 	}
 }
+
+// TestOpenCodeProviderRetry 验证临时失败由原生引擎重试，界面能收到实际发生的重试事件。
+func TestOpenCodeProviderRetry(t *testing.T) {
+	a := governanceTestApp(t)
+	defer a.agentRT.engines.Close()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 模拟短暂的 503，下一次模型调用成功。
+		if calls.Add(1) == 1 {
+			http.Error(w, "temporarily busy", 503)
+			return
+		}
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Recovered.\"}}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: server.URL, Model: "fixture"}
+	retried := false
+	status := ""
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	err := a.StreamAIChat(ctx, contracts.AIChatRequest{Messages: []contracts.AIChatMessage{{Role: "user", Content: "Hi"}}}, func(e contracts.AIChatSSEEvent) {
+		// 服务端不得伪造重试进度或将暂时失败作为最终结果落库。
+		if e.Type == "answer_progress" && e.Name == "retrying" {
+			retried = true
+		}
+		if e.Outcome != nil {
+			status = e.Outcome.Status
+		}
+	})
+	if err != nil || !retried || status != "completed" || calls.Load() != 2 {
+		t.Fatalf("retry=%t status=%s calls=%d err=%v", retried, status, calls.Load(), err)
+	}
+}

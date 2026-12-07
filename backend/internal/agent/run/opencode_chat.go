@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -31,6 +32,7 @@ type chatTurn struct {
 	nativeTurns                      int
 	pageContext                      string
 	publishedStates                  []string
+	providerRetry                    error
 	intermediateText                 bool
 	budget                           ContextBudget
 	tools                            map[string]llm.ToolSpec
@@ -136,6 +138,11 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		return nil
 	}
 	if err != nil {
+		if t.providerRetry != nil {
+			reason, code := providerFailureReason(t.providerRetry)
+			t.finish("failed", code, reason, true)
+			return fmt.Errorf("%s", reason)
+		}
 		t.finish("failed", "opencode_unavailable", err.Error(), true)
 		return err
 	}
@@ -242,6 +249,7 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 					lines[i] = "Instructions from: Curated"
 				}
 			}
+			m.Content = strings.Join(lines, "\n")
 		}
 		if !seeded && m.Role == "user" {
 			messages = append(messages, t.history...)
@@ -249,7 +257,6 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		}
 		if m.Role == "user" {
 			if userIndex > 0 && userIndex <= len(t.publishedStates) && t.publishedStates[userIndex-1] != "" {
-			m.Content = strings.Join(lines, "\n")
 				messages = append(messages, llm.ChatMessage{Role: "assistant", Content: t.publishedStates[userIndex-1]})
 			}
 			if userIndex == t.nativeTurns && t.pageContext != "" {
@@ -295,6 +302,15 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	if err != nil {
+		// 首次临时 HTTP 失败保留为引擎可观察的失败步骤，重试由 OpenCode 调度。
+		var status *llm.HTTPError
+		if t.providerRetry == nil && !streamed && ctx.Err() == nil && errors.As(err, &status) && (status.Status == 429 || status.Status >= 500 && status.Status <= 599) {
+			t.providerRetry = err
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status.Status)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": "Model provider temporarily unavailable"}})
+			return
+		}
 		if t.ctx.Err() == nil {
 			reason, code := providerFailureReason(err)
 			t.failure = fmt.Errorf("%s", reason)
@@ -305,6 +321,7 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	t.providerRetry = nil
 	if len(turn.ToolCalls) > 0 && strings.TrimSpace(turn.Content) != "" {
 		t.intermediateText = true
 	}
