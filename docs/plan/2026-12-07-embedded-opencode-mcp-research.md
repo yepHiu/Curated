@@ -4,7 +4,13 @@
 
 2026-12-07 · 初次调研基线 `88ece118`（Windows）· 只读试点基线 `a608606e`（macOS arm64）
 
-## 结论
+## 当前决策和实现（2026-12-07）
+
+用户已选定 OpenCode 作为 Server 聊天引擎。`App.StreamAIChat` 通过专用回环接口连接固定版本 CLI，向模型提供现有 Curated 角色消息、历史和工具契约。子进程只持有本轮凭据，Go 继续执行网关权限、内容发布、卡片投影及人类确认。旧循环仅作为测试基线编译。下文“可选引擎”和同模型比较记录了决策前的试点。
+
+Windows x64 Server 构建从固定版本下载并校验 baseline CLI，安装器和 ZIP 共用相同内容；发布构建从 Server 安装目录解析程序。已在 macOS arm64 验证真实 CLI、聊天历史追问、取消、待确认写入和确认后的持久化；正式聊天入口经 DeepSeek 完成三种合成库请求，每种连续三轮通过。Windows x64 Go 交叉构建与 Windows 引擎资产校验通过，安装器实机验收和嵌入二进制的第三方声明复核待完成。开发操作见 [Server 聊天](../guide.md#opencode-server-chat)。
+
+## 试点阶段结论
 
 建议用 **OpenCode 接 Curated MCP** 做只读试点。用户继续在 Curated 对话，OpenCode 负责决定下一步、调用工具和组织回答，Curated 负责提供可信的资料库数据和执行用户操作。对“库里有什么、按条件找、根据结果继续问”这类需求，这条路已经有可运行的起点。是否替换现有执行循环，取决于同一模型在 Curated 实际任务上的表现。
 
@@ -27,6 +33,20 @@ Server 侧开发试点已在 macOS arm64 跑通。测试从空工作目录启动
 **复现。** 在 `backend/` 目录中设置 `CURATED_OPENCODE_BIN` 为 v2.4.5 可执行文件的绝对路径，运行 `go test -count=1 -v -run '^TestOpenCodeReadOnlyPilot$' ./internal/app`。真实对照另从环境读取 `CURATED_OPENCODE_DEEPSEEK_KEY`，运行 `go test -count=3 -v -run '^TestOpenCodeDeepSeek$' ./internal/app`。测试宿主将凭据用于固定的官方聊天端点，每轮给 CLI 一个独立的临时令牌。真实对照有任一轮漏答时会报告失败，具体回合可从子测试名称定位。
 
 **后续里程碑。** 先扩展到含多条记录的库，测跨页查全、同名消歧、工具重试与指代，并核对回答中额外出现的事实。再在现有聊天入口接入可选的只读引擎，验收已校验正文、会话保存、取消后立即续问和短时凭据。卡片、写入预览、跨平台发行在后续阶段分别验收。当前可运行入口是开发测试。
+
+## Server 多平台分发（拟议）
+
+OpenCode 跟随存放资料库、执行查询的 **Server 主机**。例如 macOS Desktop 连接 Windows Server 时，Windows 包携带 `opencode.exe`；Mac 和网页继续通过已有聊天接口使用该 Server。同一台 Server 服务多个客户端时只安装一份引擎。现行发布脚本要求 Windows x64 Server 的 EXE 和 ZIP；macOS arm64 的 DMG 和 ZIP 属于 Desktop。[当前发布矩阵](../../scripts/release/component_cd.py) · [OpenCode v2.4.5 平台资产](https://github.com/anomalyco/opencode/releases/tag/v2.4.5)
+
+| Server 目标 | 当前证据 | 建议交付顺序与验收 |
+| --- | --- | --- |
+| Windows x64 | Curated 已有正式安装器和 ZIP；固定版上游提供常规和 baseline CLI | 首批目标。按现有 Server 支持的 CPU 选择并验证一个兼容构建。安装器和 ZIP 使用同一份引擎与许可证，在无全局 OpenCode 的干净 Windows 上从安装目录启动，测试只读查询、升级时退出进程和 ZIP 解压后的启动 |
+| macOS arm64 | 固定版 CLI 已在开发环境跑通只读查询；当前 macOS 发布作业只产出 Desktop | 若推出独立 Server，补齐 Server 包、安装目录和数据目录、签名和公证策略，并在干净机器验证安装、启动、更新和卸载 |
+| Linux x64 / arm64 | 上游两种架构均提供常规和 musl CLI；当前发布矩阵尚无 Linux Server | 先选定支持的发行环境及 libc，再构建匹配的 Server 和引擎。若提供容器，分别验证两个架构的镜像、只读工具调用和持久数据卷 |
+
+**版本与回退。** 建议由发布流程维护每个目标的上游版本、资产名、SHA-256 和许可材料。构建时校验资产并放入 Server 安装目录，运行时从该目录用绝对路径启动。Server 更新一起替换配套引擎；新增目标时扩展更新清单及客户端的系统、架构匹配，验证旧 Windows 安装仍能选中原渠道。若引擎缺失、损坏或无法启动，Server 可继续提供资料库服务，并在聊天中提示修复引擎安装后重试。运行中的请求报告失败，避免自动重放产生重复调用。引擎回退保留 Curated 聊天历史；Server 整包降级还需验证数据库版本兼容。
+
+**首批交付边界。** 先完成现有聊天入口的只读适配，再用 Windows Server 配合远程桌面或网页做安装级验收。macOS 和 Linux 独立 Server 分别排期，发布前按实际平台产物核对内嵌依赖许可及随包声明。
 
 ## “直接复刻”可以到哪一层
 

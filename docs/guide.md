@@ -277,15 +277,21 @@ Explicit topic renaming is available through `PATCH /api/library/topics/{topicId
 
 Natural-language chat initiation, automatic incremental organization, detail-page recommendations, automatic bulk topic localization/merge and real-provider classification quality acceptance remain pending. See [implementation and limitations](plan/2026-08-19-agent-user-prd.md#11-2026-10-01-实施记录代码已落地真实模型质量待验收).
 
+### OpenCode Server chat
+
+The existing chat window uses OpenCode 2.4.5 on the connected Server. Windows x64 Server builds bundle the executable and MIT license under `third_party/opencode/`. Start the Server, configure the model and enable AI in Settings. Desktop and browser clients use the same chat endpoint. The configured model provider receives the question, projected history and relevant tool results, including a note when requested. The Server retains the provider credentials, proxy settings, usage reporting, library permissions and confirmation receipts.
+
+For a source build, run `python3 scripts/release/prepare_opencode.py macos-arm64` at the repository root, substituting `windows-x64`, `linux-x64` or `linux-arm64` for that host. Then start the development Server normally. Development also accepts `CURATED_OPENCODE_BIN` as an absolute path to the pinned CLI. Release builds load the executable next to the Server under `third_party/opencode/`. A missing engine produces a chat failure; repair the Server installation and retry. The external MCP switch is independent of built-in chat.
+
 ### Agent chat follow-ups
 
 In the same conversation, ask “How many pages does the second comic have?” after the Agent shows book cards. The Agent can use their display order to look up the selected record again. For a compound request such as “Show the movie and prepare a note saying weekend”, it can show the card and then open the write preview. A saved receipt tells a later turn which change you confirmed.
 
-If the same lookups keep returning the same evidence, the Agent gets a chance to change its approach, then reports the confirmed part if it still cannot progress. When a provider emits a DSML tool call as chat text, the Agent requests a structured call once. The chat reports an execution failure if the required call never arrives.
+OpenCode decides the next lookup. The Server tracks failed reads, pagination and the configured per-turn tool limit. When a provider emits a DSML tool call as chat text, the Agent requests a structured call once. The chat reports an execution failure if the required call never arrives.
 
 ### Agent prompt caching
 
-Chat keeps base system rules and admitted history before the current page context and latest question, so navigation does not change the earlier shared prefix. Page projection and working-context compaction still preserve the current selection. Polish, title/synopsis translation and insights send source text/JSON once in a separate user message. Versions are `agent-system-v10` / `agent-actions-v3`. Rebuild and restart the Server to use the changes.
+Chat keeps base system rules and admitted history before the current page context and latest question, so navigation does not change the earlier shared prefix. Page projection and working-context compaction still preserve the current selection. Polish, title/synopsis translation and insights send source text/JSON once in a separate user message. Versions are `agent-system-v11` / `agent-actions-v3`. Rebuild and restart the Server to use the changes.
 
 DeepSeek enables caching automatically. Valid reported cache counts produce Server Info logs named `AI prompt cache usage` with `promptTokens`, `promptCacheHitTokens` and, when reported, `promptCacheMissTokens`, plus run/model/version identifiers. Unknown counts are not zero, and cached tokens are not added to total usage again. Cache counts are currently logs only; the existing AI report still shows total measured usage. Divide summed hits by summed input tokens of calls with reported hits. Cold requests, eviction, compaction and model/toolset changes can reduce reuse. Code checks alone do not establish a real hit-rate improvement. See [implementation and observation limits](plan/2026-10-07-agent-prompt-cache-optimization.md) and [DeepSeek documentation](https://api-docs.deepseek.com/guides/kv_cache).
 

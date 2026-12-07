@@ -1,5 +1,9 @@
 # Agent 构建 / 编译 / 测试范式（Curated）
 
+## Go 聊天集成测试（2026-12-07）
+
+首次在仓库根运行 `python3 scripts/release/prepare_opencode.py <target>` 为源码构建和 `go test ./...` 准备固定版本 CLI。目标支持 `windows-x64`、`macos-arm64`、`linux-x64`、`linux-arm64`，也可设置 `CURATED_OPENCODE_BIN` 为已校验 v2.4.5 CLI 的绝对路径。正式聊天入口测试使用临时资料库和本机脚本模型，不需要付费凭据。真实模型回归需显式设置试点变量，见 [Server 聊天说明](../guide.md#opencode-server-chat)。
+
 ## Code Atlas 内部分析工具（2026-10-18）
 
 仓库根目录运行 `pnpm code:atlas:check`，执行独立 Vue 类型检查及扫描器、服务、完整文件依赖图模型的 Node 测试；`pnpm code:atlas:build` 构建内部页面到 `.workspace/code-atlas-dist/`。`pnpm code:atlas:export` 更新离线快照；网络交互修改需同时验证动态页与导出的离线 HTML。此工具独立于产品前端，启动与画布操作见 guide “Code Atlas”。
