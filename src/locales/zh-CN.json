@@ -373,6 +373,8 @@
     "contextReady": "已整理对话记忆，原始聊天记录仍可查看",
     "contextLimited": "部分上下文未能完整保留；必要时请补充关键条件，仍可在此对话继续",
     "thinking": "思考中…",
+    "engineResponding": "模型正在响应…",
+    "engineRetrying": "正在重试模型请求…",
     "analyzingResults": "正在分析结果…",
     "processSteps": "查看 {count} 个步骤",
     "answerEvidenceHint": "作品事实取自本轮查询的 {count} 条记录。",

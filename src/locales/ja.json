@@ -369,6 +369,8 @@
     "contextReady": "会話の記憶を整理しました。元の履歴は引き続き確認できます。",
     "contextLimited": "一部の文脈を保持できませんでした。必要に応じて重要な条件を補足し、この会話を続けられます。",
     "thinking": "考え中…",
+    "engineResponding": "モデルが応答中…",
+    "engineRetrying": "モデルへのリクエストを再試行中…",
     "analyzingResults": "結果を分析中…",
     "processSteps": "{count} 件の手順を表示",
     "answerEvidenceHint": "作品情報は今回取得した {count} 件の記録に基づきます。",

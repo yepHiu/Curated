@@ -55,7 +55,20 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 	defer gw.ResetSourceURLs(scope)
 	page = core.MoviePageContext(page)
 	seedTurnEntities(gw, scope, page)
-	t := &chatTurn{ctx: child, stop: stop, gateway: gw, streamer: streamer, refs: refs, emit: emit, session: session, locale: locale, sanitize: sanitize, budget: BudgetForContext(window), progress: newRetrievalProgress(), tools: map[string]llm.ToolSpec{}}
+	// 原生事件流和工具网关并发回调，保证 UI 事件有序且终态之后不会再发布。
+	var eventMu sync.Mutex
+	closed := false
+	publish := func(event contracts.AIChatSSEEvent) {
+		// 锁只覆盖单个事件，不占用模型请求和工具调用的网关锁。
+		eventMu.Lock()
+		defer eventMu.Unlock()
+		if closed {
+			return
+		}
+		closed = event.Type == "message_done"
+		emit(event)
+	}
+	t := &chatTurn{ctx: child, stop: stop, gateway: gw, streamer: streamer, refs: refs, emit: publish, session: session, locale: locale, sanitize: sanitize, budget: BudgetForContext(window), progress: newRetrievalProgress(), tools: map[string]llm.ToolSpec{}}
 
 	for i := len(history) - 1; i >= 0; i-- {
 		if history[i].Role == "user" {
@@ -106,13 +119,11 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		}
 		mux.ServeHTTP(w, r)
 	})
-	emit(contracts.AIChatSSEEvent{Type: "answer_progress"})
+	publish(contracts.AIChatSSEEvent{Type: "answer_progress"})
 	answer, err := engine.Run(child, t.query, handler, func(phase string) {
-		// 原生步骤事件只发布状态；与模型和工具回调串行写入 SSE。
-		lock.Lock()
-		defer lock.Unlock()
+		// 仅发布引擎报告的进度，不把思考文本或草稿发给界面。
 		if child.Err() == nil {
-			emit(contracts.AIChatSSEEvent{Type: "answer_progress", Name: phase})
+			publish(contracts.AIChatSSEEvent{Type: "answer_progress", Name: phase})
 		}
 	})
 	lock.Lock()
@@ -266,14 +277,27 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 	if limit := t.gateway.StepLimit(); limit > 0 && t.steps == limit-1 {
 		input.Messages = append(input.Messages, llm.ChatMessage{Role: "system", Content: prompts.LastToolStepPrompt()})
 	}
-	turn, err := t.streamer.StreamTurn(ctx, input, nil)
+	w.Header().Set("Content-Type", "text/event-stream")
+	streamed := false
+	turn, err := t.streamer.StreamTurn(ctx, input, func(text string) {
+		// 草稿分块只流向本机引擎，最终正文走原有发布校验。
+		if text == "" || ctx.Err() != nil {
+			return
+		}
+		streamed = true
+		if err := writeModelChunk(w, map[string]any{"role": "assistant", "content": text}, nil); err != nil {
+			cancel()
+		}
+	})
 	if err != nil {
 		if t.ctx.Err() == nil {
 			reason, code := providerFailureReason(err)
 			t.failure = fmt.Errorf("%s", reason)
 			t.finish("failed", code, reason, true)
 		}
-		http.Error(w, "provider unavailable", 502)
+		if !streamed {
+			http.Error(w, "provider unavailable", 502)
+		}
 		return
 	}
 	if len(turn.ToolCalls) > 0 && strings.TrimSpace(turn.Content) != "" {
@@ -287,7 +311,10 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	delta := map[string]any{"role": "assistant", "content": turn.Content}
+	delta := map[string]any{"role": "assistant"}
+	if !streamed {
+		delta["content"] = turn.Content
+	}
 	reason := "stop"
 	if len(turn.ToolCalls) > 0 {
 		calls := make([]any, 0, len(turn.ToolCalls))
@@ -301,12 +328,27 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 		delta["tool_calls"] = calls
 		reason = "tool_calls"
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	for _, choice := range []any{map[string]any{"index": 0, "delta": delta, "finish_reason": nil}, map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": reason}} {
-		b, _ := json.Marshal(map[string]any{"id": "curated", "object": "chat.completion.chunk", "created": time.Now().Unix(), "model": "chat", "choices": []any{choice}})
-		fmt.Fprintf(w, "data: %s\n\n", b)
+	if !streamed || len(turn.ToolCalls) > 0 {
+		if err := writeModelChunk(w, delta, nil); err != nil {
+			return
+		}
 	}
-	fmt.Fprint(w, "data: [DONE]\n\n")
+	if err := writeModelChunk(w, map[string]any{}, reason); err == nil {
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}
+}
+
+// writeModelChunk 将一个 OpenAI 兼容分块即时交给私有引擎。
+func writeModelChunk(w http.ResponseWriter, delta map[string]any, finish any) error {
+	choice := map[string]any{"index": 0, "delta": delta, "finish_reason": finish}
+	b, err := json.Marshal(map[string]any{"id": "curated", "object": "chat.completion.chunk", "created": time.Now().Unix(), "model": "chat", "choices": []any{choice}})
+	if err != nil {
+		return err
+	}
+	if _, err = fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
+		return err
+	}
+	return http.NewResponseController(w).Flush()
 }
 
 // invoke executes only the private chat registry's read and preview tools. Only the UI

@@ -22,6 +22,8 @@ const headline = computed(() => {
     if (contextPhase === "compacting") return t("agentWindow.contextMemory")
     const running = [...tools].reverse().find((tool) => tool.pending)
     if (running) return t("agentWindow.toolRunningNamed", { name: t(agentToolI18nKey(running.name)) })
+    if (props.entry.enginePhase === "retrying") return t("agentWindow.engineRetrying")
+    if (props.entry.enginePhase === "generating") return t("agentWindow.engineResponding")
     return t(tools.length ? "agentWindow.analyzingResults" : "agentWindow.thinking")
   }
   if (tools.length) return t("agentWindow.processSteps", tools.length)

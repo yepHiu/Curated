@@ -369,6 +369,8 @@
     "contextReady": "Conversation memory updated. Original messages remain available.",
     "contextLimited": "Some context could not be retained. Restate key constraints if needed; you can continue here.",
     "thinking": "Thinking…",
+    "engineResponding": "Model responding…",
+    "engineRetrying": "Retrying the model request…",
     "analyzingResults": "Analyzing results…",
     "processSteps": "View {count} step | View {count} steps",
     "answerEvidenceHint": "Movie facts come from {count} records retrieved for this answer.",

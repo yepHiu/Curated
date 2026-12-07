@@ -503,6 +503,10 @@ async function send(selected?: AIEntityCandidateDTO) {
           if (seq !== streamSeq || controller.signal.aborted) return
           persistSessionId(id)
         },
+        /** 以本轮原生事件驱动等待状态，仅接受当前流上的更新。 */
+        onAnswerProgress(phase) {
+          if (seq === streamSeq && !controller.signal.aborted && process.active) process.enginePhase = phase
+        },
         onThinking(delta) {
           if (seq !== streamSeq || controller.signal.aborted) return
           if (!delta) return
@@ -535,6 +539,7 @@ async function send(selected?: AIEntityCandidateDTO) {
         },
         onToolStart(event) {
           if (seq !== streamSeq || controller.signal.aborted) return
+          process.enginePhase = undefined
           if (!isAgentProcessTool(event.name)) return
           process.tools.push({
             toolCallId: event.toolCallId,

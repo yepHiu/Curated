@@ -15,6 +15,7 @@ export type AgentChatEntry =
       kind: "process"
       thinking: string
       active: boolean
+      enginePhase?: "generating" | "retrying"
       contextPhase?: import("@/api/types").AIContextStatusDTO["phase"]
       tools: AgentProcessTool[]
       open: boolean

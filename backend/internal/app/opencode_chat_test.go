@@ -273,3 +273,44 @@ func TestOpenCodeResumesNativeToolHistory(t *testing.T) {
 		t.Fatalf("model calls=%d", calls.Load())
 	}
 }
+
+// TestOpenCodeProgressBeforePublishedAnswer 用延迟结束的模型验证原生进度先于发布，且分块正文只出现一次。
+func TestOpenCodeProgressBeforePublishedAnswer(t *testing.T) {
+	a := governanceTestApp(t)
+	defer a.agentRT.engines.Close()
+	progress := make(chan struct{})
+	var seen bool
+	var text strings.Builder
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 模型在产生第一个分块后等待界面收到真实引擎进度，避免依赖速度或固定 sleep。
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hello \"}}]}\n\n")
+		w.(http.Flusher).Flush()
+		select {
+		case <-progress:
+		case <-time.After(5 * time.Second):
+			t.Error("first token never reached native progress subscribers")
+		case <-r.Context().Done():
+			return
+		}
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"there\"}}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer provider.Close()
+	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: provider.URL, Model: "fixture"}
+	err := a.StreamAIChat(context.Background(), contracts.AIChatRequest{Messages: []contracts.AIChatMessage{{Role: "user", Content: "hello"}}}, func(e contracts.AIChatSSEEvent) {
+		// 进度不含模型文本；只有最终校验通过才应发布正文。
+		if e.Type == "answer_progress" && e.Name == "generating" && !seen {
+			seen = true
+			if e.Delta != "" || text.Len() != 0 {
+				t.Error("draft visible before completion")
+			}
+			close(progress)
+		}
+		if e.Type == "text_delta" {
+			text.WriteString(e.Delta)
+		}
+	})
+	if err != nil || !seen || text.String() != "Hello there" {
+		t.Fatalf("progress=%t text=%q err=%v", seen, text.String(), err)
+	}
+}

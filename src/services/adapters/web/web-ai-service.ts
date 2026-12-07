@@ -129,7 +129,7 @@ async function consumeChat(input: AIChatStreamRequest, handlers: AIChatStreamHan
         if (payload.delta) handlers.onDelta(payload.delta)
         break
       case "answer_progress":
-        handlers.onAnswerProgress?.()
+        handlers.onAnswerProgress?.(payload.name === "generating" || payload.name === "retrying" ? payload.name : undefined)
         break
       case "tool_call_started":
         handlers.onToolStart?.({
