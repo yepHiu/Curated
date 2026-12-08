@@ -20,11 +20,14 @@ defineProps<{
   errorMessage: string
   wide?: boolean
   hasOlder?: boolean
+  loadingSession?: boolean
+  historyFailed?: boolean
   loadingOlder?: boolean
   historyDisabled?: boolean
 }>()
 
 const emit = defineEmits<{
+  retryHistory: []
   loadOlder: []
   close: []
   openMovie: [movieId: string]
@@ -87,8 +90,17 @@ defineExpose({
     <Button v-if="hasOlder" variant="ghost" size="sm" :disabled="loadingOlder || historyDisabled" data-agent-load-older @click="emit('loadOlder')">
       {{ t(loadingOlder ? 'agentWindow.historyLoading' : 'agentWindow.historyOlder') }}
     </Button>
+    <p v-if="loadingSession" class="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status">
+      <Loader2 class="size-4 motion-safe:animate-spin" aria-hidden="true" />{{ t('agentWindow.sessionLoading') }}
+    </p>
+    <div v-else-if="historyFailed" class="flex flex-col items-center gap-2 py-8 text-sm">
+      <p role="status">{{ t('agentWindow.sessionLoadFailed') }}</p>
+      <Button variant="outline" size="sm" class="min-h-11 rounded-full md:min-h-8" data-agent-reload-session @click="emit('retryHistory')">
+        {{ t('agentWindow.reloadSession') }}
+      </Button>
+    </div>
     <p
-      v-if="entries.length === 0 && !providerUnconfigured && !errorMessage"
+      v-else-if="entries.length === 0 && !providerUnconfigured && !errorMessage"
       class="px-1 py-10 text-center text-sm text-muted-foreground"
     >
       {{ t("agentWindow.emptyHint") }}

@@ -51,6 +51,7 @@ const mentions = ref<AgentMention[]>([])
 const omittedContext = ref<string[]>([])
 const streaming = ref(false)
 const loadingSession = ref(false)
+const historyFailure = ref<"list" | "session" | null>(null)
 const loadingOlder = ref(false)
 const historyCursor = ref("")
 let storedHistory: AIChatStoredMessageDTO[] = []
@@ -113,7 +114,7 @@ onBeforeUnmount(() => {
 
 watch(open, async (isOpen) => {
   if (isOpen) {
-    await refreshSessions()
+    await refreshSessions(true)
     await nextTick()
     composerRef.value?.focus()
     return
@@ -180,17 +181,25 @@ async function loadOlder() {
   }
 }
 
-async function refreshSessions() {
+async function refreshSessions(restore = false) {
   const loadSeq = sessionLoadSeq
+  const initialLoad = restore && !entries.value.length && !loadingSession.value
+  if (initialLoad) {
+    loadingSession.value = true
+    historyFailure.value = null
+  }
   try {
     const rows = await aiService.listSessions()
     if (loadSeq !== sessionLoadSeq) return
     sessions.value = rows
   } catch {
     if (loadSeq !== sessionLoadSeq) return
-    sessions.value = []
+    if (initialLoad) historyFailure.value = "list"
+    return
+  } finally {
+    if (initialLoad && loadSeq === sessionLoadSeq) loadingSession.value = false
   }
-  if (loadingSession.value) return
+  if (!restore || loadingSession.value) return
   const remembered = sessionId.value || localStorage.getItem(SESSION_STORAGE_KEY) || ""
   if (remembered && sessions.value.some((item) => item.id === remembered)) {
     if (sessionId.value !== remembered || entries.value.length === 0) {
@@ -208,6 +217,7 @@ async function loadSession(id: string) {
   resetHistoryPage()
   const loadSeq = ++sessionLoadSeq
   loadingSession.value = true
+  historyFailure.value = null
   persistSessionId(id)
   entries.value = []
   errorMessage.value = ""
@@ -221,11 +231,16 @@ async function loadSession(id: string) {
     historyCursor.value = detail.nextCursor ?? ""
   } catch {
     if (loadSeq !== sessionLoadSeq) return
-    entries.value = []
+    historyFailure.value = "session"
   } finally {
     if (loadSeq === sessionLoadSeq) loadingSession.value = false
   }
   void scrollListToEnd(true)
+}
+
+function retryHistory() {
+  if (historyFailure.value === "list") void refreshSessions(true)
+  if (historyFailure.value === "session") void loadSession(sessionId.value)
 }
 
 async function selectSession(id: string) {
@@ -239,6 +254,7 @@ async function startNewChat() {
   abandonStream()
   const loadSeq = ++sessionLoadSeq
   loadingSession.value = true
+  historyFailure.value = null
   persistSessionId("")
   entries.value = []
   try {
@@ -278,6 +294,7 @@ async function deleteChat(id: string) {
   sessions.value = sessions.value.filter((item) => item.id !== id)
   if (sessionId.value !== id) return
   persistSessionId("")
+  historyFailure.value = null
   entries.value = []
   if (sessions.value[0]) {
     await loadSession(sessions.value[0].id)
@@ -450,7 +467,7 @@ function abandonStream() {
 
 async function send(selected?: AIEntityCandidateDTO) {
   const content = draft.value.trim()
-  if (!content || streaming.value || loadingSession.value || loadingOlder.value) return
+  if (!content || streaming.value || loadingSession.value || loadingOlder.value || historyFailure.value) return
   draft.value = ""
   const activeMentions = mentions.value
   mentions.value = []
@@ -751,6 +768,9 @@ onBeforeUnmount(() => stopResizing?.())
           <AgentChatThread
             :has-older="Boolean(historyCursor)"
             :loading-older="loadingOlder"
+            :loading-session="loadingSession"
+            :history-failed="Boolean(historyFailure)"
+            @retry-history="retryHistory"
             :history-disabled="streaming || loadingSession"
             @load-older="loadOlder"
             ref="threadRef"
@@ -790,7 +810,7 @@ onBeforeUnmount(() => stopResizing?.())
               v-model="draft"
               v-model:mentions="mentions"
               :streaming="streaming"
-              :disabled="loadingSession || loadingOlder"
+              :disabled="loadingSession || loadingOlder || Boolean(historyFailure)"
               @send="send"
               @stop="stop"
             />

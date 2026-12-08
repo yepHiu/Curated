@@ -149,6 +149,28 @@ describe("AgentWindow", () => {
     expect(wrapper.find("[data-agent-window]").exists()).toBe(false)
   })
 
+  it.each(["list", "session"])("distinguishes %s history failures from empty conversations and retries", async (stage) => {
+    listSessionsMock.mockResolvedValue([{ id: "s", title: "Previous chat" }])
+    getSessionMock.mockResolvedValue({ messages: [{ id: "m", role: "user", content: "Earlier message" }] })
+    let fail!: (err: Error) => void
+    const pending = new Promise((_resolve, reject) => { fail = reject })
+    const request = stage === "list" ? listSessionsMock : getSessionMock
+    request.mockReturnValueOnce(pending)
+    const wrapper = mountWindow()
+    await flushPromises()
+    expect(wrapper.text()).toContain("agentWindow.sessionLoading")
+    expect(wrapper.text()).not.toContain("agentWindow.emptyHint")
+    fail(new Error("offline"))
+    await flushPromises()
+    expect(wrapper.text()).toContain("agentWindow.sessionLoadFailed")
+    expect(wrapper.text()).not.toContain("agentWindow.emptyHint")
+    await wrapper.get("[data-agent-reload-session]").trigger("click")
+    await flushPromises()
+    expect(wrapper.get('[data-agent-entry="user"]').text()).toBe("Earlier message")
+    expect(wrapper.find("[data-agent-reload-session]").exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it("streams an assistant reply for a sent message", async () => {
     streamChatMock.mockImplementation(
       async (
