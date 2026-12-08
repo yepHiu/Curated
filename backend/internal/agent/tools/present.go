@@ -36,7 +36,7 @@ func presentMovies(refs *core.MovieRefStore) core.ToolDefinition {
 	}, "items")
 	return core.ToolDefinition{
 		Name: core.PresentMoviesName,
-		Description: "Show up to 6 movie cards in the chat UI. Call this when recommending or pointing at specific titles. " +
+		Description: "Show up to 6 movie cards in the chat UI. Use for requested titles or examples. Movies read as evidence for a taste analysis do not need cards. " +
 			"movieId needs a local read from search_movies, get_movie_detail or get_watch_history in this request; page IDs and provider rows alone are insufficient. " +
 			"Never invent IDs. Off-library provider titles have no movieId. Prefer submit_answer to finish recommendations with server-rendered facts. reason is deprecated and is not displayed.",
 		ParamsSchema: schema,
