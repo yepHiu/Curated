@@ -844,9 +844,11 @@ describe("AgentWindow", () => {
     await flushPromises()
 
     expect(wrapper.find("[data-agent-entity-resolution]").text()).toContain("agentWindow.resolutionAmbiguous")
+    await wrapper.get("[data-agent-window-input]").setValue("A separate follow-up")
     await wrapper.find('[data-agent-entity-candidate="m2"]').trigger("click")
     await flushPromises()
     expect(calls).toBe(2)
+    expect(wrapper.get<HTMLTextAreaElement>("[data-agent-window-input]").element.value).toBe("A separate follow-up")
     expect(wrapper.text()).toContain("已按你选择的影片继续")
   })
 

@@ -478,15 +478,19 @@ function editFailedQuestion() {
 }
 
 async function send(selected?: AIEntityCandidateDTO) {
-  const content = draft.value.trim()
+  const content = selected
+    ? `选择「${selected.kind === "movie" ? selected.title || selected.code : selected.actorName}」，请继续处理我刚才的请求。`
+    : draft.value.trim()
   if (!content || streaming.value || loadingSession.value || loadingOlder.value || historyFailure.value) return
   retryDraft.value = null
-  draft.value = ""
-  const activeMentions = mentions.value
-  mentions.value = []
+  const activeMentions = selected ? [] : mentions.value
   const omitted = omittedContext.value
   const activeContext = chatContextFrom(content, activeMentions, omitted, selected)
-  omittedContext.value = []
+  if (!selected) {
+    draft.value = ""
+    mentions.value = []
+    omittedContext.value = []
+  }
   entries.value.push({ id: nextEntryId("user"), kind: "user", content })
 
   // The server owns session history. Sending it again eventually exceeds the
@@ -691,7 +695,6 @@ function selectEntity(entryId: string, candidate: AIEntityCandidateDTO) {
   const entry = entries.value.find((item) => item.id === entryId)
   if (!entry || entry.kind !== "resolution" || entry.selected) return
   entry.selected = true
-  draft.value = `选择「${candidate.kind === "movie" ? candidate.title || candidate.code : candidate.actorName}」，请继续处理我刚才的请求。`
   void send(candidate)
 }
 
