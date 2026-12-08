@@ -57,7 +57,7 @@ let storedHistory: AIChatStoredMessageDTO[] = []
 let historyEntryIds = new Set<string>()
 const providerUnconfigured = ref(false)
 const errorMessage = ref("")
-const threadRef = ref<{ scrollToEnd: () => void; captureAnchor?: () => (() => void) } | null>(null)
+const threadRef = ref<{ scrollToEnd: (force?: boolean) => void; captureAnchor?: () => (() => void) } | null>(null)
 const composerRef = ref<{ focus: () => void; mentionOpen?: boolean; closeMentions?: () => void } | null>(null)
 
 let abortController: AbortController | null = null
@@ -126,9 +126,9 @@ function close() {
   closeWindow()
 }
 
-async function scrollListToEnd() {
+async function scrollListToEnd(force = false) {
   await nextTick()
-  threadRef.value?.scrollToEnd()
+  threadRef.value?.scrollToEnd(force)
 }
 
 function persistSessionId(id: string) {
@@ -225,7 +225,7 @@ async function loadSession(id: string) {
   } finally {
     if (loadSeq === sessionLoadSeq) loadingSession.value = false
   }
-  void scrollListToEnd()
+  void scrollListToEnd(true)
 }
 
 async function selectSession(id: string) {
@@ -487,7 +487,7 @@ async function send(selected?: AIEntityCandidateDTO) {
   controller.signal.addEventListener("abort", finishActivity, { once: true })
   abortController = controller
   const seq = ++streamSeq
-  void scrollListToEnd()
+  void scrollListToEnd(true)
 
   try {
     await aiService.streamChat(

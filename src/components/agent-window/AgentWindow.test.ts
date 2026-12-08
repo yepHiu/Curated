@@ -786,6 +786,35 @@ describe("AgentWindow", () => {
     expect(wrapper.find("[data-agent-chat-wide]").attributes("data-agent-chat-wide")).toBe("true")
   })
 
+  it("keeps the reading position across streamed updates until the user jumps back", async () => {
+    let callbacks!: AIChatStreamHandlers
+    let finish!: () => void
+    streamChatMock.mockImplementation((_input, handlers) => {
+      callbacks = handlers
+      return new Promise<void>(resolve => { finish = resolve })
+    })
+    const wrapper = mountWindow()
+    await flushPromises()
+    await wrapper.get("[data-agent-window-input]").setValue("Recommend a movie")
+    await wrapper.get("[data-agent-window-send]").trigger("click")
+    const list = wrapper.get("[data-agent-window-messages]")
+    const el = list.element as HTMLElement
+    Object.defineProperties(el, { clientHeight: { value: 200 }, scrollHeight: { value: 800 } })
+    el.scrollTop = 100
+    await list.trigger("scroll")
+    callbacks.onDelta("First recommendation")
+    await flushPromises()
+    expect(el.scrollTop).toBe(100)
+    expect(wrapper.find("[data-agent-jump-latest]").exists()).toBe(true)
+    finish()
+    await flushPromises()
+    expect(el.scrollTop).toBe(100)
+    await wrapper.get("[data-agent-jump-latest]").trigger("click")
+    expect(el.scrollTop).toBe(800)
+    expect(wrapper.find("[data-agent-jump-latest]").exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it("keeps the message scroller on the window edge instead of the content column", async () => {
     useAgentWindow().resizeTo(800)
     const wrapper = mountWindow()

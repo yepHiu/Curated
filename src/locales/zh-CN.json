@@ -365,6 +365,7 @@
     "toolFailed": "失败",
     "toolUnknown": "未记录完成结果",
     "historyOlder": "加载更早的消息",
+    "jumpLatest": "回到最新",
     "historyLoading": "正在加载…",
     "historyLoadFailed": "历史消息加载失败，请重试。",
     "contextInputTooLarge": "自动整理后，本次输入仍超出模型可处理的范围。请缩短本次请求并在此对话继续，已有聊天记录会保留。",

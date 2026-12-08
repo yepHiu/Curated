@@ -468,6 +468,7 @@
     "confirmArchived": "This historical preview cannot be applied again. Check the current data and generate a new preview if needed.",
     "toolUnknown": "No completion result recorded",
     "historyOlder": "Load earlier messages",
+    "jumpLatest": "Jump to latest",
     "historyLoading": "Loading…",
     "historyLoadFailed": "Could not load earlier messages. Please try again.",
     "mention": {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue"
-import { Loader2, Settings } from "lucide-vue-next"
+import { ArrowDown, Loader2, Settings } from "lucide-vue-next"
 import { RouterLink } from "vue-router"
 import { useI18n } from "vue-i18n"
 import { Button } from "@/components/ui/button"
@@ -37,24 +37,44 @@ const emit = defineEmits<{
 const listRef = ref<HTMLElement | null>(null)
 const { t } = useI18n()
 
+const following = ref(true)
+const hasNewBelow = ref(false)
+
+function trackScroll() {
+  const el = listRef.value
+  if (!el) return
+  following.value = el.scrollHeight - el.scrollTop - el.clientHeight <= 32
+  if (following.value) hasNewBelow.value = false
+}
+
+function scrollToEnd(force = false) {
+  const el = listRef.value
+  if (!el) return
+  if (!force && !following.value) {
+    hasNewBelow.value = true
+    return
+  }
+  el.scrollTop = el.scrollHeight
+  following.value = true
+  hasNewBelow.value = false
+}
+
 defineExpose({
+  scrollToEnd,
   captureAnchor() {
     const element = listRef.value
     const height = element?.scrollHeight ?? 0
     const top = element?.scrollTop ?? 0
     return () => { if (element) element.scrollTop = top + element.scrollHeight - height }
   },
-  scrollToEnd() {
-    if (listRef.value) {
-      listRef.value.scrollTop = listRef.value.scrollHeight
-    }
-  },
 })
 </script>
 
 <template>
+  <div class="relative flex min-h-0 flex-1 flex-col">
   <div
     ref="listRef"
+    @scroll.passive="trackScroll"
     class="agent-window-messages-scroller min-h-0 flex-1 overflow-y-auto overscroll-contain"
     data-agent-window-messages
     aria-live="polite"
@@ -151,6 +171,10 @@ defineExpose({
       {{ t("agentWindow.errorPrefix") }}{{ errorMessage }}
     </p>
     </div>
+  </div>
+  <Button v-if="entries.length && hasNewBelow" variant="secondary" size="sm" class="absolute bottom-2 left-1/2 min-h-11 -translate-x-1/2 rounded-full border shadow-sm md:min-h-8" data-agent-jump-latest @click="scrollToEnd(true)">
+    <ArrowDown class="size-4" aria-hidden="true" />{{ t('agentWindow.jumpLatest') }}
+  </Button>
   </div>
 </template>
 
