@@ -179,4 +179,4 @@ Server 支持系统代理、手动配置与不使用代理三种模式，作用�
 
 Copyright (c) 2026 yepHiu and Curated contributors. Curated is licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-only`). Third-party components retain their respective licenses.
 
-Server chat uses the bundled OpenCode engine for multi-step tools, follow-ups and live progress. [Source setup and model configuration](docs/guide.md#opencode-server-chat).
+Server chat and AI organization for movies, comics and photo books use the bundled OpenCode engine. [Source setup and model configuration](docs/guide.md#opencode-server-chat).

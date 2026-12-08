@@ -792,6 +792,8 @@ Built-in model instructions now use 15 independent `backend/internal/agent/promp
 
 ### AI organization coverage and correction (2026-10-03)
 
+`POST /api/ai/tag-organizations` runs selected tag, title and summary model steps through Server-managed OpenCode. The worker retains evidence checks, write authority, checkpoints and retries. Each batch or field gets a fresh native session. Engine failure reports `AI_ORGANIZATION_ENGINE_UNAVAILABLE` in Task Center.
+
 Migration 0062 persists per-movie successful/no-match analysis and backfills eligible history. Remaining scopes snapshot current source-aware status in the job transaction; empty scopes return 400 `AI_ORGANIZATION_NO_MOVIES`. Undo removes only the restored movie’s completion for that job, preserving newer analysis. New proposals normalize whitespace/duplicates and omit ambiguous aliases; invalid definitions/counts/reuse mappings get one correction then distinct `AI_ORGANIZATION_VOCABULARY_INVALID`, `AI_ORGANIZATION_VOCABULARY_LIMIT`, or `AI_ORGANIZATION_REUSE_INVALID`. Prompt versions: vocabulary v5, reuse v2. No new configuration keys. See guide → AI user tags and homepage topics.
 
 ### AI per-movie skip policy (2026-10-03)
@@ -859,7 +861,7 @@ On Server startup, interrupted running subtitle records are requeued before the 
 ### Book metadata AI (2026-10-17)
 
 - `GET/PATCH /api/ai/settings`: `writePerMinute` accepts 1–1,000,000, default 10,000 globally; existing explicit values persist. The settings UI and gateway fallback use the same default.
-- `POST /api/ai/book-organizations`: local-only task submission, `{kind: comic|photo, bookIds: [1–600 IDs], locale, requestId}`. Existing organization worker generates durable proposals without writing library metadata.
+- `POST /api/ai/book-organizations`: local-only task submission, `{kind: comic|photo, bookIds: [1–600 IDs], locale, requestId}`. The organization worker uses a private OpenCode session per book to generate a durable proposal for review.
 - `GET /api/ai/book-organizations/{jobId}/items?limit=25&offset=0`: persisted original values, metadata, evidence, status and revision; never invokes a model.
 - `POST /api/ai/book-organizations/{jobId}/{cancel|retry}`: local-only lifecycle controls; retry skips applied/discarded/ready items.
 - `POST /api/ai/book-organizations/{jobId}/review`: local-only `{bookId,revision,decision:apply|discard}`. Reissues a gateway ticket from the saved proposal, checks source/version and applies metadata, receipt and item state in one transaction. No model call or dependence on an old ticket.

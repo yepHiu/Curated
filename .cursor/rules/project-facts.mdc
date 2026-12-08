@@ -5,6 +5,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-09 OpenCode AI 整理
+
+影片题材归纳、复用、分类及整理中的标题和简介翻译，漫画与写真资料识别均使用 Server 管理的 OpenCode 2.4.5。一个后台任务复用一个临时进程，各批次、翻译字段与书籍分别开会话，书籍校验纠正仅在本书会话续问。Go 核对当前输入、来源证据和写权限，保存检查点、书籍审核与影片撤销。启动方式见[操作手册](../../docs/guide.md#opencode-for-movie-comic-and-photo-organization)。
+
 ## 2026-12-08 Agent 多步执行
 
 当前 Server 聊天在专属 OpenCode 2.4.5 v2 服务中续问（`agent-opencode-v5`）。普通闲聊、偏好讨论与纠正可直接接话。口味分析默认用文字说明观察、依据和局限；用户索要例片时才展示记录。影片推荐和比较可在已核实的卡片前附上结合用户偏好的判断。引擎读取原生工作区指令并推进工具步骤。Go 仅在校验后发布正文，界面消费原生首个分块和重试状态。空闲服务保留五分钟，最多四个，每轮独立回环 MCP，使用聊天权限，写入走现有确认回执。Windows x64 Server 打包固定校验和的 CLI 与 MIT 许可；开发机准备命令见 guide 的 OpenCode Server chat。模型历史保留已展示卡片的顺序、可重新读取的 ID 和确认回执状态。Go 记录失败与未完成分页，并验证提交的答案引用。用户启用步数上限时，最后一步也可生成写入预览。详见[实施与复现记录](../../docs/plan/2026-09-09-agent-early-completion-analysis.md)。

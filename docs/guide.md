@@ -277,6 +277,12 @@ Explicit topic renaming is available through `PATCH /api/library/topics/{topicId
 
 Natural-language chat initiation, automatic incremental organization, detail-page recommendations, automatic bulk topic localization/merge and real-provider classification quality acceptance remain pending. See [implementation and limitations](plan/2026-08-19-agent-user-prd.md#11-2026-10-01-实施记录代码已落地真实模型质量待验收).
 
+### OpenCode for movie, comic and photo organization
+
+On a connected Server, select movies and choose **AI organize** to classify tags or translate the selected titles and summaries. For comics and photo books, choose **AI metadata** on the selected books, then review the proposals in Task Center and apply or discard them. These actions use the same Server installation of OpenCode 2.4.5 and the configured AI provider as chat. Source builds need the CLI preparation described below. Restart the rebuilt Server to activate the change.
+
+Each background job reuses a private engine process. Each movie batch, translation field and book starts a fresh conversation. If a book proposal fails validation, OpenCode receives one correction in that book’s conversation. Curated checks source evidence, saves progress and applies authorized changes. If Task Center reports an OpenCode engine error, check the installation on the Server and retry the task. Browser Mock mode continues to simulate organization locally.
+
 ### OpenCode Server chat
 
 The existing chat window uses OpenCode 2.4.5 on the connected Server. Windows x64 Server builds bundle the executable and MIT license under `third_party/opencode/`. Start the Server, configure the model and enable AI in Settings. Desktop and browser clients use the same chat endpoint. A chat with a completed text answer can keep its private engine warm for five minutes. The Server keeps up to four idle engines. After cancellation, a confirmation preview, a structured answer submission, an engine expiry or a model change, the next turn restores the published transcript, card order and receipts. The configured model provider receives the question, projected history and relevant tool results, including a note when requested. The Server retains the provider credentials, proxy settings, usage reporting, library permissions and confirmation receipts.
