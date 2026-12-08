@@ -1,4 +1,4 @@
-// Package opencode manages private OpenCode services for Curated chat sessions.
+// Package opencode manages private OpenCode services for Curated chat and organization sessions.
 package opencode
 
 import (
@@ -53,6 +53,17 @@ func binary() (string, error) {
 	return bundled, nil
 }
 
+// RunOrganization isolates each new input. A correction may continue the current
+// item in the sequential job’s native session.
+func (s *Session) RunOrganization(ctx context.Context, question, instructions string, correction bool, handler http.Handler) (string, error) {
+	if !correction {
+		s.id = ""
+	} else if s.id == "" {
+		return "", errors.New("missing organization session for correction")
+	}
+	return s.Run(ctx, question, instructions, handler, func(string) {})
+}
+
 // Run 为本轮创建独立授权的回环接口，在原生会话就绪后投递一次用户请求。
 func (s *Session) Run(ctx context.Context, question, instructions string, handler http.Handler, progress func(string)) (string, error) {
 	path, err := binary()
@@ -75,7 +86,7 @@ func (s *Session) Run(ctx context.Context, question, instructions string, handle
 		return "", err
 	}
 	// 指令作为 OpenCode 原生工作区资源载入，不在模型代理里重写引擎提示。
-	if s.process == nil {
+	if s.process == nil || s.id == "" {
 		if err = os.WriteFile(filepath.Join(work, "AGENTS.md"), []byte(instructions), 0600); err != nil {
 			return "", err
 		}

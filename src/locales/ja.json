@@ -2655,6 +2655,7 @@
       "AI_ORGANIZATION_REUSE_INVALID": "自動修正後も既存題材の対応関係が不正です。完了した分析は保存されています。再試行できます。",
       "AI_ORGANIZATION_VOCABULARY_CONFLICT": "題材名または別名が競合しています。完了した分析は保存されています。",
       "AI_ORGANIZATION_INVALID_EVIDENCE": "作品・題材・根拠の検証に失敗しました。このバッチは未反映です。",
+      "AI_ORGANIZATION_ENGINE_UNAVAILABLE": "OpenCode で整理を実行できませんでした。接続先サーバーの OpenCode のインストールを確認して再試行してください。",
       "AI_ORGANIZATION_PROVIDER_FAILED": "モデルへの接続に失敗しました。AI設定を確認して再試行してください。",
       "AI_CONTEXT_TOO_LARGE": "資料がモデル容量を超えています。容量を調整するか対象を減らしてください。",
       "AI_SETTINGS_CHANGED": "整理中にAI設定が変更されました。再試行してください。",

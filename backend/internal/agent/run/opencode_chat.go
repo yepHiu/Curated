@@ -240,20 +240,7 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 	userIndex := 0
 	for _, m := range request.Messages {
 		if !seeded && m.Role == "system" {
-			// 固定版把主机平台与临时绝对路径放在此块；保留其余执行指令。
-			before, rest, found := strings.Cut(m.Content, "<env>")
-			if found {
-				_, after, _ := strings.Cut(rest, "</env>")
-				m.Content = strings.TrimSpace(before + after)
-			}
-			// 固定版为工作区说明添加绝对文件名；仅隐藏来源路径，保留说明正文。
-			lines := strings.Split(m.Content, "\n")
-			for i, line := range lines {
-				if strings.HasPrefix(line, "Instructions from: ") {
-					lines[i] = "Instructions from: Curated"
-				}
-			}
-			m.Content = strings.Join(lines, "\n")
+			m.Content = cleanEngineInstructions(m.Content)
 		}
 		if !seeded && m.Role == "user" {
 			messages = append(messages, t.history...)
@@ -366,6 +353,23 @@ func (t *chatTurn) model(w http.ResponseWriter, r *http.Request) {
 	if err := writeModelChunk(w, map[string]any{}, reason); err == nil {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}
+}
+
+func cleanEngineInstructions(content string) string {
+	// 固定版把主机平台与临时绝对路径放在此块；保留其余执行指令。
+	before, rest, found := strings.Cut(content, "<env>")
+	if found {
+		_, after, _ := strings.Cut(rest, "</env>")
+		content = strings.TrimSpace(before + after)
+	}
+	// 固定版为工作区说明添加绝对文件名；仅隐藏来源路径，保留说明正文。
+	lines := strings.Split(content, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "Instructions from: ") {
+			lines[i] = "Instructions from: Curated"
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // writeModelChunk 将一个 OpenAI 兼容分块即时交给私有引擎。

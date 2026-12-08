@@ -10,6 +10,7 @@ import (
 
 	"curated-backend/internal/agent/core"
 	"curated-backend/internal/agent/prompts"
+	"curated-backend/internal/agent/run"
 	"curated-backend/internal/agent/tools"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
@@ -70,6 +71,13 @@ func (a *App) runBookMetadataAction(ctx context.Context, completer commentComple
 				return contracts.AIActionPreviewDTO{}, ctx.Err()
 			}
 			code := "BOOK_METADATA_PROVIDER_FAILED"
+			if errors.Is(err, run.ErrOrganizationEngine) {
+				return contracts.AIActionPreviewDTO{}, &core.ToolError{Code: "AI_ORGANIZATION_ENGINE_UNAVAILABLE", Message: "Check the Server OpenCode installation and retry"}
+			}
+			var toolErr *core.ToolError
+			if errors.As(err, &toolErr) {
+				return contracts.AIActionPreviewDTO{}, toolErr
+			}
 			if errors.Is(err, llm.ErrOutputTruncated) {
 				code = "BOOK_METADATA_TRUNCATED"
 			}

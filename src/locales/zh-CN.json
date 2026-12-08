@@ -2655,6 +2655,7 @@
       "AI_ORGANIZATION_REUSE_INVALID": "AI 未能正确对应已有题材，自动纠正后仍未通过。已完成的归纳批次保留，可重试。",
       "AI_ORGANIZATION_VOCABULARY_CONFLICT": "题材名称或别名有冲突，已停止写入。已完成的归纳批次保留。",
       "AI_ORGANIZATION_INVALID_EVIDENCE": "模型结果的影片、题材或依据未通过校验，本批次未应用。",
+      "AI_ORGANIZATION_ENGINE_UNAVAILABLE": "OpenCode 未能执行本次整理。请检查所连接服务器上的 OpenCode 安装后重试。",
       "AI_ORGANIZATION_PROVIDER_FAILED": "模型请求失败，请检查 AI 连接设置后重试。",
       "AI_CONTEXT_TOO_LARGE": "本批资料超过模型容量。请调整上下文容量或缩小整理范围。",
       "AI_SETTINGS_CHANGED": "整理期间 AI 设置发生变化，当前结果未应用，请重试。",

@@ -261,7 +261,10 @@ func (a *App) topicCompleteAttempt(ctx context.Context, prompt prompts.Definitio
 	if len(serialized) > budget.Input {
 		return "", &core.ToolError{Code: "AI_CONTEXT_TOO_LARGE", Message: "Organization input exceeds model context budget"}
 	}
-	raw, retErr = c.Complete(ctx, messages, budget.Output)
+	ctx, engine, closeEngine := withOrganizationEngine(ctx)
+	defer closeEngine()
+	model := run.OrganizationModel{Engine: engine, Provider: c, InputBudget: budget.Input}
+	raw, retErr = model.Complete(ctx, messages, budget.Output)
 	if retErr == nil && (a.currentAIProviderConfig() != requestedConfig || a.AIGovernanceSettings() != requestedPolicy) {
 		return "", &core.ToolError{Code: "AI_SETTINGS_CHANGED", Message: "AI settings changed during organization"}
 	}
@@ -295,6 +298,8 @@ func (a *App) newTopicApplyGateway() *core.Gateway {
 
 // runTagOrganization 执行固定范围并在每片提交后保存检查点。
 func (a *App) runTagOrganization(ctx context.Context, id string) {
+	ctx, _, closeEngine := withOrganizationEngine(ctx)
+	defer closeEngine()
 	defer a.publishTagOrganization(id)
 	// Unexpected storage/checkpoint exits must not strand an active job while the
 	// worker sleeps. Shutdown keeps the active checkpoint for startup recovery.
@@ -614,6 +619,9 @@ func (a *App) buildTopicVocabulary(ctx context.Context, id string) ([]storage.To
 
 // topicOrganizationErrorCode exposes useful failure categories without returning source text or provider bodies.
 func topicOrganizationErrorCode(err error) string {
+	if errors.Is(err, run.ErrOrganizationEngine) {
+		return "AI_ORGANIZATION_ENGINE_UNAVAILABLE"
+	}
 	if llm.IsContextOverflow(err) {
 		return "AI_CONTEXT_TOO_LARGE"
 	}

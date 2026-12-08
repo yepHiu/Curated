@@ -4,9 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 
+	"curated-backend/internal/config"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
 	"curated-backend/internal/storage"
@@ -48,15 +53,42 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 			if id, e := store.CreateBookOrganization(ctx, "duplicate", request); e != nil || id != "job" {
 				t.Fatalf("idempotency %s %v", id, e)
 			}
-			calls := 0
-			recognize := func(ctx context.Context, req contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error) {
-				calls++
-				return a.runBookMetadataAction(ctx, metadataCompleter(func(_ context.Context, _ []llm.ChatMessage, _ int) (string, error) {
-					raw, _ := json.Marshal(contracts.BookMetadata{CleanTitle: "記録", TranslatedTitle: "记录"})
-					return string(raw), nil
-				}), req)
-			}
-			a.processBookOrganization(ctx, "job", recognize)
+			var calls atomic.Int32
+			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req struct {
+					Messages []llm.ChatMessage
+					Tools    []json.RawMessage
+				}
+				n := calls.Add(1)
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) < 2 || len(req.Tools) != 0 || !strings.Contains(req.Messages[0].Content, "running in OpenCode") || strings.Contains(req.Messages[0].Content, "curated-opencode-") {
+					t.Error("missing native instructions or unexpected tools/environment")
+					http.Error(w, "invalid input", 400)
+					return
+				}
+				raw := `{"cleanTitle":"記録","translatedTitle":"记录"}`
+				if n == 1 {
+					raw = "invalid fixture"
+				}
+				title := "冬の記録"
+				if n <= 2 {
+					title = "夏の記録"
+				}
+				if !strings.Contains(req.Messages[1].Content, title) {
+					t.Error("incorrect book input")
+				}
+				if n == 2 {
+					if len(req.Messages) != 4 || req.Messages[2].Content != "invalid fixture" || !strings.Contains(req.Messages[3].Content, "failed validation") {
+						t.Error("missing native correction history")
+					}
+				} else if len(req.Messages) != 2 {
+					t.Error("book inherited earlier history")
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": raw}}}})
+			}))
+			defer provider.Close()
+			fixtureConfig := config.AIProviderConfig{BaseURL: provider.URL, Model: "book-fixture"}
+			a.cfg.AIProvider = fixtureConfig
+			a.runBookOrganization(ctx, "job")
 			job, err := store.GetBookOrganization(ctx, "job")
 			if err != nil || job.Status != "needs_confirmation" || job.PendingReview != 2 {
 				t.Fatalf("job %+v %v", job, err)
@@ -131,9 +163,10 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 			if err = store.ControlBookOrganization(ctx, "job", "retry"); err != nil {
 				t.Fatal(err)
 			}
-			a.processBookOrganization(ctx, "job", recognize)
-			if calls != 3 {
-				t.Fatalf("retry regenerated applied item: %d", calls)
+			a.cfg.AIProvider = fixtureConfig
+			a.runBookOrganization(ctx, "job")
+			if calls.Load() != 4 {
+				t.Fatalf("retry regenerated applied item: %d", calls.Load())
 			}
 			if err = a.ReviewBookOrganization(ctx, "job", review); err == nil {
 				t.Fatal("old revision applied regenerated result")

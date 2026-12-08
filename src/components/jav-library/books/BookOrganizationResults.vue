@@ -36,6 +36,7 @@ function waitForQuota(): Promise<boolean> {
   })
 }
 function failureMessage(reason: string) {
+  if (reason === "AI_ORGANIZATION_ENGINE_UNAVAILABLE" || reason === "AI_CONTEXT_TOO_LARGE") return t(`topics.errors.${reason}`)
   const keys: Record<string, string> = {
     AI_WRITE_CONFLICT: "sourceConflict",
     BOOK_METADATA_INVALID_RESULT: "invalidResult",

@@ -10,6 +10,7 @@ import (
 
 	"curated-backend/internal/agent/core"
 	"curated-backend/internal/agent/prompts"
+	"curated-backend/internal/agent/run"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
 	"curated-backend/internal/storage"
@@ -56,7 +57,9 @@ func (a *App) RunAIAction(ctx context.Context, name string, req contracts.AIActi
 	completer.Observe = observation.observe
 	switch {
 	case name == prompts.ActionRecognizeBookMetadata:
-		return a.runBookMetadataAction(ctx, completer, req)
+		ctx, engine, closeEngine := withOrganizationEngine(ctx)
+		defer closeEngine()
+		return a.runBookMetadataAction(ctx, run.OrganizationModel{Engine: engine, Provider: completer, InputBudget: run.BudgetForContext(cfg.ContextWindow).Input}, req)
 	case prompts.IsCommentAction(name):
 		return a.runCommentAction(ctx, completer, name, req)
 	case prompts.IsDisplayAction(name):
