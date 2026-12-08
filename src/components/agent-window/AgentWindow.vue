@@ -5,10 +5,10 @@ import { useRoute, useRouter } from "vue-router"
 import { onKeyStroke, useElementSize } from "@vueuse/core"
 import { PanelLeft, Plus, X } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
-import type { AIAgentBookCardDTO, AIAgentMovieCardDTO, AIChatContextDTO, AIChatMessageDTO, AIChatSessionDTO, AIChatStoredMessageDTO, AIEntityCandidateDTO } from "@/api/types"
+import type { AIAgentBookCardDTO, AIAgentMovieCardDTO, AIChatContextDTO, AIChatMessageDTO, AIChatOutcomeDTO, AIChatSessionDTO, AIChatStoredMessageDTO, AIEntityCandidateDTO } from "@/api/types"
 import { agentPageContext } from "@/lib/agent-page-context"
 import { restoreChatHistory } from "./restore-history"
-import { isAgentProcessTool } from "@/lib/agent-tool-labels"
+import { AGENT_PROCESS_HIDDEN_TOOLS, AGENT_TOOL_I18N_KEYS, isAgentProcessTool } from "@/lib/agent-tool-labels"
 import { mentionsStillInText, type AgentMention } from "@/lib/agent-mentions"
 import {
   AGENT_WINDOW_CHAT_WIDE_MIN,
@@ -49,6 +49,8 @@ const sessionId = ref("")
 const draft = ref("")
 const mentions = ref<AgentMention[]>([])
 const omittedContext = ref<string[]>([])
+const retryDraft = ref<{ outcomeId: string; content: string; mentions: AgentMention[]; omitted: string[] } | null>(null)
+const canEditFailedQuestion = computed(() => Boolean(retryDraft.value && (!draft.value || draft.value === retryDraft.value.content)))
 const streaming = ref(false)
 const loadingSession = ref(false)
 const historyFailure = ref<"list" | "session" | null>(null)
@@ -462,16 +464,28 @@ function abandonStream() {
   streamSeq += 1
   abortController?.abort()
   abortController = null
+  retryDraft.value = null
   streaming.value = false
+}
+
+function editFailedQuestion() {
+  const saved = retryDraft.value
+  if (!saved || streaming.value || !canEditFailedQuestion.value) return
+  draft.value = saved.content
+  mentions.value = saved.mentions
+  omittedContext.value = saved.omitted
+  composerRef.value?.focus()
 }
 
 async function send(selected?: AIEntityCandidateDTO) {
   const content = draft.value.trim()
   if (!content || streaming.value || loadingSession.value || loadingOlder.value || historyFailure.value) return
+  retryDraft.value = null
   draft.value = ""
   const activeMentions = mentions.value
   mentions.value = []
-  const activeContext = chatContextFrom(content, activeMentions, omittedContext.value, selected)
+  const omitted = omittedContext.value
+  const activeContext = chatContextFrom(content, activeMentions, omitted, selected)
   omittedContext.value = []
   entries.value.push({ id: nextEntryId("user"), kind: "user", content })
 
@@ -489,6 +503,24 @@ async function send(selected?: AIEntityCandidateDTO) {
   const assistant: AgentChatEntry = { id: nextEntryId("assistant"), kind: "assistant", content: "", movies: [] }
   entries.value.push(process, assistant)
   const assistantId = assistant.id
+
+  let receivedOutcome = false
+  let canRecoverQuestion = !selected
+  function observeTool(name: string) {
+    // Only offer another attempt for known query and presentation tools.
+    if (AGENT_PROCESS_HIDDEN_TOOLS.has(name)) return
+    const knownRead = Object.hasOwn(AGENT_TOOL_I18N_KEYS, name) && /^(get_|search_|list_|resolve_entities$|submit_answer$)/.test(name)
+    if (!knownRead) canRecoverQuestion = false
+  }
+  function recordOutcome(outcome: AIChatOutcomeDTO) {
+    receivedOutcome = true
+    const outcomeId = nextEntryId("outcome")
+    const visibleOutcome = outcome.status === "failed" && !canRecoverQuestion ? { ...outcome, retryable: false } : outcome
+    entries.value.push({ id: outcomeId, kind: "outcome", outcome: visibleOutcome })
+    if (canRecoverQuestion && outcome.status === "failed" && outcome.retryable) {
+      retryDraft.value = { outcomeId, content, mentions: activeMentions, omitted }
+    }
+  }
 
   streaming.value = true
   providerUnconfigured.value = false
@@ -557,6 +589,7 @@ async function send(selected?: AIEntityCandidateDTO) {
         onToolStart(event) {
           if (seq !== streamSeq || controller.signal.aborted) return
           process.enginePhase = undefined
+          observeTool(event.name)
           if (!isAgentProcessTool(event.name)) return
           process.tools.push({
             toolCallId: event.toolCallId,
@@ -567,6 +600,7 @@ async function send(selected?: AIEntityCandidateDTO) {
         },
         onToolResult(event) {
           if (seq !== streamSeq || controller.signal.aborted) return
+          observeTool(event.name)
           const card = process.tools.find((item) => item.toolCallId === event.toolCallId)
           if (card) {
             card.pending = false
@@ -599,6 +633,7 @@ async function send(selected?: AIEntityCandidateDTO) {
         onConfirmRequired(event) {
           if (seq !== streamSeq || controller.signal.aborted) return
           finishActivity()
+          canRecoverQuestion = false
           entries.value.push({
             id: nextEntryId("confirm"),
             kind: "confirm",
@@ -615,23 +650,25 @@ async function send(selected?: AIEntityCandidateDTO) {
         onOutcome(outcome) {
           if (seq !== streamSeq || controller.signal.aborted) return
           finishActivity()
-          entries.value.push({ id: nextEntryId("outcome"), kind: "outcome", outcome })
+          recordOutcome(outcome)
           void scrollListToEnd()
         },
       },
     )
     if (seq === streamSeq && !controller.signal.aborted) void refreshSessions()
   } catch (err) {
-    if (seq === streamSeq && !controller.signal.aborted) {
-      const aiErr = err instanceof AIServiceError ? err : null
-      if (aiErr?.code === AI_PROVIDER_UNAVAILABLE_CODE) {
+    if (seq === streamSeq && !controller.signal.aborted && !receivedOutcome) {
+      if (err instanceof AIServiceError && err.code === AI_PROVIDER_UNAVAILABLE_CODE) {
         providerUnconfigured.value = true
       } else {
-        errorMessage.value = aiErr?.message ?? (err as Error).message ?? t("agentWindow.errorFallback")
+        const reason = err instanceof Error && err.message ? err.message : t("agentWindow.errorFallback")
+        recordOutcome({ status: "failed", reason, retryable: canRecoverQuestion })
       }
-      if (!draft.value.trim()) draft.value = content
-      entries.value.push({ id: nextEntryId("outcome"), kind: "outcome",
-        outcome: { status: "failed", reason: errorMessage.value || t("agentWindow.errorFallback"), retryable: true } })
+      if (canRecoverQuestion && !draft.value) {
+        draft.value = content
+        mentions.value = activeMentions
+        omittedContext.value = omitted
+      }
     }
   } finally {
     controller.signal.removeEventListener("abort", finishActivity)
@@ -777,6 +814,9 @@ onBeforeUnmount(() => stopResizing?.())
             :entries="entries"
             :provider-unconfigured="providerUnconfigured"
             :error-message="errorMessage"
+            :editable-outcome-id="retryDraft?.outcomeId"
+            :can-edit-question="canEditFailedQuestion && !streaming"
+            @edit-question="editFailedQuestion"
             :wide="chatWide"
             @close="close"
             @open-movie="openMovieDetail"

@@ -46,6 +46,8 @@ const tone = computed(() => ({
   <section class="rounded-xl border px-3 py-2 text-xs" :class="tone" data-agent-outcome role="status" aria-live="polite">
     <p class="font-medium text-foreground">{{ label }}</p>
     <p v-if="reason" class="mt-1 leading-relaxed text-muted-foreground">{{ reason }}</p>
-    <p v-if="outcome.retryable && outcome.reasonCode !== 'tool_step_limit'" class="mt-1 text-muted-foreground">{{ t("agentWindow.outcomeRetryable") }}</p>
+    <slot name="recovery">
+      <p v-if="outcome.retryable && outcome.reasonCode !== 'tool_step_limit'" class="mt-1 text-muted-foreground">{{ t("agentWindow.outcomeRetryable") }}</p>
+    </slot>
   </section>
 </template>

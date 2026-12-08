@@ -511,10 +511,48 @@ describe("AgentWindow", () => {
     await wrapper.find("[data-agent-window-send]").trigger("click")
     await flushPromises()
 
-    const error = wrapper.find("[data-agent-window-error]")
-    expect(error.exists()).toBe(true)
-    expect(error.text()).toContain("HTTP 500")
+    expect(wrapper.get("[data-agent-outcome]").text()).toContain("HTTP 500")
+    expect(wrapper.text().match(/HTTP 500/g)).toHaveLength(1)
+    expect(wrapper.find("[data-agent-edit-question]").exists()).toBe(true)
     expect(wrapper.find("[data-agent-window-unconfigured]").exists()).toBe(false)
+  })
+
+  it("recovers references for editing without sending the failed question again", async () => {
+    streamChatMock.mockImplementationOnce(async (_input, handlers: AIChatStreamHandlers) => {
+      handlers.onOutcome?.({ status: "failed", reason: "offline", retryable: true })
+    })
+    const wrapper = mountWindow()
+    await flushPromises()
+    await openMentionPicker(wrapper)
+    await wrapper.get('[data-agent-mention-item="movie:m1"]').trigger("mousedown")
+    await wrapper.get('[data-agent-context-chip="route"]').trigger("click")
+    await wrapper.get("[data-agent-window-send]").trigger("click")
+    await flushPromises()
+    await wrapper.get("[data-agent-edit-question]").trigger("click")
+    expect(streamChatMock).toHaveBeenCalledTimes(1)
+    expect(wrapper.get<HTMLTextAreaElement>("[data-agent-window-input]").element.value).toContain("@Hello")
+    await wrapper.get("[data-agent-window-send]").trigger("click")
+    const request = streamChatMock.mock.calls[1]![0]
+    expect(request.context.selectedMovieIds).toEqual(["m1"])
+    expect(request.context.route).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("keeps interrupted write feedback without offering to replay the question", async () => {
+    streamChatMock.mockImplementationOnce(async (_input, handlers: AIChatStreamHandlers) => {
+      handlers.onToolStart?.({ name: "save_movie_comment", toolCallId: "write" })
+      throw new Error("offline")
+    })
+    const wrapper = mountWindow()
+    await flushPromises()
+    await wrapper.get("[data-agent-window-input]").setValue("Save this comment")
+    await wrapper.get("[data-agent-window-send]").trigger("click")
+    await flushPromises()
+    expect(wrapper.get("[data-agent-outcome]").text()).toContain("offline")
+    expect(wrapper.find("[data-agent-process-toggle]").exists()).toBe(true)
+    expect(wrapper.find("[data-agent-edit-question]").exists()).toBe(false)
+    expect(wrapper.get<HTMLTextAreaElement>("[data-agent-window-input]").element.value).toBe("")
+    wrapper.unmount()
   })
 
   it("closes on Escape", async () => {

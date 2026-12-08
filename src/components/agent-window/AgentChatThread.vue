@@ -22,11 +22,14 @@ defineProps<{
   hasOlder?: boolean
   loadingSession?: boolean
   historyFailed?: boolean
+  editableOutcomeId?: string
+  canEditQuestion?: boolean
   loadingOlder?: boolean
   historyDisabled?: boolean
 }>()
 
 const emit = defineEmits<{
+  editQuestion: []
   retryHistory: []
   loadOlder: []
   close: []
@@ -159,7 +162,13 @@ defineExpose({
         :selected="entry.selected"
         @select="emit('selectEntity', entry.id, $event)"
       />
-      <AgentChatOutcome v-else-if="entry.kind === 'outcome'" :outcome="confirmationOutcome(entries, index, entry.outcome)" />
+      <AgentChatOutcome v-else-if="entry.kind === 'outcome'" :outcome="confirmationOutcome(entries, index, entry.outcome)">
+        <template v-if="editableOutcomeId === entry.id" #recovery>
+          <Button variant="outline" size="sm" class="mt-2 min-h-11 rounded-full md:min-h-8" :disabled="!canEditQuestion" data-agent-edit-question @click="emit('editQuestion')">
+            {{ t('agentWindow.editQuestion') }}
+          </Button>
+        </template>
+      </AgentChatOutcome>
     </template>
 
     <div

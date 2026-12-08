@@ -471,6 +471,7 @@
     "sessionLoading": "Loading conversation…",
     "sessionLoadFailed": "Could not load the conversation.",
     "reloadSession": "Reload",
+    "editQuestion": "Edit question",
     "jumpLatest": "Jump to latest",
     "historyLoading": "Loading…",
     "historyLoadFailed": "Could not load earlier messages. Please try again.",
