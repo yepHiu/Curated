@@ -284,7 +284,7 @@ function onKeydown(e: KeyboardEvent) {
         rows="2"
         class="min-h-11 w-full resize-none border-0 bg-transparent px-2 py-1.5 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
         :placeholder="t('agentWindow.inputPlaceholder')"
-        :disabled="streaming || disabled"
+        :disabled="disabled"
         data-agent-window-input
         @keydown="onKeydown"
         @input="syncFromTextarea"
@@ -297,7 +297,7 @@ function onKeydown(e: KeyboardEvent) {
           variant="ghost"
           size="icon"
           class="size-11 rounded-lg text-muted-foreground hover:text-foreground md:size-8"
-          :disabled="streaming || disabled"
+          :disabled="disabled"
           :aria-label="t('agentWindow.mention.trigger')"
           data-agent-mention-trigger
           @click="insertMentionTrigger"

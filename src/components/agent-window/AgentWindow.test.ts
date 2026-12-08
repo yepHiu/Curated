@@ -198,6 +198,30 @@ describe("AgentWindow", () => {
     expect(entries[1]!.text()).toContain("你好，世界")
   })
 
+  it.each(["complete", "stop", "error"])("keeps the follow-up draft when streaming ends with %s", async (end) => {
+    let finish!: () => void
+    let fail!: (err: Error) => void
+    streamChatMock.mockImplementation(() => new Promise<void>((resolve, reject) => { finish = resolve; fail = reject }))
+    const wrapper = mountWindow()
+    await flushPromises()
+    const input = wrapper.get<HTMLTextAreaElement>("[data-agent-window-input]")
+    const action = wrapper.get("[data-agent-window-send]")
+    await input.setValue("First question")
+    await action.trigger("click")
+    expect(input.element.disabled).toBe(false)
+    await input.setValue("Follow-up")
+    await input.trigger("keydown", { key: "Enter" })
+    expect(streamChatMock).toHaveBeenCalledTimes(1)
+    expect(action.attributes("aria-label")).toBe("agentWindow.stop")
+    if (end === "stop") await action.trigger("click")
+    if (end === "error") fail(new Error("offline"))
+    else finish()
+    await flushPromises()
+    expect(input.element.value).toBe("Follow-up")
+    expect(action.attributes("aria-label")).toBe("agentWindow.send")
+    wrapper.unmount()
+  })
+
   it("renders markdown in an assistant reply", async () => {
     streamChatMock.mockImplementation(
       async (
