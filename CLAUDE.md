@@ -4,7 +4,7 @@ Current Server and Desktop versions, and whether macOS libmpv is bundled, are on
 
 ## Agent chat execution — 2026-12-07
 
-`POST /api/ai/chat` delegates tool sequencing to Server-managed OpenCode 2.4.5, with `agent-opencode-v2`. Each chat can resume its own local v2 service. Each turn receives fresh private model and MCP endpoints. Native step and retry events drive `answer_progress`. The engine loads the library contract from OpenCode workspace instructions generated from the embedded TXT. The host keeps the configured provider credentials, chat gateway, tool evidence and human confirmations. Follow-ups can re-read a displayed card by position and see whether a previous write was confirmed. Completed retries and pagination update the terminal outcome. A textual tool envelope ends with `provider_tool_protocol`. Unverified movie prose ends with `answer_rejected`. [Agent chat guide](docs/guide.md#agent-chat-follow-ups)
+`POST /api/ai/chat` delegates tool sequencing to Server-managed OpenCode 2.4.5, with `agent-opencode-v5`. Chats and AI organization share one process per Server instance. Each chat can resume its native session. The authenticated model and MCP callbacks resolve to the active turn by native session ID. Native step and retry events drive `answer_progress`. The engine loads the library contract from OpenCode workspace instructions generated from the embedded TXT. The host keeps the configured provider credentials, chat gateway, tool evidence and human confirmations. Follow-ups can re-read a displayed card by position and see whether a previous write was confirmed. Completed retries and pagination update the terminal outcome. A textual tool envelope ends with `provider_tool_protocol`. Unverified movie prose ends with `answer_rejected`. [Agent chat guide](docs/guide.md#agent-chat-follow-ups)
 
 ## User cover from curated frames — 2026-12-01
 
@@ -792,7 +792,7 @@ Built-in model instructions now use 15 independent `backend/internal/agent/promp
 
 ### AI organization coverage and correction (2026-10-03)
 
-`POST /api/ai/tag-organizations` runs selected tag, title and summary model steps through Server-managed OpenCode. The worker retains evidence checks, write authority, checkpoints and retries. Each batch or field gets a fresh native session. Engine failure reports `AI_ORGANIZATION_ENGINE_UNAVAILABLE` in Task Center.
+`POST /api/ai/tag-organizations` runs selected tag, title and summary model steps through Server-managed OpenCode. The worker retains evidence checks, write authority, checkpoints and retries. Each batch or field gets a fresh native session. Translation and classification overlap up to two independent requests. Vocabulary pages run in order. Engine failure reports `AI_ORGANIZATION_ENGINE_UNAVAILABLE` in Task Center.
 
 Migration 0062 persists per-movie successful/no-match analysis and backfills eligible history. Remaining scopes snapshot current source-aware status in the job transaction; empty scopes return 400 `AI_ORGANIZATION_NO_MOVIES`. Undo removes only the restored movie’s completion for that job, preserving newer analysis. New proposals normalize whitespace/duplicates and omit ambiguous aliases; invalid definitions/counts/reuse mappings get one correction then distinct `AI_ORGANIZATION_VOCABULARY_INVALID`, `AI_ORGANIZATION_VOCABULARY_LIMIT`, or `AI_ORGANIZATION_REUSE_INVALID`. Prompt versions: vocabulary v5, reuse v2. No new configuration keys. See guide → AI user tags and homepage topics.
 
