@@ -30,11 +30,9 @@
 
 质量审计主计划是 [`2026-07-19-project-feature-quality-audit.md`](2026-07-19-project-feature-quality-audit.md)。Milestone A～C 已验证；Milestone D（REQ-0019～REQ-0022）已随 1.4.12 实现，真实 Chromium QA 仍待补。1.5.1 之后当前选定的下一执行入口是 [`2026-08-14-scrape-governance-implementation-plan.md`](2026-08-14-scrape-governance-implementation-plan.md)，对应 REQ-0023。消息中心改版 REQ-0024 与消息政策台账 REQ-0025 已开始落地（[`2026-08-14-message-center-repair-plan.md`](2026-08-14-message-center-repair-plan.md)、[`../prd/message-catalog.md`](../prd/message-catalog.md)），不抢刮削调度实现。资料库筛选强化 REQ-0026 见 [`2026-08-14-library-filter-strengthening.md`](2026-08-14-library-filter-strengthening.md)。退役标签浏览页 REQ-0028 见 [`2026-08-16-retire-tags-browse-page.md`](2026-08-16-retire-tags-browse-page.md)（in-progress）。演员空资料自动补刮 REQ-0027 见 [`2026-08-16-actor-missing-profile-auto-scrape.md`](2026-08-16-actor-missing-profile-auto-scrape.md)。SFW 合规产品已决定另建新项目，不在本仓库改造；容器、WebDAV、Android 与 metadata sidecar 在未进入 PRD 前不并行实施。漫画库与写真库已获准作为默认关闭的 Beta 合入主线，对应 REQ-0046 / REQ-0047，见 [`2026-09-10-comic-photo-beta-integration.md`](2026-09-10-comic-photo-beta-integration.md)。
 
-## 合规化当前决定：独立项目推进，本仓库暂缓（2026-10-04）
+## 合规化研究（2026-12-05）
 
-用户已另开独立项目推进合规化，明确要求本仓库先搁置相关工作。[合规化与元数据源解耦研究](2026-07-18-curated-compliance-and-metadata-source-decoupling.md) 状态改为 `paused`；其中普通影视/成人内容分区、启用向导、能力模块与公开核心中性化等构思暂缓，不作为本仓库当前实施或排期依据。恢复条件为用户明确重新提出在本仓库推进；既有刮削治理等需求继续按各自 PRD 状态处理。
-
-2026-10-03—2026-10-04 的讨论保留在同文第 15 节（普通电影、电视剧兼容与成人内容隔离）、第 15.13 节（开启流程）和第 15.14 节（扩展包导入与加载），供以后参考。当时仅形成构思，没有批准实施、增加 PRD requirement 或改变现有运行行为；本次只更新规划状态与项目记忆。
+[公开仓库呈现与分发边界研究](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#本轮研究2026-12-05) 恢复为 `research`。本轮关注公开说明、演示素材权利、实际联网行为与既有工作流兼容。独立 SFW 产品、普通影视分区与扩展宿主沿用 10 月决定。
 
 ## 多分片影片与 FC2 独立展示（2026-10-04）
 
