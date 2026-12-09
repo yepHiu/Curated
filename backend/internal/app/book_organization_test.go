@@ -59,24 +59,22 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 					Messages []llm.ChatMessage
 					Tools    []json.RawMessage
 				}
-				n := calls.Add(1)
+				calls.Add(1)
 				if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) < 2 || len(req.Tools) != 0 || !strings.Contains(req.Messages[0].Content, "running in OpenCode") || strings.Contains(req.Messages[0].Content, "curated-opencode-") {
 					t.Error("missing native instructions or unexpected tools/environment")
 					http.Error(w, "invalid input", 400)
 					return
 				}
 				raw := `{"cleanTitle":"記録","translatedTitle":"记录"}`
-				if n == 1 {
-					raw = "invalid fixture"
-				}
-				title := "冬の記録"
-				if n <= 2 {
-					title = "夏の記録"
-				}
-				if !strings.Contains(req.Messages[1].Content, title) {
+				summer := strings.Contains(req.Messages[1].Content, "夏の記録")
+				winter := strings.Contains(req.Messages[1].Content, "冬の記録")
+				if summer == winter {
 					t.Error("incorrect book input")
 				}
-				if n == 2 {
+				if summer && len(req.Messages) == 2 {
+					raw = "invalid fixture"
+				}
+				if summer && len(req.Messages) > 2 {
 					if len(req.Messages) != 4 || req.Messages[2].Content != "invalid fixture" || !strings.Contains(req.Messages[3].Content, "failed validation") {
 						t.Error("missing native correction history")
 					}

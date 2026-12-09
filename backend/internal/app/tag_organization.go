@@ -369,6 +369,8 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 		return
 	}
 	gw := a.newTopicApplyGateway()
+	lanes, release := a.organizationLanes(ctx)
+	defer release()
 	batchSize := 5
 	for ctx.Err() == nil {
 		job, err = a.store.GetTagOrganization(ctx, id)
@@ -379,7 +381,7 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 			_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_PERMISSION_REQUIRED")
 			return
 		}
-		items, err := a.store.TagOrganizationItems(ctx, id, true, batchSize, 0)
+		items, err := a.store.TagOrganizationItems(ctx, id, true, batchSize*len(lanes), 0)
 		if err != nil {
 			return
 		}
@@ -412,8 +414,13 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 		if err = a.store.UpdateTagOrganization(ctx, id, "running", "classifying", ""); err != nil {
 			return
 		}
-		job.Stage = "classifying"
-		decisions, matches, e := a.classifyTopicBatch(ctx, defs, inputs)
+		batches := slices.Collect(slices.Chunk(inputs, batchSize))
+		unchanged := a.organizationSettingsUnchanged()
+		results := make([]topicBatchResult, len(batches))
+		lanes.run(len(batches), func(ctx context.Context, i int) {
+			r := &results[i]
+			r.decisions, r.matches, r.err = a.classifyTopicBatch(ctx, defs, batches[i])
+		})
 		if ctx.Err() != nil {
 			return
 		}
@@ -425,101 +432,37 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 			_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_PERMISSION_REQUIRED")
 			return
 		}
-		if e != nil {
-			if !splittableTopicClassification(e) {
-				// A provider outage/configuration failure affects the job, not every
-				// remaining movie. Preserve pending items for an explicit retry.
-				_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", topicOrganizationErrorCode(e))
-				return
-			}
-			if len(inputs) > 1 {
-				batchSize = max(1, len(inputs)/2)
-				continue
-			}
-			for _, input := range inputs {
-				if err := a.store.SetTagOrganizationItem(ctx, id, input.MovieID, "failed", topicOrganizationErrorCode(e)); err != nil {
+		batchSize = 5
+		for i, inputs := range batches {
+			result := results[i]
+			e := result.err
+			if e != nil {
+				if !splittableTopicClassification(e) {
+					// A provider outage/configuration failure affects the job, not every
+					// remaining movie. Preserve pending items for an explicit retry.
+					_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", topicOrganizationErrorCode(e))
 					return
 				}
-			}
-			a.publishTagOrganization(id)
-			continue
-		}
-		for _, input := range inputs {
-			if ctx.Err() != nil {
-				return
-			}
-			if a.aiPermission(true) != nil {
-				_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "applying", "AI_PERMISSION_REQUIRED")
-				return
-			}
-			evidence := []contracts.TopicEvidenceDTO{}
-			for _, decision := range decisions {
-				if decision.MovieID != input.MovieID {
+				if len(inputs) > 1 {
+					batchSize = min(batchSize, max(1, len(inputs)/2))
 					continue
 				}
-				for _, match := range decision.Matches {
-					evidence = append(evidence, contracts.TopicEvidenceDTO{Topic: match.Topic, Field: match.Field, Quote: match.Quote})
-				}
-			}
-			if err := a.store.SetTopicEvidence(ctx, id, input.MovieID, input.Fingerprint, evidence); err != nil {
-				_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "applying", "CHECKPOINT_FAILED")
-				return
-			}
-			if len(matches[input.MovieID]) == 0 {
-				if err := a.store.CompleteUnresolvedTopic(ctx, id, input); err != nil {
-					if !errors.Is(err, storage.ErrAIWriteConflict) && !errors.Is(err, sql.ErrNoRows) {
-						_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "applying", "CHECKPOINT_FAILED")
-						return
-					}
-					if err = a.store.SetTagOrganizationItem(ctx, id, input.MovieID, "conflict", "TAG_WRITE_REJECTED"); err != nil {
+				for _, input := range inputs {
+					if err := a.store.SetTagOrganizationItem(ctx, id, input.MovieID, "failed", topicOrganizationErrorCode(e)); err != nil {
 						return
 					}
 				}
+				a.publishTagOrganization(id)
 				continue
 			}
-			args, _ := json.Marshal(map[string]any{"movieId": input.MovieID, "fingerprint": input.Fingerprint, "revision": input.Revision, "names": matches[input.MovieID]})
-			for {
-				a.agentRT.applyMu.Lock()
-				result := gw.Invoke(core.WithUserTagTaskGrant(ctx, id), core.Call{Name: core.UserTagTaskApplyName, SessionID: id, Channel: core.ChannelAction, Args: args})
-				a.agentRT.applyMu.Unlock()
-				if result.Error != nil && result.Error.Code == "AI_RATE_LIMITED" {
-					if job.Stage != "waiting_quota" {
-						if err = a.store.UpdateTagOrganization(ctx, id, "running", "waiting_quota", ""); err != nil {
-							return
-						}
-						a.publishTagOrganization(id)
-						job.Stage = "waiting_quota"
-					}
-					select {
-					case <-ctx.Done():
-						return
-					case <-time.After(time.Second):
-					}
-					job, err = a.store.GetTagOrganization(ctx, id)
-					if err != nil || job.Status != "running" {
-						return
-					}
-					continue
-				}
-				if job.Stage == "waiting_quota" {
-					if err = a.store.UpdateTagOrganization(ctx, id, "running", "applying", ""); err != nil {
-						return
-					}
-					job.Stage = "applying"
-				}
-				if result.Error != nil {
-					if result.Error.Code == "CHECKPOINT_FAILED" || result.Error.Code == "AI_TOOL_PERMISSION_DENIED" {
-						_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "applying", result.Error.Code)
-						return
-					}
-					if err := a.store.SetTagOrganizationItem(ctx, id, input.MovieID, "conflict", "TAG_WRITE_REJECTED"); err != nil {
-						return
-					}
-				}
-				break
+			if !unchanged() {
+				_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_SETTINGS_CHANGED")
+				return
+			}
+			if !a.applyTopicBatch(ctx, id, gw, inputs, result) {
+				return
 			}
 		}
-		batchSize = 5
 		a.publishTagOrganization(id)
 	}
 	if ctx.Err() != nil {
@@ -535,6 +478,96 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 	}
 	_ = a.store.UpdateTagOrganization(ctx, id, status, "finished", "")
 	a.publishTagOrganization(id)
+}
+
+type topicBatchResult struct {
+	decisions []topicClassification
+	matches   map[string][]string
+	err       error
+}
+
+func (a *App) applyTopicBatch(ctx context.Context, id string, gw *core.Gateway, inputs []storage.TopicMovieInput, batch topicBatchResult) bool {
+	job, err := a.store.GetTagOrganization(ctx, id)
+	if err != nil || job.Status != "running" {
+		return false
+	}
+
+	for _, input := range inputs {
+		if ctx.Err() != nil {
+			return false
+		}
+		if a.aiPermission(true) != nil {
+			_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "applying", "AI_PERMISSION_REQUIRED")
+			return false
+		}
+		evidence := []contracts.TopicEvidenceDTO{}
+		for _, decision := range batch.decisions {
+			if decision.MovieID != input.MovieID {
+				continue
+			}
+			for _, match := range decision.Matches {
+				evidence = append(evidence, contracts.TopicEvidenceDTO{Topic: match.Topic, Field: match.Field, Quote: match.Quote})
+			}
+		}
+		if err := a.store.SetTopicEvidence(ctx, id, input.MovieID, input.Fingerprint, evidence); err != nil {
+			_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "applying", "CHECKPOINT_FAILED")
+			return false
+		}
+		if len(batch.matches[input.MovieID]) == 0 {
+			if err := a.store.CompleteUnresolvedTopic(ctx, id, input); err != nil {
+				if !errors.Is(err, storage.ErrAIWriteConflict) && !errors.Is(err, sql.ErrNoRows) {
+					_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "applying", "CHECKPOINT_FAILED")
+					return false
+				}
+				if err = a.store.SetTagOrganizationItem(ctx, id, input.MovieID, "conflict", "TAG_WRITE_REJECTED"); err != nil {
+					return false
+				}
+			}
+			continue
+		}
+		args, _ := json.Marshal(map[string]any{"movieId": input.MovieID, "fingerprint": input.Fingerprint, "revision": input.Revision, "names": batch.matches[input.MovieID]})
+		for {
+			a.agentRT.applyMu.Lock()
+			result := gw.Invoke(core.WithUserTagTaskGrant(ctx, id), core.Call{Name: core.UserTagTaskApplyName, SessionID: id, Channel: core.ChannelAction, Args: args})
+			a.agentRT.applyMu.Unlock()
+			if result.Error != nil && result.Error.Code == "AI_RATE_LIMITED" {
+				if job.Stage != "waiting_quota" {
+					if err = a.store.UpdateTagOrganization(ctx, id, "running", "waiting_quota", ""); err != nil {
+						return false
+					}
+					a.publishTagOrganization(id)
+					job.Stage = "waiting_quota"
+				}
+				select {
+				case <-ctx.Done():
+					return false
+				case <-time.After(time.Second):
+				}
+				job, err = a.store.GetTagOrganization(ctx, id)
+				if err != nil || job.Status != "running" {
+					return false
+				}
+				continue
+			}
+			if job.Stage == "waiting_quota" {
+				if err = a.store.UpdateTagOrganization(ctx, id, "running", "applying", ""); err != nil {
+					return false
+				}
+				job.Stage = "applying"
+			}
+			if result.Error != nil {
+				if result.Error.Code == "CHECKPOINT_FAILED" || result.Error.Code == "AI_TOOL_PERMISSION_DENIED" {
+					_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "applying", result.Error.Code)
+					return false
+				}
+				if err := a.store.SetTagOrganizationItem(ctx, id, input.MovieID, "conflict", "TAG_WRITE_REJECTED"); err != nil {
+					return false
+				}
+			}
+			break
+		}
+	}
+	return true
 }
 
 // buildTopicVocabulary adds only new definitions and resumes completed source pages after restart.

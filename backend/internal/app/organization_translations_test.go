@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"curated-backend/internal/config"
 )
@@ -17,8 +18,18 @@ func TestOrganizationTranslationOnlyWorker(t *testing.T) {
 	ids, _ := seedTopicMovies(t, a, 2)
 	ctx := context.Background()
 	var calls atomic.Int64
+	bothStarted := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
+		if calls.Add(1) == 2 {
+			close(bothStarted)
+		}
+		select {
+		case <-bothStarted:
+		case <-time.After(5 * time.Second):
+			t.Error("independent model calls did not overlap")
+			http.Error(w, "timed out", 500)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": "Translated title"}}}})
 	}))
 	defer server.Close()

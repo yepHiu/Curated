@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -180,6 +181,10 @@ func testTagOrganizationScaleAndRestart(t *testing.T, count int) {
 	if err != nil || len(defs) != 240 || vocabCalls.Load() != int64(count/50) {
 		t.Fatalf("vocabulary size=%d calls=%d err=%v", len(defs), vocabCalls.Load(), err)
 	}
+	interruptedCalls := classificationCalls.Load()
+	if interruptedCalls < 9 || interruptedCalls > 10 {
+		t.Fatalf("unexpected in-flight requests: %d", interruptedCalls)
+	}
 	before := map[string]int64{}
 	for _, mid := range ids {
 		input, err := a.store.TopicMovieInput(context.Background(), mid)
@@ -195,7 +200,7 @@ func testTagOrganizationScaleAndRestart(t *testing.T, count int) {
 	if err != nil || job.Status != "completed" || job.Succeeded != count || job.Failed != 0 {
 		t.Fatalf("resumed job=%+v err=%v", job, err)
 	}
-	if vocabCalls.Load() != int64(count/50) || classificationCalls.Load() != int64(count/5+1) {
+	if vocabCalls.Load() != int64(count/50) || classificationCalls.Load()-interruptedCalls != int64((count-40)/5) {
 		t.Fatalf("repeated checkpoints: vocabulary=%d classification=%d", vocabCalls.Load(), classificationCalls.Load())
 	}
 	unchanged := 0
@@ -347,14 +352,15 @@ func TestTagOrganizationClassificationAdaptsLongInputs(t *testing.T) {
 func TestTagOrganizationProviderOutagePreservesPending(t *testing.T) {
 	a := governanceTestApp(t)
 	ids, _ := seedTopicMovies(t, a, 60)
+	slices.Sort(ids)
 	var calls atomic.Int64
 	var recoverProvider atomic.Bool
 	scaleTopicProvider(t, a, func(vocabulary bool, source topicScaleRequest) (any, int) {
 		if vocabulary {
 			return map[string]any{"topics": []storage.TopicDefinition{{Name: "Theme"}}}, 200
 		}
-		n := calls.Add(1)
-		if n > 1 && !recoverProvider.Load() {
+		calls.Add(1)
+		if source.Movies[0].MovieID != ids[0] && !recoverProvider.Load() {
 			return nil, 503
 		}
 		return scaleTopicClassification(source), 200

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"curated-backend/internal/agent/core"
@@ -66,8 +67,6 @@ func (a *App) ControlBookOrganization(ctx context.Context, id, operation string)
 
 // The existing organization worker owns scheduling, cancellation and restart recovery.
 func (a *App) runBookOrganization(ctx context.Context, id string) {
-	ctx, _, closeEngine := a.withOrganizationEngine(ctx)
-	defer closeEngine()
 	a.processBookOrganization(ctx, id, func(ctx context.Context, req contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error) {
 		return a.RunAIAction(ctx, prompts.ActionRecognizeBookMetadata, req)
 	})
@@ -81,47 +80,55 @@ func (a *App) processBookOrganization(ctx context.Context, id string, recognize 
 	if err = a.store.SetBookOrganizationRunning(ctx, id); err != nil {
 		return
 	}
+	lanes, release := a.organizationLanes(ctx)
+	defer release()
 	for offset := 0; offset < job.Total; offset += 25 {
 		items, err := a.store.BookOrganizationItems(ctx, id, 25, offset)
 		if err != nil {
 			return
 		}
-		for _, item := range items {
+		pending := slices.DeleteFunc(items, func(item contracts.BookOrganizationItem) bool { return item.Status != "pending" })
+		for window := range slices.Chunk(pending, len(lanes)) {
 			if ctx.Err() != nil {
 				return
 			}
-			if item.Status != "pending" {
-				continue
-			}
-			req := contracts.AIActionRequest{TargetLocale: job.Locale}
-			if job.Kind == "comic" {
-				req.ComicID = item.BookID
-			} else {
-				req.PhotoID = item.BookID
-			}
-			preview, err := recognize(ctx, req)
-			if ctx.Err() != nil {
-				return
-			}
-			var args tools.BookMetadataArgs
-			status, reason := "ready", ""
-			if err == nil {
-				err = json.Unmarshal(preview.Arguments, &args)
-			}
-			if err != nil {
-				status, reason = "failed", "BOOK_RECOGNITION_FAILED"
-				var toolErr *core.ToolError
-				if errors.As(err, &toolErr) {
-					switch toolErr.Code {
-					case "AI_ORGANIZATION_ENGINE_UNAVAILABLE", "AI_CONTEXT_TOO_LARGE", "BOOK_METADATA_INVALID_RESULT", "BOOK_METADATA_PROVIDER_FAILED", "BOOK_METADATA_TRUNCATED":
-						reason = toolErr.Code
-					}
+			previews := make([]contracts.AIActionPreviewDTO, len(window))
+			errs := make([]error, len(window))
+			lanes.run(len(window), func(ctx context.Context, i int) {
+				item := window[i]
+				req := contracts.AIActionRequest{TargetLocale: job.Locale}
+				if job.Kind == "comic" {
+					req.ComicID = item.BookID
+				} else {
+					req.PhotoID = item.BookID
 				}
-			} else if preview.Noop {
-				status = "unchanged"
-			}
-			if err = a.store.SaveBookOrganizationProposal(ctx, id, item.BookID, status, args.Snapshot, args.Metadata, reason); err != nil {
-				return
+				previews[i], errs[i] = recognize(ctx, req)
+			})
+			for i, item := range window {
+				preview, err := previews[i], errs[i]
+				if ctx.Err() != nil {
+					return
+				}
+				var args tools.BookMetadataArgs
+				status, reason := "ready", ""
+				if err == nil {
+					err = json.Unmarshal(preview.Arguments, &args)
+				}
+				if err != nil {
+					status, reason = "failed", "BOOK_RECOGNITION_FAILED"
+					var toolErr *core.ToolError
+					if errors.As(err, &toolErr) {
+						switch toolErr.Code {
+						case "AI_ORGANIZATION_ENGINE_UNAVAILABLE", "AI_CONTEXT_TOO_LARGE", "BOOK_METADATA_INVALID_RESULT", "BOOK_METADATA_PROVIDER_FAILED", "BOOK_METADATA_TRUNCATED":
+							reason = toolErr.Code
+						}
+					}
+				} else if preview.Noop {
+					status = "unchanged"
+				}
+				if err = a.store.SaveBookOrganizationProposal(ctx, id, item.BookID, status, args.Snapshot, args.Metadata, reason); err != nil {
+					return
+				}
 			}
 		}
 	}

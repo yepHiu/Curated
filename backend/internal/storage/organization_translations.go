@@ -2,8 +2,10 @@ package storage
 
 import (
 	"context"
-	"curated-backend/internal/contracts"
+	"database/sql"
 	"slices"
+
+	"curated-backend/internal/contracts"
 )
 
 // Translation writes and their checkpoints commit together. Source metadata is read-only.
@@ -13,9 +15,31 @@ type OrganizationTranslationInput struct {
 }
 
 func (s *SQLiteStore) NextOrganizationTranslation(ctx context.Context, id string) (OrganizationTranslationInput, error) {
-	var v OrganizationTranslationInput
-	err := s.db.QueryRowContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') FROM ai_organization_translations t LEFT JOIN movies m ON m.id=t.movie_id WHERE t.job_id=? AND t.status='pending' ORDER BY t.movie_id,t.kind LIMIT 1`, id).Scan(&v.MovieID, &v.Kind, &v.Source, &v.Override, &v.Available)
-	return v, err
+	rows, err := s.PendingOrganizationTranslations(ctx, id, 1)
+	if err != nil {
+		return OrganizationTranslationInput{}, err
+	}
+	if len(rows) == 0 {
+		return OrganizationTranslationInput{}, sql.ErrNoRows
+	}
+	return rows[0], nil
+}
+
+func (s *SQLiteStore) PendingOrganizationTranslations(ctx context.Context, id string, limit int) ([]OrganizationTranslationInput, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') FROM ai_organization_translations t LEFT JOIN movies m ON m.id=t.movie_id WHERE t.job_id=? AND t.status='pending' ORDER BY t.movie_id,t.kind LIMIT ?`, id, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OrganizationTranslationInput
+	for rows.Next() {
+		var v OrganizationTranslationInput
+		if err = rows.Scan(&v.MovieID, &v.Kind, &v.Source, &v.Override, &v.Available); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
 
 func (s *SQLiteStore) CompleteOrganizationTranslation(ctx context.Context, id string, v OrganizationTranslationInput, proposed, status, reason string) error {
