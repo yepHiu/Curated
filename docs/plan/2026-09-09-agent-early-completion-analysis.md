@@ -1,5 +1,15 @@
 # Curated 正式版 Agent 提前结束排查
 
+## 2026-12-08 当前聊天入口的反馈与结束状态
+
+本次通过 `App.StreamAIChat`、本机 OpenCode、临时 SQLite 和脚本模型检查当前源码。现有的 `TestOpenCodeOwnsRecovery`、`TestOpenCodeResumesNativeToolHistory`、`TestOpenCodeConversationOnMoviePage` 均通过。三项分别验证工具错误及其调用 ID 进入下一次模型请求、原生会话续问保留工具记录，以及打开影片页时可以连续两轮纯聊天。脚本模型能验证程序给模型哪些信息，以及用户最后看到什么。真实模型自行换查法的频率仍未测量。
+
+**已复现的状态错误。** 临时库只有 `SYN-001`。用户明确要求“先找 SYN-999，找不到就给我 SYN-001 的卡片”。脚本模型先调用 `resolve_entities`，得到 `unmatched`，再用 `search_movies` 查询备选编号，取这次搜索实际返回的引用，单独调用 `submit_answer`。正式入口发出了 `SYN-001` 卡片，同时以 `needs_input` 结束。用户要求的备选已经交付，此时没有需要用户回答的问题。`chatTurn.invoke` 在未匹配时置位 `needsInput`，`chatTurn.complete` 在提交成功后仍优先使用该标志。[工具执行与结束状态](../../backend/internal/agent/run/opencode_chat.go)
+
+**另一处反馈中断。** 不存在的 `refId` 作为工具错误回到模型，模型有机会重新读取。若模型改用普通正文给出需要引用的作品编号，发布检查会直接返回 `partial/answer_rejected`。`TestOpenCodeOwnsRecovery` 明确校验总共只有两次模型请求。当前路径没有把这次发布失败再反馈给模型。[正式入口回归用例](../../backend/internal/app/opencode_chat_test.go) · [正文引用检查](../../backend/internal/agent/core/answer_text.go)
+
+**建议先修复可复现的状态错误。** 用上述备选成功的请求和“两个候选需要用户点选”的请求成对验收。前者应显示一张目标卡并以 `completed` 结束，后者仍应以 `needs_input` 等待选择。复合请求中若另一项目标还有歧义，后续一次成功不能清除该歧义。发布校验可单独评估一次有上限的纠正机会，以错误草稿始终不对用户可见、有效引用才能出卡、重复失败可明确结束为验收条件。
+
 ## 2026-12-07 多步执行与追问
 
 本次沿用聊天入口、工具网关和 SQLite 会话记录，修复了追问时丢失卡片顺序、检索空转和复合请求提前结束等问题。
