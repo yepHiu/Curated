@@ -24,8 +24,8 @@ var serviceClient = &http.Client{Transport: &http.Transport{DisableKeepAlives: t
 	return http.ErrUseLastResponse
 }}
 
-// startService 启动当前聊天独占的服务，并通过 stdout 握手获得临时端口。
-func (s *Session) startService(ctx context.Context, path string, env []string) error {
+// startService 启动 Server 的共享服务，并通过 stdout 握手获得临时端口。
+func (s *service) startService(ctx context.Context, path string, env []string) error {
 	var secret [32]byte
 	if _, err := rand.Read(secret[:]); err != nil {
 		return err
@@ -48,6 +48,8 @@ func (s *Session) startService(ctx context.Context, path string, env []string) e
 		stdin.Close()
 		return errors.New("OpenCode could not start")
 	}
+	s.exited = make(chan struct{})
+	go func() { _ = cmd.Wait(); close(s.exited) }()
 	s.process = cmd
 	s.stdin = stdin
 	ready := make(chan string, 1)
@@ -80,7 +82,7 @@ func (s *Session) startService(ctx context.Context, path string, env []string) e
 }
 
 // request 调用固定的本机 v2 API；返回体由调用者关闭，错误中不包含会话或凭据。
-func (s *Session) request(ctx context.Context, method, route string, body any) (*http.Response, error) {
+func (s *service) request(ctx context.Context, method, route string, body any) (*http.Response, error) {
 	var payload []byte
 	var err error
 	if body != nil {
@@ -109,31 +111,19 @@ func (s *Session) request(ctx context.Context, method, route string, body any) (
 }
 
 // prompt 先订阅事件再投递消息；只有本轮最终步骤正常停止并结束执行才发布正文。
-func (s *Session) prompt(ctx context.Context, question string, progress func(string)) (string, error) {
+func (s *service) prompt(ctx context.Context, id, question string, progress func(string)) (string, error) {
 	// 引擎失去事件或中止在投递阶段时也能回收当前租约。
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	watchdog := time.AfterFunc(3*time.Minute, cancel)
 	defer watchdog.Stop()
-	if s.id == "" {
-		resp, err := s.request(ctx, "POST", "/api/session", map[string]any{"title": "Curated", "agent": "curated", "location": map[string]string{"directory": filepath.Join(s.home, "work")}})
-		if err != nil {
-			return "", err
-		}
-		var result struct{ Data struct{ ID string } }
-		err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&result)
-		resp.Body.Close()
-		if err != nil || !strings.HasPrefix(result.Data.ID, "ses_") {
-			return "", errors.New("OpenCode did not create a session")
-		}
-		s.id = result.Data.ID
-	}
+
 	events, err := s.request(ctx, "GET", "/api/event", nil)
 	if err != nil {
 		return "", err
 	}
 	defer events.Body.Close()
-	route := "/api/session/" + url.PathEscape(s.id) + "/prompt"
+	route := "/api/session/" + url.PathEscape(id) + "/prompt"
 	resp, err := s.request(ctx, "POST", route, map[string]string{"text": question})
 	if err != nil {
 		return "", err
@@ -152,7 +142,7 @@ func (s *Session) prompt(ctx context.Context, question string, progress func(str
 			Type string
 			Data struct{ SessionID, Text, Finish string }
 		}
-		if json.Unmarshal([]byte(line), &e) != nil || e.Data.SessionID != s.id {
+		if json.Unmarshal([]byte(line), &e) != nil || e.Data.SessionID != id {
 			continue
 		}
 		watchdog.Reset(3 * time.Minute)
@@ -184,4 +174,18 @@ func (s *Session) prompt(ctx context.Context, question string, progress func(str
 		return "", err
 	}
 	return "", errors.New("OpenCode event stream disconnected")
+}
+
+func (s *service) createSession(ctx context.Context, directory string) (string, error) {
+	resp, err := s.request(ctx, "POST", "/api/session", map[string]any{"title": "Curated", "agent": "curated", "location": map[string]string{"directory": directory}})
+	if err != nil {
+		return "", err
+	}
+	var result struct{ Data struct{ ID string } }
+	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&result)
+	resp.Body.Close()
+	if err != nil || !strings.HasPrefix(result.Data.ID, "ses_") {
+		return "", errors.New("OpenCode did not create a session")
+	}
+	return result.Data.ID, nil
 }

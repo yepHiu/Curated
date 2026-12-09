@@ -261,7 +261,7 @@ func (a *App) topicCompleteAttempt(ctx context.Context, prompt prompts.Definitio
 	if len(serialized) > budget.Input {
 		return "", &core.ToolError{Code: "AI_CONTEXT_TOO_LARGE", Message: "Organization input exceeds model context budget"}
 	}
-	ctx, engine, closeEngine := withOrganizationEngine(ctx)
+	ctx, engine, closeEngine := a.withOrganizationEngine(ctx)
 	defer closeEngine()
 	model := run.OrganizationModel{Engine: engine, Provider: c, InputBudget: budget.Input}
 	raw, retErr = model.Complete(ctx, messages, budget.Output)
@@ -298,7 +298,7 @@ func (a *App) newTopicApplyGateway() *core.Gateway {
 
 // runTagOrganization 执行固定范围并在每片提交后保存检查点。
 func (a *App) runTagOrganization(ctx context.Context, id string) {
-	ctx, _, closeEngine := withOrganizationEngine(ctx)
+	ctx, _, closeEngine := a.withOrganizationEngine(ctx)
 	defer closeEngine()
 	defer a.publishTagOrganization(id)
 	// Unexpected storage/checkpoint exits must not strand an active job while the

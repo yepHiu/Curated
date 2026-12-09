@@ -57,7 +57,7 @@ func (a *App) RunAIAction(ctx context.Context, name string, req contracts.AIActi
 	completer.Observe = observation.observe
 	switch {
 	case name == prompts.ActionRecognizeBookMetadata:
-		ctx, engine, closeEngine := withOrganizationEngine(ctx)
+		ctx, engine, closeEngine := a.withOrganizationEngine(ctx)
 		defer closeEngine()
 		return a.runBookMetadataAction(ctx, run.OrganizationModel{Engine: engine, Provider: completer, InputBudget: run.BudgetForContext(cfg.ContextWindow).Input}, req)
 	case prompts.IsCommentAction(name):

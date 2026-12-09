@@ -66,7 +66,7 @@ func (a *App) ControlBookOrganization(ctx context.Context, id, operation string)
 
 // The existing organization worker owns scheduling, cancellation and restart recovery.
 func (a *App) runBookOrganization(ctx context.Context, id string) {
-	ctx, _, closeEngine := withOrganizationEngine(ctx)
+	ctx, _, closeEngine := a.withOrganizationEngine(ctx)
 	defer closeEngine()
 	a.processBookOrganization(ctx, id, func(ctx context.Context, req contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error) {
 		return a.RunAIAction(ctx, prompts.ActionRecognizeBookMetadata, req)

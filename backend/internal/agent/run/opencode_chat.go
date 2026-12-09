@@ -19,7 +19,7 @@ import (
 	"curated-backend/internal/opencode"
 )
 
-// chatTurn is the host's tool authority and UI state for one independent OpenCode process.
+// chatTurn is the host's tool authority and UI state for one native OpenCode session.
 type chatTurn struct {
 	ctx                              context.Context
 	stop                             context.CancelFunc
@@ -73,33 +73,13 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 	}
 	t := &chatTurn{conversationOnly: conversationOnly, ctx: child, stop: stop, gateway: gw, streamer: streamer, refs: refs, emit: publish, session: session, locale: locale, sanitize: sanitize, budget: BudgetForContext(window), progress: newRetrievalProgress(), tools: map[string]llm.ToolSpec{}}
 
-	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].Role == "user" {
-			t.query = history[i].Content
-			t.history = publishedHistoryWithBudget(history[:i+1], nil, t.budget)
-			t.history = t.history[:len(t.history)-1]
-			t.pageContext = prompts.PageContextPrompt(page)
-			if engine.Completed > 0 && len(t.history) != engine.Bootstrap+2*engine.Completed {
-				engine.Discard()
-				*engine = opencode.Session{}
-			}
-			if engine.Completed == 0 {
-				engine.Bootstrap = len(t.history)
-			}
-			t.nativeTurns = engine.Completed
-			for n := 0; n < t.nativeTurns; n++ {
-				text := t.history[engine.Bootstrap+n*2+1].Content
-				state := ""
-				if at := strings.LastIndex(text, "<historical_turn>"); at >= 0 && strings.HasSuffix(text, "</historical_turn>") {
-					state = text[at:]
-				}
-				t.publishedStates = append(t.publishedStates, state)
-			}
-			t.history = t.history[:engine.Bootstrap]
-			break
-		}
+	lastUser := len(history) - 1
+	for lastUser >= 0 && history[lastUser].Role != "user" {
+		lastUser--
 	}
-	refs.SetQuery(t.query)
+	if lastUser >= 0 {
+		t.query = history[lastUser].Content
+	}
 	var defs []core.ToolDefinition
 	if !conversationOnly {
 		defs = gw.Registry().ListByPermission(map[string]bool{core.PermissionRead: true, core.PermissionWritePreview: true})
@@ -108,6 +88,37 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		// Publish a standalone pick once, through the verified terminal submission.
 		defs = slices.DeleteFunc(defs, func(d core.ToolDefinition) bool { return d.Name == core.PresentMoviesName })
 	}
+
+	var names []string
+	for _, d := range defs {
+		names = append(names, d.Name)
+	}
+	catalog := strings.Join(names, ",")
+
+	engine.SelectToolset(catalog)
+	if lastUser >= 0 {
+		t.history = publishedHistoryWithBudget(history[:lastUser+1], nil, t.budget)
+		t.history = t.history[:len(t.history)-1]
+		t.pageContext = prompts.PageContextPrompt(page)
+		if engine.Completed > 0 && len(t.history) != engine.Bootstrap+2*engine.Completed {
+			engine.Discard()
+			engine.SelectToolset(catalog)
+		}
+		if engine.Completed == 0 {
+			engine.Bootstrap = len(t.history)
+		}
+		t.nativeTurns = engine.Completed
+		for n := 0; n < t.nativeTurns; n++ {
+			text := t.history[engine.Bootstrap+n*2+1].Content
+			state := ""
+			if at := strings.LastIndex(text, "<historical_turn>"); at >= 0 && strings.HasSuffix(text, "</historical_turn>") {
+				state = text[at:]
+			}
+			t.publishedStates = append(t.publishedStates, state)
+		}
+		t.history = t.history[:engine.Bootstrap]
+	}
+	refs.SetQuery(t.query)
 	for _, d := range defs {
 		t.tools[d.Name] = llm.ToolSpec{Name: d.Name, Description: d.Description, Parameters: d.ParamsSchema.JSONSchemaMap()}
 	}
@@ -126,7 +137,7 @@ func OpenCodeChat(ctx context.Context, engine *opencode.Session, gw *core.Gatewa
 		mux.ServeHTTP(w, r)
 	})
 	publish(contracts.AIChatSSEEvent{Type: "answer_progress"})
-	answer, err := engine.Run(child, t.query, prompts.OpenCodeLibraryPrompt(locale, conversationOnly), handler, func(phase string) {
+	answer, err := engine.Run(child, t.query, prompts.OpenCodeLibraryPrompt(locale, conversationOnly), catalog, mcp.ChatTools(defs, nil), handler, func(phase string) {
 		// 仅发布引擎报告的进度，不把思考文本或草稿发给界面。
 		if child.Err() == nil {
 			publish(contracts.AIChatSSEEvent{Type: "answer_progress", Name: phase})

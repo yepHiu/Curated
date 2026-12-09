@@ -69,7 +69,7 @@ func (m OrganizationModel) Complete(ctx context.Context, messages []llm.ChatMess
 		}
 	})
 	correction := len(messages) > 2
-	answer, err := m.Engine.RunOrganization(child, messages[len(messages)-1].Content, messages[0].Content, correction, mux)
+	answer, err := m.Engine.RunOrganization(child, messages[len(messages)-1].Content, messages[0].Content, correction, mcp.ChatTools(nil, nil), mux)
 	stop()
 	// Join any in-flight handler before reading its provider error or dropping the process.
 	once.Do(func() {

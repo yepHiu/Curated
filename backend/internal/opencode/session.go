@@ -1,47 +1,49 @@
 package opencode
 
 import (
-	"io"
-	"os"
-	"os/exec"
 	"sync"
 	"time"
 )
 
-// Session 保存一个聊天独占的引擎目录，以及可从已发布记录恢复的上下文边界。
+// Session owns one native conversation and its published history boundary.
 type Session struct {
-	home, id      string
-	url, password string
-	process       *exec.Cmd
-	stdin         io.WriteCloser
-	Bootstrap     int
-	Completed     int
-	ResumeOK      bool
-	checkpoint    [32]byte
-	timer         *time.Timer
+	host        *host
+	service     *service
+	id, toolset string
+	Bootstrap   int
+	Completed   int
+	ResumeOK    bool
+	checkpoint  [32]byte
+	timer       *time.Timer
 }
 
-// stopService 结束当前私有服务并等待进程退出，再释放或重用其目录。
-func (s *Session) stopService() {
-	if s.process != nil {
-		s.stdin.Close()
-		_ = s.process.Process.Kill()
-		_ = s.process.Wait()
-		s.process = nil
+func (s *Session) forgetNative() {
+	if s.id != "" {
+		s.service.removeSession(s.id)
+		s.id = ""
 	}
 }
 
-// Discard 关闭服务并移除其临时目录和未发布的引擎历史。
+// Discard drops this lease. The last lease also releases the Server process.
 func (s *Session) Discard() {
-	s.stopService()
-	if s.home != "" {
-		_ = os.RemoveAll(s.home)
-		s.home = ""
+	s.forgetNative()
+	if s.service != nil {
+		s.host.release(s.service)
 	}
+	*s = Session{host: s.host}
+}
+
+// A different native tool catalog needs a fresh location and published history.
+func (s *Session) SelectToolset(key string) {
+	if s.Completed > 0 && s.toolset != key {
+		s.Discard()
+	}
+	s.toolset = key
 }
 
 // Sessions 仅缓存最近使用的空闲聊天；正在执行的聊天各自持有独立的 Session。
 type Sessions struct {
+	host   host
 	mu     sync.Mutex
 	idle   map[string]*Session
 	closed bool
@@ -55,13 +57,13 @@ func (c *Sessions) Take(id string, checkpoint [32]byte) *Session {
 	delete(c.idle, id)
 	if s != nil {
 		s.timer.Stop()
-		if s.checkpoint == checkpoint {
+		if s.checkpoint == checkpoint && s.service.alive() {
 			s.ResumeOK = false
 			return s
 		}
 		s.Discard()
 	}
-	return &Session{}
+	return c.New()
 }
 
 // Keep 只在发布与落库均完成后调用。闲置过期或缓存已满时释放临时目录。
@@ -74,6 +76,11 @@ func (c *Sessions) Keep(id string, s *Session, checkpoint [32]byte) {
 	}
 	if c.idle == nil {
 		c.idle = make(map[string]*Session)
+	}
+	if old := c.idle[id]; old != nil {
+		old.timer.Stop()
+		old.Discard()
+		delete(c.idle, id)
 	}
 	if len(c.idle) >= 4 {
 		for key, old := range c.idle {
@@ -112,9 +119,12 @@ func (c *Sessions) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.closed = true
+	c.host.close()
 	for id, s := range c.idle {
 		s.timer.Stop()
 		delete(c.idle, id)
 		s.Discard()
 	}
 }
+
+func (c *Sessions) New() *Session { return &Session{host: &c.host} }

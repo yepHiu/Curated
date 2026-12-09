@@ -2,20 +2,14 @@
 package opencode
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
 	_ "embed"
-	"encoding/hex"
 	"errors"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"curated-backend/internal/version"
 )
@@ -53,103 +47,49 @@ func binary() (string, error) {
 	return bundled, nil
 }
 
-// RunOrganization isolates each new input. A correction may continue the current
-// item in the sequential job’s native session.
-func (s *Session) RunOrganization(ctx context.Context, question, instructions string, correction bool, handler http.Handler) (string, error) {
+// RunOrganization starts independent inputs with an empty native history. Only a
+// validation correction continues the current item's session.
+func (s *Session) RunOrganization(ctx context.Context, question, instructions string, correction bool, discovery, handler http.Handler) (string, error) {
 	if !correction {
-		s.id = ""
+		s.forgetNative()
 	} else if s.id == "" {
 		return "", errors.New("missing organization session for correction")
 	}
-	return s.Run(ctx, question, instructions, handler, func(string) {})
+	return s.Run(ctx, question, instructions, "", discovery, handler, func(string) {})
 }
 
-// Run 为本轮创建独立授权的回环接口，在原生会话就绪后投递一次用户请求。
-func (s *Session) Run(ctx context.Context, question, instructions string, handler http.Handler, progress func(string)) (string, error) {
-	path, err := binary()
-	if err != nil {
-		return "", err
+// Run binds host authority only for the duration of this turn. The engine may
+// run other sessions concurrently, including while this turn is cancelled.
+func (s *Session) Run(ctx context.Context, question, instructions, toolset string, discovery, handler http.Handler, progress func(string)) (string, error) {
+	if s.host == nil {
+		return "", errors.New("missing Server engine")
 	}
-	if _, err = os.Stat(path); err != nil {
-		return "", errors.New("OpenCode 2.4.5 is missing from the Server installation")
-	}
-	if s.home == "" {
-		s.home, err = os.MkdirTemp("", "curated-opencode-")
+	if s.service == nil {
+		svc, err := s.host.acquire(ctx)
 		if err != nil {
 			return "", err
 		}
+		s.service = svc
 	}
-	home := s.home
-	cfg := filepath.Join(home, "opencode.json")
-	work := filepath.Join(home, "work")
-	if err = os.MkdirAll(work, 0700); err != nil {
-		return "", err
-	}
-	// 指令作为 OpenCode 原生工作区资源载入，不在模型代理里重写引擎提示。
-	if s.process == nil || s.id == "" {
-		if err = os.WriteFile(filepath.Join(work, "AGENTS.md"), []byte(instructions), 0600); err != nil {
-			return "", err
-		}
-	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	svc := s.service
+	dir, err := svc.workspace(instructions, toolset, discovery)
 	if err != nil {
 		return "", err
 	}
-	var secret [32]byte
-	if _, err = rand.Read(secret[:]); err != nil {
-		listener.Close()
-		return "", err
-	}
-	token := hex.EncodeToString(secret[:])
-	addr := listener.Addr().String()
-	// Both endpoints exist only for this turn. Reject browser, rebinding and unauthenticated requests.
-	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ctx.Err() != nil || r.Host != addr || r.Header.Get("Origin") != "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
-			http.Error(w, "forbidden", 403)
-			return
-		}
-		handler.ServeHTTP(w, r)
-	})}
-
-	// Close the listener before waiting for handlers so no new turn work can enter.
-	defer func() {
-		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(shutdown); err != nil {
-			srv.Close()
-		}
-	}()
-	go srv.Serve(listener)
-	env := []string{"HOME=" + home, "USERPROFILE=" + home, "APPDATA=" + filepath.Join(home, "roaming"), "LOCALAPPDATA=" + filepath.Join(home, "local"), "OPENCODE_CONFIG=" + cfg}
-	for _, name := range []string{"CONFIG", "DATA", "CACHE", "STATE"} {
-		env = append(env, "XDG_"+name+"_HOME="+filepath.Join(home, name))
-	}
-	for _, name := range []string{"SystemRoot", "TMPDIR", "TEMP", "TMP", "PATH"} {
-		if value, ok := os.LookupEnv(name); ok {
-			env = append(env, name+"="+value)
-		}
-	}
-	// 每轮轮换两个私有端点。常驻服务重载字面值，旧令牌和旧监听器随上一轮失效。
-	config := bytes.ReplaceAll(configuration, []byte("{env:CURATED_TURN_URL}"), []byte("http://"+addr))
-	config = bytes.ReplaceAll(config, []byte("{env:CURATED_TURN_TOKEN}"), []byte(token))
-	if err = os.WriteFile(cfg, config, 0600); err != nil {
-		return "", err
-	}
-	if s.process != nil {
-		resp, err := s.request(ctx, "POST", "/api/location/reload", nil)
-		if err == nil {
-			resp.Body.Close()
-		} else if ctx.Err() != nil {
-			return "", ctx.Err()
-		} else {
-			// 尚未投递用户消息，空闲服务退出时可从同一原生会话目录启动。
-			s.stopService()
-		}
-	}
-	if s.process == nil {
-		if err = s.startService(ctx, path, env); err != nil {
+	if s.id == "" {
+		id, err := svc.createSession(ctx, dir)
+		if err != nil {
 			return "", err
 		}
+		s.id = id
 	}
-	return s.prompt(ctx, question, progress)
+	turnCtx, cancel := context.WithCancel(ctx)
+	unbind := svc.bind(s.id, dir, turnCtx, handler)
+	answer, err := svc.prompt(turnCtx, s.id, question, progress)
+	cancel()
+	unbind()
+	if err != nil {
+		svc.interrupt(s.id)
+	}
+	return answer, err
 }
