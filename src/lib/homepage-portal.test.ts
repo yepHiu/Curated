@@ -226,3 +226,16 @@ describe("buildHomepagePortalModel", () => {
     expect(model.recommendations.some((entry) => entry.movie.id === "m4")).toBe(false)
   })
 })
+
+it("resolves progress and daily cards from the same ordinary movie set", () => {
+  // 长历史中的已删除影片和 FC2 不得混入普通影片首页。
+  const movies = [makeMovie("one"), makeMovie("two"), makeMovie("other", { code: "FC2-PPV-1234567" })]
+  const entries = Array.from({ length: 1000 }, /* 为不存在的影片生成历史。 */ (_, i) => makeProgress(`missing-${i}`))
+  const result = buildHomepagePortalModel({
+    movies, playbackEntries: [...entries, makeProgress("other"), makeProgress("two")],
+    heroLimit: 1, dailyRecommendations: { heroMovieIds: ["other", "one"] },
+  })
+  expect(result.heroMovies).toEqual([movies[0]])
+  expect(result.continueWatching).toHaveLength(1)
+  expect(result.continueWatching[0]?.movie.id).toBe("two")
+})

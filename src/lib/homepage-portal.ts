@@ -172,16 +172,16 @@ function snapshotIdsOrEmpty(ids: readonly string[] | null | undefined): readonly
   return Array.isArray(ids) ? ids : []
 }
 
+/** 使用与继续观看相同的 ID 索引解析推荐快照。 */
 function withHomepageDailyRecommendations(
   model: HomepagePortalModel,
-  activeMovies: readonly Movie[],
+  movieById: ReadonlyMap<string, Movie>,
   selection: HomepageDailyRecommendationsSelection | undefined,
 ): HomepagePortalModel {
   if (!selection) {
     return model
   }
 
-  const movieById = new Map(activeMovies.map((movie) => [movie.id, movie] as const))
   const selectionHeroMovieIds = snapshotIdsOrEmpty(selection.heroMovieIds)
   const selectionRecommendationMovieIds = snapshotIdsOrEmpty(selection.recommendationMovieIds)
   const selectedHeroIds = new Set<string>()
@@ -270,10 +270,11 @@ export function buildHomepagePortalModel({
     return !movie.trashedAt?.trim() && !isFC2MovieCode(movie.code)
   })
   const playbackByMovieId = buildPlaybackMap(playbackEntries)
-  const heroPool = activeMovies.filter((movie) => !isFC2MovieCode(movie.code))
+  const movieById = new Map<string, Movie>()
+  for (const movie of activeMovies) movieById.set(movie.id, movie)
 
   const heroMovies = fillHeroMovies(
-    seededHeroOrder(heroPool, stableDateSeed(daySeed)),
+    seededHeroOrder(activeMovies, stableDateSeed(daySeed)),
     heroLimit,
   )
 
@@ -281,7 +282,8 @@ export function buildHomepagePortalModel({
 
   const continueWatching = playbackEntries
     .map((entry) => {
-      const movie = activeMovies.find((candidate) => candidate.id === entry.movieId)
+      // 按播放历史逐条查表，避免对影片数组反复线性扫描。
+      const movie = movieById.get(entry.movieId)
       if (!movie) return undefined
       if (!Number.isFinite(entry.durationSec) || entry.durationSec <= 0) return undefined
       if (!Number.isFinite(entry.positionSec) || entry.positionSec <= 0) return undefined
@@ -364,5 +366,5 @@ export function buildHomepagePortalModel({
     recentMovies,
     recommendations,
     continueWatching,
-  }, activeMovies, dailyRecommendations)
+  }, movieById, dailyRecommendations)
 }
