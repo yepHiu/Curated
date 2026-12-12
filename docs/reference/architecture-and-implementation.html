@@ -124,10 +124,11 @@
 <body>
   <section id="movie-libraries">
     <h2>2026-12-13 · 单服务多资料库重构（开发分支）</h2>
-    <a href="../plan/2026-12-13-library-architecture.svg"><img src="../plan/2026-12-13-library-architecture.svg" style="width:100%;max-width:1120px;height:auto" alt="实线为现有兼容库与数据库预演，虚线为后续多库策略" /></a>
+    <a href="../plan/2026-12-13-library-architecture.svg"><img src="../plan/2026-12-13-library-architecture.svg" style="width:100%;max-width:1120px;height:auto" alt="同一 Server 的兼容库、本机只读影片库及升级保护" /></a>
     <table><thead><tr><th>能力</th><th>已实现</th><th>仍待完成</th></tr></thead><tbody>
-      <tr><td>升级保护</td><td>SQLite 快照预演，事务内校验，旧版双进程回归</td><td>安装器与客户端升级、回退增量保护、远端 CI</td></tr>
-      <tr><td>资料库归属</td><td>0074 保留原 ID，目录及影片归入同一个兼容库</td><td>独立建库、授权与处理策略</td></tr>
+      <tr><td>升级保护</td><td>配置和身份副本、SQLite 预演、业务表摘要、拒绝降级、真实双版本 Web 与 Mac 客户端回归</td><td>Windows 实装、正式客户端、物理故障及安装失败恢复、远端 CI</td></tr>
+      <tr><td>资料库归属</td><td>0074 保留原 ID，目录及影片归入同一个兼容库</td><td>旧库拆分和跨库授权</td></tr>
+      <tr><td>本机影片库</td><td>0075 独立索引。/api/local-libraries 本机直连，按库监听、识别、检索、收藏评分与续播。原媒体只读</td><td>改名重绑、跨平台卷别名验证、独立来源授权</td></tr>
     </tbody></table>
   </section>
   <section>

@@ -1845,7 +1845,24 @@ Body 示例：
 
 ### 4.11 Library Paths / Storage
 
-分支兼容字段 `libraryId` 表示影片逻辑库归属，当前 SQLite 返回 `legacy-movies`。`GET /api/settings` 中的 `libraryPaths[]`、影片目录创建及改名结果、影片列表与详情、`scan.library` 运行时任务 metadata 均可包含该字段。旧服务端可能省略。目录 `id`、影片 `id` 和分片 `fileId` 沿用旧语义。当前没有新增请求参数、选库及授权接口。
+分支兼容字段 `libraryId` 表示影片逻辑库归属，当前 SQLite 返回 `legacy-movies`。`GET /api/settings` 中的 `libraryPaths[]`、影片目录创建及改名结果、影片列表与详情、`scan.library` 运行时任务 metadata 均可包含该字段。旧服务端可能省略。目录 `id`、影片 `id` 和分片 `fileId` 沿用旧语义。旧接口始终指向兼容库。导入任务也标记该 ID。下面的本机独立库不接受旧 API 的 `libraryId` 参数切换。
+
+<a id="local-library-api"></a>
+
+#### 本机影片库（开发分支）
+
+所有路径共用前缀 `/api/local-libraries`，经过已有身份验证和直接本机连接检查。远程和转发请求返回 `403 SERVER_SETTINGS_READ_ONLY`。跨库作品与任务返回 404。参数无效返回 400，目录重叠、重名、并发冲突、尝试移除已索引目录或删除非空库返回 409。服务不提供新库的远程分享、文件写入或联网识别入口。
+
+| 方法与相对路径 | 约定 |
+| --- | --- |
+| `GET` 根路径 | `{items}`，每库含 `id,name,roots,profile,autoScan,revision,total`。只返回本地库 |
+| `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,roots,profile,autoScan}`。`roots` 为 1–64 个可用绝对目录，`profile` 为 `filename` 或 `title-year`。`autoScan` 默认 false，控制目录监听。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
+| `DELETE /{libraryId}` | 仅删除空库，成功 204，无媒体文件操作 |
+| `POST /{libraryId}/scan` | 202 和 `TaskDTO`，类型 `scan.local`。同库运行中返回同一个任务。`metadata.libraryId` 标记归属 |
+| `GET /{libraryId}/tasks/{taskId}` | 仅本次运行的独立任务。完成前轮询，重启后可重扫 |
+| `GET /{libraryId}/movies` | `q` 按片名查询，`limit` 为 1–200，默认 50，`offset` 默认 0。返回 `{items,total}` |
+| `GET`、`PATCH /{libraryId}/movies/{movieId}` | 详情包含 `id,libraryId,title,year?,isFavorite,userRating,positionSec,durationSec`。可提交片名、收藏、0–5 评分及非负秒数。空片名还原自动识别标题 |
+| `GET /{libraryId}/movies/{movieId}/stream` | 按归属和根目录读取原文件，支持 HTTP Range。无转码。离线、越界或不可用返回 404 |
 
 #### `POST /api/library/paths`
 

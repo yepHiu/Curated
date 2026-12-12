@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 840" width="1120" height="840" role="img" aria-labelledby="title desc">
  <title id="title">Curated 单服务多资料库架构</title>
- <desc id="desc">实线标记兼容库与既有服务，虚线标记待实施的多库管理与按库策略。旧库在快照上预演后通过单一事务建立归属。</desc>
+ <desc id="desc">同一服务保留原有影片库。本机可以新建多个只读影片库，按库选择文件名识别规则，独立保存进度。升级经过配置和数据库快照、事务预演及摘要校验。</desc>
  <style>
  :root{--bg:#f7f9fc;--ink:#162c40;--note:#475e72;--rule:#aabaca;--a:#006e66;--b:#6346ac;--live:#e4f4ef;--plan:#f0ebfc;--paper:#fff}
  @media(prefers-color-scheme:dark){:root{--bg:#121b26;--ink:#edf3fc;--note:#b5c6d4;--rule:#62768b;--a:#7edcc7;--b:#c0adff;--live:#193633;--plan:#2b2642;--paper:#182535}}
@@ -12,38 +12,37 @@
  </defs>
  <rect width="1120" height="840" rx="16" fill="var(--bg)"/>
  <text x="40" y="51" class="left bold" style="font-size:29px">Curated · 单服务多资料库</text>
- <path class="line" d="M708 43h44"/><text class="left label" x="764" y="49">当前分支</text>
- <path class="future" d="M901 43h44"/><text class="left label" x="957" y="49">后续目标</text>
+ <text x="1080" y="49" class="label" style="text-anchor:end">开发分支 · 2026-12-13 · 仅展示已实现路径</text>
  <rect class="box" x="40" y="82" width="1040" height="76" rx="10"/>
  <text x="200" y="115" class="h">Web / Desktop</text><text class="label" x="200" y="140">同一连接</text>
  <path class="line" d="M347 119H458m-9 -6 9 6 -9 6"/><text class="label" x="402" y="109">HTTP</text>
- <text x="736" y="114" class="h">Curated Server</text><text class="label" x="736" y="140">共享播放、任务调度、存储管理与身份验证</text>
+ <text x="736" y="114" class="h">Curated Server</text><text class="label" x="736" y="140">统一认证与数据库备份 · 分开处理两类请求</text>
  <path class="line" d="M491 158V174H200V292m-6 -9 6 9 6 -9"/>
- <text x="219" y="226" class="left a bold">libraryId</text><text x="219" y="248" class="left label">旧接口可省略</text>
- <path class="future" d="M736 158V188m-6 -9 6 9 6 -9 M560 257V292m-6 -9 6 9 6 -9 M920 257V292m-6 -9 6 9 6 -9 M400 223H339V274H280V292m-6 -9 6 9 6 -9"/>
- <rect x="400" y="190" width="680" height="67" rx="9" class="plan"/>
- <text x="740" y="217" class="bold b">资料库管理与授权</text><text x="740" y="242" class="label">创建与选库 · 校验访问范围 · 按库读取配置</text>
+ <text x="219" y="226" class="left a bold">/api/library</text><text x="219" y="248" class="left label">保持原访问策略</text>
+ <path class="line" d="M736 158V188m-6 -9 6 9 6 -9 M560 257V292m-6 -9 6 9 6 -9 M920 257V292m-6 -9 6 9 6 -9"/>
+ <rect x="400" y="190" width="680" height="67" rx="9" class="live"/>
+ <text x="740" y="217" class="bold a">本机直连 · /api/local-libraries</text><text x="740" y="242" class="label">库 ID 校验 · 根目录互斥 · 规则与监听独立配置</text>
  <rect x="40" y="294" width="320" height="143" rx="10" class="live"/>
  <use href="#folder" x="66" y="320" color="var(--a)"/>
  <text x="123" y="342" class="h left a">原有影片库</text><text x="200" y="383">保留原编号与分片关系</text><text x="200" y="412" class="label">所有旧目录 → legacy-movies</text>
- <rect x="400" y="294" width="320" height="143" rx="10" class="plan"/>
- <use href="#folder" x="426" y="320" color="var(--b)"/>
- <text x="483" y="342" class="h left b">电影库</text><text x="560" y="383">片名、年份与本地 NFO</text><text x="560" y="412" class="label">可选在线资料 · 写回需授权</text>
- <rect x="760" y="294" width="320" height="143" rx="10" class="plan"/>
- <use href="#folder" x="786" y="320" color="var(--b)"/>
- <text x="843" y="342" class="h left b">家庭录像库</text><text x="920" y="383">文件名与拍摄日期</text><text x="920" y="412" class="label">仅本地索引 · 原件只读</text>
- <path class="future" d="M560 437V471m-6 -9 6 9 6 -9 M920 437V471m-6 -9 6 9 6 -9 M314 437V508H400m-9 -6 9 6 -9 6 M740 544V579m-6 -9 6 9 6 -9"/>
+ <rect x="400" y="294" width="320" height="143" rx="10" class="live"/>
+ <use href="#folder" x="426" y="320" color="var(--a)"/>
+ <text x="483" y="342" class="h left a">电影库</text><text x="560" y="383">解析「片名 (年份)」</text><text x="560" y="412" class="label">title-year · 本地只读</text>
+ <rect x="760" y="294" width="320" height="143" rx="10" class="live"/>
+ <use href="#folder" x="786" y="320" color="var(--a)"/>
+ <text x="843" y="342" class="h left a">家庭录像库</text><text x="920" y="383">保留原始文件名</text><text x="920" y="412" class="label">filename · 本地只读</text>
+ <path class="line" d="M560 437V471m-6 -9 6 9 6 -9 M920 437V471m-6 -9 6 9 6 -9 M740 544V579m-6 -9 6 9 6 -9"/>
  <path class="line" d="M200 437V579m-6 -9 6 9 6 -9"/>
  <text x="185" y="502" class="label" style="text-anchor:end">现有策略</text>
- <rect x="400" y="473" width="680" height="71" rx="9" class="plan"/>
- <text x="740" y="502" class="bold b">按资料库执行媒体处理</text><text x="740" y="528" class="label">扫描与识别 → 元数据合并 → 文件整理 → 可选字幕与 AI</text>
+ <rect x="400" y="473" width="680" height="71" rx="9" class="live"/>
+ <text x="740" y="502" class="bold a">按库索引 · 独立任务与播放</text><text x="740" y="528" class="label">手动扫描或监听 → 按路径登记 → 搜索、收藏、评分与续播</text>
  <rect x="40" y="581" width="1040" height="82" rx="10" class="box"/>
  <use href="#disk" x="72" y="604"/>
- <text x="135" y="615" class="left bold a">SQLite · 0074</text><text class="left label" x="135" y="641">新增库与两张归属表</text>
- <text x="539" y="615" class="bold">资料库 → 目录 / 作品</text><text class="label" x="539" y="641">沿用原有路径和作品 ID</text>
- <text x="895" y="615" class="bold">作品 → 文件 → 进度</text><text class="label" x="895" y="641">保留原文件 ID 与逐片续播</text>
+ <text x="135" y="615" class="left bold a">SQLite · 0074 + 0075</text><text class="left label" x="135" y="641">同库备份 · 分表隔离</text>
+ <text x="539" y="615" class="bold">兼容库 · 原有数据表</text><text class="label" x="539" y="641">沿用作品、分片 ID 与逐片进度</text>
+ <text x="895" y="615" class="bold">本地库 · 独立索引</text><text class="label" x="895" y="641">库 ID + 根目录 + 相对路径</text>
  <path d="M40 696H1080" stroke="var(--rule)"/>
  <text x="40" y="735" class="left bold a">P0 · 数据库升级路径</text><text x="1080" y="735" style="text-anchor:end" class="label">若预演失败则不执行正式迁移，若事务失败则回滚整批变更</text>
  <g class="line"><path d="M180 780H248m-9 -6 9 6 -9 6 M397 780H465m-9 -6 9 6 -9 6 M617 780H685m-9 -6 9 6 -9 6 M837 780H905m-9 -6 9 6 -9 6"/></g>
- <text x="102" y="786">核对旧库版本</text><text x="323" y="786">一致性快照</text><text x="541" y="786">副本预演</text><text x="761" y="786">事务内核验</text><text x="991" y="786">提交并启动</text>
+ <text x="102" y="786">核对旧库版本</text><text x="323" y="786">配置与库快照</text><text x="541" y="786">副本预演</text><text x="761" y="786">摘要与外键核验</text><text x="991" y="786">提交并启动</text>
 </svg>

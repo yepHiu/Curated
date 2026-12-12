@@ -306,3 +306,37 @@ Desktop 0.2.0 uses the bundled Vue launcher and starts independently (`pnpm dev:
 ## macOS DMG layout build (Desktop 0.2.1)
 
 Before local Mac packaging, create/activate a Python virtual environment and install `scripts/release/macos/requirements.txt`; see [DMG build instructions](../../scripts/release/macos/README.md). The macOS CD job installs the same pinned dmgbuild/ds_store/mac_alias versions. New builds verify the compressed image, mount it read-only and check the actual Finder layout, app signature and Applications link. Artwork updates also require opening the resulting DMG in Finder. Use a fresh output directory for validation; do not overwrite existing packages.
+
+<a id="library-upgrade-checks"></a>
+
+## 单服务多库升级回归（开发分支）
+
+从仓库根目录运行。使用已安装锁定依赖的 Node 24、pnpm 11、Go、Python 3、Chromium 和支持 libvpx 的 FFmpeg。全程使用自动清理的临时合成库。用 `release-20261202` 的固定提交构建旧程序，当前工作区构建新版。`--browser` 还会验证浏览器建库、编辑、播放、监听、重启及多库恢复。CI 的 `runtime-e2e` 执行该路径。
+
+```bash
+export CI=true
+fixture=$(mktemp -d)
+git archive fd6109f3c9905c458c16413d6bd29c1da4d2f8dc backend | tar -xf - -C "$fixture"
+go -C "$fixture/backend" build -o "$fixture/old" ./cmd/curated
+go -C backend build -o "$fixture/current" ./cmd/curated
+pnpm exec playwright install chromium
+VITE_USE_WEB_API=true pnpm build
+python3 scripts/build/check-library-upgrade.py "$fixture/old" "$fixture/current" --browser
+```
+
+macOS arm64 可继续执行以下客户端用例。脚本校验官方旧版 ZIP 摘要。新版采用仓库编译的 Electron 客户端。两个客户端共用本次测试生成的临时 profile。不要传入用户自己的数据目录。`--desktop` 包含 `--browser`。这里验证开发构建，正式签名、安装和原生播放器仍按发布流程验收。
+
+```bash
+node node_modules/electron/install.js
+pnpm build:electron:main
+python3 scripts/release/download_upgrade_baseline.py --platform macos --output "$fixture/desktop"
+ditto -x -k "$fixture/desktop/Curated-Desktop-0.1.0-macos-arm64.zip" "$fixture/desktop/app"
+export CURATED_OLD_DESKTOP="$fixture/desktop/app/Curated Desktop.app/Contents/MacOS/Curated Desktop"
+git archive fd6109f3c9905c458c16413d6bd29c1da4d2f8dc src public electron index.html package.json 'tsconfig*.json' 'bundle*.json' 'vite*.ts' | tar -xf - -C "$fixture"
+ln -s "$PWD/node_modules" "$fixture/node_modules"
+(cd "$fixture" && VITE_USE_WEB_API=true pnpm exec vite build --configLoader native)
+export CURATED_OLD_WEB_DIST="$fixture/dist"
+mkdir -p "$fixture/servers"
+mv "$fixture/old" "$fixture/current" "$fixture/servers/"
+python3 scripts/build/check-library-upgrade.py "$fixture/servers/old" "$fixture/servers/current" --desktop
+```

@@ -7,7 +7,7 @@ alwaysApply: true
 
 ## 2026-12-13 多资料库第一阶段（分支，未合并）
 
-Server 持锁启动时在有待执行迁移的历史库旁保留 SQLite 快照，在快照中预演并回滚，再用单一事务执行正式迁移、回填和外键检查。0074 建立兼容影片库 `legacy-movies` 与目录、作品归属表，旧写入由触发器补充归属。影片列表、详情、目录和扫描任务提供可选 `libraryId`，Web 保留该字段。无新端点或配置字段，尚不能创建第二个库。REQ-0068 P0、REQ-0069 见 `docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md`。老用户无损升级未完成全量验收，不可合入 master。
+Server 持锁启动时在有待执行迁移的历史库旁保留 SQLite 快照，在快照中预演并回滚，再用单一事务执行正式迁移、回填和外键检查。0074 建立兼容影片库 `legacy-movies` 与目录、作品归属表，旧写入由触发器补充归属。影片列表、详情、目录和扫描任务提供可选 `libraryId`，Web 保留该字段。0075 在同库新增 local_movie_libraries、local_movie_roots 和 local_movies 作为独立索引。仅本机直连可通过 `/api/local-libraries` 管理、扫描、监听、搜索、收藏评分和续播。Web API 设置页使用独立适配器，Mock 和远程连接不进入。旧任务、上传、AI 与 MCP 继续使用兼容库。新库无联网或媒体写回，按库和路径判重。升级快照另存配置及身份文件，追加式建库前后用业务表摘要核对，恢复预检拦截原地降级。无新增配置字段。REQ-0068 P0、REQ-0069 见 `docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md`。老用户无损升级未完成全量验收，不可合入 master。
 
 ## 2026-12-13 影片分页与任务补查
 

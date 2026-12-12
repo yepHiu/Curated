@@ -449,11 +449,21 @@ pnpm dev:electron
 
 ## Logical library upgrade (development branch)
 
-This branch adds one compatibility library for all existing movie folders. You do not need to move media, rescan or recreate your collection. Creating additional libraries is still in development. Use isolated test data until upgrade validation is complete. [Architecture and acceptance plan](plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md#architecture-plan).
+This branch adds one compatibility library for all existing movie folders. You do not need to move media, rescan or recreate your collection. Optional local libraries have a separate index in the same database. Use isolated test data until upgrade validation is complete. [Architecture and acceptance plan](plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md#architecture-plan).
 
-When an existing database needs migration, Server estimates snapshot space on the same volume and rehearses the upgrade on a copy. It keeps the pre-upgrade SQLite snapshot in `curated-before-upgrade-*/database.sqlite` beside the database. Allow additional room for temporary files. The snapshot contains private library data. Protect it as carefully as the original. It does not include external media, subtitles, configuration, Server identity or Desktop profiles. Keep a separate backup of those files and a verified `.curated-backup` package. The raw SQLite snapshot cannot be imported through the package restore screen.
+When an existing database needs migration, Server estimates snapshot space on the same volume and rehearses the upgrade on a copy. It keeps the pre-upgrade SQLite snapshot in `curated-before-upgrade-*/database.sqlite` beside the database. Allow additional room for temporary files. The snapshot contains private library data. Protect it as carefully as the original. The same private directory now retains copies of the explicitly selected Server configuration, library settings and existing Server identity when present. These may contain private credentials. Keep them on the original host. The upgrade snapshot excludes media, sidecar files and Desktop profiles. Keep a separate backup of those files and a verified `.curated-backup` package. The raw SQLite snapshot cannot be imported through the package restore screen.
 
-If a preflight fails, check the selected data root, available space and version history. Stop Server before any recovery, preserve the original database and its WAL files as a set, and retry after resolving the failure. Do not overwrite a newer database with the retained snapshot. This would discard edits made after the upgrade. Recovery after application startup failure still requires separate validation.
+If a preflight fails, check the selected data root, available space and version history. Stop Server before any recovery, preserve the original database and its WAL files as a set, and retry after resolving the failure. Do not overwrite a newer database with the retained snapshot. This would discard edits made after the upgrade. Restore preflight blocks an older or divergent schema over an existing database. Use a separate empty database and isolated configuration root to inspect old backups. Same-schema manual restores still replace data and retain rollback files. A missing explicit configuration, invalid Server identity or missing database with existing identity or journal files blocks startup. Reconnect the original volume and verify paths before retrying. Recovery after application startup failure still requires separate validation.
+
+<a id="local-movie-libraries"></a>
+
+### Local movie libraries on the Server host
+
+1. Connect directly on the Server computer. Open **Settings → Video library → Local movie libraries** and choose **New library**. This development feature requires Web API mode and a local connection.
+2. Enter a name and one or more absolute directory paths. Choose **Keep filename** for home videos or **Title (Year)** for names like `Holiday (2020).webm`. The directories must exist and cannot overlap other libraries. Directory watching is optional.
+3. Save, then choose **Scan**. Use **Browse** for search, favorites, playback and resume. Edit a title or rating in the player. Changes live in SQLite. Files remain untouched. Use Scan again after changing the identification rule or reconnecting storage.
+
+This view supports formats your browser can play directly. It does not use the legacy provider, uploader, AI tools or file organizer. Each file has its own entry. A missing file retains its record and progress. A renamed file currently gets a separate entry. Only empty libraries and unindexed roots can be removed. Portable backups include all library indexes and preferences together. Protect these packages and back up the original media separately. See [HTTP contracts](../API.md#local-library-api).
 
 ## 3. Backup, restore, and path migration
 
