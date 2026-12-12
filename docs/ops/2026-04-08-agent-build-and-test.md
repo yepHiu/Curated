@@ -311,7 +311,7 @@ Before local Mac packaging, create/activate a Python virtual environment and ins
 
 ## 单服务多库升级回归（开发分支）
 
-从仓库根目录运行。使用已安装锁定依赖的 Node 24、pnpm 11、Go、Python 3、Chromium 和支持 libvpx 的 FFmpeg。全程使用自动清理的临时合成库。用 `release-20261202` 的固定提交构建旧程序，当前工作区构建新版。`--browser` 还会验证浏览器建库、编辑、播放、监听、重启及多库恢复。CI 的 `runtime-e2e` 执行该路径。
+从仓库根目录运行。使用已安装锁定依赖的 Node 24、pnpm 11、Go、Python 3、Chromium 和支持 libvpx 的 FFmpeg。全程使用自动清理的临时合成库。用 `release-20261202` 的固定提交构建旧程序，当前工作区构建新版。`--browser` 验证双库侧栏、聚合过滤、NFO 搜索与撤销、播放、重启后监听改名及多库恢复。CI 的 `runtime-e2e` 对默认构建和 `no_scraper` 开发构建分别执行。后者排除专用适配器，仍包含其他联网能力。Web 素材检查核对独立文件摘要及声明，权属和再分发许可需另审。
 
 ```bash
 export CI=true
@@ -319,9 +319,15 @@ fixture=$(mktemp -d)
 git archive fd6109f3c9905c458c16413d6bd29c1da4d2f8dc backend | tar -xf - -C "$fixture"
 go -C "$fixture/backend" build -o "$fixture/old" ./cmd/curated
 go -C backend build -o "$fixture/current" ./cmd/curated
+go -C backend build -tags no_scraper -o "$fixture/no-scraper" ./cmd/curated
+go -C backend test -tags no_scraper ./internal/app -run 'TestNoScraperBuild|TestIntegration_RunScan'
+go -C backend list -tags no_scraper -deps ./cmd/curated > "$fixture/deps.txt"
+if grep -E '^(github.com/metatube-community/|curated-backend/internal/scraper/(metatube|fc2)(/|$))' "$fixture/deps.txt"; then exit 1; fi
 pnpm exec playwright install chromium
 VITE_USE_WEB_API=true pnpm build
+python3 scripts/build/check-library-assets.py
 python3 scripts/build/check-library-upgrade.py "$fixture/old" "$fixture/current" --browser
+python3 scripts/build/check-library-upgrade.py "$fixture/old" "$fixture/no-scraper" --browser
 ```
 
 macOS arm64 可继续执行以下客户端用例。脚本校验官方旧版 ZIP 摘要。新版采用仓库编译的 Electron 客户端。两个客户端共用本次测试生成的临时 profile。不要传入用户自己的数据目录。`--desktop` 包含 `--browser`。这里验证开发构建，正式签名、安装和原生播放器仍按发布流程验收。

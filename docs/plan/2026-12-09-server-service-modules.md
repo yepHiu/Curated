@@ -22,7 +22,7 @@ HTTP 鉴权、设置、任务通知作为共享能力。影片、漫画和写真
 
 ## 启动建议（2026-12-09）
 
-建议现在从元数据刮削开始，在现有 Server 进程内完成第一项改动。来源切换已有明确用途，而应用层目前仍需识别具体的 Metatube 实现才能决定查询策略。先把已有设置到来源策略的转换交给刮削模块，保留 Server 的配置读写与任务调度，用自动刮削和手动刷新两个入口验收。旧配置下应得到原有来源选择、回退顺序和 FC2 精确匹配结果。[策略选择](../../backend/internal/app/metadata_scrape_settings.go) · [来源回退测试](../../backend/internal/scraper/metatube/service_fallback_test.go) · [FC2 测试](../../backend/internal/scraper/metatube/fc2_test.go)
+2026-12-13 多库分支已通过 `PreferredMovieProviderChain` 接口获取推荐来源链，`no_scraper` 可验证移除专用适配器后的 Server 构建。下一步把已有设置到来源策略的转换交给刮削模块，保留 Server 的配置读写与任务调度，用自动刮削和手动刷新两个入口验收。旧配置下应得到原有来源选择、回退顺序和 FC2 精确匹配结果。[策略选择](../../backend/internal/app/metadata_scrape_settings.go) · [来源回退测试](../../backend/internal/scraper/metatube/service_fallback_test.go) · [FC2 测试](../../backend/internal/scraper/metatube/fc2_test.go)
 
 随后用两组模拟来源验证按影片类型切换，判断新增一种来源能否只改刮削模块并独立测试。普通影片真实来源、字幕成品迁移和 GIF 执行进程可随各自功能需求单独排期。
 
@@ -34,7 +34,7 @@ HTTP 鉴权、设置、任务通知作为共享能力。影片、漫画和写真
 
 ## 元数据刮削与来源切换
 
-现有 `scraper.Service` 已将刮削调用封装为接口，但影片查询主要接收番号，`App` 中的策略选择还会检查具体的 Metatube 实现。当前支持自动、指定来源、自定义来源链，FC2 另有精确番号匹配路径。在部分自动查询中，空来源会触发全部已注册来源搜索。增加普通影片来源时，需要让每次查询明确可用的来源范围。[刮削接口](../../backend/internal/scraper/types.go) · [策略选择](../../backend/internal/app/metadata_scrape_settings.go) · [Metatube 实现](../../backend/internal/scraper/metatube/service.go)
+现有 `scraper.Service` 已将刮削调用封装为接口，但影片查询主要接收番号，`App` 仍负责将配置转换为查询选项。当前支持自动、指定来源、自定义来源链，FC2 另有精确番号匹配路径。在部分自动查询中，空来源会触发全部已注册来源搜索。增加普通影片来源时，需要让每次查询明确可用的来源范围。[刮削接口](../../backend/internal/scraper/types.go) · [策略选择](../../backend/internal/app/metadata_scrape_settings.go) · [Metatube 实现](../../backend/internal/scraper/metatube/service.go)
 
 建议默认按资料库指定影片类型，每种类型独立保存有序来源列表。普通影片可传片名、年份或外部 ID，按番号组织的影片可传番号。每个适配器声明支持的类型和识别线索。扫描后自动刮削、手动刷新和失败重试都通过同一入口选择适配器。查无结果时只尝试本类型配置的后续来源，列表为空时保留本地资料并返回原因。调整某一类的来源顺序对该类后续请求生效，既有条目在显式刷新时才重新合并。
 

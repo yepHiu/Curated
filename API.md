@@ -1855,14 +1855,16 @@ Body 示例：
 
 | 方法与相对路径 | 约定 |
 | --- | --- |
-| `GET` 根路径 | `{items}`，每库含 `id,name,roots,profile,autoScan,revision,total`。只返回本地库 |
-| `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,roots,profile,autoScan}`。`roots` 为 1–64 个可用绝对目录，`profile` 为 `filename` 或 `title-year`。`autoScan` 默认 false，控制目录监听。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
+| `GET` 根路径 | `{items}`，每库含 `id,name,roots,profile,autoScan,readNfo,revision,total`。只返回本地库 |
+| `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,roots,profile,autoScan,readNfo}`。`roots` 为 1–64 个可用绝对目录，`profile` 为 `filename` 或 `title-year`。`autoScan` 控制目录监听，`readNfo` 授权扫描读取同名 NFO。两者默认 false，PUT 省略 `readNfo` 会撤销已有授权。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
 | `DELETE /{libraryId}` | 仅删除空库，成功 204，无媒体文件操作 |
 | `POST /{libraryId}/scan` | 202 和 `TaskDTO`，类型 `scan.local`。同库运行中返回同一个任务。`metadata.libraryId` 标记归属 |
 | `GET /{libraryId}/tasks/{taskId}` | 仅本次运行的独立任务。完成前轮询，重启后可重扫 |
-| `GET /{libraryId}/movies` | `q` 按片名查询，`limit` 为 1–200，默认 50，`offset` 默认 0。返回 `{items,total}` |
-| `GET`、`PATCH /{libraryId}/movies/{movieId}` | 详情包含 `id,libraryId,title,year?,isFavorite,userRating,positionSec,durationSec`。可提交片名、收藏、0–5 评分及非负秒数。空片名还原自动识别标题 |
+| `GET /movies`、`GET /{libraryId}/movies` | 分别查询全部本机库或指定库，不含兼容库。未知库 404。`q` 匹配片名或外部编号子串。`view` 可选 `all`（默认）、`favorites`、`continue`（`0 < positionSec < durationSec`），其余值返回 400。`limit` 为 1–200，默认 50，`offset` 默认 0。返回 `{items,total}`，按片名、年份、库 ID、作品 ID 排序 |
+| `GET`、`PATCH /{libraryId}/movies/{movieId}` | 详情包含 `id,libraryId,title,year?,externalId?,hasNfo?,isFavorite,userRating,positionSec,durationSec`。可提交片名、收藏、0–5 评分及非负秒数。空片名还原自动识别标题 |
 | `GET /{libraryId}/movies/{movieId}/stream` | 按归属和根目录读取原文件，支持 HTTP Range。无转码。离线、越界或不可用返回 404 |
+
+开启 `readNfo` 后扫描读取[同名 NFO](docs/guide.md#local-movie-libraries)，`externalId` 形如 `imdb:tt0123`。手改标题优先。撤销会在保存事务中移除该库的 NFO 派生字段，保留手改标题与观看记录。撤销时根目录集合不变则允许设备离线。列表和详情都携带 `libraryId`，详情、修改、播放仍须使用该库的路径。
 
 #### `POST /api/library/paths`
 
