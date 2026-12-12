@@ -142,8 +142,19 @@ def exercise(old, new, root):
             require(stream.read() == files[1].read_bytes(), 'Wrong video file')
         return detail
 
+    desktop = '--desktop' in sys.argv[3:]
+    def check_desktop(stage):
+        subprocess.run(['node', Path(__file__).with_name('check-desktop-library-upgrade.cjs'),
+                        stage, origin, root.resolve() / 'desktop-profile'], check=True, timeout=90)
+
+    if desktop:
+        (root / 'dist').symlink_to(Path(os.environ['CURATED_OLD_WEB_DIST']).resolve(), target_is_directory=True)
     with server(old, root, origin):
         read_library()
+        if desktop:
+            check_desktop('old')
+    if desktop:
+        (root / 'dist').unlink()
     before, original = catalog(db), resources()
     old_package = root / 'legacy.curated-backup'
     maintenance('backup-create', old_package)
@@ -208,7 +219,7 @@ def exercise(old, new, root):
         require(get('library/movies/fixture')['userRating'] == 3.5, 'New rating lost')
         require(get('library/movies/fixture/playback?fileId=second')['resumePositionSec'] == 2, 'New progress lost')
     require(resources() == original, 'External asset changed')
-    if '--browser' in sys.argv[3:]:
+    if desktop or '--browser' in sys.argv[3:]:
         (root / 'dist').symlink_to(Path(__file__).resolve().parents[2] / 'dist', target_is_directory=True)
         media = root / 'local movies'
         media.mkdir()
@@ -221,6 +232,8 @@ def exercise(old, new, root):
                            check=True, timeout=90)
         require(video.read_bytes() == original_bytes, 'Local original changed')
         with server(new, root, origin):
+            if desktop:
+                check_desktop('new')
             libs = get('local-libraries')['items']
             require(len(libs) == 1 and libs[0]['total'] == 1, 'Library missing after restart')
             movie = get('local-libraries/' + libs[0]['id'] + '/movies')['items'][0]
