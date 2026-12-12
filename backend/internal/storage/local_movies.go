@@ -158,7 +158,24 @@ func readLocalMovie(row interface{ Scan(...any) error }) (contracts.LocalMovie, 
 }
 
 func (s *SQLiteStore) LocalMovies(ctx context.Context, id, query string, limit, offset int) ([]contracts.LocalMovie, int, error) {
+	return s.BrowseLocalMovies(ctx, &id, query, "", limit, offset)
+}
+
+// Only the host collection endpoint passes nil. An unknown library never
+// broadens the selection, and legacy rows are outside this catalog entirely.
+func (s *SQLiteStore) BrowseLocalMovies(ctx context.Context, library *string, query, view string, limit, offset int) ([]contracts.LocalMovie, int, error) {
 	if limit < 1 || limit > 200 || offset < 0 {
+		return nil, 0, ErrLibraryInvalid
+	}
+	filter := ` FROM local_movie_catalog WHERE (instr(lower(title),lower(?))>0 OR instr(lower(external_id),lower(?))>0)`
+	args := []any{query, query}
+	switch view {
+	case "", "all":
+	case "favorites":
+		filter += ` AND favorite=1`
+	case "continue":
+		filter += ` AND position_sec>0 AND position_sec<duration_sec`
+	default:
 		return nil, 0, ErrLibraryInvalid
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -166,12 +183,19 @@ func (s *SQLiteStore) LocalMovies(ctx context.Context, id, query string, limit, 
 		return nil, 0, err
 	}
 	defer tx.Rollback()
-	const filter = ` FROM local_movie_catalog WHERE library_id=? AND (instr(lower(title),lower(?))>0 OR instr(lower(external_id),lower(?))>0)`
+	if library != nil {
+		var exists int
+		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM local_movie_libraries WHERE id=?`, *library).Scan(&exists); err != nil {
+			return nil, 0, err
+		}
+		filter += ` AND library_id=?`
+		args = append(args, *library)
+	}
 	var count int
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*)`+filter+`) FROM local_movie_libraries WHERE id=?`, id, query, query, id).Scan(&count); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*)`+filter, args...).Scan(&count); err != nil {
 		return nil, 0, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+localMovieFields+filter+` ORDER BY 3 COLLATE NOCASE,year,id LIMIT ? OFFSET ?`, id, query, query, limit, offset)
+	rows, err := tx.QueryContext(ctx, `SELECT `+localMovieFields+filter+` ORDER BY title COLLATE NOCASE,year,library_id,id LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -20,6 +20,7 @@ func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
 		"GET " + base: h.listLocalLibraries, "POST " + base: h.saveLocalLibrary,
 		"PUT " + library: h.saveLocalLibrary, "DELETE " + library: h.deleteLocalLibrary,
 		"POST " + library + "/scan": h.scanLocalLibrary, "GET " + library + "/tasks/{taskId}": h.localTask,
+		"GET " + base + "/movies":    h.listLocalMovies,
 		"GET " + library + "/movies": h.listLocalMovies, "GET " + movie: h.localMovie, "PATCH " + movie: h.localMovie, "GET " + movie + "/stream": h.streamLocalMovie,
 	} {
 		mux.HandleFunc(pattern, localServerManagement(func(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +109,11 @@ func (h *Handler) listLocalMovies(w http.ResponseWriter, r *http.Request) {
 		localFailure(w, storage.ErrLibraryInvalid)
 		return
 	}
-	items, count, err := h.store.LocalMovies(r.Context(), r.PathValue("libraryId"), q.Get("q"), limit, offset)
+	var scope *string
+	if id := r.PathValue("libraryId"); id != "" {
+		scope = &id
+	}
+	items, count, err := h.store.BrowseLocalMovies(r.Context(), scope, q.Get("q"), q.Get("view"), limit, offset)
 	if err != nil {
 		localFailure(w, err)
 		return

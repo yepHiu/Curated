@@ -143,6 +143,24 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 	if after.ID != x.ID || after.Title != "Same edit" || after.Rating != 4.5 || !after.Favorite || after.Position != 42 || get(b).Favorite {
 		t.Fatal(after)
 	}
+	request("GET", base+"/movies", nil, 403)
+	request("GET", base+"/movies?view=invalid", nil, 400)
+	request("GET", base+"/missing/movies", nil, 404)
+	for endpoint, want := range map[string]int{"/movies?q=Same": 2, "/movies?view=favorites": 1, "/movies?view=continue": 1, "/" + b + "/movies?view=continue": 0, "/" + b + "/movies?view=favorites": 0, "/movies?q=missing": 0} {
+		var page struct {
+			Items []contracts.LocalMovie
+			Total int
+		}
+		if err := json.Unmarshal(request("GET", base+endpoint, nil, 200), &page); err != nil || page.Total != want || len(page.Items) != want {
+			t.Fatal(endpoint, page, err)
+		}
+		if want == 1 && (page.Items[0].LibraryID != a || page.Items[0].ID != x.ID) {
+			t.Fatal(endpoint, page)
+		}
+		if want == 2 && page.Items[0].LibraryID == page.Items[1].LibraryID {
+			t.Fatal(endpoint, page)
+		}
+	}
 	request("DELETE", base+"/"+a, nil, 409)
 	request("PUT", base+"/"+a, contracts.LocalLibraryInput{Name: "Moved", Roots: []string{extra}, Profile: "filename"}, 409)
 	for _, lib := range libs {
