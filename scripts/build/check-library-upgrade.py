@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
 def require(condition, message):
@@ -79,8 +79,19 @@ def exercise(old, new, root):
     config.write_text(json.dumps(dict(httpAddr=addr, databasePath=str(db), autoScanIntervalSeconds=0,
                                       libraryPaths=[str(f.parent) for f in files])))
 
+    extras = [files[0].with_suffix('.nfo'), files[0].parent / 'poster.jpg', root / 'original.zip', root / 'export.png']
+    for asset in extras:
+        asset.write_bytes(os.urandom(256))
+
+    def maintenance(action, package, config_path=config, success=True):
+        result = subprocess.run([new, '-config', config_path, '-maintenance', action, '-backup-path', package,
+                                 '-confirm-restore'], env=dict(os.environ, CURATED_DATA_DIR=str(root)),
+                                cwd=root, capture_output=True, timeout=30)
+        require((result.returncode == 0) == success, f'{action} unexpected result: {result.stderr[-500:]}')
+        return result
+
     def resources():
-        return [hashlib.sha256(p.read_bytes()).hexdigest() for p in [*files, subtitle, config, settings, identity]]
+        return [hashlib.sha256(p.read_bytes()).hexdigest() for p in [*files, *extras, subtitle, config, settings, identity]]
 
     def get(path):
         with urlopen(origin + '/api/' + path, timeout=10) as response:
@@ -134,6 +145,14 @@ def exercise(old, new, root):
     with server(old, root, origin):
         read_library()
     before, original = catalog(db), resources()
+    old_package = root / 'legacy.curated-backup'
+    maintenance('backup-create', old_package)
+    disk, disconnected = files[1].parent, root / 'disconnected'
+    disk.rename(disconnected)
+    with server(new, root, origin):
+        detail = get('library/movies/fixture')
+        require(len(detail['files']) == 2, 'Offline part lost during upgrade')
+    disconnected.rename(disk)
     for _ in range(2):
         with server(new, root, origin):
             require(read_library()['libraryId'] == 'legacy-movies', 'Wrong movie owner')
@@ -146,7 +165,33 @@ def exercise(old, new, root):
         require(resources() == original, 'Media, subtitle, configuration or Server ID changed')
     copies = list(db.parent.glob('curated-before-upgrade-*/database.sqlite'))
     require(len(copies) == 1 and catalog(copies[0]) == before, 'Recovery copy differs from original')
-    print(f'PASS: {len(before)} original tables, 2 roots, 2 parts, HTTP playback and restart, 1 recovery copy')
+    for name, source in [('server.json', config), ('server-id', identity), ('library-config.cfg', settings)]:
+        require((copies[0].parent / name).read_bytes() == source.read_bytes(), 'Recovery mismatch: ' + name)
+    with server(new, root, origin):
+        for method, endpoint, body in [
+            ('PATCH', 'library/movies/fixture', dict(rating=3.5)),
+            ('PUT', 'playback/progress/fixture', dict(fileId='second', positionSec=2, durationSec=3)),
+        ]:
+            request = Request(origin + '/api/' + endpoint, data=json.dumps(body).encode(), method=method,
+                              headers={'Content-Type': 'application/json'})
+            with urlopen(request, timeout=10) as response:
+                require(response.status < 300, 'Failed to save post-upgrade edits')
+    edited = catalog(db)
+    blocked = maintenance('backup-restore', old_package, success=False)
+    require(b'newer or divergent migrations' in blocked.stderr + blocked.stdout, 'Unexpected failure during downgrade')
+    require(catalog(db) == edited, 'Refused restore changed edited database')
+    current_package = root / 'edited.curated-backup'
+    maintenance('backup-create', current_package)
+    restored = root / 'recovered' / 'restored.db'
+    target = root / 'recovery.json'
+    target.write_text(json.dumps(dict(databasePath=str(restored))))
+    maintenance('backup-restore', current_package, target)
+    require(catalog(restored) == edited, 'Round trip lost post-upgrade writes')
+    with server(new, root, origin):
+        require(get('library/movies/fixture')['userRating'] == 3.5, 'New rating lost')
+        require(get('library/movies/fixture/playback?fileId=second')['resumePositionSec'] == 2, 'New progress lost')
+    require(resources() == original, 'External asset changed')
+    print(f'PASS: {len(before)} original tables, 2 roots, 2 parts, offline reconnect, HTTP resume, private snapshot, edits and restore')
 
 
 if __name__ == '__main__':

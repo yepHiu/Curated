@@ -52,6 +52,17 @@ func PreflightRestore(ctx context.Context, options PreflightOptions) (RestorePre
 	} else {
 		result.TargetDatabaseExists = databaseExists
 		result.RequiredBytes += databaseSize
+		if databaseExists && databaseSize > 0 {
+			if err := storage.CheckRestoreHistory(ctx, result.TargetDatabase, verification.Manifest.SchemaMigrations); err != nil {
+				result.Errors = append(result.Errors, fmt.Sprintf("check existing database: %v", err))
+			}
+		} else if !databaseExists {
+			for _, sidecar := range storage.DatabaseSidecars(result.TargetDatabase) {
+				if _, err := os.Lstat(sidecar); !os.IsNotExist(err) {
+					result.Errors = append(result.Errors, "orphaned SQLite sidecar at restore target; preserve it and restore to a separate database")
+				}
+			}
+		}
 	}
 
 	if configPath := strings.TrimSpace(options.TargetConfig); configPath != "" {

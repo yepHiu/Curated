@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -151,4 +152,22 @@ func appliedMigrations(ctx context.Context, q interface {
 		return nil, fmt.Errorf("iterate schema migrations: %w", err)
 	}
 	return migrations, nil
+}
+
+// CheckRestoreHistory refuses in-place schema downgrades. An old backup can
+// still be opened in a separate empty target for reconciliation.
+func CheckRestoreHistory(ctx context.Context, path string, incoming []string) error {
+	db, err := sql.Open("sqlite", path+"?mode=ro&_pragma=query_only(ON)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	current, err := appliedMigrations(ctx, db)
+	if err != nil {
+		return err
+	}
+	if len(current) > len(incoming) || !slices.Equal(current, incoming[:len(current)]) {
+		return errors.New("target has newer or divergent migrations; restore to a separate empty database and reconcile new data")
+	}
+	return nil
 }
