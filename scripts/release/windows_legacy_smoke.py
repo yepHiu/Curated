@@ -14,6 +14,7 @@ import urllib.request
 import winreg
 
 from release_lib.windows_components import versions
+from release_lib.upgrade_catalog import seed_catalog, verify_catalog
 from release_lib.components import artifact_name
 from windows_smoke import installed, run
 
@@ -92,6 +93,7 @@ def main():
             with closing(sqlite3.connect(database)) as db:
                 db.execute('CREATE TABLE full_upgrade_marker (favorite INTEGER, rating INTEGER)')
                 db.execute('INSERT INTO full_upgrade_marker VALUES (1, 5)')
+                seed_catalog(db, data / 'original media')
                 db.commit()
             settings = data / 'config/library-config.cfg'
             settings.parent.mkdir(parents=True, exist_ok=True)
@@ -137,6 +139,7 @@ def main():
                     assert b'<html' in response.read().lower()
                 with closing(sqlite3.connect(database)) as db:
                     assert db.execute('SELECT favorite, rating FROM full_upgrade_marker').fetchone() == (1, 5)
+                    verify_catalog(db, data / 'original media')
                     assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
             finally:
                 server.terminate()

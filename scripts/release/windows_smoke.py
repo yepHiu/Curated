@@ -12,6 +12,7 @@ import json
 import time
 import urllib.request
 from release_lib.windows_components import versions
+from release_lib.upgrade_catalog import seed_catalog, verify_catalog
 from release_lib.components import artifact_name
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,6 +88,7 @@ def main():
                 with closing(sqlite3.connect(data / 'curated.db')) as db:
                     db.execute('CREATE TABLE upgrade_smoke_marker (value TEXT NOT NULL)')
                     db.execute("INSERT INTO upgrade_smoke_marker VALUES ('original library')")
+                    seed_catalog(db, data / 'original media')
                     db.commit()
             running = []
             try:
@@ -172,6 +174,7 @@ def main():
                     assert health()['version'] == current['server']
                     with closing(sqlite3.connect(data / 'curated.db')) as db:
                         assert db.execute('SELECT value FROM upgrade_smoke_marker').fetchone() == ('original library',)
+                        verify_catalog(db, data / 'original media')
                         assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
             finally:
                 if server is not None:
