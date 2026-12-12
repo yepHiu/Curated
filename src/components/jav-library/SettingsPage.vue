@@ -875,6 +875,7 @@ const selectedProviderToAdd = ref<string>("")
 const metadataMovieChainSaving = ref(false)
 const metadataMovieChainError = ref("")
 
+const SettingsLocalLibraries = defineAsyncComponent(() => import("./settings/SettingsLocalLibraries.vue"))
 const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
 const viteMode = import.meta.env.MODE
 const isViteDev = import.meta.env.DEV
@@ -2106,6 +2107,8 @@ async function runFullScan() {
         @browse="browseForDirectory"
         @submit="submitAddPath"
       />
+
+      <SettingsLocalLibraries v-if="isServerLocal && useWebApi" />
 
       <SettingsOrganizeSection
         v-if="isServerLocal"
