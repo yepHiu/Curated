@@ -501,6 +501,10 @@ func TestActorIdentityBackfillDeduplicatesLegacyRecommendationFeedback(t *testin
 		WHERE target_type = 'actor'`).Scan(&count, &id, &normalized); err != nil {
 		t.Fatal(err)
 	}
+	var retained bool
+	if err := store.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM data_integrity_quarantine WHERE source_key='legacy-fullwidth' AND reason='duplicate_actor_feedback' AND json_extract(payload_json,'$.normalized_target')='ａlice smith' AND json_extract(payload_json,'$.source_movie_id')='feedback-backfill-movie')`).Scan(&retained); err != nil || !retained {
+		t.Fatalf("feedback original not retained: %v", err)
+	}
 	if count != 1 || id != "legacy-ascii" || normalized != "alice smith" {
 		t.Fatalf("legacy feedback backfill mismatch: count=%d id=%q normalized=%q", count, id, normalized)
 	}

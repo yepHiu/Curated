@@ -189,6 +189,14 @@ func backfillActorFeedbackNormalizedTargets(ctx context.Context, tx *sql.Tx) err
 	}
 
 	for _, id := range duplicateIDs {
+		// Keep the complete superseded record while retaining the newest active
+		// feedback for the canonical actor, as required by the unique constraint.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO data_integrity_quarantine(source_table,source_key,payload_json,reason)
+  SELECT 'homepage_recommendation_feedback',id,json_object('id',id,'action',action,'target_type',target_type,'target_value',target_value,
+  'normalized_target',normalized_target,'source_movie_id',source_movie_id,'expires_at',expires_at,'created_at',created_at,'updated_at',updated_at),
+  'duplicate_actor_feedback' FROM homepage_recommendation_feedback WHERE id=?`, id); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM homepage_recommendation_feedback WHERE id = ?`, id); err != nil {
 			return err
