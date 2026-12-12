@@ -162,25 +162,6 @@ jobs:
       - name: Run go vet
         run: go vet ./...
 
-      - name: Check out the previous Server baseline (release-20261202)
-        uses: actions/checkout@v4
-        with:
-          ref: fd6109f3c9905c458c16413d6bd29c1da4d2f8dc
-          path: .workspace/legacy-server
-          persist-credentials: false
-          sparse-checkout: backend
-
-      - name: Upgrade a disposable two-volume library and check every old table
-        shell: bash
-        run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
-          fi
-          go build -o "$RUNNER_TEMP/current-server" ./cmd/curated
-          go -C ../.workspace/legacy-server/backend build -o "$RUNNER_TEMP/old-server" ./cmd/curated
-          python3 ../scripts/build/check-library-upgrade.py "$RUNNER_TEMP/old-server" "$RUNNER_TEMP/current-server"
-
   runtime-e2e:
     name: Runtime browser e2e
     runs-on: ubuntu-latest
@@ -211,6 +192,37 @@ jobs:
 
       - name: Run runtime e2e
         run: pnpm test:e2e
+
+      - name: Set up Go for the upgrade test
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Build Web for the upgraded Server
+        env:
+          VITE_USE_WEB_API: "true"
+        run: pnpm exec vite build --configLoader native
+
+      - name: Check out the previous Server baseline (release-20261202)
+        uses: actions/checkout@v4
+        with:
+          ref: fd6109f3c9905c458c16413d6bd29c1da4d2f8dc
+          path: .workspace/legacy-server
+          persist-credentials: false
+          sparse-checkout: backend
+
+      - name: Upgrade a disposable two-volume library and check every old table
+        working-directory: backend
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          go build -o "$RUNNER_TEMP/current-server" ./cmd/curated
+          go -C ../.workspace/legacy-server/backend build -o "$RUNNER_TEMP/old-server" ./cmd/curated
+          python3 ../scripts/build/check-library-upgrade.py "$RUNNER_TEMP/old-server" "$RUNNER_TEMP/current-server" --browser
 
       - name: Upload Playwright diagnostics
         if: failure()

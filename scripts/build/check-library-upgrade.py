@@ -191,6 +191,23 @@ def exercise(old, new, root):
         require(get('library/movies/fixture')['userRating'] == 3.5, 'New rating lost')
         require(get('library/movies/fixture/playback?fileId=second')['resumePositionSec'] == 2, 'New progress lost')
     require(resources() == original, 'External asset changed')
+    if '--browser' in sys.argv[3:]:
+        (root / 'dist').symlink_to(Path(__file__).resolve().parents[2] / 'dist', target_is_directory=True)
+        media = root / 'local movies'
+        media.mkdir()
+        video = media / 'Holiday (2020).webm'
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=128x72:d=15',
+                        '-c:v', 'libvpx', str(video)], check=True)
+        original_bytes = video.read_bytes()
+        with server(new, root, origin):
+            subprocess.run(['node', Path(__file__).with_name('check-local-libraries.mjs'), origin, media],
+                           check=True, timeout=90)
+        require(video.read_bytes() == original_bytes, 'Local original changed')
+        with server(new, root, origin):
+            libs = get('local-libraries')['items']
+            require(len(libs) == 1 and libs[0]['total'] == 1, 'Library missing after restart')
+            movie = get('local-libraries/' + libs[0]['id'] + '/movies')['items'][0]
+            require(movie['title'] == 'Winter trip' and movie['isFavorite'], 'Local edits lost on restart')
     print(f'PASS: {len(before)} original tables, 2 roots, 2 parts, offline reconnect, HTTP resume, private snapshot, edits and restore')
 
 
