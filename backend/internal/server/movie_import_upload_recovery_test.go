@@ -491,7 +491,9 @@ func TestMovieImportUploadJanitorOnlyRemovesStrictOldOrphanDirectories(t *testin
 	manager := newMovieImportUploadSessionStore(store, tasks.NewManager(), zap.NewNop())
 	manager.now = func() time.Time { return now }
 	manager.orphanGrace = time.Hour
-	if err := manager.runJanitor(context.Background()); err != nil {
+	roots := map[string]time.Time{}
+	next, err := manager.maintainUploads(context.Background(), now, roots, true)
+	if err != nil || !next.Equal(now.Add(time.Hour)) {
 		t.Fatalf("runJanitor: %v", err)
 	}
 	if _, err := os.Stat(oldOrphan); !errors.Is(err, os.ErrNotExist) {
@@ -505,6 +507,27 @@ func TestMovieImportUploadJanitorOnlyRemovesStrictOldOrphanDirectories(t *testin
 	audits, err := store.ListMovieImportUploadCleanupAudits(context.Background(), 10)
 	if err != nil || len(audits) != 1 || audits[0].UploadID != "upload_0123456789abcdef" || audits[0].Reason != "orphan_staging" {
 		t.Fatalf("audits=%+v err=%v", audits, err)
+	}
+	other := filepath.Join(root, "second-library")
+	if _, err := store.AddLibraryPath(context.Background(), other, "other"); err != nil {
+		t.Fatal(err)
+	}
+	untouched := filepath.Join(other, movieImportUploadStagingDirName, "upload_2222222222222222")
+	if err := os.MkdirAll(untouched, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(untouched, now, now); err != nil {
+		t.Fatal(err)
+	}
+	next, err = manager.maintainUploads(context.Background(), next, roots, false)
+	if err != nil || !next.IsZero() {
+		t.Fatalf("expected idle worker after grace: %v %v", next, err)
+	}
+	if _, err := os.Stat(freshOrphan); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("orphan not collected after grace: %v", err)
+	}
+	if _, err := os.Stat(untouched); err != nil {
+		t.Fatalf("unrelated library was swept: %v", err)
 	}
 }
 

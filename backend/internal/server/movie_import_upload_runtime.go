@@ -648,30 +648,96 @@ func (s *movieImportUploadSessionStore) startJanitor(ctx context.Context) {
 		return
 	}
 	s.janitorOnce.Do(func() {
-		go func() {
-			s.runJanitorOnce(ctx)
-			interval := s.janitorInterval
-			if interval <= 0 {
-				interval = 15 * time.Minute
-			}
-			ticker := time.NewTicker(interval)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					s.runJanitorOnce(ctx)
-				}
-			}
-		}()
+		go s.janitorLoop(ctx)
 	})
 }
 
-func (s *movieImportUploadSessionStore) runJanitorOnce(ctx context.Context) {
-	if err := s.runJanitor(ctx); err != nil && s.logger != nil && !errors.Is(err, context.Canceled) {
-		s.logger.Warn("movie import upload janitor failed", zap.Error(err))
+// Discover legacy staging once on startup. Only scheduled roots and active uploads
+// need further maintenance. A new upload wakes the otherwise dormant worker.
+func (s *movieImportUploadSessionStore) janitorLoop(ctx context.Context) {
+	roots := make(map[string]time.Time)
+	startup := true
+	for ctx.Err() == nil {
+		s.mu.Lock()
+		for root := range s.uploadRoots {
+			roots[root] = time.Time{}
+		}
+		clear(s.uploadRoots)
+		s.mu.Unlock()
+		now := s.currentTime()
+		next, err := s.maintainUploads(ctx, now, roots, startup)
+		if err != nil {
+			if s.logger != nil && ctx.Err() == nil {
+				s.logger.Warn("movie import upload janitor failed", zap.Error(err))
+			}
+			next = now.Add(s.janitorInterval)
+		} else {
+			startup = false
+		}
+		var deadline <-chan time.Time
+		var timer *time.Timer
+		if !next.IsZero() {
+			timer = time.NewTimer(next.Sub(s.currentTime()))
+			deadline = timer.C
+		}
+		select {
+		case <-ctx.Done():
+		case <-s.janitorWake:
+		case <-deadline:
+		}
+		if timer != nil {
+			timer.Stop()
+		}
 	}
+}
+
+func (s *movieImportUploadSessionStore) maintainUploads(ctx context.Context, now time.Time, roots map[string]time.Time, startup bool) (time.Time, error) {
+	if err := s.runJanitor(ctx); err != nil {
+		return time.Time{}, err
+	}
+	ids, err := s.persistence.ListMovieImportUploadSessionIDs(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	var next time.Time
+	if len(ids) > 0 {
+		next = now.Add(s.janitorInterval)
+	}
+	if startup || len(roots) > 0 {
+		paths, err := s.persistence.ListLibraryPaths(ctx)
+		if err != nil {
+			return time.Time{}, err
+		}
+		configured := make(map[string]bool, len(paths))
+		for _, path := range paths {
+			root := filepath.Clean(path.Path)
+			configured[root] = true
+			if startup {
+				roots[root] = time.Time{}
+			}
+		}
+		for root, due := range roots {
+			if !configured[root] {
+				delete(roots, root)
+				continue
+			}
+			if !due.After(now) {
+				due, err = s.cleanupOrphansAtRoot(ctx, root, now, ids)
+				if err != nil {
+					return time.Time{}, err
+				}
+				if due.IsZero() {
+					delete(roots, root)
+					continue
+				}
+				roots[root] = due
+			}
+			if next.IsZero() || due.Before(next) {
+				next = due
+			}
+		}
+	}
+	return next, nil
 }
 
 func (s *movieImportUploadSessionStore) runJanitor(ctx context.Context) error {
@@ -721,7 +787,7 @@ func (s *movieImportUploadSessionStore) runJanitor(ctx context.Context) error {
 				zap.Error(err))
 		}
 	}
-	return s.cleanupOrphanStagingDirectories(ctx, now)
+	return nil
 }
 
 func (s *movieImportUploadSessionStore) cleanupPersistedSession(
@@ -769,61 +835,57 @@ func (s *movieImportUploadSessionStore) cleanupPersistedSession(
 	return nil
 }
 
-func (s *movieImportUploadSessionStore) cleanupOrphanStagingDirectories(ctx context.Context, now time.Time) error {
-	sessionIDs, err := s.persistence.ListMovieImportUploadSessionIDs(ctx)
-	if err != nil {
-		return err
+func (s *movieImportUploadSessionStore) cleanupOrphansAtRoot(ctx context.Context, root string, now time.Time, sessionIDs map[string]struct{}) (time.Time, error) {
+	var next time.Time
+	stagingRoot := filepath.Join(root, movieImportUploadStagingDirName)
+	rootLstat, err := os.Lstat(stagingRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return next, nil
 	}
-	libraryPaths, err := s.persistence.ListLibraryPaths(ctx)
-	if err != nil {
-		return err
+	if err != nil || rootLstat.Mode()&os.ModeSymlink != 0 || !rootLstat.IsDir() {
+		return next, nil
 	}
-	for _, libraryPath := range libraryPaths {
-		root := filepath.Clean(strings.TrimSpace(libraryPath.Path))
-		rootInfo, err := os.Stat(root)
-		if err != nil || !rootInfo.IsDir() {
+	entries, err := os.ReadDir(stagingRoot)
+	if err != nil {
+		return next, nil
+	}
+	for _, entry := range entries {
+		if _, exists := sessionIDs[entry.Name()]; exists || !isStrictMovieImportUploadID(entry.Name()) {
 			continue
 		}
-		stagingRoot := filepath.Join(root, movieImportUploadStagingDirName)
-		rootLstat, err := os.Lstat(stagingRoot)
-		if errors.Is(err, os.ErrNotExist) {
+		info, err := entry.Info()
+		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 			continue
 		}
-		if err != nil || rootLstat.Mode()&os.ModeSymlink != 0 || !rootLstat.IsDir() {
+		if due := info.ModTime().Add(s.orphanGrace); due.After(now) {
+			if next.IsZero() || due.Before(next) {
+				next = due
+			}
 			continue
 		}
-		entries, err := os.ReadDir(stagingRoot)
+		candidate := filepath.Join(stagingRoot, entry.Name())
+		if !sameUploadRuntimePath(candidate, filepath.Join(root, movieImportUploadStagingDirName, entry.Name())) {
+			continue
+		}
+		auditID, err := s.persistence.CreateMovieImportUploadCleanupAudit(ctx, entry.Name(),
+			"orphan_staging", "orphan", candidate, "no SQLite upload session exists", now)
 		if err != nil {
+			return next, err
+		}
+		if err := removeMovieImportUploadStagingDirectory(candidate); err != nil {
+			_ = s.persistence.CompleteMovieImportUploadCleanupAudit(ctx, auditID, "failed", err.Error(), s.currentTime())
+			retry := now.Add(s.janitorInterval)
+			if next.IsZero() || retry.Before(next) {
+				next = retry
+			}
 			continue
 		}
-		for _, entry := range entries {
-			if _, exists := sessionIDs[entry.Name()]; exists || !isStrictMovieImportUploadID(entry.Name()) {
-				continue
-			}
-			info, err := entry.Info()
-			if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || now.Sub(info.ModTime()) < s.orphanGrace {
-				continue
-			}
-			candidate := filepath.Join(stagingRoot, entry.Name())
-			if !sameUploadRuntimePath(candidate, filepath.Join(root, movieImportUploadStagingDirName, entry.Name())) {
-				continue
-			}
-			auditID, err := s.persistence.CreateMovieImportUploadCleanupAudit(ctx, entry.Name(),
-				"orphan_staging", "orphan", candidate, "no SQLite upload session exists", now)
-			if err != nil {
-				return err
-			}
-			if err := removeMovieImportUploadStagingDirectory(candidate); err != nil {
-				_ = s.persistence.CompleteMovieImportUploadCleanupAudit(ctx, auditID, "failed", err.Error(), s.currentTime())
-				continue
-			}
-			if err := s.persistence.CompleteMovieImportUploadCleanupAudit(ctx, auditID, "removed",
-				"orphan staging directory removed", s.currentTime()); err != nil {
-				return err
-			}
+		if err := s.persistence.CompleteMovieImportUploadCleanupAudit(ctx, auditID, "removed",
+			"orphan staging directory removed", s.currentTime()); err != nil {
+			return next, err
 		}
 	}
-	return nil
+	return next, nil
 }
 
 func removeMovieImportUploadStagingDirectory(path string) error {

@@ -52,11 +52,15 @@ type movieImportUploadSessionStore struct {
 	janitorInterval      time.Duration
 	initErr              error
 	janitorOnce          sync.Once
+	janitorWake          chan struct{}
+	uploadRoots          map[string]struct{}
 }
 
 func newMovieImportUploadSessionStore(persistence *storage.SQLiteStore, taskManager *tasks.Manager, logger *zap.Logger) *movieImportUploadSessionStore {
 	return &movieImportUploadSessionStore{
 		sessions:             make(map[string]*movieImportUploadSession),
+		janitorWake:          make(chan struct{}, 1),
+		uploadRoots:          make(map[string]struct{}),
 		persistence:          persistence,
 		tasks:                taskManager,
 		logger:               logger,
@@ -71,7 +75,12 @@ func newMovieImportUploadSessionStore(persistence *storage.SQLiteStore, taskMana
 func (s *movieImportUploadSessionStore) put(session *movieImportUploadSession) {
 	s.mu.Lock()
 	s.sessions[session.uploadID] = session
+	s.uploadRoots[session.targetRoot] = struct{}{}
 	s.mu.Unlock()
+	select {
+	case s.janitorWake <- struct{}{}:
+	default:
+	}
 }
 
 func (s *movieImportUploadSessionStore) get(uploadID string) (*movieImportUploadSession, bool) {
