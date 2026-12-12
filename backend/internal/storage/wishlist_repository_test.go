@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 // TestWishlistReconcileIdentityChanges 验证自动关联随番号变化撤销，人工选择保持。
@@ -167,6 +168,34 @@ func TestWishlistDurabilityAndGeneration(t *testing.T) {
 	}
 	if e = s.SaveWishlistAsset(ctx, a); !errors.Is(e, sql.ErrNoRows) {
 		t.Fatalf("deleted asset resurrected %v", e)
+	}
+}
+
+func TestWishlistWorkerDeadlines(t *testing.T) {
+	s := newSavedViewTestStore(t)
+	ctx := context.Background()
+	due, err := s.NextWishlistJobTime(ctx)
+	if err != nil || !due.IsZero() {
+		t.Fatalf("empty queue deadline %v: %v", due, err)
+	}
+	id, _, err := s.AddWishlist(ctx, "SSIS-001", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, attempt, err := s.ClaimWishlistJob(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := s.NextWishlistJobTime(ctx)
+	if err != nil || !lease.After(time.Now()) {
+		t.Fatalf("lease deadline %v: %v", lease, err)
+	}
+	if err := s.FinishWishlistJob(ctx, id, item.Generation, attempt, "failed", "retry", true); err != nil {
+		t.Fatal(err)
+	}
+	retry, err := s.NextWishlistJobTime(ctx)
+	if err != nil || !retry.After(time.Now()) || !retry.Before(lease) {
+		t.Fatalf("retry deadline %v: %v", retry, err)
 	}
 }
 

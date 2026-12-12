@@ -54,6 +54,7 @@ func (s *SQLiteStore) TrashMovie(ctx context.Context, movieID string) error {
 		return err
 	}
 	if n > 0 {
+		s.notifyWishlistLinksChanged()
 		return nil
 	}
 	var existing string
@@ -89,6 +90,7 @@ func (s *SQLiteStore) RestoreMovie(ctx context.Context, movieID string) error {
 		return err
 	}
 	if n > 0 {
+		s.notifyWishlistLinksChanged()
 		return nil
 	}
 	var one int

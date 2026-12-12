@@ -29,12 +29,13 @@ type streamPathEntry struct {
 
 // SQLiteStore is the primary persistence store backed by a SQLite database.
 type SQLiteStore struct {
-	db                *sql.DB
-	wishlistJobsReady chan struct{}
-	streamMu          sync.Mutex
-	streamRoots       []string
-	streamRootsFresh  bool
-	streamPaths       map[string]streamPathEntry
+	db                   *sql.DB
+	wishlistJobsReady    chan struct{}
+	wishlistLinksChanged chan struct{}
+	streamMu             sync.Mutex
+	streamRoots          []string
+	streamRootsFresh     bool
+	streamPaths          map[string]streamPathEntry
 }
 
 // NewSQLiteStore opens the SQLite database at path, creates parent directories, and verifies connectivity.
@@ -60,7 +61,7 @@ func NewSQLiteStore(path string) (*SQLiteStore, error) {
 		return nil, err
 	}
 
-	return &SQLiteStore{db: db, wishlistJobsReady: make(chan struct{}, 1)}, nil
+	return &SQLiteStore{db: db, wishlistJobsReady: make(chan struct{}, 1), wishlistLinksChanged: make(chan struct{}, 1)}, nil
 }
 
 // sqliteDataSource 把每次新建连接都要生效的 PRAGMA 放进 DSN。

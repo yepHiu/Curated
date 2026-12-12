@@ -27,6 +27,8 @@ func (a *App) startWishlistWorker() {
 		defer queue.Stop()
 		reconcile := time.NewTimer(15 * time.Second)
 		defer reconcile.Stop()
+		fullReconcile := true
+		pending := make(map[string]struct{})
 		cleanup := time.NewTicker(time.Hour)
 		defer cleanup.Stop()
 		for {
@@ -36,10 +38,28 @@ func (a *App) startWishlistWorker() {
 			case <-cleanup.C:
 				a.collectWishlistAssets(ctx)
 				continue
+			case <-a.store.WishlistLinksChanged():
+				if !fullReconcile {
+					reconcile.Reset(2 * time.Second)
+				}
+				fullReconcile = true
+				continue
 			case <-reconcile.C:
-				a.reconcileWishlistLibrary(ctx)
-				reconcile.Reset(time.Minute)
-				// Also recover due retries and expired leases without an enqueue event.
+				if fullReconcile {
+					fullReconcile = a.reconcileWishlistLibrary(ctx, pending) != nil
+				}
+				for id := range pending {
+					if ctx.Err() != nil {
+						return
+					}
+					if _, err := a.reuseLinkedWishlistForMovie(ctx, id); err == nil {
+						delete(pending, id)
+					}
+				}
+				if fullReconcile || len(pending) > 0 {
+					reconcile.Reset(time.Minute)
+				}
+				continue
 			case <-a.store.WishlistJobsReady():
 			case <-queue.C:
 			}
@@ -48,7 +68,15 @@ func (a *App) startWishlistWorker() {
 			}
 			item, attempt, err := a.store.ClaimWishlistJob(ctx)
 			if errors.Is(err, sql.ErrNoRows) {
-				queue.Stop()
+				due, err := a.store.NextWishlistJobTime(ctx)
+				switch {
+				case err != nil:
+					queue.Reset(time.Minute)
+				case due.IsZero():
+					queue.Stop()
+				default:
+					queue.Reset(time.Until(due))
+				}
 				continue
 			}
 			if err != nil {

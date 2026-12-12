@@ -118,6 +118,7 @@ func (s *SQLiteStore) deleteMovieDatabase(ctx context.Context, movieID string) (
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	s.notifyWishlistLinksChanged()
 	return paths, nil
 }
 

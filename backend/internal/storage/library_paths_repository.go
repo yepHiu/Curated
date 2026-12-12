@@ -331,6 +331,9 @@ func (s *SQLiteStore) DeleteLibraryPathAndPruneOrphanMovies(ctx context.Context,
 	if err := tx.Commit(); err != nil {
 		return pruned, err
 	}
+	if len(affected) > 0 {
+		s.notifyWishlistLinksChanged()
+	}
 	s.InvalidateStreamPathCache()
 	return pruned, nil
 }

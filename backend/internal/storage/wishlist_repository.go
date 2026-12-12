@@ -22,6 +22,26 @@ var ErrWishlistConflict = errors.New("WISHLIST_VERSION_CONFLICT")
 // WishlistJobsReady wakes the local worker when a transaction queues new work.
 func (s *SQLiteStore) WishlistJobsReady() <-chan struct{} { return s.wishlistJobsReady }
 
+// WishlistLinksChanged signals committed library changes that can affect wishlist reuse.
+func (s *SQLiteStore) WishlistLinksChanged() <-chan struct{} { return s.wishlistLinksChanged }
+
+func (s *SQLiteStore) notifyWishlistLinksChanged() {
+	select {
+	case s.wishlistLinksChanged <- struct{}{}:
+	default:
+	}
+}
+
+// NextWishlistJobTime returns zero when no retry or lease needs a timer.
+func (s *SQLiteStore) NextWishlistJobTime(ctx context.Context) (time.Time, error) {
+	var due sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT MIN(MAX(next_at,lease_until)) FROM wishlist_jobs`).Scan(&due)
+	if err != nil || !due.Valid {
+		return time.Time{}, err
+	}
+	return time.Unix(due.Int64, 0), nil
+}
+
 func (s *SQLiteStore) commitWishlistJob(tx *sql.Tx, queued bool) error {
 	if err := tx.Commit(); err != nil {
 		return err
@@ -408,6 +428,9 @@ func (s *SQLiteStore) SetWishlistLink(ctx context.Context, id, movieID string, e
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO wishlist_movie_links(item_id,movie_id,excluded,manual) VALUES(?,?,?,1) ON CONFLICT(item_id,movie_id) DO UPDATE SET excluded=excluded.excluded,manual=1`, id, movieID, excluded)
+	if err == nil {
+		s.notifyWishlistLinksChanged()
+	}
 	return err
 }
 
@@ -475,7 +498,13 @@ func (s *SQLiteStore) FinishWishlistJob(ctx context.Context, id string, generati
 	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if state == "ready" || state == "partial" {
+		s.notifyWishlistLinksChanged()
+	}
+	return nil
 }
 
 // WishlistAssetFile 描述内部资产记录，仅服务端使用本地相对路径。

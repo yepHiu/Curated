@@ -173,6 +173,7 @@ func (s *SQLiteStore) PersistScanMovie(ctx context.Context, result contracts.Sca
 		if err := tx.Commit(); err != nil {
 			return ScanPersistOutcome{}, err
 		}
+		s.notifyWishlistLinksChanged()
 		return ScanPersistOutcome{
 			MovieID: movieID,
 			Status:  "imported",
@@ -211,6 +212,7 @@ func (s *SQLiteStore) PersistScanMovie(ctx context.Context, result contracts.Sca
 	if err := tx.Commit(); err != nil {
 		return ScanPersistOutcome{}, err
 	}
+	s.notifyWishlistLinksChanged()
 	return ScanPersistOutcome{
 		MovieID: matched.id,
 		Status:  "updated",
