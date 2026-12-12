@@ -98,8 +98,8 @@ export interface LibraryService extends TopicLibraryService {
   refreshSettings(): Promise<void>
   checkLibraryPathStorageStatus(libraryPathIds?: string[]): Promise<void>
   rebindLibraryPathStorage(id: string): Promise<void>
-  /** Web：自 API 重新拉取全库列表（扫描/监听入库后更新计数与海报）；Mock：空操作 */
-  reloadMoviesFromApi(): Promise<void>
+  /** Web 合并刷新请求，指定 ID 时优先批量补取。返回值等待本轮结束。Mock 为空操作。 */
+  reloadMoviesFromApi(movieIds?: readonly string[]): Promise<void>
   /** Web/Mock: returns the full active movie list used by CSV export. */
   listMoviesForExport(): Promise<readonly Movie[]>
   /** Web：仅在需要展示回收站时再拉取 trashed 列表；Mock：空操作 */

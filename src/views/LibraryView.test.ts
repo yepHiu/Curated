@@ -21,6 +21,7 @@ const serviceState = vi.hoisted(() => ({
 const serviceMocks = vi.hoisted(() => ({
   toggleFavorite: vi.fn(),
   ensureTrashLoaded: vi.fn(),
+  reloadMoviesFromApi: vi.fn(),
   refreshMovieMetadata: vi.fn(),
   getActorProfile: vi.fn(),
 }))
@@ -57,6 +58,7 @@ vi.mock("@/services/library-service", () => ({
     trashedMovies: computed(() => []),
     loadError: computed(() => serviceState.loadError),
     ensureTrashLoaded: serviceMocks.ensureTrashLoaded,
+    reloadMoviesFromApi: serviceMocks.reloadMoviesFromApi,
     toggleFavorite: serviceMocks.toggleFavorite,
     refreshMovieMetadata: serviceMocks.refreshMovieMetadata,
     getActorProfile: serviceMocks.getActorProfile,
@@ -112,6 +114,7 @@ afterEach(() => {
   serviceState.movies = []
   serviceMocks.toggleFavorite.mockReset()
   serviceMocks.ensureTrashLoaded.mockReset()
+  serviceMocks.reloadMoviesFromApi.mockReset()
   serviceMocks.refreshMovieMetadata.mockReset()
   serviceMocks.getActorProfile.mockReset()
   scanTrackerStartMock.mockReset()
@@ -124,12 +127,15 @@ afterEach(() => {
 })
 
 describe("LibraryView feedback", () => {
-  it("shows a library load error banner when the service reports one", () => {
+  it("shows a library load error banner when the service reports one", async () => {
+    // 保留可见错误，并验证重试按钮执行显式刷新。
     serviceState.loadError = "Failed to load library"
 
     const wrapper = mount(LibraryView)
 
-    expect(wrapper.get("[data-library-load-error]").text()).toBe("Failed to load library")
+    expect(wrapper.get("[data-library-load-error]").text()).toContain("Failed to load library")
+    await wrapper.get("[data-library-load-error] button").trigger("click")
+    expect(serviceMocks.reloadMoviesFromApi).toHaveBeenCalledOnce()
   })
 
   it("shows a destructive toast when favorite toggling fails", async () => {

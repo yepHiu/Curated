@@ -1,6 +1,6 @@
 import { webTopicLibrary } from "./web-topic-service"
 import { webWishlistService } from "./web-wishlist-service"
-import { computed, ref, shallowRef, watch, type Ref } from "vue"
+import { computed, ref, watch, type Ref } from "vue"
 import { applyAIGovernance } from "@/lib/experimental-agent"
 import type {
   BackendLogSettingsDTO,
@@ -70,12 +70,16 @@ import {
 import type { LibraryService, ResumableMovieImportSession } from "@/services/contracts/library-service"
 import { normalizeHardwareEncoderPreference } from "@/lib/playback-settings-normalize"
 import { bumpMovieImageVersion } from "@/lib/image-version"
-import { mapMovieDetail, mapMovieListItem } from "./mappers"
+import { mapMovieDetail } from "./mappers"
+import { createMovieListCache } from "./movie-list-cache"
 
-const moviesState: Ref<Movie[]> = shallowRef([])
-const moviesLoadedState = ref(false)
+const activeCache = createMovieListCache()
+const trashCache = createMovieListCache("trash")
+const moviesState = activeCache.movies
+const moviesLoadedState = activeCache.visible
 const loadErrorState = ref<string | null>(null)
-const trashedMoviesState: Ref<Movie[]> = shallowRef([])
+const detailErrorState = ref<string | null>(null)
+const trashedMoviesState = trashCache.movies
 const libraryPathsState: Ref<LibrarySetting[]> = ref([])
 const libraryPathStorageStatusesState: Ref<LibraryPathStorageStatusDTO[]> = ref([])
 const savedViewsState: Ref<SavedViewDTO[]> = ref([])
@@ -141,17 +145,11 @@ let playerSettingsSaveSeq = 0
 let backendLogSaveSeq = 0
 let reloadMoviesDebounce: ReturnType<typeof setTimeout> | null = null
 
-/** 并发「全量资料库列表」拉取合并为单次 in-flight，避免 ensure / reload / 多入口重复请求 */
-let activeMoviesPromise: Promise<Movie[]> | null = null
-let trashedMoviesPromise: Promise<Movie[]> | null = null
 const pendingMovieDetailLoads = new Map<string, Promise<Movie | undefined>>()
-
-/** 单次请求条数；多页拉取直至 total，避免首屏只看见前 200 条 */
-const LIST_BATCH_SIZE = 500
-
-type FetchPagedMoviesOptions = {
-  onFirstPage?: (movies: Movie[]) => void
-}
+const refreshIDs = new Set<string>()
+let fullRefresh = false
+let refreshWaiters: Array<() => void> = []
+let refreshQueue = Promise.resolve()
 
 function mapLibraryPathsFromSettings(
   paths: { id: string; path: string; title: string; firstLibraryScanPending?: boolean }[],
@@ -170,60 +168,6 @@ function mergeLibraryPathStorageStatuses(items: readonly LibraryPathStorageStatu
     next.set(item.libraryPathId, item)
   }
   libraryPathStorageStatusesState.value = [...next.values()]
-}
-
-async function fetchPagedMovies(
-  mode?: "trash",
-  options: FetchPagedMoviesOptions = {},
-): Promise<Movie[]> {
-  const first = await api.listMovies({ limit: LIST_BATCH_SIZE, offset: 0, mode })
-  const all: Movie[] = first.items.map(mapMovieListItem)
-  options.onFirstPage?.([...all])
-  let offset = all.length
-  const { total } = first
-
-  while (offset < total) {
-    const page = await api.listMovies({ limit: LIST_BATCH_SIZE, offset, mode })
-    const batch = page.items.map(mapMovieListItem)
-    if (batch.length === 0) {
-      break
-    }
-    all.push(...batch)
-    offset += batch.length
-  }
-
-  return all
-}
-
-function loadActiveMovies(): Promise<Movie[]> {
-  if (activeMoviesPromise) {
-    return activeMoviesPromise
-  }
-  activeMoviesPromise = fetchPagedMovies(undefined, {
-    onFirstPage(movies) {
-      moviesState.value = movies
-      moviesLoadedState.value = true
-      loadErrorState.value = null
-    },
-  }).finally(() => {
-    activeMoviesPromise = null
-  })
-  return activeMoviesPromise
-}
-
-function loadTrashedMovies(): Promise<Movie[]> {
-  if (trashedMoviesPromise) {
-    return trashedMoviesPromise
-  }
-  trashedMoviesPromise = fetchPagedMovies("trash", {
-    onFirstPage(movies) {
-      trashedMoviesState.value = movies
-      loadErrorState.value = null
-    },
-  }).finally(() => {
-    trashedMoviesPromise = null
-  })
-  return trashedMoviesPromise
 }
 
 async function refreshCuratedFramesCountFromApi() {
@@ -261,18 +205,13 @@ function setLoadError(err: unknown, fallbackKey: string) {
   loadErrorState.value = formatLoadError(err, i18n.global.t(fallbackKey))
 }
 
-async function reloadMoviesFromApiImmediate(options?: { includeTrash?: boolean }) {
-  if (reloadMoviesDebounce) {
-    clearTimeout(reloadMoviesDebounce)
-    reloadMoviesDebounce = null
-  }
+/** 强制刷新时等待较早的读取，避免变更通知被合并到旧快照。 */
+async function reloadMoviesFromApiImmediate(options?: { includeTrash?: boolean }, fresh = true) {
   try {
-    moviesState.value = await loadActiveMovies()
-    if (options?.includeTrash) {
-      trashedMoviesState.value = await loadTrashedMovies()
-    }
-    moviesLoadedState.value = true
+    await activeCache.load(fresh)
+    if (options?.includeTrash) await trashCache.load(fresh)
     loadErrorState.value = null
+    detailErrorState.value = null
     return true
   } catch (err) {
     setLoadError(err, "library.loadFailed")
@@ -281,19 +220,32 @@ async function reloadMoviesFromApiImmediate(options?: { includeTrash?: boolean }
   }
 }
 
-async function ensureLoaded(options?: { includeTrash?: boolean }) {
-  if (moviesLoadedState.value) return
-  try {
-    moviesState.value = await loadActiveMovies()
-    if (options?.includeTrash) {
-      trashedMoviesState.value = await loadTrashedMovies()
+/** 合并同一窗口内的刮削，整库通知优先。不同批次串行，慢请求不会覆盖新结果。 */
+function flushMovieRefresh() {
+  reloadMoviesDebounce = null
+  const ids = fullRefresh ? [] : [...refreshIDs]
+  const waiters = refreshWaiters
+  refreshWaiters = []
+  fullRefresh = false
+  refreshIDs.clear()
+  refreshQueue = refreshQueue.then(async () => {
+    // 批量读取不可用时沿用整库恢复路径。
+    if (ids.length) {
+      try {
+        if (await activeCache.refreshIDs(ids)) return
+      } catch { /* 由完整刷新统一展示错误。 */ }
     }
-    moviesLoadedState.value = true
-    loadErrorState.value = null
-  } catch (err) {
-    setLoadError(err, "library.loadFailed")
-    console.error("[web-library-service] failed to load movies", err)
-  }
+    await reloadMoviesFromApiImmediate({ includeTrash: isTrashHashRoute() })
+  }).finally(() => {
+    // 每个调用者等待自己所在批次结束。
+    for (const resolve of waiters) resolve()
+  })
+}
+
+/** 可见首批不能代替完整读取，失败后允许再次初始化。 */
+async function ensureLoaded(options?: { includeTrash?: boolean }) {
+  if (activeCache.isComplete() && (!options?.includeTrash || trashCache.isComplete())) return
+  await reloadMoviesFromApiImmediate(options, false)
 }
 
 /** 把用户封面写回列表缓存，并让已显示的海报重新加载。 */
@@ -304,10 +256,13 @@ async function applyWebUserCover(dto: Awaited<ReturnType<typeof api.setMovieUser
   return mapped
 }
 
+/** 记录读取期间的本地变化，再更新当前可见列表。 */
 function mergeMovieIntoListState(movie: Movie) {
   const id = movie.id.trim()
   if (!id) return
   const inTrash = Boolean(movie.trashedAt?.trim())
+  activeCache.record(id, inTrash ? null : movie)
+  trashCache.record(id, inTrash ? movie : null)
   if (inTrash) {
     const idx = trashedMoviesState.value.findIndex((m) => m.id === id)
     if (idx >= 0) {
@@ -450,7 +405,7 @@ function createWebLibraryService(): LibraryService {
     supportsSourceFrame: true,
     movies: computed(() => moviesState.value),
     moviesLoaded: computed(() => moviesLoadedState.value),
-    loadError: computed(() => loadErrorState.value),
+    loadError: computed(() => loadErrorState.value ?? detailErrorState.value),
     trashedMovies: computed(() => trashedMoviesState.value),
     libraryStats: computed(() => {
       const loc = i18n.global.locale.value as string
@@ -691,22 +646,24 @@ function createWebLibraryService(): LibraryService {
       mergeLibraryPathStorageStatuses([dto])
     },
 
-    async reloadMoviesFromApi() {
-      if (reloadMoviesDebounce) {
-        clearTimeout(reloadMoviesDebounce)
-        reloadMoviesDebounce = null
+    /** 450 毫秒内合并，连续事件也会定期提交，避免持续刮削推迟所有刷新。 */
+    reloadMoviesFromApi(movieIds) {
+      if (!movieIds?.length) fullRefresh = true
+      for (const id of movieIds ?? []) {
+        if (fullRefresh) break
+        if (id.trim()) refreshIDs.add(id.trim())
+        if (refreshIDs.size > 50) fullRefresh = true
       }
-      reloadMoviesDebounce = setTimeout(() => {
-        reloadMoviesDebounce = null
-        void reloadMoviesFromApiImmediate({ includeTrash: isTrashHashRoute() })
-      }, 450)
+      reloadMoviesDebounce ??= setTimeout(flushMovieRefresh, 450)
+      return new Promise<void>((resolve) => {
+        // 同批调用者共享一次网络更新。
+        refreshWaiters.push(resolve)
+      })
     },
 
     async listMoviesForExport() {
       try {
-        const movies = await fetchPagedMovies()
-        moviesState.value = movies
-        moviesLoadedState.value = true
+        const movies = await activeCache.load(true)
         loadErrorState.value = null
         return movies
       } catch (err) {
@@ -718,7 +675,7 @@ function createWebLibraryService(): LibraryService {
 
     async ensureTrashLoaded() {
       try {
-        trashedMoviesState.value = await loadTrashedMovies()
+        await trashCache.load()
         loadErrorState.value = null
       } catch (err) {
         setLoadError(err, "library.loadFailed")
@@ -1375,30 +1332,11 @@ function createWebLibraryService(): LibraryService {
       const id = movieId.trim()
       if (!id) return undefined
 
-      let snapshotActive = moviesState.value.map((m) => ({ ...m }))
-      let snapshotTrashed = trashedMoviesState.value.map((m) => ({ ...m }))
-      let existing =
-        moviesState.value.find((m) => m.id === id) ??
-        trashedMoviesState.value.find((m) => m.id === id)
-      if (!existing) {
-        await loadMovieDetail(id)
-        snapshotActive = moviesState.value.map((m) => ({ ...m }))
-        snapshotTrashed = trashedMoviesState.value.map((m) => ({ ...m }))
-        existing =
-          moviesState.value.find((m) => m.id === id) ??
-          trashedMoviesState.value.find((m) => m.id === id)
-      }
-
-      try {
-        const dto = await api.patchMovie(id, body)
-        const mapped = mapMovieDetail(dto)
-        mergeMovieIntoListState(mapped)
-        return impl.getMovieById(id)
-      } catch (err) {
-        moviesState.value = snapshotActive
-        trashedMoviesState.value = snapshotTrashed
-        throw err
-      }
+      // 写入成功后再合并。失败时没有乐观写入，不应回滚其他影片的并发变更。
+      if (!impl.getMovieById(id)) await loadMovieDetail(id)
+      const dto = await api.patchMovie(id, body)
+      mergeMovieIntoListState(mapMovieDetail(dto))
+      return impl.getMovieById(id)
     },
 
     async toggleFavorite(movieId, nextValue) {
@@ -1411,9 +1349,10 @@ function createWebLibraryService(): LibraryService {
     async deleteMovie(movieId: string) {
       const id = movieId.trim()
       await api.deleteMovie(id)
+      activeCache.record(id, null)
       moviesState.value = moviesState.value.filter((m) => m.id !== id)
       try {
-        trashedMoviesState.value = await loadTrashedMovies()
+        await trashCache.load(true)
       } catch {
         // 忽略回收站刷新失败，主列表已一致
       }
@@ -1428,6 +1367,7 @@ function createWebLibraryService(): LibraryService {
     async deleteMoviePermanently(movieId: string) {
       const id = movieId.trim()
       await api.deleteMovie(id, { permanent: true })
+      trashCache.record(id, null)
       trashedMoviesState.value = trashedMoviesState.value.filter((m) => m.id !== id)
     },
 
@@ -1605,10 +1545,11 @@ export async function loadMovieDetail(movieId: string): Promise<Movie | undefine
       const dto = await api.getMovie(id)
       const mapped = mapMovieDetail(dto)
       mergeMovieIntoListState(mapped)
-      loadErrorState.value = null
+      // 详情成功不应清除列表分页失败的重试提示。
+      detailErrorState.value = null
       return mapped
     } catch (err) {
-      setLoadError(err, "detail.loadError")
+      detailErrorState.value = formatLoadError(err, i18n.global.t("detail.loadError"))
       const extra = err instanceof HttpClientError ? ` status=${err.status}` : ""
       console.error(`[web-library-service] loadMovieDetail failed${extra}`, id, err)
       return undefined

@@ -6,6 +6,7 @@ import { HttpClientError } from "@/api/http-client"
 import type { LibraryTopic } from "@/services/contracts/topic-service"
 import type { PatchMovieBody } from "@/api/types"
 import LibraryBatchActionBar from "@/components/jav-library/LibraryBatchActionBar.vue"
+import { Button } from "@/components/ui/button"
 import LibraryPage from "@/components/jav-library/LibraryPage.vue"
 import MovieDeleteConfirmDialog from "@/components/jav-library/MovieDeleteConfirmDialog.vue"
 import MovieEditDialog from "@/components/jav-library/MovieEditDialog.vue"
@@ -770,6 +771,7 @@ const activeStudioForPage = computed(() =>
         class="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
       >
         {{ libraryLoadError }}
+        <Button variant="outline" size="sm" class="ml-3 min-h-11 sm:min-h-8" @click="libraryService.reloadMoviesFromApi()">{{ t('common.retry') }}</Button>
       </p>
       <div v-if="route.query.topicId" class="mb-4 flex items-center justify-between gap-3">
         <h2 class="text-lg font-semibold">{{ selectedTopic?.name ?? t('topics.loading') }}</h2>

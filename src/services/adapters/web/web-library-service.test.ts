@@ -211,7 +211,7 @@ describe("webLibraryService loadError", () => {
   })
 
   it("stores a visible load error when movie detail loading fails", async () => {
-    apiMocks.listMovies.mockResolvedValue({ items: [], total: 0 })
+    apiMocks.listMovies.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 500 })
     apiMocks.getMovie.mockRejectedValueOnce(new Error("detail failed"))
 
     const { webLibraryService } = await loadStartedWebLibraryService()
@@ -222,7 +222,7 @@ describe("webLibraryService loadError", () => {
   })
 
   it("uses the API error message when movie detail loading fails with an HTTP error", async () => {
-    apiMocks.listMovies.mockResolvedValue({ items: [], total: 0 })
+    apiMocks.listMovies.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 500 })
     apiMocks.getMovie.mockRejectedValueOnce(
       new HttpClientError(404, {
         code: "MOVIE_NOT_FOUND",
@@ -963,13 +963,12 @@ describe("webLibraryService reloadMoviesFromApi", () => {
       offset: 0,
     })
 
-    await webLibraryService.reloadMoviesFromApi()
-    await webLibraryService.reloadMoviesFromApi()
+    const pending = [webLibraryService.reloadMoviesFromApi(), webLibraryService.reloadMoviesFromApi()]
     await vi.advanceTimersByTimeAsync(449)
     expect(apiMocks.listMovies).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(1)
-    await flushPromises()
+    await Promise.all(pending)
 
     expect(apiMocks.listMovies).toHaveBeenCalledTimes(1)
     expect(webLibraryService.movies.value.map((movie) => movie.id)).toEqual(["movie-2"])
@@ -1420,5 +1419,85 @@ describe("browser plugin integration preference", () => {
     await webLibraryService.setBrowserPluginEnabled(false)
     expect(apiMocks.patchSettings).toHaveBeenLastCalledWith({ browserPluginEnabled: false })
     expect(webLibraryService.browserPluginEnabled.value).toBe(false)
+  })
+})
+
+
+describe("movie snapshot integrity", () => {
+  // 用短页模拟分页结果，独立控制顺序版本。
+  function page(ids: string[], total: number, offset = 0, orderRevision = 1) {
+    return { items: ids.map(/* 创建列表记录。 */ id => movieListDto(id)), total, offset, orderRevision, limit: 500 }
+  }
+
+  it("retains a complete snapshot after a failed page and retries on startup", async () => {
+    // 失败后可见内容与完整性状态必须分离。
+    vi.useFakeTimers()
+    apiMocks.listMovies.mockResolvedValueOnce(page(["a", "b"], 2))
+      .mockResolvedValueOnce(page(["new"], 2)).mockRejectedValueOnce(new Error("page 2"))
+      .mockResolvedValueOnce(page(["new", "b"], 2))
+    const { webLibraryService: lib, startWebLibraryService: start } = await import("./web-library-service")
+    await start()
+    const pending = lib.reloadMoviesFromApi()
+    await vi.advanceTimersByTimeAsync(450)
+    await pending
+    expect(lib.getMovieById("a")).toBeDefined()
+    expect(lib.getMovieById("b")).toBeDefined()
+    apiMocks.getMovie.mockResolvedValueOnce(movieDetailDto("a"))
+    await lib.loadMovieDetail("a")
+    expect(lib.loadError.value).toBe("page 2")
+    await start()
+    expect(lib.getMovieById("new")).toBeDefined()
+    expect(lib.loadError.value).toBeNull()
+  })
+
+  it("restarts on equal-count reordering and rejects repeated duplicate pages", async () => {
+    // 数量相同也可能跨过新增或删除的项目。
+    apiMocks.listMovies.mockResolvedValueOnce(page(["a"], 2)).mockResolvedValueOnce(page(["c"], 2, 1, 2))
+      .mockResolvedValueOnce(page(["b", "c"], 2, 0, 2)).mockResolvedValue(page(["a", "a"], 2))
+    const { webLibraryService: lib, startWebLibraryService: start } = await import("./web-library-service")
+    await start()
+    expect(lib.movies.value.map(/* 检查最终顺序。 */ m => m.id)).toEqual(["b", "c"])
+    await expect(lib.listMoviesForExport()).rejects.toThrow()
+    expect(lib.getMovieById("c")).toBeDefined()
+    expect(apiMocks.listMovies).toHaveBeenCalledTimes(5)
+  })
+
+  it("preserves edits made while paging", async () => {
+    // 在最后一页抵达之前先更新已展示的作品。
+    let finish!: (value: ReturnType<typeof page>) => void
+    const response = new Promise<ReturnType<typeof page>>((resolve) => {
+      // 控制响应到达时间，重现并发请求。
+      finish = resolve
+    })
+    apiMocks.listMovies.mockResolvedValueOnce(page(["a"], 2)).mockReturnValueOnce(response)
+    const { webLibraryService: lib } = await loadStartedWebLibraryService()
+    await flushPromises()
+    lib.mergeMovieIntoCache({ ...lib.getMovieById("a")!, isFavorite: true })
+    finish(page(["b"], 2, 1))
+    await flushPromises()
+    expect(lib.movies.value).toHaveLength(2)
+    expect(lib.getMovieById("a")?.isFavorite).toBe(true)
+  })
+
+  it("batches exact IDs and falls back to a full snapshot when membership changes", async () => {
+    // 同一影片的多次终态合并为一次补取。
+    vi.useFakeTimers()
+    apiMocks.listMovies.mockResolvedValueOnce(page(["a", "b", "c"], 3))
+      .mockResolvedValueOnce({ ...page(["a", "c"], 2), items: [movieListDto("a", {title: "Updated"}), movieListDto("c")] })
+      .mockResolvedValueOnce(page([], 0, 0, 2)).mockResolvedValueOnce(page(["b", "c"], 2, 0, 2))
+    const { webLibraryService: lib, startWebLibraryService: start } = await import("./web-library-service")
+    await start()
+    const untouched = lib.getMovieById("b")
+    const pending = [lib.reloadMoviesFromApi(["a"]), lib.reloadMoviesFromApi(["a", "c"])]
+    await vi.advanceTimersByTimeAsync(450)
+    await Promise.all(pending)
+    expect(apiMocks.listMovies).toHaveBeenLastCalledWith({ movieIds: '["a","c"]', limit: 2 })
+    expect(lib.getMovieById("a")?.title).toBe("Updated")
+    expect(lib.getMovieById("b")).toBe(untouched)
+    const next = lib.reloadMoviesFromApi(["a"])
+    await vi.advanceTimersByTimeAsync(450)
+    await next
+    expect(lib.getMovieById("a")).toBeUndefined()
+    expect(apiMocks.listMovies).toHaveBeenCalledTimes(4)
   })
 })
