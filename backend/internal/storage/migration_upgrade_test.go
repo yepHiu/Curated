@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -225,4 +226,51 @@ func TestLargeLibraryUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertMembership(t, store, 0, 50000)
+}
+
+func TestUpgradeReconciliationCatchesReceiptSideEffects(t *testing.T) {
+	for _, fault := range []string{`UPDATE playback_progress SET position_sec=100-position_sec`, `DELETE FROM movie_user_covers`} {
+		t.Run(fault, func(t *testing.T) {
+			store := legacyStore(t, "0073")
+			execFixture(t, store, `INSERT INTO movies(id,title,code,studio,summary,added_at,location,resolution,year) VALUES('a','Film','A','','','2026','a.mp4','HD',2026),('b','Film','B','','','2026','b.mp4','HD',2026);
+ INSERT INTO playback_progress(movie_id,position_sec,duration_sec,updated_at) VALUES('a',10,100,'2026'),('b',90,100,'2026');
+ INSERT INTO movie_user_covers(movie_id,source_kind,frame_ids_json,crop_json,full_mime,full_blob,wall_mime,wall_blob,created_at,updated_at)
+ VALUES('a','single_frame','[]','{}','image/png',X'FF00','image/png',X'FE','2026','2026');
+ CREATE TRIGGER corrupt_receipt AFTER INSERT ON schema_migrations WHEN NEW.name LIKE '0075%' BEGIN `+fault+`; END`)
+			if err := store.MigrateForStartup(context.Background()); err == nil || !strings.Contains(err.Error(), "changed existing table") {
+				t.Fatalf("did not catch damage: %v", err)
+			}
+			execFixture(t, store, `DROP TRIGGER corrupt_receipt`)
+			if err := store.MigrateForStartup(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			var intact bool
+			if err := store.db.QueryRow(`SELECT (SELECT position_sec FROM playback_progress WHERE movie_id='a')=10 AND (SELECT position_sec FROM playback_progress WHERE movie_id='b')=90 AND (SELECT full_blob FROM movie_user_covers WHERE movie_id='a')=X'FF00'`).Scan(&intact); err != nil || !intact {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestUpgradeSQLiteFullRollback(t *testing.T) {
+	store := legacyStore(t, "0073")
+	execFixture(t, store, `INSERT INTO library_paths(id,path,title) VALUES('p','/offline','Keep')`)
+	var pages int
+	if err := store.db.QueryRow(`PRAGMA page_count`).Scan(&pages); err != nil {
+		t.Fatal(err)
+	}
+	execFixture(t, store, fmt.Sprintf(`PRAGMA max_page_count=%d`, pages))
+	err := store.MigrateForStartup(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "full") {
+		t.Fatalf("expected SQLITE_FULL: %v", err)
+	}
+	var intact bool
+	if err := store.db.QueryRow(`SELECT NOT EXISTS(SELECT 1 FROM schema_migrations WHERE name>='0074') AND (SELECT title FROM library_paths WHERE id='p')='Keep'`).Scan(&intact); err != nil || !intact {
+		t.Fatal(err)
+	}
+	execFixture(t, store, `PRAGMA max_page_count=1073741823`)
+	if err := store.MigrateForStartup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	assertMembership(t, store, 1, 0)
 }

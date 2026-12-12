@@ -210,6 +210,7 @@ func migrateTransaction(ctx context.Context, tx *sql.Tx, verifyFKOnNoop bool) er
 	for _, name := range applied {
 		appliedSet[name] = true
 	}
+	var original catalogDigests
 	appliedNew := 0
 	for _, name := range available {
 		if appliedSet[name] {
@@ -218,6 +219,12 @@ func migrateTransaction(ctx context.Context, tx *sql.Tx, verifyFKOnNoop bool) er
 		statement, err := migrationFiles.ReadFile("migrations/" + name)
 		if err != nil {
 			return err
+		}
+		if len(applied) > 0 && original == nil && (name == ownershipMigration || name == "0075_local_movie_libraries.sql") {
+			original, err = captureCatalog(ctx, tx)
+			if err != nil {
+				return fmt.Errorf("capture pre-library catalog: %w", err)
+			}
 		}
 		if name == ownershipMigration {
 			err = migrateMovieOwnership(ctx, tx, string(statement))
@@ -241,6 +248,11 @@ func migrateTransaction(ctx context.Context, tx *sql.Tx, verifyFKOnNoop bool) er
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (name) VALUES (?)`, name); err != nil {
 			return fmt.Errorf("apply %s: %w", name, err)
+		}
+		if name == "0075_local_movie_libraries.sql" && original != nil {
+			if err := original.verify(ctx, tx); err != nil {
+				return err
+			}
 		}
 		appliedNew++
 	}
