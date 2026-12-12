@@ -125,9 +125,13 @@ func TestRestartResumesTaskWithoutResubmittingAndCleansCheckpoint(t *testing.T) 
 	if e := writeJSON(path, checkpoint{Version: 1, Duration: 600, Parts: []part{{Offset: 600000, TaskID: "already-submitted", Submitted: true}}}); e != nil {
 		t.Fatal(e)
 	}
-	s := New(context.Background(), opt)
-	defer s.Close()
-	job := waitJob(t, s, r.Job.ID, "completed")
+	// Completion is persisted before the worker removes the checkpoint.
+	// Join that worker before inspecting its files and provider call count.
+	job := func() contracts.SubtitleJob {
+		s := New(context.Background(), opt)
+		defer s.Close()
+		return waitJob(t, s, r.Job.ID, "completed")
+	}()
 	if opt.Provider.(*fakeProvider).calls != 1 {
 		t.Fatal("resubmitted already known recognition task")
 	}
