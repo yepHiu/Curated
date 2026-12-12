@@ -150,8 +150,17 @@ func (s *SQLiteStore) ApplyPathMigration(ctx context.Context, options PathMigrat
 	if !plan.CanApply {
 		return result, ErrPathMigrationBlocked
 	}
+	var hasLocalRoots bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='local_movie_roots')`).Scan(&hasLocalRoots); err != nil {
+		return result, err
+	}
 	for _, change := range changes {
 		spec := pathMigrationColumns[change.specIndex]
+		if hasLocalRoots {
+			if err := checkReservedRoots(ctx, tx, []string{change.newPath}); err != nil {
+				return result, err
+			}
+		}
 		var execution sql.Result
 		if spec.resetBinding {
 			execution, err = tx.ExecContext(ctx,

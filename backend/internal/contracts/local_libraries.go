@@ -1,0 +1,36 @@
+package contracts
+
+// Local libraries only index existing files. They cannot select external
+// providers or enable writes to media, even when legacy organization is on.
+type LocalLibraryInput struct {
+	Name     string   `json:"name"`
+	Profile  string   `json:"profile"`
+	Roots    []string `json:"roots"`
+	AutoScan bool     `json:"autoScan"`
+}
+
+type LocalLibrary struct {
+	LocalLibraryInput
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+	Total    int    `json:"total"`
+}
+
+type LocalMovie struct {
+	ID        string  `json:"id"`
+	LibraryID string  `json:"libraryId"`
+	Title     string  `json:"title"`
+	Year      int     `json:"year,omitempty"`
+	Favorite  bool    `json:"isFavorite"`
+	Rating    float64 `json:"userRating"`
+	Position  float64 `json:"positionSec"`
+	Duration  float64 `json:"durationSec"`
+}
+
+type LocalMoviePatch struct {
+	Title    *string  `json:"title,omitempty"`
+	Favorite *bool    `json:"isFavorite,omitempty"`
+	Rating   *float64 `json:"userRating,omitempty"`
+	Position *float64 `json:"positionSec,omitempty"`
+	Duration *float64 `json:"durationSec,omitempty"`
+}

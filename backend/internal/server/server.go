@@ -3138,6 +3138,8 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release := h.store.ReserveLegacyScan()
+	defer release()
 	targetID := h.defaultImportLibraryPathID()
 	if targetID == "" {
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeImportTargetNotConfigured, "default import library path is not configured")
@@ -3156,7 +3158,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	targetRoot := filepath.Clean(strings.TrimSpace(target.Path))
-	if targetRoot == "" || targetRoot == "." {
+	if targetRoot == "" || targetRoot == "." || h.store.CheckLegacyPaths(r.Context(), []string{targetRoot}) != nil {
 		writeAppError(w, http.StatusNotFound, contracts.ErrorCodeImportTargetUnavailable, "default import library path is invalid")
 		return
 	}
@@ -3172,6 +3174,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 	}
 
 	task := h.tasks.Create(contracts.TaskTypeImportMovies, map[string]any{
+		"libraryId":           contracts.LegacyMovieLibraryID,
 		"targetLibraryPathId": target.ID,
 		"targetPath":          targetRoot,
 		"stage":               "copying",
@@ -3196,6 +3199,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 
 	progressPatch := func(extra map[string]any) map[string]any {
 		patch := map[string]any{
+			"libraryId":           contracts.LegacyMovieLibraryID,
 			"targetLibraryPathId": target.ID,
 			"targetPath":          targetRoot,
 			"stage":               "copying",
@@ -3266,7 +3270,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		}
 
 		destPath, err := importDestinationPath(targetRoot, relPath)
-		if err != nil {
+		if err != nil || h.store.CheckLegacyPaths(r.Context(), []string{destPath}) != nil {
 			failedFiles++
 			errorItems = append(errorItems, importErrorItem(fileName, contracts.ErrorCodeImportSourceUnavailable, "invalid destination path"))
 			_, _ = io.Copy(io.Discard, part)
@@ -3656,7 +3660,7 @@ func (h *Handler) handleAddLibraryPath(w http.ResponseWriter, r *http.Request) {
 			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "library path must be an absolute path")
 			return
 		}
-		if errors.Is(err, storage.ErrLibraryPathDuplicate) {
+		if errors.Is(err, storage.ErrLibraryOverlap) || errors.Is(err, storage.ErrLibraryPathDuplicate) {
 			writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "library path already exists")
 			return
 		}

@@ -30,6 +30,7 @@ type SQLiteStore struct {
 	db                   *sql.DB
 	wishlistJobsReady    chan struct{}
 	wishlistLinksChanged chan struct{}
+	scanRootsMu          sync.RWMutex
 	streamMu             sync.Mutex
 	streamRoots          []string
 	streamRootsFresh     bool

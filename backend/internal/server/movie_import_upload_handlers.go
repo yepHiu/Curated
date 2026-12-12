@@ -139,6 +139,8 @@ func (h *Handler) handleCreateMovieImportUpload(w http.ResponseWriter, r *http.R
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "movie import runtime not available")
 		return
 	}
+	release := h.store.ReserveLegacyScan()
+	defer release()
 	target, targetRoot, err := h.loadDefaultImportTarget(r.Context())
 	if err != nil {
 		writeImportTargetLoadError(w, err, h.logger)
@@ -407,6 +409,11 @@ func (h *Handler) handleCommitMovieImportUpload(w http.ResponseWriter, r *http.R
 	if session.state == movieImportUploadStateUploading {
 		for _, fileID := range session.fileOrder {
 			file := session.files[fileID]
+			if err := h.store.CheckLegacyPaths(r.Context(), []string{file.finalPath}); err != nil {
+				session.mu.Unlock()
+				writeAppError(w, http.StatusConflict, contracts.ErrorCodeImportTargetUnavailable, "import conflicts with a local library")
+				return
+			}
 			if err := os.MkdirAll(filepath.Dir(file.finalPath), 0o755); err != nil {
 				session.mu.Unlock()
 				writeAppError(w, http.StatusInternalServerError, classifyImportCopyError(err), "failed to create import destination")
@@ -543,7 +550,7 @@ func (h *Handler) loadDefaultImportTarget(ctx context.Context) (contracts.Librar
 		return contracts.LibraryPathDTO{}, "", fmt.Errorf("load default import library path: %w", err)
 	}
 	targetRoot := filepath.Clean(strings.TrimSpace(target.Path))
-	if targetRoot == "" || targetRoot == "." {
+	if targetRoot == "" || targetRoot == "." || h.store.CheckLegacyPaths(ctx, []string{targetRoot, filepath.Join(targetRoot, movieImportUploadStagingDirName)}) != nil {
 		return contracts.LibraryPathDTO{}, "", errImportTargetUnavailable
 	}
 	if stat, err := os.Stat(targetRoot); err != nil || !stat.IsDir() {
@@ -741,6 +748,7 @@ func (s *movieImportUploadSession) taskMetadata(stage string) map[string]any {
 		}
 	}
 	return map[string]any{
+		"libraryId":            contracts.LegacyMovieLibraryID,
 		"uploadId":             s.uploadID,
 		"targetLibraryPathId":  s.targetLibraryPathID,
 		"targetPath":           s.targetRoot,

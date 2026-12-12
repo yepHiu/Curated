@@ -87,6 +87,9 @@ func (s *SQLiteStore) PersistScanMovie(ctx context.Context, result contracts.Sca
 		_ = tx.Rollback()
 	}()
 
+	if err := checkReservedRoots(ctx, tx, []string{result.Path}); err != nil {
+		return ScanPersistOutcome{}, err
+	}
 	located, pathErr := lookupScanMovie(ctx, tx, `id IN (SELECT movie_id FROM movie_files WHERE location = ?)`, result.Path)
 	switch {
 	case pathErr == nil:

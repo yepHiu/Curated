@@ -62,7 +62,7 @@ func (h *Handler) handleAddComicLibraryPath(w http.ResponseWriter, r *http.Reque
 			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "comic library path must be an absolute path")
 			return
 		}
-		if errors.Is(err, storage.ErrComicLibraryPathDuplicate) {
+		if errors.Is(err, storage.ErrLibraryOverlap) || errors.Is(err, storage.ErrComicLibraryPathDuplicate) {
 			writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "comic library path already exists")
 			return
 		}

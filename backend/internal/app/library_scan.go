@@ -19,10 +19,14 @@ import (
 )
 
 func (a *App) resolveScanPaths(ctx context.Context, paths []string) ([]string, error) {
-	if len(paths) > 0 {
-		return paths, nil
+	if len(paths) == 0 {
+		var err error
+		paths, err = a.store.ListLibraryPathStrings(ctx)
+		if err != nil {
+			return nil, err
+		}
 	}
-	return a.store.ListLibraryPathStrings(ctx)
+	return paths, a.store.CheckLegacyPaths(ctx, paths)
 }
 
 // StartAutoScanLoop runs periodic library scans until ctx is cancelled. No-op if AutoScanIntervalSeconds <= 0.
@@ -89,8 +93,10 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 		return contracts.TaskDTO{}, contracts.ErrScanAlreadyRunning
 	}
 
+	release := a.store.ReserveLegacyScan()
 	resolved, err := a.resolveScanPaths(ctx, paths)
 	if err != nil {
+		release()
 		a.scanning.Store(false)
 		return contracts.TaskDTO{}, err
 	}
@@ -105,6 +111,7 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 	task := a.tasks.Create("scan.library", meta)
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Scanning %d library path(s)", len(paths)))
 	if err := a.store.SaveTask(a.appCtx, task); err != nil {
+		release()
 		a.scanning.Store(false)
 		return contracts.TaskDTO{}, err
 	}
@@ -130,6 +137,7 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 
 	go func() {
 		defer func() {
+			release()
 			a.scanning.Store(false)
 			a.tryDrainWatchScanQueue()
 		}()
@@ -191,6 +199,11 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 			}
 		},
 		OnFileDetected: func(result contracts.ScanFileResultDTO) error {
+			// Recheck file aliases and the proposed organization folder before
+			// recording a scan item or allowing any filesystem change.
+			if err := a.store.CheckLegacyPaths(ctx, []string{result.Path, filepath.Join(filepath.Dir(result.Path), result.Number)}); err != nil {
+				return err
+			}
 			// 每个视频单独整理并登记，同目录同番号的文件追加到一部作品。
 			if result.Number == "" {
 				skippedCount++

@@ -38,7 +38,15 @@ func (s *SQLiteStore) AddPhotoLibraryPath(ctx context.Context, path, title strin
 
 	id := "photo-library-" + strconv.FormatInt(time.Now().UnixNano(), 10)
 	ts := nowUTC()
-	_, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return contracts.PhotoLibraryPathDTO{}, err
+	}
+	defer tx.Rollback()
+	if err = checkReservedRoots(ctx, tx, []string{path}); err != nil {
+		return contracts.PhotoLibraryPathDTO{}, err
+	}
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO photo_library_paths (id, path, title, created_at, updated_at, first_library_scan_pending)
 		 VALUES (?, ?, ?, ?, ?, 1)`,
 		id, path, title, ts, ts,
@@ -47,6 +55,9 @@ func (s *SQLiteStore) AddPhotoLibraryPath(ctx context.Context, path, title strin
 		if isSQLiteUniqueConstraint(err) {
 			return contracts.PhotoLibraryPathDTO{}, ErrPhotoLibraryPathDuplicate
 		}
+		return contracts.PhotoLibraryPathDTO{}, err
+	}
+	if err = tx.Commit(); err != nil {
 		return contracts.PhotoLibraryPathDTO{}, err
 	}
 	return contracts.PhotoLibraryPathDTO{

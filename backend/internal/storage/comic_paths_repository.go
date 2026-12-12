@@ -38,7 +38,15 @@ func (s *SQLiteStore) AddComicLibraryPath(ctx context.Context, path, title strin
 
 	id := "comic-library-" + strconv.FormatInt(time.Now().UnixNano(), 10)
 	ts := nowUTC()
-	_, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return contracts.ComicLibraryPathDTO{}, err
+	}
+	defer tx.Rollback()
+	if err = checkReservedRoots(ctx, tx, []string{path}); err != nil {
+		return contracts.ComicLibraryPathDTO{}, err
+	}
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO comic_library_paths (id, path, title, created_at, updated_at, first_library_scan_pending)
 		 VALUES (?, ?, ?, ?, ?, 1)`,
 		id, path, title, ts, ts,
@@ -47,6 +55,9 @@ func (s *SQLiteStore) AddComicLibraryPath(ctx context.Context, path, title strin
 		if isSQLiteUniqueConstraint(err) {
 			return contracts.ComicLibraryPathDTO{}, ErrComicLibraryPathDuplicate
 		}
+		return contracts.ComicLibraryPathDTO{}, err
+	}
+	if err = tx.Commit(); err != nil {
 		return contracts.ComicLibraryPathDTO{}, err
 	}
 	return contracts.ComicLibraryPathDTO{

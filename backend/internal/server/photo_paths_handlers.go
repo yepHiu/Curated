@@ -62,7 +62,7 @@ func (h *Handler) handleAddPhotoLibraryPath(w http.ResponseWriter, r *http.Reque
 			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "photo library path must be an absolute path")
 			return
 		}
-		if errors.Is(err, storage.ErrPhotoLibraryPathDuplicate) {
+		if errors.Is(err, storage.ErrLibraryOverlap) || errors.Is(err, storage.ErrPhotoLibraryPathDuplicate) {
 			writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "photo library path already exists")
 			return
 		}
