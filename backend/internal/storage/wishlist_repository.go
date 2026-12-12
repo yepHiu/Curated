@@ -19,6 +19,22 @@ import (
 
 var ErrWishlistConflict = errors.New("WISHLIST_VERSION_CONFLICT")
 
+// WishlistJobsReady wakes the local worker when a transaction queues new work.
+func (s *SQLiteStore) WishlistJobsReady() <-chan struct{} { return s.wishlistJobsReady }
+
+func (s *SQLiteStore) commitWishlistJob(tx *sql.Tx, queued bool) error {
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if queued {
+		select {
+		case s.wishlistJobsReady <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+
 // AddWishlist 原子保存番号与待处理工作，重试不会重新激活或重刮已有条目。
 func (s *SQLiteStore) AddWishlist(ctx context.Context, raw, sourceURL string) (string, bool, error) {
 	sourceURL = strings.TrimSpace(sourceURL)
@@ -56,7 +72,7 @@ func (s *SQLiteStore) AddWishlist(ctx context.Context, raw, sourceURL string) (s
 	if err != nil {
 		return "", false, err
 	}
-	return id, count == 1, tx.Commit()
+	return id, count == 1, s.commitWishlistJob(tx, count == 1)
 }
 
 const wishlistSelect = `SELECT w.id,w.code,w.metadata_json,w.note,w.completed,w.state,w.error,w.version,w.generation,w.created_at,w.updated_at,w.source_url FROM wishlist_items w`
@@ -225,7 +241,8 @@ func (s *SQLiteStore) PatchWishlist(ctx context.Context, id string, p contracts.
 	if version != p.Version {
 		return ErrWishlistConflict
 	}
-	if p.Code != nil && *p.Code != oldCode {
+	codeChanged := p.Code != nil && *p.Code != oldCode
+	if codeChanged {
 		code, key, e := moviecode.WishlistIdentity(*p.Code)
 		if e != nil {
 			return e
@@ -262,7 +279,7 @@ func (s *SQLiteStore) PatchWishlist(ctx context.Context, id string, p contracts.
 	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.commitWishlistJob(tx, codeChanged)
 }
 
 // DeleteWishlist 删除条目及其关系，保留文件供独立资产回收处理。
@@ -299,7 +316,7 @@ func (s *SQLiteStore) RefreshWishlist(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return s.commitWishlistJob(tx, n > 0)
 }
 
 // ReconcileWishlist 根据统一规范键补关联；只读影片身份，不因离线盘删关联。

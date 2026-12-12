@@ -23,33 +23,40 @@ func (a *App) startWishlistWorker() {
 	a.wishlistDone = make(chan struct{})
 	go func() { // 独立生命周期持续消费持久队列，不依赖插件或 HTTP 连接。
 		defer close(a.wishlistDone)
-		lastReconcile := time.Now().Add(-time.Minute + 15*time.Second)
-		lastCleanup := time.Now()
-		timer := time.NewTicker(2 * time.Second)
-		defer timer.Stop()
+		queue := time.NewTimer(2 * time.Second) // Recover persisted work after startup.
+		defer queue.Stop()
+		reconcile := time.NewTimer(15 * time.Second)
+		defer reconcile.Stop()
+		cleanup := time.NewTicker(time.Hour)
+		defer cleanup.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-timer.C:
-				if time.Since(lastCleanup) > time.Hour {
-					a.collectWishlistAssets(ctx)
-					lastCleanup = time.Now()
-				}
-				if time.Since(lastReconcile) > time.Minute {
-					a.reconcileWishlistLibrary(ctx)
-					lastReconcile = time.Now()
-				}
-				item, attempt, e := a.store.ClaimWishlistJob(ctx)
-				if errors.Is(e, sql.ErrNoRows) {
-					continue
-				}
-				if e != nil {
-					a.logger.Warn("wishlist queue", zap.Error(e))
-					continue
-				}
+			case <-cleanup.C:
+				a.collectWishlistAssets(ctx)
+				continue
+			case <-reconcile.C:
+				a.reconcileWishlistLibrary(ctx)
+				reconcile.Reset(time.Minute)
+				// Also recover due retries and expired leases without an enqueue event.
+			case <-a.store.WishlistJobsReady():
+			case <-queue.C:
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			item, attempt, err := a.store.ClaimWishlistJob(ctx)
+			if errors.Is(err, sql.ErrNoRows) {
+				queue.Stop()
+				continue
+			}
+			if err != nil {
+				a.logger.Warn("wishlist queue", zap.Error(err))
+			} else {
 				a.enrichWishlist(ctx, item, attempt)
 			}
+			queue.Reset(2 * time.Second)
 		}
 	}()
 }

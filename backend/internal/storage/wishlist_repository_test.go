@@ -170,6 +170,44 @@ func TestWishlistDurabilityAndGeneration(t *testing.T) {
 	}
 }
 
+func TestWishlistQueueWakeOnEnqueue(t *testing.T) {
+	s := newSavedViewTestStore(t)
+	ctx := context.Background()
+	assertWake := func(want bool) {
+		t.Helper()
+		var got bool
+		select {
+		case <-s.WishlistJobsReady():
+			got = true
+		default:
+		}
+		if got != want {
+			t.Fatalf("worker wake = %t, want %t", got, want)
+		}
+	}
+	id, _, err := s.AddWishlist(ctx, "SSIS-001", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertWake(true)
+	if err := s.RefreshWishlist(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	assertWake(false) // Already queued.
+	code := "SSIS-002"
+	if err := s.PatchWishlist(ctx, id, contracts.WishlistPatch{Version: 1, Code: &code}); err != nil {
+		t.Fatal(err)
+	}
+	assertWake(true)
+	if err := s.FinishWishlistJob(ctx, id, 2, 1, "ready", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RefreshWishlist(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	assertWake(true)
+}
+
 // TestWishlistCompletionTokensAndPaging 验证用户意愿、游标及撤销权限。
 func TestWishlistCompletionTokensAndPaging(t *testing.T) {
 	s := newSavedViewTestStore(t)
