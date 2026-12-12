@@ -58,7 +58,7 @@ func (h *Handler) saveLocalLibrary(w http.ResponseWriter, r *http.Request) {
 		localFailure(w, storage.ErrLibraryInvalid)
 		return
 	}
-	id, err := h.store.SaveLocalLibrary(r.Context(), r.PathValue("libraryId"), body)
+	id, err := h.localMedia.Save(r.Context(), r.PathValue("libraryId"), body)
 	if err != nil {
 		localFailure(w, err)
 		return
@@ -71,7 +71,7 @@ func (h *Handler) saveLocalLibrary(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, map[string]string{"id": id})
 }
 func (h *Handler) deleteLocalLibrary(w http.ResponseWriter, r *http.Request) {
-	if err := h.store.DeleteLocalLibrary(r.Context(), r.PathValue("libraryId")); err != nil {
+	if err := h.localMedia.Delete(r.Context(), r.PathValue("libraryId")); err != nil {
 		localFailure(w, err)
 		return
 	}

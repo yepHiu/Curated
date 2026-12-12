@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"curated-backend/internal/contracts"
@@ -167,8 +168,32 @@ func (s *SQLiteStore) SaveLocalLibrary(ctx context.Context, id string, input con
 		return "", err
 	}
 	defer tx.Rollback()
-	if err = validateLocalRoots(ctx, tx, id, roots); err != nil {
-		return "", err
+	// An unchanged set of roots must allow revocation even if a disk is offline.
+	var unchanged bool
+	if id != "" && !input.ReadNFO {
+		rows, err := tx.QueryContext(ctx, `SELECT r.path FROM local_movie_roots r JOIN local_nfo_grants g ON g.library_id=r.library_id WHERE r.library_id=? ORDER BY r.path`, id)
+		if err != nil {
+			return "", err
+		}
+		defer rows.Close()
+		var existing []string
+		for rows.Next() {
+			var path string
+			if err := rows.Scan(&path); err != nil {
+				return "", err
+			}
+			existing = append(existing, path)
+		}
+		if err := rows.Err(); err != nil {
+			return "", err
+		}
+		slices.Sort(roots)
+		unchanged = slices.Equal(existing, roots)
+	}
+	if !unchanged {
+		if err = validateLocalRoots(ctx, tx, id, roots); err != nil {
+			return "", err
+		}
 	}
 	if id == "" {
 		id = uuid.NewString()
@@ -184,6 +209,14 @@ func (s *SQLiteStore) SaveLocalLibrary(ctx context.Context, id string, input con
 	}
 	if isSQLiteUniqueConstraint(err) {
 		return "", ErrLibraryConflict
+	}
+	if err != nil {
+		return "", err
+	}
+	if input.ReadNFO {
+		_, err = tx.ExecContext(ctx, `INSERT INTO local_nfo_grants(library_id) VALUES(?) ON CONFLICT DO NOTHING`, id)
+	} else {
+		_, err = tx.ExecContext(ctx, `DELETE FROM local_nfo_grants WHERE library_id=?`, id)
 	}
 	if err != nil {
 		return "", err
@@ -216,7 +249,7 @@ func (s *SQLiteStore) DeleteLocalLibrary(ctx context.Context, id string) error {
 }
 
 func (s *SQLiteStore) LocalLibraries(ctx context.Context) ([]contracts.LocalLibrary, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT l.id,l.name,l.profile,l.auto_scan,l.revision,r.path,(SELECT count(*) FROM local_movies m WHERE m.library_id=l.id) FROM local_movie_libraries l JOIN local_movie_roots r ON r.library_id=l.id ORDER BY l.name,l.id,r.path`)
+	rows, err := s.db.QueryContext(ctx, `SELECT l.id,l.name,l.profile,l.auto_scan,l.revision,r.path,EXISTS(SELECT 1 FROM local_nfo_grants g WHERE g.library_id=l.id),(SELECT count(*) FROM local_movies m WHERE m.library_id=l.id) FROM local_movie_libraries l JOIN local_movie_roots r ON r.library_id=l.id ORDER BY l.name,l.id,r.path`)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +258,7 @@ func (s *SQLiteStore) LocalLibraries(ctx context.Context) ([]contracts.LocalLibr
 	for rows.Next() {
 		var item contracts.LocalLibrary
 		var root string
-		if err := rows.Scan(&item.ID, &item.Name, &item.Profile, &item.AutoScan, &item.Revision, &root, &item.Total); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Profile, &item.AutoScan, &item.Revision, &root, &item.ReadNFO, &item.Total); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != item.ID {
@@ -235,4 +268,10 @@ func (s *SQLiteStore) LocalLibraries(ctx context.Context) ([]contracts.LocalLibr
 		last.Roots = append(last.Roots, root)
 	}
 	return out, rows.Err()
+}
+
+func (s *SQLiteStore) LocalRevisionCurrent(ctx context.Context, id string, revision int64) (bool, error) {
+	var current bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM local_movie_libraries WHERE id=? AND revision=?)`, id, revision).Scan(&current)
+	return current, err
 }

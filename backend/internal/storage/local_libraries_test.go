@@ -81,6 +81,9 @@ func TestLocalRootExclusion(t *testing.T) {
 func TestCachedLegacyStreamRejectsLocalReplacement(t *testing.T) {
 	ctx := context.Background()
 	s := legacyStore(t, "0075")
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
 	local, legacy := t.TempDir(), t.TempDir()
 	if _, err := s.AddLibraryPath(ctx, legacy, ""); err != nil {
 		t.Fatal(err)

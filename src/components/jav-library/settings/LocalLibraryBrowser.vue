@@ -68,7 +68,7 @@ async function save() {
   if (!movie || !title.value.trim() || busy.value) return
   busy.value = true
   try {
-    const patch = { title: title.value.trim(), userRating: Number(rating.value) }
+    const patch = { ...(title.value.trim() !== movie.title ? { title: title.value.trim() } : {}), userRating: Number(rating.value) }
     await service.edit(movie, patch)
     Object.assign(movie, patch)
     select(null)
@@ -97,6 +97,7 @@ onBeforeUnmount(() => saveProgress(true))
         <video ref="player" class="aspect-video w-full rounded-lg bg-muted" controls playsinline autoplay
           :src="service.stream(playing)" @loadedmetadata="resume" @pause="saveProgress(true)" @ended="saveProgress(true)"
           @timeupdate="saveProgress(false)" @error="error = 'unavailable'" />
+        <p v-if="playing.hasNfo" class="break-all text-sm text-muted-foreground">NFO · {{ [playing.year, playing.externalId].filter(Boolean).join(' · ') }}</p>
         <form class="flex flex-wrap items-end gap-2" @submit.prevent="save">
           <label class="min-w-0 flex-1 text-sm">{{ t('localLibrary.movieTitle') }}<Input v-model="title" required /></label>
           <label class="w-24 text-sm">{{ t('localLibrary.rating') }}<Input v-model="rating" type="number" min="0" max="5" step="0.5" required /></label>

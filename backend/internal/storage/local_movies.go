@@ -10,13 +10,19 @@ import (
 	"github.com/google/uuid"
 )
 
+type LocalNFO struct {
+	Title, ExternalID string
+	Year              int
+}
+
 type LocalIndexEntry struct {
+	NFO                                LocalNFO
 	Root, RelativePath, Title, FileKey string
 	Year                               int
 }
 
 // Discard results collected against stale settings. A rescan never prunes
-// absent media and only replaces fields derived from the filename.
+// absent media and only replaces metadata derived from approved sources.
 func (s *SQLiteStore) IndexLocalMovies(ctx context.Context, library contracts.LocalLibrary, entries []LocalIndexEntry) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -30,7 +36,7 @@ func (s *SQLiteStore) IndexLocalMovies(ctx context.Context, library contracts.Lo
 	if revision != library.Revision {
 		return ErrLibraryConflict
 	}
-	if err := reconcileLocalFiles(ctx, tx, library.ID, entries); err != nil {
+	if err := reconcileLocalFiles(ctx, tx, library.ID, library.ReadNFO, entries); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -44,7 +50,7 @@ type localBinding struct {
 
 // Work from both complete snapshots. A matching name, year, or external ID
 // never joins two videos. Ambiguous hard links and offline rows stay separate.
-func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, entries []LocalIndexEntry) error {
+func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, readNFO bool, entries []LocalIndexEntry) error {
 	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.root,m.relative_path,COALESCE(f.file_key,'')
  FROM local_movies m LEFT JOIN local_file_identity f ON f.movie_id=m.id WHERE m.library_id=?`, library)
 	if err != nil {
@@ -118,6 +124,16 @@ func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, entrie
 		if _, err := stmt.ExecContext(ctx, binding.id, library, e.Root, e.RelativePath, e.Title, e.Year); err != nil {
 			return err
 		}
+		if readNFO && e.NFO != (LocalNFO{}) {
+			_, err = tx.ExecContext(ctx, `INSERT INTO local_nfo_metadata(movie_id,library_id,title,year,external_id) VALUES(?,?,?,?,?)
+ ON CONFLICT(movie_id) DO UPDATE SET title=excluded.title,year=excluded.year,external_id=excluded.external_id
+ WHERE title<>excluded.title OR year<>excluded.year OR external_id<>excluded.external_id`, binding.id, library, e.NFO.Title, e.NFO.Year, e.NFO.ExternalID)
+		} else if readNFO {
+			_, err = tx.ExecContext(ctx, `DELETE FROM local_nfo_metadata WHERE movie_id=?`, binding.id)
+		}
+		if err != nil {
+			return err
+		}
 		if binding.key == e.FileKey {
 			continue
 		}
@@ -133,11 +149,11 @@ func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, entrie
 	return nil
 }
 
-const localMovieFields = `id,library_id,COALESCE(NULLIF(user_title,''),title),year,favorite,rating,position_sec,duration_sec`
+const localMovieFields = `id,library_id,title,year,favorite,rating,position_sec,duration_sec,external_id,has_nfo`
 
 func readLocalMovie(row interface{ Scan(...any) error }) (contracts.LocalMovie, error) {
 	var m contracts.LocalMovie
-	err := row.Scan(&m.ID, &m.LibraryID, &m.Title, &m.Year, &m.Favorite, &m.Rating, &m.Position, &m.Duration)
+	err := row.Scan(&m.ID, &m.LibraryID, &m.Title, &m.Year, &m.Favorite, &m.Rating, &m.Position, &m.Duration, &m.ExternalID, &m.HasNFO)
 	return m, err
 }
 
@@ -150,12 +166,12 @@ func (s *SQLiteStore) LocalMovies(ctx context.Context, id, query string, limit, 
 		return nil, 0, err
 	}
 	defer tx.Rollback()
-	const filter = ` FROM local_movies WHERE library_id=? AND instr(lower(COALESCE(NULLIF(user_title,''),title)),lower(?))>0`
+	const filter = ` FROM local_movie_catalog WHERE library_id=? AND (instr(lower(title),lower(?))>0 OR instr(lower(external_id),lower(?))>0)`
 	var count int
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*)`+filter+`) FROM local_movie_libraries WHERE id=?`, id, query, id).Scan(&count); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*)`+filter+`) FROM local_movie_libraries WHERE id=?`, id, query, query, id).Scan(&count); err != nil {
 		return nil, 0, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+localMovieFields+filter+` ORDER BY 3 COLLATE NOCASE,year,id LIMIT ? OFFSET ?`, id, query, limit, offset)
+	rows, err := tx.QueryContext(ctx, `SELECT `+localMovieFields+filter+` ORDER BY 3 COLLATE NOCASE,year,id LIMIT ? OFFSET ?`, id, query, query, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -172,7 +188,7 @@ func (s *SQLiteStore) LocalMovies(ctx context.Context, id, query string, limit, 
 }
 
 func (s *SQLiteStore) LocalMovie(ctx context.Context, id, movie string) (contracts.LocalMovie, error) {
-	return readLocalMovie(s.db.QueryRowContext(ctx, `SELECT `+localMovieFields+` FROM local_movies WHERE library_id=? AND id=?`, id, movie))
+	return readLocalMovie(s.db.QueryRowContext(ctx, `SELECT `+localMovieFields+` FROM local_movie_catalog WHERE library_id=? AND id=?`, id, movie))
 }
 
 func (s *SQLiteStore) EditLocalMovie(ctx context.Context, id, movie string, p contracts.LocalMoviePatch) (contracts.LocalMovie, error) {
@@ -186,7 +202,20 @@ func (s *SQLiteStore) EditLocalMovie(ctx context.Context, id, movie string, p co
 	if (p.Rating != nil && (*p.Rating < 0 || *p.Rating > 5)) || (p.Position != nil && *p.Position < 0) || (p.Duration != nil && *p.Duration < 0) {
 		return contracts.LocalMovie{}, ErrLibraryInvalid
 	}
-	return readLocalMovie(s.db.QueryRowContext(ctx, `UPDATE local_movies SET user_title=COALESCE(?,user_title),favorite=COALESCE(?,favorite),rating=COALESCE(?,rating),position_sec=COALESCE(?,position_sec),duration_sec=COALESCE(?,duration_sec) WHERE library_id=? AND id=? RETURNING `+localMovieFields, p.Title, p.Favorite, p.Rating, p.Position, p.Duration, id, movie))
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return contracts.LocalMovie{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `UPDATE local_movies SET user_title=COALESCE(?,user_title),favorite=COALESCE(?,favorite),rating=COALESCE(?,rating),position_sec=COALESCE(?,position_sec),duration_sec=COALESCE(?,duration_sec) WHERE library_id=? AND id=?`, p.Title, p.Favorite, p.Rating, p.Position, p.Duration, id, movie)
+	if err != nil {
+		return contracts.LocalMovie{}, err
+	}
+	item, err := readLocalMovie(tx.QueryRowContext(ctx, `SELECT `+localMovieFields+` FROM local_movie_catalog WHERE library_id=? AND id=?`, id, movie))
+	if err != nil {
+		return contracts.LocalMovie{}, err
+	}
+	return item, tx.Commit()
 }
 
 func (s *SQLiteStore) LocalMediaPath(ctx context.Context, id, movie string) (string, string, error) {

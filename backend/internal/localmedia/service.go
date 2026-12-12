@@ -26,12 +26,14 @@ type Service struct {
 	tasks   *tasks.Manager
 	watcher *librarywatch.Watcher
 	mu      sync.Mutex
+	policy  sync.RWMutex
+	changed map[string]int64
 	active  map[string]string
 	pending map[string]bool
 }
 
 func New(ctx context.Context, store *storage.SQLiteStore) *Service {
-	s := &Service{ctx: ctx, store: store, tasks: tasks.NewManager(), active: map[string]string{}, pending: map[string]bool{}}
+	s := &Service{changed: map[string]int64{}, ctx: ctx, store: store, tasks: tasks.NewManager(), active: map[string]string{}, pending: map[string]bool{}}
 	if ctx == nil {
 		s.ctx = context.Background()
 		return s
@@ -42,6 +44,27 @@ func New(ctx context.Context, store *storage.SQLiteStore) *Service {
 		go watcher.Run(ctx)
 	}
 	return s
+}
+
+// A committed policy change fences in-flight scans before their next sidecar
+// read. The storage revision check independently fences the final write.
+func (s *Service) Save(ctx context.Context, id string, input contracts.LocalLibraryInput) (string, error) {
+	s.policy.Lock()
+	defer s.policy.Unlock()
+	saved, err := s.store.SaveLocalLibrary(ctx, id, input)
+	if err == nil {
+		s.changed[saved]++
+	}
+	return saved, err
+}
+func (s *Service) Delete(ctx context.Context, id string) error {
+	s.policy.Lock()
+	defer s.policy.Unlock()
+	err := s.store.DeleteLocalLibrary(ctx, id)
+	if err == nil {
+		s.changed[id]++
+	}
+	return err
 }
 
 func (s *Service) Reload() {
@@ -128,6 +151,16 @@ func (s *Service) Task(id, taskID string) (contracts.TaskDTO, bool) {
 var yearSuffix = regexp.MustCompile(`^(.+?)\s+\(((?:19|20)[0-9]{2})\)$`)
 
 func (s *Service) scan(lib contracts.LocalLibrary) error {
+	s.policy.RLock()
+	epoch := s.changed[lib.ID]
+	valid, err := s.store.LocalRevisionCurrent(s.ctx, lib.ID, lib.Revision)
+	s.policy.RUnlock()
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return storage.ErrLibraryConflict
+	}
 	var entries []storage.LocalIndexEntry
 	for _, path := range lib.Roots {
 		root, err := openRoot(path)
@@ -160,7 +193,16 @@ func (s *Service) scan(lib contracts.LocalLibrary) error {
 				}
 			}
 			local := filepath.FromSlash(rel)
-			entries = append(entries, storage.LocalIndexEntry{Root: path, RelativePath: local, Title: name, Year: year, FileKey: fileIdentity(root, local, info)})
+			entry := storage.LocalIndexEntry{Root: path, RelativePath: local, Title: name, Year: year, FileKey: fileIdentity(root, local, info)}
+			if lib.ReadNFO {
+				s.policy.RLock()
+				defer s.policy.RUnlock()
+				if s.changed[lib.ID] != epoch {
+					return storage.ErrLibraryConflict
+				}
+				entry.NFO = readNFO(root, local)
+			}
+			entries = append(entries, entry)
 			return nil
 		})
 		root.Close()

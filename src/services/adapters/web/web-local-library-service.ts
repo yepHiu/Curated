@@ -7,6 +7,7 @@ export interface LocalLibraryInput {
   roots: string[]
   profile: "filename" | "title-year"
   autoScan: boolean
+  readNfo: boolean
 }
 export interface LocalLibrary extends LocalLibraryInput {
   id: string
@@ -18,6 +19,8 @@ export interface LocalMovie {
   libraryId: string
   title: string
   year?: number
+  externalId?: string
+  hasNfo?: boolean
   positionSec: number
   durationSec: number
   isFavorite: boolean
@@ -40,7 +43,7 @@ export const localLibraryService = {
   movies: (id: string, q: string, offset: number) => httpClient.get<{ items: LocalMovie[], total: number }>(
     `${library(id)}/movies`, { q, offset, limit: 20 },
   ),
-  edit: (movie: LocalMovie, changes: Partial<Omit<LocalMovie, "id" | "libraryId" | "year">>) =>
+  edit: (movie: LocalMovie, changes: Partial<Pick<LocalMovie, "title" | "isFavorite" | "userRating" | "positionSec" | "durationSec">>) =>
     httpClient.patch<LocalMovie>(item(movie), changes),
   stream: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/stream`),
 }

@@ -6,6 +6,7 @@ type LocalLibraryInput struct {
 	Name     string   `json:"name"`
 	Profile  string   `json:"profile"`
 	Roots    []string `json:"roots"`
+	ReadNFO  bool     `json:"readNfo"`
 	AutoScan bool     `json:"autoScan"`
 }
 
@@ -17,14 +18,16 @@ type LocalLibrary struct {
 }
 
 type LocalMovie struct {
-	ID        string  `json:"id"`
-	LibraryID string  `json:"libraryId"`
-	Title     string  `json:"title"`
-	Year      int     `json:"year,omitempty"`
-	Favorite  bool    `json:"isFavorite"`
-	Rating    float64 `json:"userRating"`
-	Position  float64 `json:"positionSec"`
-	Duration  float64 `json:"durationSec"`
+	ID         string  `json:"id"`
+	LibraryID  string  `json:"libraryId"`
+	Title      string  `json:"title"`
+	ExternalID string  `json:"externalId,omitempty"`
+	HasNFO     bool    `json:"hasNfo,omitempty"`
+	Year       int     `json:"year,omitempty"`
+	Favorite   bool    `json:"isFavorite"`
+	Rating     float64 `json:"userRating"`
+	Position   float64 `json:"positionSec"`
+	Duration   float64 `json:"durationSec"`
 }
 
 type LocalMoviePatch struct {
