@@ -28,15 +28,15 @@
 
 ## 当前主计划
 
-质量审计主计划是 [`2026-07-19-project-feature-quality-audit.md`](2026-07-19-project-feature-quality-audit.md)。Milestone A～C 已验证；Milestone D（REQ-0019～REQ-0022）已随 1.4.12 实现，真实 Chromium QA 仍待补。1.5.1 之后当前选定的下一执行入口是 [`2026-08-14-scrape-governance-implementation-plan.md`](2026-08-14-scrape-governance-implementation-plan.md)，对应 REQ-0023。消息中心改版 REQ-0024 与消息政策台账 REQ-0025 已开始落地（[`2026-08-14-message-center-repair-plan.md`](2026-08-14-message-center-repair-plan.md)、[`../prd/message-catalog.md`](../prd/message-catalog.md)），不抢刮削调度实现。资料库筛选强化 REQ-0026 见 [`2026-08-14-library-filter-strengthening.md`](2026-08-14-library-filter-strengthening.md)。退役标签浏览页 REQ-0028 见 [`2026-08-16-retire-tags-browse-page.md`](2026-08-16-retire-tags-browse-page.md)（in-progress）。演员空资料自动补刮 REQ-0027 见 [`2026-08-16-actor-missing-profile-auto-scrape.md`](2026-08-16-actor-missing-profile-auto-scrape.md)。SFW 合规产品已决定另建新项目，不在本仓库改造；容器、WebDAV、Android 与 metadata sidecar 在未进入 PRD 前不并行实施。漫画库与写真库已获准作为默认关闭的 Beta 合入主线，对应 REQ-0046 / REQ-0047，见 [`2026-09-10-comic-photo-beta-integration.md`](2026-09-10-comic-photo-beta-integration.md)。
+质量审计主计划是 [`2026-07-19-project-feature-quality-audit.md`](2026-07-19-project-feature-quality-audit.md)。Milestone A～C 已验证；Milestone D（REQ-0019～REQ-0022）已随 1.4.12 实现，真实 Chromium QA 仍待补。1.5.1 之后当前选定的下一执行入口是 [`2026-08-14-scrape-governance-implementation-plan.md`](2026-08-14-scrape-governance-implementation-plan.md)，对应 REQ-0023。消息中心改版 REQ-0024 与消息政策台账 REQ-0025 已开始落地（[`2026-08-14-message-center-repair-plan.md`](2026-08-14-message-center-repair-plan.md)、[`../prd/message-catalog.md`](../prd/message-catalog.md)），不抢刮削调度实现。资料库筛选强化 REQ-0026 见 [`2026-08-14-library-filter-strengthening.md`](2026-08-14-library-filter-strengthening.md)。退役标签浏览页 REQ-0028 见 [`2026-08-16-retire-tags-browse-page.md`](2026-08-16-retire-tags-browse-page.md)（in-progress）。演员空资料自动补刮 REQ-0027 见 [`2026-08-16-actor-missing-profile-auto-scrape.md`](2026-08-16-actor-missing-profile-auto-scrape.md)。独立 SFW 产品仍由另一项目推进，本仓库的通用影视库提案见下节；容器、WebDAV、Android 与 metadata sidecar 在未进入 PRD 前不并行实施。漫画库与写真库已获准作为默认关闭的 Beta 合入主线，对应 REQ-0046 / REQ-0047，见 [`2026-09-10-comic-photo-beta-integration.md`](2026-09-10-comic-photo-beta-integration.md)。
 
-## 合规化研究（2026-12-05）
+## 通用影视库与合规化（2026-12-13）
 
-[公开仓库呈现与分发边界研究](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#本轮研究2026-12-05) 恢复为 `research`。本轮关注公开说明、演示素材权利、实际联网行为与既有工作流兼容。独立 SFW 产品、普通影视分区与扩展宿主沿用 10 月决定。
+[通用影视库与可选专用服务](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#general-library-proposal) 为 `proposed`。建议先验证普通电影离线建库，并复用 Desktop 切换独立 Server，保留现有专用工作流。仅恢复方案评审，未进入 PRD 或实施。
 
 ## 多分片影片与 FC2 独立展示（2026-10-04）
 
-用户确认「同一番号的多个文件」。[多文件影片与 FC2 独立展示](2026-10-04-multipart-movies-and-fc2-library.md) 与 REQ-0056 / REQ-0057 已为 `verified`：独立 FC2 浏览，共用资源；文件选择、数字排序、独立进度、萃取来源和旧库迁移已实现并通过本地验证。尚未生产发布；旧索引丢失路径通过升级后重扫补回。合规化仍暂缓。
+用户确认「同一番号的多个文件」。[多文件影片与 FC2 独立展示](2026-10-04-multipart-movies-and-fc2-library.md) 与 REQ-0056 / REQ-0057 已为 `verified`：独立 FC2 浏览，共用资源；文件选择、数字排序、独立进度、萃取来源和旧库迁移已实现并通过本地验证。尚未生产发布；旧索引丢失路径通过升级后重扫补回。
 
 ## 字幕识别、翻译与播放器集成（2026-10-15）
 
