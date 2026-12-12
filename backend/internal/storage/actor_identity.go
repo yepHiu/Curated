@@ -92,8 +92,8 @@ func (s *SQLiteStore) ResolveActorCanonicalName(ctx context.Context, rawName str
 	return identity.Name, nil
 }
 
-func (s *SQLiteStore) backfillActorNormalizedNames(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, COALESCE(normalized_name, '') FROM actors ORDER BY id`)
+func backfillActorNormalizedNames(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, COALESCE(normalized_name, '') FROM actors ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -125,11 +125,6 @@ func (s *SQLiteStore) backfillActorNormalizedNames(ctx context.Context) error {
 		return nil
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 	for _, item := range updates {
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE actors SET normalized_name = ? WHERE id = ?`,
@@ -138,11 +133,11 @@ func (s *SQLiteStore) backfillActorNormalizedNames(ctx context.Context) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
-func (s *SQLiteStore) backfillActorFeedbackNormalizedTargets(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, `
+func backfillActorFeedbackNormalizedTargets(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `
 		SELECT id, target_value, COALESCE(normalized_target, '')
 		FROM homepage_recommendation_feedback
 		WHERE action = 'less' AND target_type = 'actor'
@@ -193,11 +188,6 @@ func (s *SQLiteStore) backfillActorFeedbackNormalizedTargets(ctx context.Context
 		return nil
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 	for _, id := range duplicateIDs {
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM homepage_recommendation_feedback WHERE id = ?`, id); err != nil {
@@ -212,5 +202,5 @@ func (s *SQLiteStore) backfillActorFeedbackNormalizedTargets(ctx context.Context
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }

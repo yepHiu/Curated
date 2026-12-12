@@ -124,7 +124,13 @@ func (s *SQLiteStore) CheckIntegrity(ctx context.Context) (IntegrityReport, erro
 
 // AppliedMigrations returns applied migration names in stable order.
 func (s *SQLiteStore) AppliedMigrations(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name FROM schema_migrations ORDER BY name`)
+	return appliedMigrations(ctx, s.db)
+}
+
+func appliedMigrations(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT name FROM schema_migrations ORDER BY name`)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil

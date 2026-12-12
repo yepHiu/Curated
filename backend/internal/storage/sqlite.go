@@ -6,11 +6,9 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -173,104 +171,80 @@ func (s *SQLiteStore) MigrateForStartup(ctx context.Context) error {
 }
 
 func (s *SQLiteStore) migrate(ctx context.Context, verifyFKOnNoop bool) error {
-	if _, err := s.db.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS schema_migrations (
-			name TEXT PRIMARY KEY,
-			applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-		)
-	`); err != nil {
-		return err
-	}
-
-	appliedSet := make(map[string]struct{})
-	appliedRows, err := s.db.QueryContext(ctx, `SELECT name FROM schema_migrations`)
+	// Keep schema, data backfills, migration receipts and validation in the
+	// same transaction. A later error must also undo earlier SQL files.
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	for appliedRows.Next() {
-		var name string
-		if err := appliedRows.Scan(&name); err != nil {
-			_ = appliedRows.Close()
-			return err
-		}
-		appliedSet[name] = struct{}{}
-	}
-	if err := appliedRows.Err(); err != nil {
-		_ = appliedRows.Close()
+	defer func() { _ = tx.Rollback() }()
+	if err := migrateTransaction(ctx, tx, verifyFKOnNoop); err != nil {
 		return err
 	}
-	if err := appliedRows.Close(); err != nil {
-		return err
-	}
-	existingMigrations := len(appliedSet)
+	return tx.Commit()
+}
 
-	entries, err := fs.ReadDir(migrationFiles, "migrations")
+func migrateTransaction(ctx context.Context, tx *sql.Tx, verifyFKOnNoop bool) error {
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+        name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`); err != nil {
+		return err
+	}
+	applied, err := appliedMigrations(ctx, tx)
 	if err != nil {
 		return err
 	}
-
-	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].Name() < entries[j].Name()
-	})
-
+	available, err := AvailableMigrations()
+	if err != nil {
+		return err
+	}
+	appliedSet := make(map[string]bool, len(applied))
+	for _, name := range applied {
+		appliedSet[name] = true
+	}
 	appliedNew := 0
-	for _, entry := range entries {
-		if _, ok := appliedSet[entry.Name()]; ok {
+	for _, name := range available {
+		if appliedSet[name] {
 			continue
 		}
-
-		statement, err := migrationFiles.ReadFile(filepath.ToSlash(filepath.Join("migrations", entry.Name())))
+		statement, err := migrationFiles.ReadFile("migrations/" + name)
 		if err != nil {
 			return err
 		}
-
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-
 		if _, err := tx.ExecContext(ctx, string(statement)); err != nil {
-			_ = tx.Rollback()
-			return err
+			return fmt.Errorf("apply %s: %w", name, err)
 		}
-		if entry.Name() == "0056_library_paths_initialization.sql" && existingMigrations == 0 {
+		if name == "0056_library_paths_initialization.sql" && len(applied) == 0 {
 			if _, err := tx.ExecContext(ctx, `UPDATE library_paths_initialization SET initialized = 0 WHERE id = 1`); err != nil {
-				_ = tx.Rollback()
-				return err
+				return fmt.Errorf("apply %s: %w", name, err)
 			}
 		}
-		if entry.Name() == "0070_detached_books.sql" {
+		if name == "0070_detached_books.sql" {
 			for _, kind := range []string{"comic", "photo"} {
 				if err := reconcileDetachedBooks(ctx, tx, kind); err != nil {
-					_ = tx.Rollback()
-					return err
+					return fmt.Errorf("apply %s: %w", name, err)
 				}
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (name) VALUES (?)`, entry.Name()); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (name) VALUES (?)`, name); err != nil {
+			return fmt.Errorf("apply %s: %w", name, err)
 		}
 		appliedNew++
 	}
-	if err := s.backfillActorNormalizedNames(ctx); err != nil {
+	if err := backfillActorNormalizedNames(ctx, tx); err != nil {
 		return fmt.Errorf("backfill normalized actor names: %w", err)
 	}
-	if err := s.backfillActorFeedbackNormalizedTargets(ctx); err != nil {
+	if err := backfillActorFeedbackNormalizedTargets(ctx, tx); err != nil {
 		return fmt.Errorf("backfill normalized actor feedback targets: %w", err)
 	}
-
 	if appliedNew == 0 && !verifyFKOnNoop {
 		return nil
 	}
-	return s.verifyForeignKeyIntegrity(ctx)
+	return verifyForeignKeyIntegrity(ctx, tx)
 }
 
-func (s *SQLiteStore) verifyForeignKeyIntegrity(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, `PRAGMA foreign_key_check`)
+func verifyForeignKeyIntegrity(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
 	if err != nil {
 		return fmt.Errorf("check sqlite foreign keys: %w", err)
 	}
