@@ -38,7 +38,10 @@ type movieFileRef struct {
 func (s *SQLiteStore) ResolvePrimaryVideoPath(ctx context.Context, movieID string) (string, error) {
 	requested := contracts.MovieFileSelection(ctx)
 	if cached, ok := s.cachedStreamPath(movieID, requested); ok {
-		// 命中缓存后只确认文件仍是普通文件，不再查库。
+		// Directory entries may have been replaced with aliases since the cache hit.
+		if err := s.CheckLegacyPaths(ctx, []string{cached}); err != nil {
+			return "", ErrMovieVideoForbidden
+		}
 		if err := requireRegularFile(cached); err == nil {
 			return cached, nil
 		}
@@ -63,7 +66,7 @@ func (s *SQLiteStore) ResolvePrimaryVideoPath(ctx context.Context, movieID strin
 	if err != nil {
 		return "", err
 	}
-	if !pathAllowedByRoots(absVideo, roots) {
+	if !pathAllowedByRoots(absVideo, roots) || s.CheckLegacyPaths(ctx, []string{absVideo}) != nil {
 		return "", ErrMovieVideoForbidden
 	}
 	if err := requireRegularFile(absVideo); err != nil {

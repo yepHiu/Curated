@@ -77,3 +77,37 @@ func TestLocalRootExclusion(t *testing.T) {
 		t.Fatal("legacy delete")
 	}
 }
+
+func TestCachedLegacyStreamRejectsLocalReplacement(t *testing.T) {
+	ctx := context.Background()
+	s := legacyStore(t, "0075")
+	local, legacy := t.TempDir(), t.TempDir()
+	if _, err := s.AddLibraryPath(ctx, legacy, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveLocalLibrary(ctx, "", contracts.LocalLibraryInput{Name: "Family", Profile: "filename", Roots: []string{local}}); err != nil {
+		t.Fatal(err)
+	}
+	path, other := filepath.Join(legacy, "AB-123.mp4"), filepath.Join(local, "private.mp4")
+	for _, p := range []string{path, other} {
+		if err := os.WriteFile(p, []byte("movie"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	item, err := s.PersistScanMovie(ctx, contracts.ScanFileResultDTO{Number: "AB-123", Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ResolvePrimaryVideoPath(ctx, item.MovieID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, path); err != nil {
+		t.Skip(err)
+	}
+	if _, err := s.ResolvePrimaryVideoPath(ctx, item.MovieID); !errors.Is(err, ErrMovieVideoForbidden) {
+		t.Fatal(err)
+	}
+}
