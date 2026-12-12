@@ -238,6 +238,32 @@ def exercise(old, new, root):
             require(len(libs) == 1 and libs[0]['total'] == 1, 'Library missing after restart')
             movie = get('local-libraries/' + libs[0]['id'] + '/movies')['items'][0]
             require(movie['title'] == 'Winter trip' and movie['isFavorite'], 'Local edits lost on restart')
+            # Opt in to directory notifications, then verify actual fsnotify delivery.
+            lib = libs[0]
+            endpoint = 'local-libraries/' + lib['id']
+            policy = dict(name=lib['name'], roots=lib['roots'], profile=lib['profile'], autoScan=True)
+            request = Request(origin + '/api/' + endpoint, data=json.dumps(policy).encode(), method='PUT',
+                              headers={'Content-Type': 'application/json'})
+            with urlopen(request, timeout=10) as response:
+                require(response.status == 200, 'Could not enable watch')
+            extra = media / 'Holiday (2022).webm'
+            for attempt in range(60):
+                if attempt in (0, 10, 30):
+                    extra.write_bytes(original_bytes)
+                time.sleep(0.25)
+                if get(endpoint + '/movies')['total'] == 2:
+                    break
+            else:
+                raise RuntimeError('Directory watcher did not register the new movie')
+            require(get('library/movies/fixture')['userRating'] == 3.5, 'Watcher changed legacy movie')
+            require(get(endpoint + '/movies?q=Winter')['items'][0]['userRating'] == 4.5, 'Watcher lost edit')
+        local_package = root / 'local.curated-backup'
+        maintenance('backup-create', local_package)
+        local_copy = root / 'recovered' / 'multilibrary.db'
+        target.write_text(json.dumps(dict(databasePath=str(local_copy))))
+        maintenance('backup-restore', local_package, target)
+        require(catalog(local_copy) == catalog(db), 'Backup lost multi-library data')
+        print('PASS: real watch event, same title in different years, multi-library backup and restore')
     print(f'PASS: {len(before)} original tables, 2 roots, 2 parts, offline reconnect, HTTP resume, private snapshot, edits and restore')
 
 
