@@ -179,11 +179,10 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 		return nil, fmt.Errorf("acquire database runtime lock: %w", err)
 	}
 
-	cfg.ServerID, err = serveridentity.LoadOrCreate(cfg.DatabasePath)
-	if err != nil {
+	if err := storage.CheckStartupSource(cfg.DatabasePath); err != nil {
 		_ = dataLock.Release()
 		_ = logger.Sync()
-		return nil, fmt.Errorf("initialize server identity: %w", err)
+		return nil, fmt.Errorf("check database source: %w", err)
 	}
 
 	startupFields := []zap.Field{
@@ -218,12 +217,20 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 		_ = logger.Sync()
 		return nil, fmt.Errorf("open sqlite database: %w", err)
 	}
-	if err := store.MigrateForStartup(ctx); err != nil {
+	if err := store.MigrateWithRecovery(ctx, storage.RecoveryFiles{Config: configPath, LibrarySettings: librarySettingsPath, Identity: cfg.DatabasePath + ".server-id"}); err != nil {
 		_ = store.Close()
 		_ = dataLock.Release()
 		_ = logger.Sync()
 		return nil, fmt.Errorf("run sqlite migrations: %w", err)
 	}
+	cfg.ServerID, err = serveridentity.LoadOrCreate(cfg.DatabasePath)
+	if err != nil {
+		_ = store.Close()
+		_ = dataLock.Release()
+		_ = logger.Sync()
+		return nil, fmt.Errorf("initialize server identity: %w", err)
+	}
+
 	if err := store.ApplyAuthStartupPolicy(ctx); err != nil {
 		_ = store.Close()
 		_ = dataLock.Release()

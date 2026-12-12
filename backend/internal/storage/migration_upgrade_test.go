@@ -186,3 +186,43 @@ func TestInterruptedLibraryUpgrade(t *testing.T) {
 	}
 	assertMembership(t, reopened, 1, 0)
 }
+
+func TestStartupSourceAndRecoveryFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "library.db")
+	if err := CheckStartupSource(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{".server-id", "-wal", "-shm", "-journal"} {
+		if err := os.WriteFile(path+suffix, []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := CheckStartupSource(path); err == nil {
+			t.Fatal("accepted missing database with " + suffix)
+		}
+		if err := os.Remove(path + suffix); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := legacyStore(t, "0073")
+	if err := store.MigrateWithRecovery(context.Background(), RecoveryFiles{Config: path}); err == nil {
+		t.Fatal("accepted missing configuration")
+	}
+	names, err := store.AppliedMigrations(context.Background())
+	if err != nil || !strings.HasPrefix(names[len(names)-1], "0073") {
+		t.Fatal(names, err)
+	}
+}
+
+func TestLargeLibraryUpgrade(t *testing.T) {
+	if testing.Short() {
+		t.Skip("large migration fixture")
+	}
+	store := legacyStore(t, "0073")
+	execFixture(t, store, `WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<50000)
+ INSERT INTO movies(id,title,code,studio,summary,added_at,location,resolution,year) SELECT 'movie'||i,'Title','AB-'||i,'','','2026','/offline/'||i||'.mp4','HD',2026 FROM seq`)
+	if err := store.MigrateForStartup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	assertMembership(t, store, 0, 50000)
+}

@@ -4,7 +4,6 @@ package config
 import (
 	"curated-backend/internal/version"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -281,7 +280,7 @@ func Default() Config {
 	}
 }
 
-// Load reads a JSON config file, falling back to Default() when path is empty or the file is missing.
+// Load reads a JSON config file, falling back to Default() only when path is empty.
 func Load(path string) (Config, error) {
 	cfg := Default()
 	if path == "" {
@@ -290,9 +289,6 @@ func Load(path string) (Config, error) {
 
 	file, err := os.Open(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return cfg, nil
-		}
 		return Config{}, err
 	}
 	defer file.Close()

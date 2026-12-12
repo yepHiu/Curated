@@ -12,7 +12,7 @@ import (
 
 // The Server owns the database runtime lock throughout startup. Only an
 // existing database with pending migrations needs a private recovery copy.
-func (s *SQLiteStore) rehearseUpgrade(ctx context.Context) error {
+func (s *SQLiteStore) rehearseUpgrade(ctx context.Context, files RecoveryFiles) error {
 	var tracked, populated bool
 	if err := s.db.QueryRowContext(ctx, `SELECT
  EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='schema_migrations'),
@@ -62,6 +62,10 @@ func (s *SQLiteStore) rehearseUpgrade(ctx context.Context) error {
 	dir, err := os.MkdirTemp(filepath.Dir(path), "curated-before-upgrade-*")
 	if err != nil {
 		return err
+	}
+	if err := files.save(dir); err != nil {
+		_ = os.RemoveAll(dir)
+		return fmt.Errorf("save startup files: %w", err)
 	}
 	snapshot := filepath.Join(dir, "database.sqlite")
 	// No changes to the live schema until rehearsal succeeds. Failed attempts
