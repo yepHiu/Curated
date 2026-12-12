@@ -51,33 +51,42 @@ func (s *SQLiteStore) FillMovieFromWishlist(ctx context.Context, movieID string,
 		return e
 	}
 	defer tx.Rollback()
-	_, e = tx.ExecContext(ctx, `UPDATE movies SET
- title=CASE WHEN title='' OR title=code THEN ? ELSE title END,
- summary=CASE WHEN summary='' OR summary='Metadata pending scrape.' THEN ? ELSE summary END,
- studio=CASE WHEN studio='' OR studio='Unknown' THEN ? ELSE studio END,
- runtime_minutes=CASE WHEN runtime_minutes=0 THEN ? ELSE runtime_minutes END,
- release_date=CASE WHEN release_date='' THEN ? ELSE release_date END,
- provider=CASE WHEN provider='' THEN ? ELSE provider END,
- homepage=CASE WHEN homepage='' THEN ? ELSE homepage END,updated_at=? WHERE id=? AND COALESCE(trashed_at,'')=''`, m.Title, m.Summary, m.Studio, m.RuntimeMinutes, m.ReleaseDate, m.Provider, m.Homepage, nowUTC(), movieID)
-	if e != nil {
-		return e
-	}
 	var count int
+	relationsChanged := false
 	if e = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM movie_actors WHERE movie_id=?`, movieID).Scan(&count); e != nil {
 		return e
 	}
-	if count == 0 {
-		if e = replaceMovieActors(ctx, tx, movieID, m.Actors); e != nil {
+	if actors := stableUniqueValues(m.Actors); count == 0 && len(actors) > 0 {
+		relationsChanged = true
+		if e = replaceMovieActors(ctx, tx, movieID, actors); e != nil {
 			return e
 		}
 	}
 	if e = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM movie_tags WHERE movie_id=?`, movieID).Scan(&count); e != nil {
 		return e
 	}
-	if count == 0 {
-		if e = replaceMovieTags(ctx, tx, movieID, m.Tags); e != nil {
+	if tags := stableUniqueValues(m.Tags); count == 0 && len(tags) > 0 {
+		relationsChanged = true
+		if e = replaceMovieTags(ctx, tx, movieID, tags); e != nil {
 			return e
 		}
+	}
+	_, e = tx.ExecContext(ctx, `UPDATE movies SET
+ title=CASE WHEN title='' OR title=code THEN ?1 ELSE title END,
+ summary=CASE WHEN summary='' OR summary='Metadata pending scrape.' THEN ?2 ELSE summary END,
+ studio=CASE WHEN studio='' OR studio='Unknown' THEN ?3 ELSE studio END,
+ runtime_minutes=CASE WHEN runtime_minutes=0 THEN ?4 ELSE runtime_minutes END,
+ release_date=CASE WHEN release_date='' THEN ?5 ELSE release_date END,
+ provider=CASE WHEN provider='' THEN ?6 ELSE provider END,
+ homepage=CASE WHEN homepage='' THEN ?7 ELSE homepage END,updated_at=?8 WHERE id=?9 AND COALESCE(trashed_at,'')='' AND (
+ ?10 OR ((title='' OR title=code) AND title<>?1) OR
+ ((summary='' OR summary='Metadata pending scrape.') AND summary<>?2) OR
+ ((studio='' OR studio='Unknown') AND studio<>?3) OR
+ (runtime_minutes=0 AND runtime_minutes<>?4) OR
+ (release_date='' AND release_date<>?5) OR
+ (provider='' AND provider<>?6) OR (homepage='' AND homepage<>?7))`, m.Title, m.Summary, m.Studio, m.RuntimeMinutes, m.ReleaseDate, m.Provider, m.Homepage, nowUTC(), movieID, relationsChanged)
+	if e != nil {
+		return e
 	}
 	return tx.Commit()
 }

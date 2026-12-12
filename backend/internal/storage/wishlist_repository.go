@@ -309,37 +309,76 @@ func (s *SQLiteStore) ReconcileWishlist(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT id,code FROM movies WHERE COALESCE(trashed_at,'')=''`)
+	// Read wishes first so an empty wishlist never needs to inspect the movie library.
+	type wishMatch struct {
+		itemID    string
+		movieID   string
+		ambiguous bool
+		existing  map[string]bool // movie ID to manual flag, including exclusions
+	}
+	wishes := make(map[string]*wishMatch)
+	rows, err := tx.QueryContext(ctx, `SELECT w.identity_key,w.id,l.movie_id,COALESCE(l.manual,0)
+		FROM wishlist_items w LEFT JOIN wishlist_movie_links l ON l.item_id=w.id`)
 	if err != nil {
 		return err
 	}
-	matches := map[string][]string{}
+	defer rows.Close()
 	for rows.Next() {
-		var id, code string
-		if err = rows.Scan(&id, &code); err != nil {
-			rows.Close()
+		var key, itemID string
+		var movieID sql.NullString
+		var manual bool
+		if err := rows.Scan(&key, &itemID, &movieID, &manual); err != nil {
 			return err
 		}
-		_, key, e := moviecode.WishlistIdentity(code)
-		if e == nil {
-			matches[key] = append(matches[key], id)
+		wish := wishes[key]
+		if wish == nil {
+			wish = &wishMatch{itemID: itemID, existing: make(map[string]bool)}
+			wishes[key] = wish
+		}
+		if movieID.Valid {
+			wish.existing[movieID.String] = manual
 		}
 	}
-	err = rows.Err()
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(wishes) == 0 {
+		return nil
+	}
+
+	movies, err := tx.QueryContext(ctx, `SELECT id,code FROM movies WHERE COALESCE(trashed_at,'')=''`)
 	if err != nil {
 		return err
 	}
-	// 同一事务重建自动匹配，番号修正或新增歧义不会留下过期关联。
-	if _, err = tx.ExecContext(ctx, `DELETE FROM wishlist_movie_links WHERE manual=0`); err != nil {
+	defer movies.Close()
+	for movies.Next() {
+		var id, code string
+		if err := movies.Scan(&id, &code); err != nil {
+			return err
+		}
+		_, key, err := moviecode.WishlistIdentity(code)
+		if wish := wishes[key]; err == nil && wish != nil {
+			wish.ambiguous = wish.movieID != ""
+			wish.movieID = id
+		}
+	}
+	if err := movies.Err(); err != nil {
 		return err
 	}
-	for key, ids := range matches {
-		if len(ids) != 1 {
-			continue
+
+	for _, wish := range wishes {
+		for id, manual := range wish.existing {
+			if manual || (!wish.ambiguous && id == wish.movieID) {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM wishlist_movie_links WHERE item_id=? AND movie_id=? AND manual=0`, wish.itemID, id); err != nil {
+				return err
+			}
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO wishlist_movie_links(item_id,movie_id) SELECT id,? FROM wishlist_items WHERE identity_key=? ON CONFLICT(item_id,movie_id) DO NOTHING`, ids[0], key); err != nil {
-			return err
+		if _, exists := wish.existing[wish.movieID]; wish.movieID != "" && !wish.ambiguous && !exists {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO wishlist_movie_links(item_id,movie_id) VALUES(?,?)`, wish.itemID, wish.movieID); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()

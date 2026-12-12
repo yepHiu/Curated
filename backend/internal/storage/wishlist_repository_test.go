@@ -51,6 +51,43 @@ func TestWishlistReconcileIdentityChanges(t *testing.T) {
 	assertLinks(0)
 }
 
+// Replaying a background sweep must leave settled movie data and links untouched.
+func TestWishlistSettledReconciliationDoesNotWrite(t *testing.T) {
+	s := newSavedViewTestStore(t)
+	ctx := context.Background()
+	if _, _, err := s.AddWishlist(ctx, "SSIS-001", ""); err != nil {
+		t.Fatal(err)
+	}
+	movie, err := s.PersistScanMovie(ctx, contracts.ScanFileResultDTO{Number: "SSIS-001", Path: filepath.Join(t.TempDir(), "movie.mp4")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata := contracts.WishlistMetadata{Title: "Saved title", Actors: []string{"Actor"}}
+	sweep := func() {
+		t.Helper()
+		if err := s.ReconcileWishlist(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.FillMovieFromWishlist(ctx, movie.MovieID, metadata); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changes := func() int {
+		t.Helper()
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT total_changes()`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	sweep()
+	before := changes()
+	sweep()
+	if n := changes() - before; n != 0 {
+		t.Fatalf("settled sweep changed %d rows", n)
+	}
+}
+
 // TestWishlistDurabilityAndGeneration 验证并发幂等、重开数据库与迟到任务隔离。
 func TestWishlistDurabilityAndGeneration(t *testing.T) {
 	ctx := context.Background()

@@ -15,6 +15,10 @@ func (a *App) reuseWishlistForMovie(ctx context.Context, movieID string) bool {
 	if e := a.store.ReconcileWishlist(ctx); e != nil {
 		return false
 	}
+	return a.reuseLinkedWishlistForMovie(ctx, movieID)
+}
+
+func (a *App) reuseLinkedWishlistForMovie(ctx context.Context, movieID string) bool {
 	wish, e := a.store.WishlistForMovie(ctx, movieID)
 	if e != nil || wish.Metadata.Title == "" {
 		return false
@@ -22,15 +26,18 @@ func (a *App) reuseWishlistForMovie(ctx context.Context, movieID string) bool {
 	if e = a.store.FillMovieFromWishlist(ctx, movieID, wish.Metadata); e != nil {
 		return false
 	}
+	files, e := a.store.WishlistAssetFiles(ctx, wish.ID)
+	if e != nil {
+		return false
+	}
+	if len(files) == 0 {
+		return true
+	}
 	movie, e := a.store.GetMovieDetail(ctx, movieID)
 	if e != nil {
 		return false
 	}
 	root, e := a.store.WishlistAssetRoot()
-	if e != nil {
-		return false
-	}
-	files, e := a.store.WishlistAssetFiles(ctx, wish.ID)
 	if e != nil {
 		return false
 	}
@@ -117,7 +124,7 @@ func (a *App) reconcileWishlistLibrary(ctx context.Context) {
 		}
 		for _, wish := range page.Items {
 			for _, id := range wish.MovieIDs {
-				a.reuseWishlistForMovie(ctx, id)
+				a.reuseLinkedWishlistForMovie(ctx, id)
 			}
 		}
 		if page.NextCursor == "" {
