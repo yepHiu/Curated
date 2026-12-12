@@ -227,19 +227,28 @@ def exercise(old, new, root):
         subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=128x72:d=15',
                         '-c:v', 'libvpx', str(video)], check=True)
         original_bytes = video.read_bytes()
+        cinema = root / 'cinema'
+        cinema.mkdir()
+        cinema_video = cinema / video.name
+        cinema_video.write_bytes(original_bytes)
+        nfo = cinema_video.with_suffix('.nfo')
+        nfo_data = b'<movie><title>Alpine</title><year>1998</year><uniqueid type="imdb">tt123</uniqueid></movie>'
+        nfo.write_bytes(nfo_data)
         with server(new, root, origin):
-            subprocess.run(['node', Path(__file__).with_name('check-local-libraries.mjs'), origin, media],
+            subprocess.run(['node', Path(__file__).with_name('check-local-libraries.mjs'), origin, media, cinema],
                            check=True, timeout=90)
-        require(video.read_bytes() == original_bytes, 'Local original changed')
+        require(video.read_bytes() == original_bytes and cinema_video.read_bytes() == original_bytes
+                and nfo.read_bytes() == nfo_data, 'Local original changed')
+        video.rename(media / 'Renamed (2023).webm')
         with server(new, root, origin):
             if desktop:
                 check_desktop('new')
             libs = get('local-libraries')['items']
-            require(len(libs) == 1 and libs[0]['total'] == 1, 'Library missing after restart')
-            movie = get('local-libraries/' + libs[0]['id'] + '/movies')['items'][0]
+            require(len(libs) == 2 and all(lib['total'] == 1 for lib in libs), 'Library missing after restart')
+            lib = next(lib for lib in libs if lib['name'] == 'Family')
+            movie = get('local-libraries/' + lib['id'] + '/movies')['items'][0]
             require(movie['title'] == 'Winter trip' and movie['isFavorite'], 'Local edits lost on restart')
             # Opt in to directory notifications, then verify actual fsnotify delivery.
-            lib = libs[0]
             endpoint = 'local-libraries/' + lib['id']
             policy = dict(name=lib['name'], roots=lib['roots'], profile=lib['profile'], autoScan=True)
             request = Request(origin + '/api/' + endpoint, data=json.dumps(policy).encode(), method='PUT',
@@ -256,7 +265,9 @@ def exercise(old, new, root):
             else:
                 raise RuntimeError('Directory watcher did not register the new movie')
             require(get('library/movies/fixture')['userRating'] == 3.5, 'Watcher changed legacy movie')
-            require(get(endpoint + '/movies?q=Winter')['items'][0]['userRating'] == 4.5, 'Watcher lost edit')
+            rebound = get(endpoint + '/movies?q=Winter')['items'][0]
+            require(rebound['id'] == movie['id'] and rebound['positionSec'] >= 6 and rebound['year'] == 2023
+                    and rebound['userRating'] == 4.5, 'Watcher lost edits or failed to rebind renamed video')
         local_package = root / 'local.curated-backup'
         maintenance('backup-create', local_package)
         local_copy = root / 'recovered' / 'multilibrary.db'

@@ -1,6 +1,16 @@
 {
   "localLibrary": {
     "title": "Local movie libraries",
+    "aggregate": "All local libraries",
+    "manage": "Manage libraries",
+    "all": "All",
+    "continue": "Continue watching",
+    "favorites": "Favorites",
+    "submit": "Search",
+    "loading": "Loading…",
+    "retry": "Retry",
+    "noAccess": "No accessible local libraries found.",
+    "noResults": "No matching movies.",
     "add": "New library",
     "name": "Library name",
     "path": "Absolute directory path",

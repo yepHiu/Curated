@@ -7,11 +7,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { HttpClientError } from "@/api/http-client"
-import { localLibraryService as service, type LocalLibrary, type LocalLibraryInput } from "@/services/adapters/web/web-local-library-service"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { localLibraryRevision, useLocalLibraryService, type LocalLibrary, type LocalLibraryInput } from "@/services/local-library-service"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import LocalLibraryBrowser from "./LocalLibraryBrowser.vue"
 
 const { t } = useI18n()
+const service = useLocalLibraryService()
 const libraries = ref<LocalLibrary[]>([])
 const editing = ref<string | null>(null)
 const current = ref<LocalLibrary | null>(null)
@@ -32,6 +34,7 @@ async function refresh(action?: () => Promise<unknown>) {
   error.value = ""
   try {
     await action?.()
+    if (action) localLibraryRevision.value++
     editing.value = null
     libraries.value = (await service.list()).items
   } catch (e) {
@@ -110,6 +113,14 @@ onMounted(() => { void refresh() })
         <Button size="sm" :disabled="busy || editing !== null" @click="current = lib">{{ t('localLibrary.open') }}</Button>
       </div>
     </CardContent>
-    <LocalLibraryBrowser v-if="current" :library="current" @close="current = null" />
+    <Dialog v-if="current" :open="true" @update:open="open => { if (!open) current = null }">
+      <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle class="break-words pr-6">{{ current.name }}</DialogTitle>
+          <DialogDescription>{{ t('localLibrary.private') }}</DialogDescription>
+        </DialogHeader>
+        <LocalLibraryBrowser :library-id="current.id" :libraries="libraries" />
+      </DialogContent>
+    </Dialog>
   </Card>
 </template>

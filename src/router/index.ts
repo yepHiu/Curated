@@ -77,6 +77,7 @@ const router = createRouter({
       path: "/",
       component: () => import("@/layouts/AppShell.vue"),
       children: [
+        { path: "local-libraries/:libraryId?", name: "local-libraries", component: () => import("@/views/LocalLibraryView.vue") },
         { path: "tasks", name: "tasks", component: () => import("@/views/TaskCenterView.vue") },
         { path: "tasks/:taskKey", name: "task-detail", component: () => import("@/views/TaskDetailView.vue") },
         {

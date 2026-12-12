@@ -26,6 +26,7 @@ export interface LocalMovie {
   isFavorite: boolean
   userRating: number
 }
+export type LocalView = "all" | "favorites" | "continue"
 const base = "/local-libraries"
 const library = (id: string) => `${base}/${encodeURIComponent(id)}`
 const item = (movie: LocalMovie) => `${library(movie.libraryId)}/movies/${encodeURIComponent(movie.id)}`
@@ -40,8 +41,8 @@ export const localLibraryService = {
   remove: (id: string) => httpClient.delete(library(id)),
   scan: (id: string) => httpClient.post<TaskDTO>(`${library(id)}/scan`),
   task: (id: string, task: string) => httpClient.get<TaskDTO>(`${library(id)}/tasks/${encodeURIComponent(task)}`),
-  movies: (id: string, q: string, offset: number) => httpClient.get<{ items: LocalMovie[], total: number }>(
-    `${library(id)}/movies`, { q, offset, limit: 20 },
+  movies: (id: string | null, q: string, offset: number, view: LocalView) => httpClient.get<{ items: LocalMovie[], total: number }>(
+    `${id === null ? base : library(id)}/movies`, { q, offset, limit: 20, view },
   ),
   edit: (movie: LocalMovie, changes: Partial<Pick<LocalMovie, "title" | "isFavorite" | "userRating" | "positionSec" | "durationSec">>) =>
     httpClient.patch<LocalMovie>(item(movie), changes),

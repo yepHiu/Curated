@@ -1,6 +1,16 @@
 {
   "localLibrary": {
     "title": "ローカル映画ライブラリ",
+    "aggregate": "すべてのローカルライブラリ",
+    "manage": "ライブラリ管理",
+    "all": "すべて",
+    "continue": "続きを見る",
+    "favorites": "お気に入り",
+    "submit": "検索",
+    "loading": "読み込み中…",
+    "retry": "再試行",
+    "noAccess": "利用可能なローカルライブラリがありません。",
+    "noResults": "該当する映画はありません。",
     "add": "新規作成",
     "name": "ライブラリ名",
     "path": "フォルダーの絶対パス",

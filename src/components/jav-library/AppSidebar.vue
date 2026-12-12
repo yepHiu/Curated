@@ -10,6 +10,8 @@ import {
   House,
   Images,
   LibraryBig,
+  Film,
+  Library,
   RefreshCw,
   Settings2,
   Trash2,
@@ -21,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import SidebarPlaybackEntry from "@/components/jav-library/SidebarPlaybackEntry.vue"
 import SidebarTaskEntry from "@/components/jav-library/SidebarTaskEntry.vue"
+import { useLocalLibraries } from "@/composables/use-local-libraries"
 import { useBackendHealth } from "@/composables/use-backend-health"
 import { buildBrowseRouteTarget } from "@/lib/library-query"
 import { statusDotClass } from "@/lib/ui/status-tone"
@@ -39,7 +42,8 @@ const props = withDefaults(
 
 interface NavigationItem {
   label: string
-  page: AppPage
+  page: AppPage | "local-libraries"
+  libraryId?: string
   icon: Component
 }
 
@@ -49,13 +53,14 @@ interface SidebarNavGroups {
 }
 
 interface SidebarNavSection {
-  key: "browse" | "yours"
+  key: "browse" | "yours" | "local"
   title: string
   items: NavigationItem[]
 }
 
 const { t, locale } = useI18n()
 const route = useRoute()
+const { libraries: localLibraries } = useLocalLibraries()
 const comicService = useComicLibraryService()
 const photoService = usePhotoLibraryService()
 const {
@@ -166,20 +171,22 @@ const sidebarNavGroups = computed(/* 使用同一导航结构展示影片和 FC2
   }
 })
 
-const sidebarSections = computed((): SidebarNavSection[] => [
-  {
-    key: "browse",
-    title: t("nav.browse"),
-    items: sidebarNavGroups.value.browse,
-  },
-  {
-    key: "yours",
-    title: t("nav.yours"),
-    items: sidebarNavGroups.value.yours,
-  },
-])
+const sidebarSections = computed((): SidebarNavSection[] => {
+  const groups = sidebarNavGroups.value
+  const sections: SidebarNavSection[] = [{ key: "browse", title: t("nav.browse"), items: groups.browse }]
+  if (localLibraries.value.length) {
+    const items: NavigationItem[] = localLibraries.value.map(lib => ({
+      label: lib.name, page: "local-libraries", libraryId: lib.id, icon: Film,
+    }))
+    if (items.length > 1) items.unshift({ label: t("localLibrary.aggregate"), page: "local-libraries", icon: Library })
+    sections.push({ key: "local", title: t("localLibrary.title"), items })
+  }
+  sections.push({ key: "yours", title: t("nav.yours"), items: groups.yours })
+  return sections
+})
 
-const isActive = (page: AppPage) => {
+const isActive = ({ page, libraryId }: NavigationItem) => {
+  if (page === "local-libraries") return route.name === page && (route.params.libraryId || undefined) === libraryId
   if (page === "wishlist") return String(route.name).startsWith("wishlist")
   if (page === "actors") {
     return route.name === "actors" || route.name === "actor-detail"
@@ -198,7 +205,8 @@ const brandName = typeof window !== "undefined" && window.javLibrary
   ? "Curated Desktop"
   : "Curated Web"
 
-const getNavigationTarget = (page: AppPage) => {
+const getNavigationTarget = ({ page, libraryId }: NavigationItem) => {
+  if (page === "local-libraries") return { name: page, params: { libraryId: libraryId ?? "" } }
   if (page === "wishlist") return { name: "wishlist" }
   if (page === "home") {
     return { name: "home" }
@@ -285,13 +293,14 @@ const getNavigationTarget = (page: AppPage) => {
 
             <RouterLink
               v-for="item in section.items"
-              :key="item.page"
-              :to="getNavigationTarget(item.page)"
+              :key="item.libraryId ?? item.page"
+              :aria-label="item.label"
+              :to="getNavigationTarget(item)"
               data-sidebar-nav-link
               :title="props.compact ? item.label : undefined"
               class="group flex min-w-0 items-center text-sidebar-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
               :class="[
-                isActive(item.page)
+                isActive(item)
                   ? 'bg-sidebar-accent text-sidebar-accent-foreground'
                   : 'hover:bg-sidebar-accent/60',
                 props.compact
@@ -388,11 +397,11 @@ const getNavigationTarget = (page: AppPage) => {
 
     <RouterLink
       data-sidebar-nav-link
-      :to="getNavigationTarget('settings')"
+      :to="{ name: 'settings' }"
       :title="props.compact ? t('nav.settings') : undefined"
       class="group flex min-w-0 items-center text-sidebar-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
       :class="[
-        isActive('settings')
+        route.name === 'settings'
           ? 'bg-sidebar-accent text-sidebar-accent-foreground'
           : 'hover:bg-sidebar-accent/60',
         props.compact
