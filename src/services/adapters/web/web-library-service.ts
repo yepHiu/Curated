@@ -20,6 +20,7 @@ import type {
   RecommendationFeedbackDTO,
   RecommendationFeedbackListDTO,
   RefreshHomepageDailyRecommendationsBody,
+  LibraryPathDTO,
   LibraryPathStorageStatusDTO,
   LibraryHealthRepairDTO,
   LibraryHealthReportDTO,
@@ -151,11 +152,10 @@ let fullRefresh = false
 let refreshWaiters: Array<() => void> = []
 let refreshQueue = Promise.resolve()
 
-function mapLibraryPathsFromSettings(
-  paths: { id: string; path: string; title: string; firstLibraryScanPending?: boolean }[],
-): LibrarySetting[] {
+function mapLibraryPathsFromSettings(paths: LibraryPathDTO[]): LibrarySetting[] {
   return paths.map((p) => ({
     id: p.id,
+    libraryId: p.libraryId,
     path: p.path,
     title: p.title,
     firstLibraryScanPending: p.firstLibraryScanPending,

@@ -22,10 +22,13 @@ var ErrLibraryPathNotFound = errors.New("library path not found")
 // ErrLibraryPathNotAbsolute is returned when the path is not absolute (API adds only).
 var ErrLibraryPathNotAbsolute = errors.New("library path must be absolute")
 
+const libraryRootColumns = `SELECT p.id, p.path, p.title, p.first_library_scan_pending, r.library_id
+        FROM library_paths p LEFT JOIN movie_library_roots r ON r.path_id = p.id`
+
 // ListLibraryPaths returns all configured library paths ordered by path.
 func (s *SQLiteStore) ListLibraryPaths(ctx context.Context) ([]contracts.LibraryPathDTO, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, path, title, first_library_scan_pending FROM library_paths ORDER BY path ASC`,
+		libraryRootColumns+` ORDER BY p.path ASC`,
 	)
 	if err != nil {
 		return nil, err
@@ -36,7 +39,7 @@ func (s *SQLiteStore) ListLibraryPaths(ctx context.Context) ([]contracts.Library
 	for rows.Next() {
 		var row contracts.LibraryPathDTO
 		var pendingInt int
-		if err := rows.Scan(&row.ID, &row.Path, &row.Title, &pendingInt); err != nil {
+		if err := rows.Scan(&row.ID, &row.Path, &row.Title, &pendingInt, &row.LibraryID); err != nil {
 			return nil, err
 		}
 		row.FirstLibraryScanPending = pendingInt != 0
@@ -55,9 +58,9 @@ func (s *SQLiteStore) GetLibraryPath(ctx context.Context, id string) (contracts.
 	var row contracts.LibraryPathDTO
 	var pendingInt int
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, path, title, first_library_scan_pending FROM library_paths WHERE id = ?`,
+		libraryRootColumns+` WHERE p.id = ?`,
 		id,
-	).Scan(&row.ID, &row.Path, &row.Title, &pendingInt)
+	).Scan(&row.ID, &row.Path, &row.Title, &pendingInt, &row.LibraryID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return contracts.LibraryPathDTO{}, ErrLibraryPathNotFound
@@ -139,7 +142,7 @@ func (s *SQLiteStore) AddLibraryPath(ctx context.Context, path, title string) (c
 	}
 	s.InvalidateStreamPathCache()
 
-	return contracts.LibraryPathDTO{ID: id, Path: path, Title: title, FirstLibraryScanPending: true}, nil
+	return s.GetLibraryPath(ctx, id)
 }
 
 // UpdateLibraryPathTitle updates the display title for an existing row. Empty title after trim defaults to basename of path.
@@ -182,13 +185,7 @@ func (s *SQLiteStore) UpdateLibraryPathTitle(ctx context.Context, id, title stri
 		return contracts.LibraryPathDTO{}, ErrLibraryPathNotFound
 	}
 
-	var pendingInt int
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT first_library_scan_pending FROM library_paths WHERE id = ?`, id,
-	).Scan(&pendingInt); err != nil {
-		return contracts.LibraryPathDTO{}, err
-	}
-	return contracts.LibraryPathDTO{ID: id, Path: path, Title: title, FirstLibraryScanPending: pendingInt != 0}, nil
+	return s.GetLibraryPath(ctx, id)
 }
 
 // DeleteLibraryPath removes a row by id. ErrLibraryPathNotFound if no row deleted.

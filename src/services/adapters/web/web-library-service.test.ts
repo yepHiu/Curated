@@ -331,6 +331,7 @@ describe("webLibraryService mutations", () => {
         libraryPaths: [
           {
             id: "library-1",
+            libraryId: "legacy-movies",
             path: "D:/media",
             title: "Media",
             firstLibraryScanPending: true,
@@ -349,6 +350,7 @@ describe("webLibraryService mutations", () => {
     expect(webLibraryService.libraryPaths.value).toEqual([
       {
         id: "library-1",
+        libraryId: "legacy-movies",
         path: "D:/media",
         title: "Media",
         firstLibraryScanPending: true,

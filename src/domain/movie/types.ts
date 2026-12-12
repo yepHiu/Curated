@@ -7,6 +7,7 @@ export interface MovieFile {
 }
 
 export interface Movie {
+  libraryId?: string
  /** 列表含文件数；详情含完整文件列表。 */
  fileCount?: number
  files?: MovieFile[]

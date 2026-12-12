@@ -100,6 +100,8 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 	for k, v := range extraMeta {
 		meta[k] = v
 	}
+	// Legacy scan endpoints currently target the one compatibility library.
+	meta["libraryId"] = contracts.LegacyMovieLibraryID
 	task := a.tasks.Create("scan.library", meta)
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Scanning %d library path(s)", len(paths)))
 	if err := a.store.SaveTask(a.appCtx, task); err != nil {

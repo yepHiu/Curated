@@ -32,6 +32,7 @@ export function mapMovieListItem(dto: MovieListItemDTO): Movie {
   const hash = stableHash(dto.id)
   return {
     id: dto.id,
+    libraryId: dto.libraryId,
     fileCount: dto.fileCount,
     title: dto.title,
     code: dto.code,

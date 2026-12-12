@@ -548,6 +548,7 @@ type ScanSummaryDTO struct {
 
 // MovieListItemDTO is a compact movie row for library list views.
 type MovieListItemDTO struct {
+	LibraryID      string            `json:"libraryId,omitempty"`
 	CoverVariants  []ImageVariantDTO `json:"coverVariants,omitempty"`
 	ThumbVariants  []ImageVariantDTO `json:"thumbVariants,omitempty"`
 	FileCount      int               `json:"fileCount"`
@@ -747,8 +748,12 @@ type MoviesPageDTO struct {
 	Offset        int                `json:"offset"`
 }
 
+// LegacyMovieLibraryID owns roots and titles created before explicit library selection.
+const LegacyMovieLibraryID = "legacy-movies"
+
 // LibraryPathDTO represents a configured library root path.
 type LibraryPathDTO struct {
+	LibraryID               string `json:"libraryId,omitempty"`
 	ID                      string `json:"id"`
 	Path                    string `json:"path"`
 	Title                   string `json:"title"`

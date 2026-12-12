@@ -156,6 +156,7 @@ export interface AppUpdateInstallBody {
 }
 
 export interface MovieListItemDTO {
+  libraryId?: string
   fileCount?: number
   id: string
   title: string
@@ -257,6 +258,7 @@ export interface MoviesPageDTO {
 }
 
 export interface LibraryPathDTO {
+  libraryId?: string
   id: string
   path: string
   title: string

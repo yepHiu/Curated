@@ -53,7 +53,7 @@ func TestMovieLibraryHistoricalUpgrades(t *testing.T) {
 				}
 			}
 			d, err := store.GetMovieDetail(ctx, "original")
-			if err != nil || !d.IsFavorite || d.UserRating == nil || *d.UserRating != 4.5 || d.Title != "Edited" {
+			if err != nil || d.LibraryID != contracts.LegacyMovieLibraryID || !d.IsFavorite || d.UserRating == nil || *d.UserRating != 4.5 || d.Title != "Edited" {
 				t.Fatalf("lost preferences: %#v %v", d, err)
 			}
 			progress, err := store.GetPlaybackProgress(contracts.WithMovieFileSelection(ctx, selected), "original")
@@ -90,6 +90,14 @@ func TestMovieLibraryLegacyWriters(t *testing.T) {
 		}
 	}
 	assertMembership(t, store, 2, 1)
+	roots, err := store.ListLibraryPaths(ctx)
+	if err != nil || len(roots) != 2 || roots[0].LibraryID != contracts.LegacyMovieLibraryID || roots[1].LibraryID != roots[0].LibraryID {
+		t.Fatalf("root owners: %+v %v", roots, err)
+	}
+	page, err := store.ListMovies(ctx, contracts.ListMoviesRequest{})
+	if err != nil || len(page.Items) != 1 || page.Items[0].LibraryID != roots[0].LibraryID {
+		t.Fatalf("movie owners: %+v %v", page, err)
+	}
 	if _, err := store.db.Exec(`DELETE FROM movie_libraries`); err == nil {
 		t.Fatal("allowed deleting a non-empty library")
 	}

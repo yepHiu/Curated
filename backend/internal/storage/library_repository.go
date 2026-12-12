@@ -12,6 +12,7 @@ import (
 )
 
 type movieRow struct {
+	LibraryID       string
 	FileCount       int
 	ID              string
 	Title           string
@@ -112,6 +113,7 @@ func (s *SQLiteStore) ListMovies(ctx context.Context, request contracts.ListMovi
 	items := make([]contracts.MovieListItemDTO, 0, len(records))
 	for _, row := range records {
 		item := contracts.MovieListItemDTO{
+			LibraryID:      row.LibraryID,
 			FileCount:      row.FileCount,
 			ID:             row.ID,
 			Title:          row.Title,
@@ -180,6 +182,7 @@ func (s *SQLiteStore) GetMovieDetail(ctx context.Context, movieID string) (contr
 	}
 
 	listDTO := contracts.MovieListItemDTO{
+		LibraryID:      row.LibraryID,
 		FileCount:      row.FileCount,
 		ID:             row.ID,
 		Title:          row.Title,
@@ -245,6 +248,7 @@ func scanMovieRow(scanner interface{ Scan(dest ...any) error }, row *movieRow) e
 		&row.TrashedAt,
 		&row.Homepage,
 		&row.FileCount,
+		&row.LibraryID,
 	)
 }
 
@@ -298,7 +302,8 @@ SELECT m.id,
 	m.cover_url, m.thumb_url, m.preview_video_url, m.provider,
 	IFNULL(m.trashed_at, '') AS trashed_at,
 	IFNULL(m.homepage, '') AS homepage,
- (SELECT COUNT(*) FROM movie_files mf WHERE mf.movie_id=m.id) AS file_count`
+ (SELECT COUNT(*) FROM movie_files mf WHERE mf.movie_id=m.id) AS file_count,
+ (SELECT library_id FROM movie_library_items WHERE movie_id=m.id) AS library_id`
 
 const sqlMovieEffectiveYear = `CASE
 		WHEN NULLIF(TRIM(m.user_release_date), '') IS NOT NULL

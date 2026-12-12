@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -132,35 +131,14 @@ func TestMultipartRootRemovalPreservesRemainingWork(t *testing.T) {
 
 // TestMovieFilesMigrationBindsOriginalProgress verifies pre-upgrade data remains on its actual source.
 func TestMovieFilesMigrationBindsOriginalProgress(t *testing.T) {
-	store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "legacy.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	entries, err := fs.ReadDir(migrationFiles, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range entries {
-		if entry.Name() >= "0064_movie_files.sql" {
-			continue
-		}
-		sqlBytes, err := migrationFiles.ReadFile("migrations/" + entry.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := store.db.Exec(string(sqlBytes)); err != nil {
-			t.Fatalf("%s: %v", entry.Name(), err)
-		}
-	}
+	store := legacyStore(t, "0063")
 	if _, err := store.db.Exec(`INSERT INTO movies(id,title,code,studio,summary,added_at,location,resolution,year) VALUES('legacy','Legacy','ABC-123','Studio','','2026','D:/ABC-123-CD3.mp4','mp4',2026)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.db.Exec(`INSERT INTO playback_progress(movie_id,position_sec,duration_sec,updated_at) VALUES('legacy',42,100,'2026')`); err != nil {
 		t.Fatal(err)
 	}
-	migration, _ := migrationFiles.ReadFile("migrations/0064_movie_files.sql")
-	if _, err := store.db.Exec(string(migration)); err != nil {
+	if err := store.MigrateForStartup(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	detail, err := store.GetMoviePlaybackDetail(context.Background(), "legacy")

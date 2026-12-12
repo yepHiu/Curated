@@ -430,6 +430,7 @@ export function isMovieListItemDTO(value: unknown): value is MovieListItemDTO {
     isString(value.id) &&
     isString(value.title) &&
     isString(value.code) &&
+    (value.libraryId === undefined || isString(value.libraryId)) &&
     (value.fileCount === undefined || isNonNegativeInteger(value.fileCount)) &&
     isString(value.studio) &&
     isStringArray(value.actors) &&

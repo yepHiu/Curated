@@ -35,6 +35,7 @@ export interface LibraryStat {
 }
 
 export interface LibrarySetting {
+  libraryId?: string
   id: string
   path: string
   title: string
