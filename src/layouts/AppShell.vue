@@ -5,6 +5,7 @@ import { onClickOutside, onKeyStroke, useFullscreen, useMediaQuery, watchDebounc
 import { MessagesSquare, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-vue-next"
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
 import { moviesInBrowseCategory } from "@/lib/movie-category"
+import { provideLocalLibraries } from "@/composables/use-local-libraries"
 import AppSidebar from "@/components/jav-library/AppSidebar.vue"
 import ImportMenu from "@/components/jav-library/ImportMenu.vue"
 import DevEnvironmentBadge from "@/components/dev/DevEnvironmentBadge.vue"
@@ -97,6 +98,8 @@ provide(openLibraryFromHomeKey, () => {
 
 const isDev = import.meta.env.DEV
 const debugOpen = ref(false)
+
+provideLocalLibraries()
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
 const isLgUp = useMediaQuery("(min-width: 1024px)")

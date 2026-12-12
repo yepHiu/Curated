@@ -1,8 +1,19 @@
-import { computed, ref, watch } from "vue"
+import { computed, inject, provide, ref, watch, type InjectionKey } from "vue"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
 import { localLibraryRevision, useLocalLibraryService, type LocalLibrary } from "@/services/local-library-service"
 
+// One instance per unlocked shell, including the mobile drawer and child views.
+const key: InjectionKey<ReturnType<typeof createLocalLibraries>> = Symbol("local-libraries")
+
+export function provideLocalLibraries() {
+  provide(key, createLocalLibraries())
+}
+
 export function useLocalLibraries() {
+  return inject(key, createLocalLibraries, true)
+}
+
+function createLocalLibraries() {
   const { isServerLocal, isAccessReady } = useServerLocalAccess()
   const allowed = computed(() => import.meta.env.VITE_USE_WEB_API === "true" && isServerLocal.value)
   const libraries = ref<Pick<LocalLibrary, "id" | "name">[]>([])

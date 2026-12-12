@@ -369,6 +369,7 @@ test("maintenance backup flow creates verifies and preflights without online res
   const consoleErrors: string[] = []
   const pageErrors: string[] = []
   const unknownApiRequests: string[] = []
+  let libraryReads = 0
   const backupPaths: string[] = []
   const verifiedPaths: string[] = []
   const preflightPaths: string[] = []
@@ -510,6 +511,11 @@ test("maintenance backup flow creates verifies and preflights without online res
     }
     if (path === "/api/app-update/status") {
       await route.fulfill({ json: { supported: false, status: "unsupported" } })
+      return
+    }
+    if (path === "/api/local-libraries" && request.method() === "GET") {
+      libraryReads++
+      await route.fulfill({ json: { items: [{ id: "family", name: "Family" }] } })
       return
     }
     if (path === "/api/health") {
@@ -654,6 +660,8 @@ test("maintenance backup flow creates verifies and preflights without online res
       return bounds?.height ?? 0
     }, { message: selector }).toBeGreaterThanOrEqual(44)
   }
+  await expect(page.locator("[data-shell-mobile-drawer] a[aria-label='Family']")).toHaveCount(1)
+  expect(libraryReads).toBe(1)
   expect(unknownApiRequests).toEqual([])
   expect(consoleErrors).toEqual([])
   expect(pageErrors).toEqual([])
