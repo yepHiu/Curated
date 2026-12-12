@@ -249,6 +249,7 @@ export interface SetMovieUserCoverBody {
 }
 
 export interface MoviesPageDTO {
+  orderRevision?: number
   items: MovieListItemDTO[]
   total: number
   limit: number
@@ -1284,6 +1285,8 @@ export interface ListActorsParams {
 }
 
 export interface ListMoviesParams {
+  /** 精确补取最多 50 个影片 ID，使用 JSON 数组。 */
+  movieIds?: string
   mode?: string
   q?: string
   /** Exact tag match; comma-separated or repeated values require every tag (metadata or user tags). */

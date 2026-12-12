@@ -499,6 +499,7 @@ export function isMoviesPageDTO(value: unknown): value is MoviesPageDTO {
     isRecord(value) &&
     Array.isArray(value.items) &&
     value.items.every(isMovieListItemDTO) &&
+    (value.orderRevision === undefined || isNonNegativeInteger(value.orderRevision)) &&
     isFiniteNumber(value.total) &&
     isFiniteNumber(value.limit) &&
     isFiniteNumber(value.offset)

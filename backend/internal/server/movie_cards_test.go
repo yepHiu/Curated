@@ -65,3 +65,31 @@ func TestHomepageCardsOptInAndBatchLimit(t *testing.T) {
 		t.Fatalf("missing response: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// TestMovieListIDRefresh 限制批量刷新范围，未知 ID 不得返回整库。
+func TestMovieListIDRefresh(t *testing.T) {
+	store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "list.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	movie, err := store.PersistScanMovie(t.Context(), contracts.ScanFileResultDTO{Path: "/tmp/ABC-123.mp4", FileName: "ABC-123.mp4", Number: "ABC-123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := NewHandler(Deps{Store: store, Logger: zap.NewNop()}).Routes()
+	for _, test := range []struct {
+		ids           string
+		status, total int
+	}{{`["missing"]`, 200, 0}, {`["` + movie.MovieID + `"]`, 200, 1}, {`[]`, 400, 0}, {`[`, 400, 0}, {`[` + strings.Repeat(`"x",`, 50) + `"x"]`, 400, 0}} {
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, httptest.NewRequest("GET", "/api/library/movies?movieIds="+test.ids, nil))
+		var page contracts.MoviesPageDTO
+		if w.Code != test.status || (w.Code == 200 && (json.Unmarshal(w.Body.Bytes(), &page) != nil || page.Total != test.total || len(page.Items) != test.total)) {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+}

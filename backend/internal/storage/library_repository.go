@@ -49,18 +49,25 @@ func (s *SQLiteStore) ListMovies(ctx context.Context, request contracts.ListMovi
 
 	whereClause, args := buildMovieFilters(request)
 
+	// 计数、排序版本和本页记录共用一个读快照，避免写入恰好落在两条语句之间。
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return contracts.MoviesPageDTO{}, err
+	}
+	defer tx.Rollback()
 	var total int
-	countQuery := "SELECT COUNT(*) FROM movies m " + whereClause
-	if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+	var revision int64
+	countQuery := "SELECT COUNT(*), (SELECT revision FROM movie_list_revision) FROM movies m " + whereClause
+	if err := tx.QueryRowContext(ctx, countQuery, args...).Scan(&total, &revision); err != nil {
 		return contracts.MoviesPageDTO{}, err
 	}
 
 	args = append(args, limit, offset)
-	orderBy := "ORDER BY m.added_at DESC, m.created_at DESC"
+	orderBy := "ORDER BY m.added_at DESC, m.created_at DESC, m.id ASC"
 	if strings.EqualFold(strings.TrimSpace(request.Mode), "trash") {
 		orderBy = "ORDER BY m.trashed_at DESC, m.id ASC"
 	}
-	rows, err := s.db.QueryContext(
+	rows, err := tx.QueryContext(
 		ctx,
 		movieSelectEffectiveColumns+`
 		FROM movies m `+whereClause+`
@@ -73,8 +80,8 @@ func (s *SQLiteStore) ListMovies(ctx context.Context, request contracts.ListMovi
 	}
 	defer rows.Close()
 
-	records := make([]movieRow, 0, limit)
-	ids := make([]string, 0, limit)
+	records := make([]movieRow, 0, min(limit, total))
+	ids := make([]string, 0, min(limit, total))
 
 	for rows.Next() {
 		var row movieRow
@@ -89,6 +96,10 @@ func (s *SQLiteStore) ListMovies(ctx context.Context, request contracts.ListMovi
 		return contracts.MoviesPageDTO{}, err
 	}
 
+	// 在关联查询前释放唯一连接。
+	if err := tx.Commit(); err != nil {
+		return contracts.MoviesPageDTO{}, err
+	}
 	actorsByMovie, err := s.lookupActors(ctx, ids)
 	if err != nil {
 		return contracts.MoviesPageDTO{}, err
@@ -128,10 +139,11 @@ func (s *SQLiteStore) ListMovies(ctx context.Context, request contracts.ListMovi
 	}
 
 	return contracts.MoviesPageDTO{
-		Items:  items,
-		Total:  total,
-		Limit:  limit,
-		Offset: offset,
+		OrderRevision: revision,
+		Items:         items,
+		Total:         total,
+		Limit:         limit,
+		Offset:        offset,
 	}, nil
 }
 
@@ -328,6 +340,10 @@ func ParseMovieTagFilters(values ...string) []string {
 func buildMovieFilters(request contracts.ListMoviesRequest) (string, []any) {
 	clauses := make([]string, 0, 10)
 	args := make([]any, 0, 16)
+	if len(request.MovieIDs) > 0 {
+		clauses = append(clauses, "m.id IN ("+inClausePlaceholders(len(request.MovieIDs))+")")
+		args = append(args, inClauseArgs(request.MovieIDs)...)
+	}
 	if request.TopicID != "" {
 		clauses = append(clauses, `EXISTS (SELECT 1 FROM library_topics tp JOIN tags tt ON tt.id=tp.tag_id AND tt.type='user' JOIN movie_tags tm ON tm.tag_id=tt.id WHERE tp.id=? AND tm.movie_id=m.id)`)
 		args = append(args, request.TopicID)

@@ -834,7 +834,17 @@ func (h *Handler) handleListMovies(w http.ResponseWriter, r *http.Request) {
 	for _, value := range query["studio"] {
 		rawStudios = append(rawStudios, value)
 	}
+	// 按 ID 补取完整列表字段，包括标签、分片数和用户封面。JSON 数组保留 ID 内的分隔符。
+	var movieIDs []string
+	if query.Has("movieIds") {
+		if json.Unmarshal([]byte(query.Get("movieIds")), &movieIDs) != nil || len(movieIDs) == 0 || len(movieIDs) > contracts.MaxMovieCardIDs {
+			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid movieIds")
+			return
+		}
+		limit = min(limit, len(movieIDs))
+	}
 	request := contracts.ListMoviesRequest{
+		MovieIDs:   movieIDs,
 		TopicID:    query.Get("topicId"),
 		Mode:       mode,
 		Query:      query.Get("q"),

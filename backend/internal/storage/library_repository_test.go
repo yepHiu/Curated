@@ -415,3 +415,41 @@ func TestMovieAddedAtTimestampMigrationPromotesDateOnlyValues(t *testing.T) {
 	}
 }
 
+// TestMovieOrderRevision 覆盖同秒稳定顺序、等量重排及不影响分页的评分写入。
+func TestMovieOrderRevision(t *testing.T) {
+	s := newTopicTestStore(t)
+	// load 按相同分页参数重新读取。
+	load := func() contracts.MoviesPageDTO {
+		page, err := s.ListMovies(t.Context(), contracts.ListMoviesRequest{Limit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	if _, err := s.db.Exec(`UPDATE movies SET created_at='2026-01-01'`); err != nil {
+		t.Fatal(err)
+	}
+	first := load()
+	if first.Items[0].ID != "a" {
+		t.Fatal(first)
+	}
+	if _, err := s.db.Exec(`UPDATE movies SET user_rating=4`); err != nil {
+		t.Fatal(err)
+	}
+	if load().OrderRevision != first.OrderRevision {
+		t.Fatal("rating changed list order revision")
+	}
+	if _, err := s.db.Exec(`UPDATE movies SET added_at='2026-12-13' WHERE id='b'`); err != nil {
+		t.Fatal(err)
+	}
+	next := load()
+	if next.OrderRevision <= first.OrderRevision || next.Items[0].ID != "b" {
+		t.Fatal(next)
+	}
+	if _, err := s.db.Exec(`UPDATE movies SET trashed_at='2026-12-13' WHERE id='b'`); err != nil {
+		t.Fatal(err)
+	}
+	if load().OrderRevision <= next.OrderRevision {
+		t.Fatal("trash did not invalidate pagination")
+	}
+}

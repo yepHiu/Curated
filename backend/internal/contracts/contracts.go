@@ -228,6 +228,7 @@ type BackupRestorePreflightDTO struct {
 // ListMoviesRequest filters the library movie listing using the same canonical
 // semantics that Saved Views expose to the renderer.
 type ListMoviesRequest struct {
+	MovieIDs []string `json:"-"` // 仅供受限的 HTTP 批量刷新。
 	// TopicID matches a canonical user tag only; source/NFO tags cannot satisfy it.
 	TopicID string `json:"topicId,omitempty"`
 	Mode    string `json:"mode,omitempty"`
@@ -739,10 +740,11 @@ func yearPrefixFromReleaseDate(s string) (int, bool) {
 
 // MoviesPageDTO is a paginated library movie listing.
 type MoviesPageDTO struct {
-	Items  []MovieListItemDTO `json:"items"`
-	Total  int                `json:"total"`
-	Limit  int                `json:"limit"`
-	Offset int                `json:"offset"`
+	OrderRevision int64              `json:"orderRevision"`
+	Items         []MovieListItemDTO `json:"items"`
+	Total         int                `json:"total"`
+	Limit         int                `json:"limit"`
+	Offset        int                `json:"offset"`
 }
 
 // LibraryPathDTO represents a configured library root path.
