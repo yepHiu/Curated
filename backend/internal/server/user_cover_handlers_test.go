@@ -174,6 +174,8 @@ func newUserCoverTestHandler(t *testing.T) (*Handler, *storage.SQLiteStore, stri
 		t.Fatal(err)
 	}
 	h := NewHandler(Deps{Cfg: config.Config{CacheDir: cacheDir}, Logger: zap.NewNop(), Store: store})
+	// Finish background variants before closing SQLite and removing the cache.
+	t.Cleanup(h.movieImages.Wait)
 	return h, store, cacheDir
 }
 

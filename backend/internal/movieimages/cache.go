@@ -99,6 +99,9 @@ func (c *Cache) Ensure(key string, open func(context.Context) (*os.File, error))
 	}
 }
 
+// Wait drains queued image writes. Call after all Ensure callers have stopped.
+func (c *Cache) Wait() { c.wg.Wait() }
+
 func (c *Cache) work() {
 	for {
 		c.mu.Lock()
