@@ -2,6 +2,8 @@ package storage
 
 import (
 	"context"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -128,4 +130,59 @@ func TestStartupRefusesUnknownHistory(t *testing.T) {
 	if err := store.MigrateForStartup(context.Background()); err == nil || !strings.Contains(err.Error(), "history") {
 		t.Fatalf("unexpected migration result: %v", err)
 	}
+}
+
+func TestStartupSnapshotsNeedFreeSpace(t *testing.T) {
+	store := legacyStore(t, "0073")
+	if err := store.checkUpgradeSpace(context.Background(), 0); err == nil || !strings.Contains(err.Error(), "insufficient space") {
+		t.Fatalf("unexpected capacity check: %v", err)
+	}
+}
+
+// Simulate process death after all SQL and validation, immediately before commit.
+// No deferred Rollback or Close can run in the child.
+func TestInterruptedLibraryUpgrade(t *testing.T) {
+	ctx := context.Background()
+	if path := os.Getenv("CURATED_TEST_CRASH_DATABASE"); path != "" {
+		store, err := NewSQLiteStore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := store.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := migrateTransaction(ctx, tx, true); err != nil {
+			t.Fatal(err)
+		}
+		os.Exit(42)
+	}
+	store := legacyStore(t, "0072")
+	execFixture(t, store, `INSERT INTO library_paths(id,path,title) VALUES('offline','/offline','原目录')`)
+	var path string
+	if err := store.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&path); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestInterruptedLibraryUpgrade$")
+	cmd.Env = append(os.Environ(), "CURATED_TEST_CRASH_DATABASE="+path)
+	output, err := cmd.CombinedOutput()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 42 {
+		t.Fatalf("child process: %v %s", err, output)
+	}
+	reopened, err := NewSQLiteStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	var unchanged bool
+	if err := reopened.db.QueryRow(`SELECT NOT EXISTS(SELECT 1 FROM schema_migrations WHERE name>='0073') AND NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='movie_libraries') AND EXISTS(SELECT 1 FROM library_paths WHERE title='原目录')`).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatalf("interrupted upgrade modified database: %v", err)
+	}
+	if err := reopened.MigrateForStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertMembership(t, reopened, 1, 0)
 }

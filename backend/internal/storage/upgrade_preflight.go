@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"curated-backend/internal/diskutil"
 )
 
 // The Server owns the database runtime lock throughout startup. Only an
@@ -49,6 +51,13 @@ func (s *SQLiteStore) rehearseUpgrade(ctx context.Context) error {
 	}
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("cannot locate database for recovery snapshot")
+	}
+	free, err := diskutil.AvailableDiskBytes(filepath.Dir(path))
+	if err != nil {
+		return fmt.Errorf("inspect recovery volume: %w", err)
+	}
+	if err := s.checkUpgradeSpace(ctx, free); err != nil {
+		return err
 	}
 	dir, err := os.MkdirTemp(filepath.Dir(path), "curated-before-upgrade-*")
 	if err != nil {
@@ -105,6 +114,21 @@ func (s *SQLiteStore) rehearseSnapshot(ctx context.Context, path string, applied
 	}
 	if !slices.Equal(restored, applied) {
 		return fmt.Errorf("recovery snapshot migration history changed")
+	}
+	return nil
+}
+
+// Include committed WAL pages and exclude free pages that VACUUM will omit.
+// This is an estimate for the snapshot. The rehearsal also exercises schema
+// growth and temporary space on the destination volume before the live write.
+func (s *SQLiteStore) checkUpgradeSpace(ctx context.Context, available uint64) error {
+	var bytes uint64
+	if err := s.db.QueryRowContext(ctx, `SELECT (page_count - freelist_count) * page_size
+ FROM pragma_page_count, pragma_freelist_count, pragma_page_size`).Scan(&bytes); err != nil {
+		return err
+	}
+	if available < bytes {
+		return fmt.Errorf("insufficient space for recovery snapshot: estimated %d bytes, available %d", bytes, available)
 	}
 	return nil
 }
