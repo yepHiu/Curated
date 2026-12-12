@@ -291,7 +291,7 @@ X-Curated-OS-Version: 15
 | `GET /library/actors/merge-audits` | 50 | 100 |
 | `GET /insights/breakdown` | 10 | 25 |
 | `GET /curated-frames` | 50 | 200 |
-| `GET /tasks/recent` | 30 | 当前 handler 不强制上限 |
+| `GET /tasks/recent` | 30 | 最多 100 条 |
 | `GET /playback/sessions/recent` | 20 | 当前 handler 不强制上限 |
 | `GET /playback/watch-time/daily` | 91 天 | 91 天 |
 
@@ -900,7 +900,8 @@ Query：
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
-| `mode` | string | 可用值：空 / `library` / `favorites` / `recent` / `tags` / `trash`。空与 `library` 返回活动库；`favorites` 只返回收藏；`recent` 只返回最近 30 天入库；`tags` 返回与活动库相同的影片集合，标签聚合与排序由前端布局完成；`trash` 返回回收站。其他值返回 `400 COMMON_BAD_REQUEST` |
+| `mode` | string | 留空返回全部活动影片。`fc2` 只含 FC2。`library`、`favorites`、`recent`、`tags` 分别返回普通活动影片、普通收藏、最近 30 天入库的普通影片和普通影片标签视图。`trash` 返回两类影片的回收站。其他值返回 `400 COMMON_BAD_REQUEST` |
+| `movieIds` | string | 可选。URL 编码的 JSON 字符串数组，如 `["movie-1","movie-2"]`，含 1～50 项。精确匹配 ID，与其他筛选取交集，沿用列表顺序及分页。未知 ID 无匹配，格式或数量不合规返回 400 |
 | `q` | string | 子串搜索标题、番号、片商、简介，不区分大小写 |
 | `tag` | string | 精确匹配元数据（INFO/nfo）或用户标签；逗号分隔或多个 `tag` 参数表示全部命中（AND） |
 | `actor` | string | 精确匹配演员名；逗号分隔或多个 `actor` 参数表示全部命中（AND，须同时出演；含 alias） |
@@ -920,6 +921,7 @@ Query：
 
 ```json
 {
+  "orderRevision": 42,
   "items": [
     {
       "id": "movie-1",
@@ -951,7 +953,8 @@ Query：
 说明：
 
 - 普通列表默认排除回收站；`mode=trash` 只返回回收站。
-- 普通列表按入库时刻新到旧（`addedAt`，相同时用内部 `created_at`，不用番号 `id`）；回收站按 `trashedAt DESC, id ASC`。
+- 活动库按 `added_at DESC, created_at DESC, id ASC` 排序。回收站按 `trashed_at DESC, id ASC` 排序。
+- `orderRevision` 为全库分页顺序版本，插入、删除、进出回收站、修改 ID 或排序时间会递增。评分、收藏和标题等字段可在同一版本内变化。客户端跨页发现版本变化时应重新读取。旧版 Server 可省略此字段，客户端回退完整读取。
 - 新入库影片的 `addedAt` 为 RFC3339 UTC 时刻；升级会把仅有日期的历史 `addedAt` 回填为当时的 `created_at`。
 - `rating` 是有效评分：用户评分优先，否则使用元数据评分。
 - `userRating` 仅在存在用户本地评分时返回，供 Saved Views 等功能区分用户信号与刮削评分。
@@ -2193,7 +2196,7 @@ Query：
 
 | 参数 | 说明 |
 | --- | --- |
-| `limit` | 默认 30 |
+| `limit` | 默认 30，最多 100。完成时间降序，同秒按服务端收到终态的顺序倒排 |
 
 成功：`200 RecentTasksDTO`
 
@@ -2225,6 +2228,8 @@ Query：
 - `404 COMMON_NOT_FOUND`
 
 #### `GET /api/events`
+
+每个订阅保留 64 条事件。缓冲满时移除最旧事件，并在新 `task.updated` 外层标注 `resync: true`。仍应处理当前任务，同时补查 `GET /api/tasks/recent?limit=100`，按任务 ID 去重。若与上次补查的最新任务失去衔接且已满 100 条，Web 重新读取影片和漫画列表。该接口不保证重放所有历史通知。
 
 用途：订阅后端事件流。当前事件流用于推送任务生命周期快照，前端用它驱动扫描、导入、刮削和目录监听 toast，同时保留 `/tasks/{taskId}` 与 `/tasks/recent` 轮询作为 fallback。
 
@@ -3350,6 +3355,7 @@ interface TaskDTO {
 
 ```ts
 interface TaskEventDTO {
+  resync?: boolean
   type: "task.updated"
   task: TaskDTO
 }

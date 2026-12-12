@@ -51,7 +51,7 @@ pnpm dev
 
 ## ドキュメントとライセンス
 
-[利用ガイド](docs/guide.md) · [HTTP API](API.md) · [Desktop の開発とホットリロード](docs/guide.md#desktop-test-runs-with-prebuilt-pages) · [ビルドとテスト](docs/ops/2026-04-08-agent-build-and-test.md)
+[利用ガイド](docs/guide.md) · [ライブラリの更新](docs/guide.md#library-refresh-and-daily-recommendations) · [HTTP API](API.md) · [Desktop の開発とホットリロード](docs/guide.md#desktop-test-runs-with-prebuilt-pages) · [ビルドとテスト](docs/ops/2026-04-08-agent-build-and-test.md)
 
 Copyright © 2026 yepHiu and Curated contributors. Curated のライセンスは [GPL-3.0-only](LICENSE) です。サードパーティーのコンポーネントにはそれぞれのライセンスが適用されます。
 

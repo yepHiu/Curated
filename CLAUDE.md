@@ -312,7 +312,7 @@ POST   /api/homepage/recommendations/refresh # Force-regenerate the current UTC-
 GET    /api/homepage/recommendations/feedback # List active explicit recommendation feedback
 POST   /api/homepage/recommendations/feedback # Create idempotent movie exclusion/snooze or actor/studio/tag down-ranking feedback
 DELETE /api/homepage/recommendations/feedback/{feedbackId} # Remove one feedback item and restore future candidate eligibility
-GET    /api/library/movies                  # List movies (mode/q/tag/actor/studio/playState/userRating/resolution/addedAfter/limit/offset); tag and actor may be comma-separated AND; studio may be comma-separated OR
+GET    /api/library/movies                  # List movies with orderRevision (mode/movieIds/q/tag/actor/studio/playState/userRating/resolution/addedAfter/limit/offset). movieIds accepts a JSON array of 1–50 IDs; tag and actor may be comma-separated AND; studio may be comma-separated OR
 GET    /api/library/saved-views             # List ordered versioned Saved Views
 POST   /api/library/saved-views             # Create one Saved View (maximum 50)
 PUT    /api/library/saved-views/order       # Transactionally replace the complete Saved View order
@@ -381,8 +381,8 @@ DELETE /api/ai/sessions/{sessionId}         # Delete one agent chat and its appl
 POST   /api/ai/actions/{name}               # Experimental agent L1/L2 action (polish_comment / translate_summary / translate_title / insights_narrative)
 POST   /api/ai/confirm                      # Atomic write + durable receipt; identical retry returns snapshot with replayed=true
 POST   /api/scans                           # Start scan task
-GET    /api/events                          # SSE backend events; currently streams task.updated snapshots
-GET    /api/tasks/recent                    # Recently finished tasks (for UI toasts)
+GET    /api/events                          # SSE task.updated snapshots with optional resync on overflow
+GET    /api/tasks/recent                    # Recently finished tasks (default 30, maximum 100)
 GET    /api/tasks/{taskId}                  # Get task status
 POST   /api/library/movies/{movieId}/clips # GIF/MP4/WebM, 0.4–6s, bounded queue and 2-minute deadline
 POST   /api/library/movies/{movieId}/frame # Source-file PNG at positionSec; bounded 20s extraction
