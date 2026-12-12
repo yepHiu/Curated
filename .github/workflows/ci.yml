@@ -161,6 +161,25 @@ jobs:
       - name: Run go vet
         run: go vet ./...
 
+      - name: Check out the previous Server baseline (release-20261202)
+        uses: actions/checkout@v4
+        with:
+          ref: fd6109f3c9905c458c16413d6bd29c1da4d2f8dc
+          path: .workspace/legacy-server
+          persist-credentials: false
+          sparse-checkout: backend
+
+      - name: Upgrade a disposable two-volume library and check every old table
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          go build -o "$RUNNER_TEMP/current-server" ./cmd/curated
+          go -C ../.workspace/legacy-server/backend build -o "$RUNNER_TEMP/old-server" ./cmd/curated
+          python3 ../scripts/build/check-library-upgrade.py "$RUNNER_TEMP/old-server" "$RUNNER_TEMP/current-server"
+
   runtime-e2e:
     name: Runtime browser e2e
     runs-on: ubuntu-latest
