@@ -1,0 +1,151 @@
+package server
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"curated-backend/internal/contracts"
+	"curated-backend/internal/storage"
+)
+
+// All operations, including range requests and task polling, use the same
+// Server-local policy and the normal authentication middleware.
+func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
+	const base = "/api/local-libraries"
+	const library = base + "/{libraryId}"
+	const movie = library + "/movies/{movieId}"
+	for pattern, handler := range map[string]http.HandlerFunc{
+		"GET " + base: h.listLocalLibraries, "POST " + base: h.saveLocalLibrary,
+		"PUT " + library: h.saveLocalLibrary, "DELETE " + library: h.deleteLocalLibrary,
+		"POST " + library + "/scan": h.scanLocalLibrary, "GET " + library + "/tasks/{taskId}": h.localTask,
+		"GET " + library + "/movies": h.listLocalMovies, "GET " + movie: h.localMovie, "PATCH " + movie: h.localMovie, "GET " + movie + "/stream": h.streamLocalMovie,
+	} {
+		mux.HandleFunc(pattern, localServerManagement(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			if h.localMedia == nil {
+				writeAppError(w, 503, contracts.ErrorCodeInternal, "library service unavailable")
+				return
+			}
+			handler(w, r)
+		}))
+	}
+}
+func localFailure(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		writeAppError(w, 404, contracts.ErrorCodeNotFound, "library or item not found")
+	case errors.Is(err, storage.ErrLibraryConflict), errors.Is(err, storage.ErrLibraryOverlap):
+		writeAppError(w, 409, contracts.ErrorCodeConflict, err.Error())
+	case errors.Is(err, storage.ErrLibraryInvalid):
+		writeAppError(w, 400, contracts.ErrorCodeBadRequest, "invalid settings or unavailable directory")
+	default:
+		writeAppError(w, 500, contracts.ErrorCodeInternal, "local library operation failed")
+	}
+}
+func (h *Handler) listLocalLibraries(w http.ResponseWriter, r *http.Request) {
+	items, err := h.store.LocalLibraries(r.Context())
+	if err != nil {
+		localFailure(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"items": items})
+}
+func (h *Handler) saveLocalLibrary(w http.ResponseWriter, r *http.Request) {
+	var body contracts.LocalLibraryInput
+	if err := decodeStrictJSON64K(w, r, &body); err != nil {
+		localFailure(w, storage.ErrLibraryInvalid)
+		return
+	}
+	id, err := h.store.SaveLocalLibrary(r.Context(), r.PathValue("libraryId"), body)
+	if err != nil {
+		localFailure(w, err)
+		return
+	}
+	h.localMedia.Reload()
+	status := 200
+	if r.Method == http.MethodPost {
+		status = 201
+	}
+	writeJSON(w, status, map[string]string{"id": id})
+}
+func (h *Handler) deleteLocalLibrary(w http.ResponseWriter, r *http.Request) {
+	if err := h.store.DeleteLocalLibrary(r.Context(), r.PathValue("libraryId")); err != nil {
+		localFailure(w, err)
+		return
+	}
+	h.localMedia.Reload()
+	w.WriteHeader(204)
+}
+func (h *Handler) scanLocalLibrary(w http.ResponseWriter, r *http.Request) {
+	task, err := h.localMedia.Start(r.Context(), r.PathValue("libraryId"))
+	if err != nil {
+		localFailure(w, err)
+		return
+	}
+	writeJSON(w, 202, task)
+}
+func (h *Handler) localTask(w http.ResponseWriter, r *http.Request) {
+	task, ok := h.localMedia.Task(r.PathValue("libraryId"), r.PathValue("taskId"))
+	if !ok {
+		localFailure(w, sql.ErrNoRows)
+		return
+	}
+	writeJSON(w, 200, task)
+}
+func (h *Handler) listLocalMovies(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, offset := 50, 0
+	var err error
+	if q.Has("limit") {
+		limit, err = strconv.Atoi(q.Get("limit"))
+	}
+	if q.Has("offset") && err == nil {
+		offset, err = strconv.Atoi(q.Get("offset"))
+	}
+	if err != nil {
+		localFailure(w, storage.ErrLibraryInvalid)
+		return
+	}
+	items, count, err := h.store.LocalMovies(r.Context(), r.PathValue("libraryId"), q.Get("q"), limit, offset)
+	if err != nil {
+		localFailure(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"total": count, "items": items})
+}
+func (h *Handler) localMovie(w http.ResponseWriter, r *http.Request) {
+	id, movie := r.PathValue("libraryId"), r.PathValue("movieId")
+	var item contracts.LocalMovie
+	var err error
+	if r.Method == http.MethodPatch {
+		var body contracts.LocalMoviePatch
+		if err = decodeStrictJSON64K(w, r, &body); err != nil {
+			localFailure(w, storage.ErrLibraryInvalid)
+			return
+		}
+		item, err = h.store.EditLocalMovie(r.Context(), id, movie, body)
+	} else {
+		item, err = h.store.LocalMovie(r.Context(), id, movie)
+	}
+	if err != nil {
+		localFailure(w, err)
+		return
+	}
+	writeJSON(w, 200, item)
+}
+func (h *Handler) streamLocalMovie(w http.ResponseWriter, r *http.Request) {
+	f, err := h.localMedia.Open(r.Context(), r.PathValue("libraryId"), r.PathValue("movieId"))
+	if err != nil {
+		localFailure(w, sql.ErrNoRows)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		localFailure(w, err)
+		return
+	}
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}

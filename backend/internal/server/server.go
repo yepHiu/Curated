@@ -29,6 +29,7 @@ import (
 	"curated-backend/internal/config"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/diskutil"
+	"curated-backend/internal/localmedia"
 	"curated-backend/internal/movieimages"
 	"curated-backend/internal/proxyenv"
 	"curated-backend/internal/scraper/metatube"
@@ -317,6 +318,7 @@ type BackupProvider interface {
 
 // Handler holds all HTTP handler dependencies and implements the API route handlers.
 type Handler struct {
+	localMedia                     *localmedia.Service
 	movieImages                    *movieimages.Cache
 	subtitles                      *subtitles.Service
 	subtitleSettingsCtl            SubtitleSettingsController
@@ -514,6 +516,9 @@ func NewHandler(deps Deps) *Handler {
 		authAttempts:                   newAuthAttemptLimiter(),
 		movieClipArtifacts:             &sync.Map{},
 	}
+	if deps.Store != nil {
+		h.localMedia = localmedia.New(deps.RuntimeContext, deps.Store)
+	}
 	if deps.RuntimeContext != nil {
 		h.startMovieClipArtifactJanitor(deps.RuntimeContext)
 	}
@@ -524,6 +529,7 @@ func NewHandler(deps Deps) *Handler {
 func (h *Handler) Routes() http.Handler {
 	mux := http.NewServeMux()
 	h.registerWishlistRoutes(mux)
+	h.registerLocalLibraries(mux)
 
 	mux.HandleFunc("GET /api/health", h.handleHealth)
 	mux.HandleFunc("GET /api/server-info", h.handleServerInfo)

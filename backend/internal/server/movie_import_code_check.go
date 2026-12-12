@@ -18,7 +18,7 @@ func (h *Handler) handleCheckImportMovieCodes(w http.ResponseWriter, r *http.Req
 		return
 	}
 	var body contracts.CheckImportMovieCodesRequest
-	if err := decodeImportCodeCheckJSON(w, r, &body); err != nil {
+	if err := decodeStrictJSON64K(w, r, &body); err != nil {
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid import code-check body")
 		return
 	}
@@ -65,7 +65,7 @@ func (h *Handler) handleCheckImportMovieCodes(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, out)
 }
 
-func decodeImportCodeCheckJSON(w http.ResponseWriter, r *http.Request, target any) error {
+func decodeStrictJSON64K(w http.ResponseWriter, r *http.Request, target any) error {
 	if r.Body == nil {
 		return errors.New("request body is required")
 	}
