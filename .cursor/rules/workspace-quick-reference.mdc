@@ -39,7 +39,7 @@ Mac 正式包内置固定版本 libmpv、arm64 dylib 依赖闭包、对应源码
 
 ## 合规化方案评审 — 2026-12-13
 
-本仓库重新评估通用影视库与既有专用功能的分发边界。共用 Desktop、独立 Server 为待评审提案，未进入 PRD 或实施。当前提案与历史研究见 `docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md`。
+本仓库重新评估通用影视库与既有专用功能的分发边界。优先评审单 Server 多 Library 与按库配置整理能力的提案，双 Server 为备选，未进入 PRD 或实施。当前提案与历史研究见 `docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md`。
 
 ## 多分片影片与 FC2 展示需求 — 2026-10-04
 

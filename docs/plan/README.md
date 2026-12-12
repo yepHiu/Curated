@@ -32,7 +32,7 @@
 
 ## 通用影视库与合规化（2026-12-13）
 
-[通用影视库与可选专用服务](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#general-library-proposal) 为 `proposed`。建议先验证普通电影离线建库，并复用 Desktop 切换独立 Server，保留现有专用工作流。仅恢复方案评审，未进入 PRD 或实施。
+[单服务多资料库与合规化](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#general-library-proposal) 为 `proposed`。建议优先验证同一 Server 内多个同类型资料库独立配置整理规则，双 Server 保留为部署备选。仅恢复方案评审，未进入 PRD 或实施。
 
 ## 多分片影片与 FC2 独立展示（2026-10-04）
 
