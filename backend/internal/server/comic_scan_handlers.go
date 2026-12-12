@@ -145,13 +145,6 @@ func (h *Handler) runComicScan(taskID string, paths []contracts.ComicLibraryPath
 	}
 	task := h.tasks.ProgressWithMetadata(taskID, 100, "Comic scan complete", metadata)
 	task = h.tasks.Complete(taskID, "Comic scan complete")
-	if task.Metadata == nil {
-		task.Metadata = metadata
-	} else {
-		for k, v := range metadata {
-			task.Metadata[k] = v
-		}
-	}
 	h.saveTaskSnapshot(ctx, task)
 }
 

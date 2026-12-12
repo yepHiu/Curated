@@ -149,13 +149,6 @@ func (h *Handler) runPhotoScan(taskID string, paths []contracts.PhotoLibraryPath
 	}
 	task := h.tasks.ProgressWithMetadata(taskID, 100, "Photo scan complete", metadata)
 	task = h.tasks.Complete(taskID, "Photo scan complete")
-	if task.Metadata == nil {
-		task.Metadata = metadata
-	} else {
-		for k, v := range metadata {
-			task.Metadata[k] = v
-		}
-	}
 	h.saveTaskSnapshot(ctx, task)
 }
 

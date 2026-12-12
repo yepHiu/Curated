@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -205,4 +206,77 @@ func TestRestorePreservesPersistedSnapshotWithoutPublishing(t *testing.T) {
 	if m.Restore(contracts.TaskDTO{}) {
 		t.Fatal("Restore accepted empty snapshot")
 	}
+}
+
+// TestTaskSnapshotsStayIndependent 延迟消费时，历史事件与返回值都必须保留各自的计数。
+func TestTaskSnapshotsStayIndependent(t *testing.T) {
+	m := NewManager()
+	_, events, closeEvents := m.Subscribe(8)
+	defer closeEvents()
+	paths := []string{"initial"}
+	job := m.Create("scan.library", map[string]any{"paths": paths})
+	paths[0] = "edited"
+	job.Metadata["paths"].([]string)[0] = "edited"
+	m.ProgressWithMetadata(job.TaskID, 10, "", map[string]any{"processed": 10})
+	m.ProgressWithMetadata(job.TaskID, 20, "", map[string]any{"processed": 20})
+	errors := []map[string]any{{"name": "original"}}
+	m.PartialFail(job.TaskID, "E", "", map[string]any{"errors": errors})
+	errors[0]["name"] = "edited"
+	first := readTaskEvent(t, events).Task
+	ten := readTaskEvent(t, events).Task
+	twenty := readTaskEvent(t, events).Task
+	if first.Metadata["paths"].([]string)[0] != "initial" || first.Metadata["processed"] != nil || ten.Metadata["processed"] != 10 || twenty.Metadata["processed"] != 20 || twenty.Metadata["errors"] != nil {
+		t.Fatal(first, ten, twenty)
+	}
+	m.ListRecentFinished(1)[0].Metadata["errors"].([]map[string]any)[0]["name"] = "edited"
+	got, _ := m.Get(job.TaskID)
+	if got.Metadata["errors"].([]map[string]any)[0]["name"] != "original" {
+		t.Fatal(got)
+	}
+}
+
+// TestTaskOverflowResync 确认慢订阅者能看到缺口，且相同时间的终态可按提交顺序补查。
+func TestTaskOverflowResync(t *testing.T) {
+	m := NewManager()
+	_, events, closeEvents := m.Subscribe(1)
+	defer closeEvents()
+	var last contracts.TaskDTO
+	for i := 0; i < 65; i++ {
+		task := m.Create("test", nil)
+		last = m.Complete(task.TaskID, "done")
+	}
+	event := readTaskEvent(t, events)
+	if !event.Resync || event.Task.TaskID != last.TaskID {
+		t.Fatal(event)
+	}
+	recent := m.ListRecentFinished(100)
+	if len(recent) != 65 || recent[0].TaskID != last.TaskID {
+		t.Fatal(len(recent))
+	}
+	last.Status = contracts.TaskRunning
+	m.Restore(last)
+	if len(m.ListRecentFinished(100)) != 64 {
+		t.Fatal("stale terminal cache")
+	}
+}
+
+// TestConcurrentTaskSerialization 与 SSE 一样在锁外序列化快照，供竞态检测器核对。
+func TestConcurrentTaskSerialization(t *testing.T) {
+	m := NewManager()
+	job := m.Create("scan.library", map[string]any{"processed": 0})
+	done := make(chan struct{})
+	// 在读取期间持续变更计数。
+	go func() {
+		defer close(done)
+		for i := 0; i <= 100; i++ {
+			m.ProgressWithMetadata(job.TaskID, i, "", map[string]any{"processed": i})
+		}
+	}()
+	for i := 0; i < 100; i++ {
+		task, _ := m.Get(job.TaskID)
+		if _, err := json.Marshal(task); err != nil || task.Metadata["processed"] != task.Progress {
+			t.Fatal(task, err)
+		}
+	}
+	<-done
 }

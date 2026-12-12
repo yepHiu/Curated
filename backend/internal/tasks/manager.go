@@ -2,7 +2,9 @@
 package tasks
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -16,8 +18,9 @@ const TaskEventTypeTaskUpdated = "task.updated"
 
 // TaskEvent is emitted whenever a task snapshot changes.
 type TaskEvent struct {
-	Type string            `json:"type"`
-	Task contracts.TaskDTO `json:"task"`
+	Resync bool              `json:"resync,omitempty"`
+	Type   string            `json:"type"`
+	Task   contracts.TaskDTO `json:"task"`
 }
 
 // Manager is a thread-safe in-memory task registry with lifecycle tracking and automatic eviction.
@@ -26,35 +29,93 @@ type Manager struct {
 	tasks       map[string]contracts.TaskDTO
 	subscribers map[string]chan TaskEvent
 	nextSubID   atomic.Uint64
+	lastTaskNS  int64
+	// 记录同秒内的完成顺序。仅在终态集合改变时重建最近任务索引。
+	sequence      uint64
+	finishedOrder map[string]uint64
+	recent        []string
 }
 
 // NewManager creates an empty task Manager.
 func NewManager() *Manager {
 	return &Manager{
-		tasks:       make(map[string]contracts.TaskDTO),
-		subscribers: make(map[string]chan TaskEvent),
+		finishedOrder: make(map[string]uint64),
+		tasks:         make(map[string]contracts.TaskDTO),
+		subscribers:   make(map[string]chan TaskEvent),
 	}
+}
+
+// cloneMetadata 复制任务传输层允许的可变集合，保留数值和诊断条目的 Go 类型。
+func cloneMetadata(source map[string]any) map[string]any {
+	if source == nil {
+		return nil
+	}
+	result := make(map[string]any, len(source))
+	for key, value := range source {
+		result[key] = cloneValue(value)
+	}
+	return result
+}
+
+// cloneValue 递归隔离 JSON 容器。业务 DTO 按值发布，调用方不再修改其内部数据。
+func cloneValue(value any) any {
+	switch data := value.(type) {
+	case map[string]any:
+		return cloneMetadata(data)
+	case map[string]string:
+		return maps.Clone(data)
+	case []string:
+		return slices.Clone(data)
+	case []any:
+		result := slices.Clone(data)
+		for i, v := range data {
+			result[i] = cloneValue(v)
+		}
+		return result
+	case []map[string]any:
+		result := slices.Clone(data)
+		for i, v := range data {
+			result[i] = cloneMetadata(v)
+		}
+		return result
+	default:
+		return value
+	}
+}
+
+// snapshot 隔离返回给消费者的任务，防止外部修改污染缓存或其他订阅者。
+func snapshot(task contracts.TaskDTO) contracts.TaskDTO {
+	task.Metadata = cloneMetadata(task.Metadata)
+	return task
 }
 
 // Create registers a new pending task with a unique ID and enforces the in-memory cap.
 func (m *Manager) Create(taskType string, metadata map[string]any) contracts.TaskDTO {
 	now := nowUTC()
 	task := contracts.TaskDTO{
-		TaskID:    fmt.Sprintf("%s-%d", sanitizeTaskType(taskType), time.Now().UnixNano()),
 		Type:      taskType,
 		Status:    contracts.TaskPending,
 		CreatedAt: now,
 		Progress:  0,
-		Metadata:  metadata,
+		Metadata:  cloneMetadata(metadata),
 	}
 
 	m.mu.Lock()
+	// 部分平台时钟精度低于纳秒，同一时刻创建的同类任务也必须独立。
+	prefix := sanitizeTaskType(taskType)
+	m.lastTaskNS = max(time.Now().UnixNano(), m.lastTaskNS+1)
+	for {
+		task.TaskID = fmt.Sprintf("%s-%d", prefix, m.lastTaskNS)
+		if _, exists := m.tasks[task.TaskID]; !exists {
+			break
+		}
+		m.lastTaskNS++
+	}
 	m.tasks[task.TaskID] = task
 	_ = m.enforceCap()
+	m.publishLocked(task)
 	m.mu.Unlock()
-
-	m.publishTaskUpdated(task)
-	return task
+	return snapshot(task)
 }
 
 // Restore registers a persisted task snapshot without changing its identity or
@@ -65,7 +126,8 @@ func (m *Manager) Restore(task contracts.TaskDTO) bool {
 		return false
 	}
 	m.mu.Lock()
-	m.tasks[task.TaskID] = task
+	m.tasks[task.TaskID] = snapshot(task)
+	m.indexFinishedLocked(task)
 	_ = m.enforceCap()
 	m.mu.Unlock()
 	return true
@@ -102,6 +164,7 @@ func (m *Manager) Subscribe(buffer int) (string, <-chan TaskEvent, func()) {
 // Start transitions a task to running and records the start timestamp.
 func (m *Manager) Start(taskID, message string) contracts.TaskDTO {
 	return m.update(taskID, func(task contracts.TaskDTO) contracts.TaskDTO {
+		// 在锁内准备本次状态和事件快照。
 		task.Status = contracts.TaskRunning
 		task.StartedAt = nowUTC()
 		task.Message = message
@@ -112,6 +175,7 @@ func (m *Manager) Start(taskID, message string) contracts.TaskDTO {
 // Progress updates a running task's progress percentage and status message.
 func (m *Manager) Progress(taskID string, progress int, message string) contracts.TaskDTO {
 	return m.update(taskID, func(task contracts.TaskDTO) contracts.TaskDTO {
+		// 在锁内准备本次状态和事件快照。
 		task.Status = contracts.TaskRunning
 		task.Progress = progress
 		task.Message = message
@@ -122,14 +186,17 @@ func (m *Manager) Progress(taskID string, progress int, message string) contract
 // ProgressWithMetadata updates running progress and shallow-merges patch into task.Metadata (for scan UI counters, etc.).
 func (m *Manager) ProgressWithMetadata(taskID string, progress int, message string, patch map[string]any) contracts.TaskDTO {
 	return m.update(taskID, func(task contracts.TaskDTO) contracts.TaskDTO {
+		// 在锁内准备本次状态和事件快照。
 		task.Status = contracts.TaskRunning
 		task.Progress = progress
 		task.Message = message
+		// 写时复制，锁外读取的旧快照保持不变。
+		task.Metadata = maps.Clone(task.Metadata)
 		if task.Metadata == nil {
 			task.Metadata = map[string]any{}
 		}
 		for k, v := range patch {
-			task.Metadata[k] = v
+			task.Metadata[k] = cloneValue(v)
 		}
 		return task
 	})
@@ -138,6 +205,7 @@ func (m *Manager) ProgressWithMetadata(taskID string, progress int, message stri
 // Complete marks a task as completed with 100% progress and records the finish timestamp.
 func (m *Manager) Complete(taskID, message string) contracts.TaskDTO {
 	return m.update(taskID, func(task contracts.TaskDTO) contracts.TaskDTO {
+		// 在锁内准备本次状态和事件快照。
 		task.Status = contracts.TaskCompleted
 		task.Progress = 100
 		task.Message = message
@@ -149,16 +217,19 @@ func (m *Manager) Complete(taskID, message string) contracts.TaskDTO {
 // PartialFail marks a task as partially failed and shallow-merges diagnostic metadata.
 func (m *Manager) PartialFail(taskID, code, message string, patch map[string]any) contracts.TaskDTO {
 	return m.update(taskID, func(task contracts.TaskDTO) contracts.TaskDTO {
+		// 在锁内准备本次状态和事件快照。
 		task.Status = contracts.TaskPartialFailed
 		task.ErrorCode = code
 		task.ErrorMessage = message
 		task.Message = message
 		task.FinishedAt = nowUTC()
+		// 写时复制，锁外读取的旧快照保持不变。
+		task.Metadata = maps.Clone(task.Metadata)
 		if task.Metadata == nil {
 			task.Metadata = map[string]any{}
 		}
 		for k, v := range patch {
-			task.Metadata[k] = v
+			task.Metadata[k] = cloneValue(v)
 		}
 		return task
 	})
@@ -167,6 +238,7 @@ func (m *Manager) PartialFail(taskID, code, message string, patch map[string]any
 // Fail marks a task as failed with an error code, error message, and finish timestamp.
 func (m *Manager) Fail(taskID, code, message string) contracts.TaskDTO {
 	return m.update(taskID, func(task contracts.TaskDTO) contracts.TaskDTO {
+		// 在锁内准备本次状态和事件快照。
 		task.Status = contracts.TaskFailed
 		task.ErrorCode = code
 		task.ErrorMessage = message
@@ -191,41 +263,50 @@ func (m *Manager) Get(taskID string) (contracts.TaskDTO, bool) {
 	m.mu.RLock()
 	task, ok := m.tasks[taskID]
 	m.mu.RUnlock()
-	return task, ok
+	return snapshot(task), ok
 }
 
-// ListRecentFinished returns terminal tasks with a non-empty FinishedAt, newest first.
+// indexFinishedLocked 在恢复、重新启动和完成任务时更新终态索引，调用方持有写锁。
+func (m *Manager) indexFinishedLocked(task contracts.TaskDTO) {
+	switch task.Status {
+	case contracts.TaskCompleted, contracts.TaskFailed, contracts.TaskPartialFailed, contracts.TaskCancelled:
+		if task.FinishedAt != "" {
+			m.sequence++
+			m.finishedOrder[task.TaskID] = m.sequence
+			m.recent = nil
+			return
+		}
+	}
+	if _, ok := m.finishedOrder[task.TaskID]; ok {
+		delete(m.finishedOrder, task.TaskID)
+		m.recent = nil
+	}
+}
+
+// ListRecentFinished 按完成时间及同秒内完成次序返回最近的独立快照。
 func (m *Manager) ListRecentFinished(limit int) []contracts.TaskDTO {
 	if limit <= 0 {
 		limit = 30
 	}
-	if limit > 100 {
-		limit = 100
-	}
-	m.mu.RLock()
-	out := make([]contracts.TaskDTO, 0, len(m.tasks))
-	for _, t := range m.tasks {
-		switch t.Status {
-		case contracts.TaskCompleted, contracts.TaskFailed, contracts.TaskPartialFailed, contracts.TaskCancelled:
-			if t.FinishedAt != "" {
-				out = append(out, t)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.recent == nil {
+		m.recent = make([]string, 0, len(m.finishedOrder))
+		for id := range m.finishedOrder {
+			m.recent = append(m.recent, id)
+		}
+		// 同秒完成时优先返回后收到的终态。
+		slices.SortFunc(m.recent, func(a, b string) int {
+			if c := cmp.Compare(m.tasks[b].FinishedAt, m.tasks[a].FinishedAt); c != 0 {
+				return c
 			}
-		default:
-		}
+			return cmp.Compare(m.finishedOrder[b], m.finishedOrder[a])
+		})
 	}
-	m.mu.RUnlock()
-
-	slices.SortFunc(out, func(a, b contracts.TaskDTO) int {
-		if a.FinishedAt > b.FinishedAt {
-			return -1
-		}
-		if a.FinishedAt < b.FinishedAt {
-			return 1
-		}
-		return 0
-	})
-	if len(out) > limit {
-		out = out[:limit]
+	count := min(limit, 100, len(m.recent))
+	out := make([]contracts.TaskDTO, 0, count)
+	for _, id := range m.recent[:count] {
+		out = append(out, snapshot(m.tasks[id]))
 	}
 	return out
 }
@@ -253,6 +334,8 @@ func (m *Manager) PurgeOldTasks(maxAge time.Duration) int {
 			contracts.TaskPartialFailed, contracts.TaskCancelled:
 			if t.FinishedAt != "" && t.FinishedAt < cutoff {
 				delete(m.tasks, id)
+				delete(m.finishedOrder, id)
+				m.recent = nil
 				removed++
 			}
 		}
@@ -301,6 +384,8 @@ func (m *Manager) enforceCap() int {
 	}
 	for i := 0; i < toRemove; i++ {
 		delete(m.tasks, terminal[i].id)
+		delete(m.finishedOrder, terminal[i].id)
+		m.recent = nil
 	}
 	return toRemove
 }
@@ -310,21 +395,26 @@ func (m *Manager) update(taskID string, mutate func(contracts.TaskDTO) contracts
 	task := m.tasks[taskID]
 	task = mutate(task)
 	m.tasks[taskID] = task
+	m.indexFinishedLocked(task)
+	m.publishLocked(task)
 	m.mu.Unlock()
-
-	m.publishTaskUpdated(task)
-	return task
+	return snapshot(task)
 }
 
-func (m *Manager) publishTaskUpdated(task contracts.TaskDTO) {
-	event := TaskEvent{Type: TaskEventTypeTaskUpdated, Task: task}
-
-	m.mu.RLock()
-	defer m.mu.RUnlock()
+// publishLocked 在同一写锁内按提交顺序发布。队列满时淘汰最旧事件，并通知订阅方补查。
+func (m *Manager) publishLocked(task contracts.TaskDTO) {
 	for _, ch := range m.subscribers {
+		event := TaskEvent{Type: TaskEventTypeTaskUpdated, Task: snapshot(task)}
 		select {
 		case ch <- event:
 		default:
+			select {
+			case <-ch:
+				event.Resync = true
+			default:
+			}
+			// 所有发送方由写锁串行化，此处至少有一个空位。
+			ch <- event
 		}
 	}
 }

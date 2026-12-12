@@ -412,13 +412,6 @@ func (a *App) runComicScanTask(ctx context.Context, taskID string, paths []contr
 	}
 	task := a.tasks.ProgressWithMetadata(taskID, 100, "Comic scan complete", metadata)
 	task = a.tasks.Complete(taskID, "Comic scan complete")
-	if task.Metadata == nil {
-		task.Metadata = metadata
-	} else {
-		for k, v := range metadata {
-			task.Metadata[k] = v
-		}
-	}
 	a.saveTaskSnapshot(ctx, task)
 }
 
@@ -507,13 +500,6 @@ func (a *App) runPhotoScanTask(ctx context.Context, taskID string, paths []contr
 	}
 	task := a.tasks.ProgressWithMetadata(taskID, 100, "Photo scan complete", metadata)
 	task = a.tasks.Complete(taskID, "Photo scan complete")
-	if task.Metadata == nil {
-		task.Metadata = metadata
-	} else {
-		for k, v := range metadata {
-			task.Metadata[k] = v
-		}
-	}
 	a.saveTaskSnapshot(ctx, task)
 }
 
