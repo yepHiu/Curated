@@ -214,7 +214,12 @@ func migrateTransaction(ctx context.Context, tx *sql.Tx, verifyFKOnNoop bool) er
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, string(statement)); err != nil {
+		if name == ownershipMigration {
+			err = migrateMovieOwnership(ctx, tx, string(statement))
+		} else {
+			_, err = tx.ExecContext(ctx, string(statement))
+		}
+		if err != nil {
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
 		if name == "0056_library_paths_initialization.sql" && len(applied) == 0 {
