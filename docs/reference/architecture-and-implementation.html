@@ -122,6 +122,14 @@
   </style>
 </head>
 <body>
+  <section id="movie-libraries">
+    <h2>2026-12-13 · 单服务多资料库重构（开发分支）</h2>
+    <a href="../plan/2026-12-13-library-architecture.svg"><img src="../plan/2026-12-13-library-architecture.svg" style="width:100%;max-width:1120px;height:auto" alt="实线为现有兼容库与数据库预演，虚线为后续多库策略" /></a>
+    <table><thead><tr><th>能力</th><th>已实现</th><th>仍待完成</th></tr></thead><tbody>
+      <tr><td>升级保护</td><td>SQLite 快照预演，事务内校验，旧版双进程回归</td><td>安装器与客户端升级、回退增量保护、远端 CI</td></tr>
+      <tr><td>资料库归属</td><td>0074 保留原 ID，目录及影片归入同一个兼容库</td><td>独立建库、授权与处理策略</td></tr>
+    </tbody></table>
+  </section>
   <section>
     <h2>Agent 多步执行与追问 · 2026-12-07</h2>
     <table><thead><tr><th>能力</th><th>当前实现</th></tr></thead><tbody>

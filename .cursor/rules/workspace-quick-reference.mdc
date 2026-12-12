@@ -37,9 +37,9 @@ Mac 正式包内置固定版本 libmpv、arm64 dylib 依赖闭包、对应源码
 
 默认 profile `%APPDATA%/Curated Native Playback Prototype`，与正式 Desktop 隔离；验收可设置绝对临时 `CURATED_NATIVE_PROFILE`。生产入口不变，不发布引擎或安装包。带引擎环境运行 `pnpm test:electron` 才执行真实 mpv 用例，否则明确跳过。启动与当前边界见 `docs/guide.md` 的 Windows native playback prototype 节及 `docs/plan/2026-10-05-windows-native-player-prototype.md`。
 
-## 合规化方案评审 — 2026-12-13
+## 多资料库重构 — 2026-12-13
 
-本仓库重新评估通用影视库与既有专用功能的分发边界。多库重构须保证老用户全部数据无损且成功升级（REQ-0068，P0，specified）。仅能回滚不算完成。单 Server 多 Library 提案待评审，尚未实施。当前提案与历史研究见 `docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md`。
+本仓库重新评估通用影视库与既有专用功能的分发边界。REQ-0068（P0）与 REQ-0069 已开始实施。0074 只建立兼容影片库。仅能回滚不算成功，老用户无损升级、完整需求验收和 CI 全通过前不得合并。计划见 `docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md`。
 
 ## 多分片影片与 FC2 展示需求 — 2026-10-04
 

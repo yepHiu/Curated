@@ -445,6 +445,16 @@ pnpm dev:electron
 
 ---
 
+<a id="library-upgrade"></a>
+
+## Logical library upgrade (development branch)
+
+This branch adds one compatibility library for all existing movie folders. You do not need to move media, rescan or recreate your collection. Creating additional libraries is still in development. Use isolated test data until upgrade validation is complete. [Architecture and acceptance plan](plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md#architecture-plan).
+
+When an existing database needs migration, Server estimates snapshot space on the same volume and rehearses the upgrade on a copy. It keeps the pre-upgrade SQLite snapshot in `curated-before-upgrade-*/database.sqlite` beside the database. Allow additional room for temporary files. The snapshot contains private library data. Protect it as carefully as the original. It does not include external media, subtitles, configuration, Server identity or Desktop profiles. Keep a separate backup of those files and a verified `.curated-backup` package. The raw SQLite snapshot cannot be imported through the package restore screen.
+
+If a preflight fails, check the selected data root, available space and version history. Stop Server before any recovery, preserve the original database and its WAL files as a set, and retry after resolving the failure. Do not overwrite a newer database with the retained snapshot. This would discard edits made after the upgrade. Recovery after application startup failure still requires separate validation.
+
 ## 3. Backup, restore, and path migration
 
 In Web API mode on the Server machine, open Settings → Maintenance & backup. The page starts with backup, followed by library health checks and manual rescanning. Enter a destination folder and choose **Back up now**: Curated generates a timestamped filename, creates the package, checks it automatically and shows the saved file path. After successful creation, the directory is remembered as `backupDirectory`. Desktop offers its native folder picker; browsers can paste a different full Server-local path. Without a saved preference, Server supplies a default: Windows release `%LOCALAPPDATA%\Curated\backups`, macOS release `~/Library/Application Support/Curated/backups`, Linux release `$XDG_DATA_HOME/curated/backups` (fallback `~/.local/share/curated/backups`). `CURATED_DATA_DIR` redirects the release default to `<data-root>/backups`; development uses the absolute `backend/runtime/backups` path. Existing custom preferences win. Reading settings does not create a directory or persist the default; creating the first backup creates the directory. Clearing the stored `backupDirectory` restores default resolution.

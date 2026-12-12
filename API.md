@@ -1845,6 +1845,8 @@ Body 示例：
 
 ### 4.11 Library Paths / Storage
 
+分支兼容字段 `libraryId` 表示影片逻辑库归属，当前 SQLite 返回 `legacy-movies`。`GET /api/settings` 中的 `libraryPaths[]`、影片目录创建及改名结果、影片列表与详情、`scan.library` 运行时任务 metadata 均可包含该字段。旧服务端可能省略。目录 `id`、影片 `id` 和分片 `fileId` 沿用旧语义。当前没有新增请求参数、选库及授权接口。
+
 #### `POST /api/library/paths`
 
 用途：添加库根路径，并尽量启动首次扫描。

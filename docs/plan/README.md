@@ -32,7 +32,7 @@
 
 ## 通用影视库与合规化（2026-12-13）
 
-[单服务多资料库与合规化](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#general-library-proposal) 为 `proposed`。[老用户无损升级并成功迁移](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#legacy-migration-p0) 已登记为 REQ-0068（P0，`specified`），贯穿重构与发布验收。单 Server 多库和按库配置整理规则仍待评审，尚未实施。
+[单服务多库重构计划](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#architecture-plan) · [架构图](2026-12-13-library-architecture.svg) · [P0 无损迁移](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#legacy-migration-p0)。REQ-0068 / REQ-0069 为 `in_progress`。分支已建立兼容库、迁移预演和回归用例。多库配置、完整迁移验收及远端 CI 尚未完成，禁止合并。
 
 ## 多分片影片与 FC2 独立展示（2026-10-04）
 
