@@ -304,13 +304,45 @@ func normalizeHomepageMovieIDsExcluding(
 	return out
 }
 
+// dailyMoviePool 小库全部参与，大库保留最新八千部并按 UTC 日期轮换两千部旧藏。
+// 对静态库，一个周期覆盖所有旧片。最后一组不足时与前一组重叠，保持每天相同的候选预算。
+func (a *App) dailyMoviePool(ctx context.Context, dateUTC string) ([]contracts.MovieListItemDTO, error) {
+	const recent = 8000
+	const rotating = 2000
+	first, err := a.store.ListMovies(ctx, contracts.ListMoviesRequest{Mode: "library", Limit: recent})
+	if err != nil || first.Total <= recent {
+		return first.Items, err
+	}
+	day, err := time.Parse("2006-01-02", dateUTC)
+	if err != nil {
+		return nil, err
+	}
+	offset := dailyArchiveOffset(first.Total-recent, rotating, day.Unix()/86400)
+	older, err := a.store.ListMovies(ctx, contracts.ListMoviesRequest{Mode: "library", Limit: rotating, Offset: recent + offset})
+	if err != nil {
+		return nil, err
+	}
+	if first.OrderRevision != older.OrderRevision {
+		// 扫描并发改变成员时用单次读取，避免重复候选影响排名。
+		fresh, err := a.store.ListMovies(ctx, contracts.ListMoviesRequest{Mode: "library", Limit: recent + rotating})
+		return fresh.Items, err
+	}
+	return append(first.Items, older.Items...), nil
+}
+
+// dailyArchiveOffset 返回旧藏中的窗口起点，负日期也保持非负下标。
+func dailyArchiveOffset(count, size int, day int64) int {
+	if count <= size {
+		return 0
+	}
+	windows := int64((count + size - 1) / size)
+	index := (day%windows + windows) % windows
+	return min(int(index)*size, count-size)
+}
+
 // generateHomepageDailyRecommendations 从普通影片范围生成首页推荐。
 func (a *App) generateHomepageDailyRecommendations(ctx context.Context, dateUTC string) (contracts.HomepageDailyRecommendationsDTO, error) {
-	page, err := a.store.ListMovies(ctx, contracts.ListMoviesRequest{
-		Mode:   "library",
-		Limit:  10000,
-		Offset: 0,
-	})
+	pool, err := a.dailyMoviePool(ctx, dateUTC)
 	if err != nil {
 		return contracts.HomepageDailyRecommendationsDTO{}, err
 	}
@@ -338,7 +370,7 @@ func (a *App) generateHomepageDailyRecommendations(ctx context.Context, dateUTC 
 		return contracts.HomepageDailyRecommendationsDTO{}, err
 	}
 
-	allCandidates := rankHomepageDailyCandidates(page.Items, dateUTC, exposurePenaltyByMovieID, recommendationStates, feedbackPolicy)
+	allCandidates := rankHomepageDailyCandidates(pool, dateUTC, exposurePenaltyByMovieID, recommendationStates, feedbackPolicy)
 	selected := make(map[string]struct{})
 	selectionState := homepageDailySelectionState{
 		actorCounts:  make(map[string]int),
@@ -399,11 +431,7 @@ func (a *App) generateHomepageDailyRecommendationIDsForPreservedHero(
 	preservedHeroMovieIDs []string,
 	excludedRecommendationMovieIDs []string,
 ) ([]string, []contracts.HomepageRecommendationItemDTO, error) {
-	page, err := a.store.ListMovies(ctx, contracts.ListMoviesRequest{
-		Mode:   "library",
-		Limit:  10000,
-		Offset: 0,
-	})
+	pool, err := a.dailyMoviePool(ctx, dateUTC)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -432,7 +460,7 @@ func (a *App) generateHomepageDailyRecommendationIDsForPreservedHero(
 	}
 
 	allCandidates := rankHomepageDailyCandidates(
-		page.Items,
+		pool,
 		dateUTC,
 		exposurePenaltyByMovieID,
 		relaxHomepageDailyRecommendationCooling(recommendationStates),

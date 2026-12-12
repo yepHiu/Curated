@@ -12,7 +12,7 @@ import (
 )
 
 // newHomepageBenchmarkApp 只在临时库造数，按入库时间递增，每部影片属于一个题材。
-func newHomepageBenchmarkApp(b *testing.B, movies, topics int) *App {
+func newHomepageBenchmarkApp(b testing.TB, movies, topics int) *App {
 	b.Helper()
 	path := filepath.Join(b.TempDir(), "home.db")
 	store, err := storage.NewSQLiteStore(path)

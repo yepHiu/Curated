@@ -679,3 +679,51 @@ func TestGenerateHomepageDailyRecommendationsFallsBackToShorterRecentWindow(t *t
 		}
 	}
 }
+
+// TestHomepageArchiveCycle 验证整组、不足一组和尾页都能覆盖最老影片，且每天预算有界。
+func TestHomepageArchiveCycle(t *testing.T) {
+	for _, count := range []int{1, 2000, 2001, 7801, 20000} {
+		seen := make([]bool, count)
+		for day := 0; day < (count+1999)/2000; day++ {
+			offset := dailyArchiveOffset(count, 2000, int64(day))
+			if offset < 0 || offset+min(count, 2000) > count {
+				t.Fatal(count, offset)
+			}
+			for i := offset; i < min(count, offset+2000); i++ {
+				seen[i] = true
+			}
+		}
+		for i, ok := range seen {
+			if !ok {
+				t.Fatal("missed", i, count)
+			}
+		}
+	}
+}
+
+// TestHomepageLargePoolRotation 验证候选上限、相邻日期的覆盖和日内稳定性。
+func TestHomepageLargePoolRotation(t *testing.T) {
+	a := newHomepageBenchmarkApp(t, 10001, 3)
+	union := make(map[string]bool)
+	for _, day := range []string{"2026-12-12", "2026-12-13"} {
+		rows, err := a.dailyMoviePool(t.Context(), day)
+		if err != nil || len(rows) != 10000 {
+			t.Fatal(len(rows), err)
+		}
+		seen := make(map[string]bool)
+		for _, movie := range rows {
+			if seen[movie.ID] {
+				t.Fatal("duplicate", movie.ID)
+			}
+			seen[movie.ID] = true
+			union[movie.ID] = true
+		}
+		again, err := a.dailyMoviePool(t.Context(), day)
+		if err != nil || !reflect.DeepEqual(rows, again) {
+			t.Fatal("unstable", day, err)
+		}
+	}
+	if len(union) != 10001 || !union["m000001"] {
+		t.Fatal("missing oldest", len(union))
+	}
+}
