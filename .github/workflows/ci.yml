@@ -162,6 +162,16 @@ jobs:
       - name: Run go vet
         run: go vet ./...
 
+      - name: Verify builds without specialist metadata providers
+        shell: bash
+        run: |
+          go list -tags no_scraper -deps ./cmd/curated > "$RUNNER_TEMP/no-scraper-deps.txt"
+          if grep -E '^(github.com/metatube-community/|curated-backend/internal/scraper/(metatube|fc2)(/|$))' "$RUNNER_TEMP/no-scraper-deps.txt"; then
+            echo "::error::The no_scraper Server imports specialist metadata providers"
+            exit 1
+          fi
+          go test -tags no_scraper ./internal/app -run 'TestNoScraperBuild|TestIntegration_RunScan'
+
   runtime-e2e:
     name: Runtime browser e2e
     runs-on: ubuntu-latest
@@ -223,6 +233,12 @@ jobs:
           go build -o "$RUNNER_TEMP/current-server" ./cmd/curated
           go -C ../.workspace/legacy-server/backend build -o "$RUNNER_TEMP/old-server" ./cmd/curated
           python3 ../scripts/build/check-library-upgrade.py "$RUNNER_TEMP/old-server" "$RUNNER_TEMP/current-server" --browser
+
+      - name: Check the same upgrade and local catalog without scraper adapters
+        working-directory: backend
+        run: |
+          go build -tags no_scraper -o "$RUNNER_TEMP/no-scraper-server" ./cmd/curated
+          python3 ../scripts/build/check-library-upgrade.py "$RUNNER_TEMP/old-server" "$RUNNER_TEMP/no-scraper-server" --browser
 
       - name: Upload Playwright diagnostics
         if: failure()
