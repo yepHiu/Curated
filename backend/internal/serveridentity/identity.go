@@ -10,10 +10,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// LoadOrCreate is called while holding the database runtime lock. The identity
-// is deliberately outside the database backup: restoring a library into a new
-// installation must not clone the original server's discovery identity.
-func LoadOrCreate(databasePath string) (string, error) {
+// Existing validates an installation identity before any migration writes.
+// Servers predating this file acquire one only after migration succeeds.
+func Existing(databasePath string) (string, error) {
 	path := databasePath + ".server-id"
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -26,6 +25,17 @@ func LoadOrCreate(databasePath string) (string, error) {
 	if !os.IsNotExist(err) {
 		return "", fmt.Errorf("read server identity: %w", err)
 	}
+	return "", nil
+}
+
+// LoadOrCreate is called while holding the database runtime lock. The identity
+// is deliberately outside the database backup: restoring a library into a new
+// installation must not clone the original server's discovery identity.
+func LoadOrCreate(databasePath string) (string, error) {
+	if id, err := Existing(databasePath); err != nil || id != "" {
+		return id, err
+	}
+	path := databasePath + ".server-id"
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return "", err
 	}

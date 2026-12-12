@@ -147,6 +147,23 @@ def exercise(old, new, root):
     before, original = catalog(db), resources()
     old_package = root / 'legacy.curated-backup'
     maintenance('backup-create', old_package)
+    def refuse_start(path, expected):
+        result = subprocess.run([new, '-config', path, '-mode', 'http'], cwd=root,
+                                env=dict(os.environ, CURATED_DATA_DIR=str(root)),
+                                capture_output=True, timeout=10)
+        require(result.returncode != 0 and expected in result.stdout + result.stderr,
+                f'Expected startup to refuse {expected!r}')
+
+    refuse_start(root / 'missing.json', b'load config')
+    db.rename(db.with_suffix('.offline'))
+    refuse_start(config, b'database missing')
+    require(not db.exists(), 'Created an empty replacement database')
+    db.with_suffix('.offline').rename(db)
+    saved_identity = identity.read_bytes()
+    identity.write_text('damaged')
+    refuse_start(config, b'invalid server identity')
+    identity.write_bytes(saved_identity)
+    require(catalog(db) == before, 'Failed startup modified old data')
     disk, disconnected = files[1].parent, root / 'disconnected'
     disk.rename(disconnected)
     with server(new, root, origin):

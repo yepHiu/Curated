@@ -185,6 +185,12 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 		return nil, fmt.Errorf("check database source: %w", err)
 	}
 
+	cfg.ServerID, err = serveridentity.Existing(cfg.DatabasePath)
+	if err != nil {
+		_ = dataLock.Release()
+		_ = logger.Sync()
+		return nil, fmt.Errorf("validate server identity: %w", err)
+	}
 	startupFields := []zap.Field{
 		zap.String("version", version.ProductVersion()),
 		zap.String("buildStamp", version.Stamp()),
@@ -223,7 +229,9 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 		_ = logger.Sync()
 		return nil, fmt.Errorf("run sqlite migrations: %w", err)
 	}
-	cfg.ServerID, err = serveridentity.LoadOrCreate(cfg.DatabasePath)
+	if cfg.ServerID == "" {
+		cfg.ServerID, err = serveridentity.LoadOrCreate(cfg.DatabasePath)
+	}
 	if err != nil {
 		_ = store.Close()
 		_ = dataLock.Release()
