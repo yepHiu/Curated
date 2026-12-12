@@ -167,6 +167,9 @@ func (s *SQLiteStore) Migrate(ctx context.Context) error {
 // foreign_key_check scan when no new migrations were applied (runtime keeps
 // PRAGMA foreign_keys = ON enforced on every connection).
 func (s *SQLiteStore) MigrateForStartup(ctx context.Context) error {
+	if err := s.rehearseUpgrade(ctx); err != nil {
+		return fmt.Errorf("preflight database upgrade: %w", err)
+	}
 	return s.migrate(ctx, false)
 }
 

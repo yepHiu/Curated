@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -47,7 +48,7 @@ func TestMigrationBatchRollbackAndRetry(t *testing.T) {
 	store := legacyStore(t, "0071")
 	// Conflict in 0073, after 0072 would previously have committed.
 	execFixture(t, store, `CREATE TABLE movie_list_revision(original TEXT); INSERT INTO movie_list_revision VALUES ('preserve')`)
-	if err := store.MigrateForStartup(ctx); err == nil {
+	if err := store.Migrate(ctx); err == nil {
 		t.Fatal("expected DDL failure")
 	}
 	var count int
@@ -67,5 +68,64 @@ func TestMigrationBatchRollbackAndRetry(t *testing.T) {
 	}
 	if err := store.db.QueryRow(`SELECT original FROM preserved_data`).Scan(&value); err != nil || value != "preserve" {
 		t.Fatalf("original data after retry: %q %v", value, err)
+	}
+}
+
+func TestStartupRehearsalRetainsOldWALDataAndSkipsNoop(t *testing.T) {
+	ctx := context.Background()
+	store := legacyStore(t, "0071")
+	var dbPath string
+	if err := store.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&dbPath); err != nil {
+		t.Fatal(err)
+	}
+	snapshots := func() []string {
+		t.Helper()
+		matches, err := filepath.Glob(filepath.Join(filepath.Dir(dbPath), "curated-before-upgrade-*", "database.sqlite"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return matches
+	}
+	execFixture(t, store, `PRAGMA wal_autocheckpoint=0; CREATE TABLE movie_list_revision(user_text TEXT); INSERT INTO movie_list_revision VALUES('before')`)
+	if err := store.MigrateForStartup(ctx); err == nil || !strings.Contains(err.Error(), "rehearsal") {
+		t.Fatalf("expected failed rehearsal: %v", err)
+	}
+	if len(snapshots()) != 0 {
+		t.Fatal("failed rehearsal left temporary copy")
+	}
+	execFixture(t, store, `ALTER TABLE movie_list_revision RENAME TO preserved; UPDATE preserved SET user_text='committed-in-wal'`)
+	if err := store.MigrateForStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MigrateForStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	copies := snapshots()
+	if len(copies) != 1 {
+		t.Fatalf("snapshots = %v", copies)
+	}
+	snapshot, err := NewSQLiteStore(copies[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshot.Close()
+	var text string
+	if err := snapshot.db.QueryRow(`SELECT user_text FROM preserved`).Scan(&text); err != nil || text != "committed-in-wal" {
+		t.Fatalf("snapshot lost WAL data: %q %v", text, err)
+	}
+	names, err := snapshot.AppliedMigrations(ctx)
+	if err != nil || names[len(names)-1] != "0071_mcp_snapshots.sql" {
+		t.Fatalf("snapshot history: %v %v", names, err)
+	}
+	if _, err := snapshot.CheckIntegrity(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStartupRefusesUnknownHistory(t *testing.T) {
+	store := legacyStore(t, "0071")
+	execFixture(t, store, `INSERT INTO schema_migrations(name) VALUES ('9999_future.sql')`)
+	if err := store.MigrateForStartup(context.Background()); err == nil || !strings.Contains(err.Error(), "history") {
+		t.Fatalf("unexpected migration result: %v", err)
 	}
 }
