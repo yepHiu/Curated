@@ -111,3 +111,54 @@ func TestCachedLegacyStreamRejectsLocalReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLocalFileIdentityUpgradeAndMoves(t *testing.T) {
+	ctx := context.Background()
+	s := legacyStore(t, "0075")
+	root := t.TempDir()
+	execFixture(t, s, `INSERT INTO local_movie_libraries(id,name,profile) VALUES('L','Films','filename')`)
+	execFixture(t, s, `INSERT INTO local_movie_roots VALUES('L',?)`, root)
+	execFixture(t, s, `INSERT INTO local_movies(id,library_id,root,relative_path,title,year,user_title,position_sec) VALUES('old','L',?,'a.mp4','a',0,'Holiday',33)`, root)
+	if err := s.MigrateForStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	lib := contracts.LocalLibrary{ID: "L", Revision: 1}
+	entry := func(name, key string) LocalIndexEntry {
+		return LocalIndexEntry{Root: root, RelativePath: name + ".mp4", Title: name, FileKey: key}
+	}
+	scan := func(entries ...LocalIndexEntry) {
+		t.Helper()
+		if err := s.IndexLocalMovies(ctx, lib, entries); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(path string, n int) {
+		t.Helper()
+		_, rel, err := s.LocalMediaPath(ctx, "L", "old")
+		if err != nil || rel != path+".mp4" {
+			t.Fatal(rel, err)
+		}
+		m, err := s.LocalMovie(ctx, "L", "old")
+		if err != nil || m.Title != "Holiday" || m.Position != 33 {
+			t.Fatal(m, err)
+		}
+		if _, total, err := s.LocalMovies(ctx, "L", "", 20, 0); err != nil || total != n {
+			t.Fatal(total, err)
+		}
+	}
+	check("a", 1)
+	scan(entry("a", "first"), entry("b", "second"))
+	scan(entry("a", "second"), entry("b", "first"))
+	check("b", 2)
+	scan(entry("b", "third"), entry("c", "first"))
+	check("c", 3)
+	// An occupied destination rolls back the entire batch, including temporary paths.
+	if err := s.IndexLocalMovies(ctx, lib, []LocalIndexEntry{entry("a", "first")}); !errors.Is(err, ErrLibraryConflict) {
+		t.Fatal(err)
+	}
+	check("c", 3)
+	scan(entry("d", "first"), entry("e", "first"))
+	check("c", 5)
+	scan(entry("f", "first"))
+	check("c", 6)
+}

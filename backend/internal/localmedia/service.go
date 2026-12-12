@@ -159,7 +159,8 @@ func (s *Service) scan(lib contracts.LocalLibrary) error {
 					year, _ = strconv.Atoi(match[2])
 				}
 			}
-			entries = append(entries, storage.LocalIndexEntry{Root: path, RelativePath: filepath.FromSlash(rel), Title: name, Year: year})
+			local := filepath.FromSlash(rel)
+			entries = append(entries, storage.LocalIndexEntry{Root: path, RelativePath: local, Title: name, Year: year, FileKey: fileIdentity(root, local, info)})
 			return nil
 		})
 		root.Close()

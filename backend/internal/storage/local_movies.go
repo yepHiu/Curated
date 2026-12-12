@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 
@@ -10,8 +11,8 @@ import (
 )
 
 type LocalIndexEntry struct {
-	Root, RelativePath, Title string
-	Year                      int
+	Root, RelativePath, Title, FileKey string
+	Year                               int
 }
 
 // Discard results collected against stale settings. A rescan never prunes
@@ -29,6 +30,76 @@ func (s *SQLiteStore) IndexLocalMovies(ctx context.Context, library contracts.Lo
 	if revision != library.Revision {
 		return ErrLibraryConflict
 	}
+	if err := reconcileLocalFiles(ctx, tx, library.ID, entries); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+type localPath struct{ root, rel string }
+type localBinding struct {
+	id, key string
+	path    localPath
+}
+
+// Work from both complete snapshots. A matching name, year, or external ID
+// never joins two videos. Ambiguous hard links and offline rows stay separate.
+func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, entries []LocalIndexEntry) error {
+	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.root,m.relative_path,COALESCE(f.file_key,'')
+ FROM local_movies m LEFT JOIN local_file_identity f ON f.movie_id=m.id WHERE m.library_id=?`, library)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	previous := map[localPath]localBinding{}
+	unique := map[string]localBinding{}
+	for rows.Next() {
+		var old localBinding
+		if err := rows.Scan(&old.id, &old.path.root, &old.path.rel, &old.key); err != nil {
+			return err
+		}
+		previous[old.path] = old
+		if _, exists := unique[old.key]; exists {
+			unique[old.key] = localBinding{}
+		} else {
+			unique[old.key] = old
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	frequency := map[string]int{}
+	for _, e := range entries {
+		frequency[e.FileKey]++
+	}
+	// Reserve all moves first. Temporary names are database-only, never
+	// committed, and allow filename swaps without depending on walk order.
+	moves := map[localPath]localBinding{}
+	for _, e := range entries {
+		old := unique[e.FileKey]
+		path := localPath{e.Root, e.RelativePath}
+		if e.FileKey == "" || old.id == "" || frequency[e.FileKey] != 1 || old.path == path {
+			continue
+		}
+		moves[path] = old
+		delete(previous, old.path)
+		if _, err := tx.ExecContext(ctx, `UPDATE local_movies SET relative_path=? WHERE id=? AND library_id=?`, uuid.NewString(), old.id, library); err != nil {
+			return err
+		}
+	}
+	for path, old := range moves {
+		// Preserve an offline record if its path is now occupied by a move.
+		if _, occupied := previous[path]; occupied {
+			return ErrLibraryConflict
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE local_movies SET root=?,relative_path=? WHERE id=? AND library_id=?`, path.root, path.rel, old.id, library); err != nil {
+			return err
+		}
+		previous[path] = old
+	}
 	stmt, err := tx.PrepareContext(ctx, `INSERT INTO local_movies(id,library_id,root,relative_path,title,year) VALUES(?,?,?,?,?,?)
  ON CONFLICT(library_id,root,relative_path) DO UPDATE SET title=excluded.title,year=excluded.year
  WHERE local_movies.title<>excluded.title OR local_movies.year<>excluded.year`)
@@ -40,11 +111,26 @@ func (s *SQLiteStore) IndexLocalMovies(ctx context.Context, library contracts.Lo
 		if !filepath.IsLocal(e.RelativePath) || !contracts.IsSupportedVideoExtension(filepath.Ext(e.RelativePath)) {
 			return ErrLibraryInvalid
 		}
-		if _, err = stmt.ExecContext(ctx, uuid.NewString(), library.ID, e.Root, e.RelativePath, e.Title, e.Year); err != nil {
+		binding := previous[localPath{e.Root, e.RelativePath}]
+		if binding.id == "" {
+			binding.id = uuid.NewString()
+		}
+		if _, err := stmt.ExecContext(ctx, binding.id, library, e.Root, e.RelativePath, e.Title, e.Year); err != nil {
+			return err
+		}
+		if binding.key == e.FileKey {
+			continue
+		}
+		if e.FileKey == "" {
+			_, err = tx.ExecContext(ctx, `DELETE FROM local_file_identity WHERE movie_id=?`, binding.id)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO local_file_identity(movie_id,file_key) VALUES(?,?) ON CONFLICT(movie_id) DO UPDATE SET file_key=excluded.file_key`, binding.id, e.FileKey)
+		}
+		if err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 const localMovieFields = `id,library_id,COALESCE(NULLIF(user_title,''),title),year,favorite,rating,position_sec,duration_sec`

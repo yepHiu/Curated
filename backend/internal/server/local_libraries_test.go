@@ -157,7 +157,18 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 	if err != nil || string(data) != "one media" {
 		t.Fatal(err)
 	}
-	if err := os.Rename(filepath.Join(rootA, film), filepath.Join(rootA, "unavailable")); err != nil {
+	moved := filepath.Join(extra, "Holiday (2022).mp4")
+	if err := os.Rename(filepath.Join(rootA, film), moved); err != nil {
+		t.Fatal(err)
+	}
+	scan(a)
+	if item := get(a); item.ID != x.ID || item.Year != 2022 || item.Position != 42 || item.Duration != 300 || item.Title != "Same edit" || !item.Favorite || item.Rating != 4.5 {
+		t.Fatal(item)
+	}
+	if data := request("GET", path+"/stream", nil, 206); string(data) != "one" {
+		t.Fatal(string(data))
+	}
+	if err := os.Rename(moved, filepath.Join(rootA, "unavailable")); err != nil {
 		t.Fatal(err)
 	}
 	scan(a)
@@ -165,7 +176,7 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 		t.Fatal("offline progress lost")
 	}
 	request("GET", path+"/stream", nil, 404)
-	if os.Symlink(filepath.Join(rootB, film), filepath.Join(rootA, film)) == nil {
+	if os.Symlink(filepath.Join(rootB, film), moved) == nil {
 		request("GET", path+"/stream", nil, 404)
 	}
 }
