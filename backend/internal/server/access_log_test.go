@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 )
 
@@ -70,5 +71,27 @@ func TestWithAccessLog_TasksRecentIsDebug(t *testing.T) {
 	}
 	if entries[0].Level != zap.DebugLevel {
 		t.Fatalf("expected debug for /api/tasks/recent, got %v", entries[0].Level)
+	}
+}
+
+func TestPollAccessLogLevels(t *testing.T) {
+	for _, path := range []string{"/api/task-center/summary", "/api/subtitle-jobs", "/api/ai/tag-organizations", "/api/dev/performance"} {
+		for _, tc := range []struct {
+			method string
+			status int
+			level  zapcore.Level
+		}{
+			{http.MethodGet, http.StatusOK, zap.DebugLevel},
+			{http.MethodGet, http.StatusInternalServerError, zap.InfoLevel},
+			{http.MethodPost, http.StatusOK, zap.InfoLevel},
+		} {
+			core, logs := observer.New(zap.DebugLevel)
+			h := WithAccessLog(zap.New(core), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.status) }))
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(tc.method, path, nil))
+			entries := logs.All()
+			if len(entries) != 1 || entries[0].Level != tc.level {
+				t.Errorf("%s %s %d: want one %s entry, got %v", tc.method, path, tc.status, tc.level, entries)
+			}
+		}
 	}
 }

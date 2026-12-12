@@ -25,15 +25,14 @@ func (s *statusRecorder) Flush() {
 }
 
 // accessLogQuiet returns true when the request should be logged at Debug (high-volume or noisy routes).
-func accessLogQuiet(r *http.Request) bool {
-	if r.Method == http.MethodGet && r.URL.Path == "/api/health" {
-		return true
-	}
-	if r.Method == http.MethodGet && r.URL.Path == "/api/tasks/recent" {
-		return true
-	}
-	if r.Method == http.MethodGet && r.URL.Path == "/api/events" {
-		return true
+func accessLogQuiet(r *http.Request, status int) bool {
+	if r.Method == http.MethodGet {
+		switch r.URL.Path {
+		case "/api/health", "/api/tasks/recent", "/api/events":
+			return true
+		case "/api/task-center/summary", "/api/subtitle-jobs", "/api/ai/tag-organizations", "/api/dev/performance":
+			return status >= 200 && status < 300
+		}
 	}
 	p := r.URL.Path
 	if strings.Contains(p, "/api/library/movies/") && strings.HasSuffix(p, "/stream") {
@@ -66,7 +65,7 @@ func WithAccessLog(logger *zap.Logger, next http.Handler) http.Handler {
 			zap.Int64("duration_ms", dur.Milliseconds()),
 			zap.String("remote", r.RemoteAddr),
 		}
-		if accessLogQuiet(r) {
+		if accessLogQuiet(r, sr.status) {
 			logger.Debug("http_access", fields...)
 		} else {
 			logger.Info("http_access", fields...)
