@@ -32,7 +32,7 @@ import (
 	"curated-backend/internal/localmedia"
 	"curated-backend/internal/movieimages"
 	"curated-backend/internal/proxyenv"
-	"curated-backend/internal/scraper/metatube"
+	"curated-backend/internal/scraper"
 	"curated-backend/internal/shellopen"
 	"curated-backend/internal/storage"
 	"curated-backend/internal/subtitles"
@@ -343,6 +343,7 @@ type Handler struct {
 	libraryPathStorageStatus       LibraryPathStorageStatusProvider
 	metadataScrapeCtl              MetadataScrapeSettings
 	providerHealthChecker          ProviderHealthChecker
+	metadataUnavailable            bool
 	proxyCtl                       ProxyController
 	backendLogCtl                  BackendLogSettingsController
 	playerSettingsCtl              PlayerSettingsController
@@ -408,6 +409,7 @@ type Deps struct {
 	LibraryPathStorageStatusProvider LibraryPathStorageStatusProvider
 	MetadataScrapeCtl                MetadataScrapeSettings
 	ProviderHealthChecker            ProviderHealthChecker
+	MetadataUnavailable              bool
 	ProxyCtl                         ProxyController
 	BackendLogCtl                    BackendLogSettingsController
 	PlayerSettingsCtl                PlayerSettingsController
@@ -491,6 +493,7 @@ func NewHandler(deps Deps) *Handler {
 		libraryPathStorageStatus:       deps.LibraryPathStorageStatusProvider,
 		metadataScrapeCtl:              deps.MetadataScrapeCtl,
 		providerHealthChecker:          deps.ProviderHealthChecker,
+		metadataUnavailable:            deps.MetadataUnavailable,
 		proxyCtl:                       deps.ProxyCtl,
 		backendLogCtl:                  deps.BackendLogCtl,
 		playerSettingsCtl:              deps.PlayerSettingsCtl,
@@ -557,7 +560,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/maintenance/backups/verify", localServerManagement(h.handleVerifyBackup))
 	mux.HandleFunc("POST /api/maintenance/backups/preflight", localServerManagement(h.handlePreflightBackupRestore))
 	mux.HandleFunc("POST /api/library/health/scan", localServerManagement(h.handleScanLibraryHealth))
-	mux.HandleFunc("POST /api/library/health/repairs", localServerManagement(h.handleStartLibraryHealthRepair))
+	mux.HandleFunc("POST /api/library/health/repairs", localServerManagement(h.withMetadata(h.handleStartLibraryHealthRepair)))
 	mux.HandleFunc("GET /api/library/health/repairs/{repairId}", localServerManagement(h.handleGetLibraryHealthRepair))
 	mux.HandleFunc("POST /api/library/health/actions", localServerManagement(h.handleStartLibraryHealthAction))
 	mux.HandleFunc("GET /api/library/topics", h.handleListTopics)
@@ -592,7 +595,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/library/actors", h.handleListActors)
 	mux.HandleFunc("GET /api/library/actors/profile", h.handleGetActorProfile)
 	mux.HandleFunc("GET /api/library/actors/{name}/asset/avatar", h.handleGetActorAvatarAsset)
-	mux.HandleFunc("POST /api/library/actors/scrape", h.handleScrapeActorProfile)
+	mux.HandleFunc("POST /api/library/actors/scrape", h.withMetadata(h.handleScrapeActorProfile))
 	mux.HandleFunc("PATCH /api/library/actors/tags", h.handlePatchActorUserTags)
 	mux.HandleFunc("PATCH /api/library/actors/external-links", h.handlePatchActorExternalLinks)
 	mux.HandleFunc("POST /api/library/actors/merge-preview", h.handlePreviewActorMerge)
@@ -620,11 +623,11 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/library/movies/{movieId}", h.handleGetMovie)
 	mux.HandleFunc("PATCH /api/library/movies/{movieId}", h.handlePatchMovie)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/restore", h.handleRestoreMovie)
-	mux.HandleFunc("POST /api/library/movies/{movieId}/scrape", h.handleRefreshMovieMetadata)
+	mux.HandleFunc("POST /api/library/movies/{movieId}/scrape", h.withMetadata(h.handleRefreshMovieMetadata))
 	mux.HandleFunc("POST /api/library/movies/{movieId}/clips", h.handleCreateMovieClip)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/frame", h.handleExtractMovieFrame)
 	mux.HandleFunc("DELETE /api/tasks/{taskId}/clip", h.handleCancelMovieClip)
-	mux.HandleFunc("POST /api/library/metadata-scrape", h.handleMetadataScrapeByPaths)
+	mux.HandleFunc("POST /api/library/metadata-scrape", h.withMetadata(h.handleMetadataScrapeByPaths))
 	mux.HandleFunc("DELETE /api/library/movies/{movieId}", h.handleDeleteMovie)
 	mux.HandleFunc("GET /api/settings", h.handleGetSettings)
 	mux.HandleFunc("PATCH /api/settings", localServerManagement(h.handlePatchSettings))
@@ -705,10 +708,10 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/curated-frames/{id}", h.handleDeleteCuratedFrame)
 	mux.HandleFunc("POST /api/curated-frames/export", h.handlePostCuratedFramesExport)
 
-	mux.HandleFunc("POST /api/providers/ping", localServerManagement(h.handlePingProvider))
-	mux.HandleFunc("POST /api/providers/ping-all", localServerManagement(h.handlePingAllProviders))
+	mux.HandleFunc("POST /api/providers/ping", localServerManagement(h.withMetadata(h.handlePingProvider)))
+	mux.HandleFunc("POST /api/providers/ping-all", localServerManagement(h.withMetadata(h.handlePingAllProviders)))
 
-	mux.HandleFunc("POST /api/proxy/ping-javbus", localServerManagement(h.handleProxyPingJavbus))
+	mux.HandleFunc("POST /api/proxy/ping-javbus", localServerManagement(h.withMetadata(h.handleProxyPingJavbus)))
 	mux.HandleFunc("POST /api/proxy/ping-google", localServerManagement(h.handleProxyPingGoogle))
 
 	h.registerSubtitleRoutes(mux)
@@ -3983,6 +3986,17 @@ func writeAppErrorWithDetails(w http.ResponseWriter, status int, code string, me
 	})
 }
 
+// Keep old read APIs available without consuming jobs, testing a provider URL
+// or accepting refresh work that this build cannot execute.
+func (h *Handler) withMetadata(next http.HandlerFunc) http.HandlerFunc {
+	if !h.metadataUnavailable {
+		return next
+	}
+	return func(w http.ResponseWriter, _ *http.Request) {
+		writeAppError(w, http.StatusNotImplemented, contracts.ErrorCodeProviderNotFound, "metadata providers are not included in this build")
+	}
+}
+
 func (h *Handler) handlePingProvider(w http.ResponseWriter, r *http.Request) {
 	var req contracts.PingProviderRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -4067,7 +4081,9 @@ func (h *Handler) enrichProviderHealthRuntime(dto *contracts.ProviderHealthDTO) 
 	if dto == nil {
 		return
 	}
-	checker, ok := h.providerHealthChecker.(*metatube.Service)
+	checker, ok := h.providerHealthChecker.(interface {
+		ProviderRuntimeHealth(string) scraper.ProviderRuntimeHealth
+	})
 	if !ok {
 		return
 	}

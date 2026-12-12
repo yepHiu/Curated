@@ -6,7 +6,6 @@ import (
 
 	"curated-backend/internal/config"
 	"curated-backend/internal/scraper"
-	"curated-backend/internal/scraper/metatube"
 )
 
 // MetadataMovieProvider returns the persisted single-provider name for settings UI (not chain[0]).
@@ -63,7 +62,7 @@ func (a *App) MetadataMovieStrategy() string {
 func (a *App) movieScrapeOptionsForRun() scraper.MovieScrapeOptions {
 	a.metadataMovieMu.RLock()
 	defer a.metadataMovieMu.RUnlock()
-	if ms, ok := a.scraper.(*metatube.Service); ok {
+	if ms, ok := a.scraper.(interface{ PreferredMovieProviderChain(string) []string }); ok {
 		switch strings.TrimSpace(strings.ToLower(a.cfg.MetadataMovieStrategy)) {
 		case "auto-cn-friendly":
 			return scraper.MovieScrapeOptions{ProviderChain: ms.PreferredMovieProviderChain("auto-cn-friendly"), Automatic: true}
@@ -214,11 +213,10 @@ func (a *App) SetMetadataMovieStrategy(strategy string) error {
 	return nil
 }
 
-// ListMetadataMovieProviders returns registered Metatube movie provider names (sorted), or nil if scraper is not Metatube.
+// ListMetadataMovieProviders reports only providers present in this build.
 func (a *App) ListMetadataMovieProviders() []string {
-	ms, ok := a.scraper.(*metatube.Service)
-	if !ok {
-		return nil
+	if a.scraper == nil {
+		return []string{}
 	}
-	return ms.ListMovieProviderNames()
+	return a.scraper.ListProviders()
 }

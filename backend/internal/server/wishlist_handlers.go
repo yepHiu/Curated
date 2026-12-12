@@ -287,14 +287,14 @@ func (h *Handler) handleWishlistAsset(w http.ResponseWriter, r *http.Request) {
 
 // registerWishlistRoutes 集中注册愿望单及有限权限的外部提交入口。
 func (h *Handler) registerWishlistRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST "+wishlistIntakePath, h.handleAddWishlist)
+	mux.HandleFunc("POST "+wishlistIntakePath, h.withMetadata(h.handleAddWishlist))
 	mux.HandleFunc("POST "+wishlistStatusPath, h.handleWishlistStatus)
 	mux.HandleFunc("GET /api/wishlist/items", h.handleWishlistList)
 	mux.HandleFunc("GET /api/wishlist/items/{id}", h.handleWishlistItem)
 	mux.HandleFunc("GET /api/wishlist/items/{id}/playback", h.handleWishlistPlayback)
 	mux.HandleFunc("PATCH /api/wishlist/items/{id}", h.handleWishlistItem)
 	mux.HandleFunc("DELETE /api/wishlist/items/{id}", h.handleWishlistItem)
-	mux.HandleFunc("POST /api/wishlist/items/{id}/refresh", h.handleWishlistRefresh)
+	mux.HandleFunc("POST /api/wishlist/items/{id}/refresh", h.withMetadata(h.handleWishlistRefresh))
 	mux.HandleFunc("PUT /api/wishlist/items/{id}/library-links", h.handleWishlistLink)
 	mux.HandleFunc("GET /api/wishlist/items/{id}/assets/{assetId}", h.handleWishlistAsset)
 }

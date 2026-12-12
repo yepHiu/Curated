@@ -52,15 +52,7 @@ type Service struct {
 	movieInfo   func(providerid.ProviderID, bool) (*model.MovieInfo, error)
 }
 
-// ProviderRuntimeHealth tracks the outcome of recent provider health probes for cooldown decisions.
-type ProviderRuntimeHealth struct {
-	LastOKAt            string
-	LastFailAt          string
-	ConsecutiveFailures int
-	AvgLatencyMs        int64
-	CooldownUntil       string
-	ErrorCategory       string
-}
+type ProviderRuntimeHealth = scraper.ProviderRuntimeHealth
 
 // NewService initializes the metatube engine with an in-memory SQLite database and runs auto-migration.
 func NewService(logger *zap.Logger, requestTimeout time.Duration) (*Service, error) {

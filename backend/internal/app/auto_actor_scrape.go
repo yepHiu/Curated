@@ -24,7 +24,7 @@ func (a *App) autoActorSweepContext() context.Context {
 
 // StartAutoActorProfileScrapeLoop backfills missing actor profiles while the setting stays on.
 func (a *App) StartAutoActorProfileScrapeLoop(ctx context.Context) {
-	if a == nil {
+	if a == nil || a.scraper == nil {
 		return
 	}
 	go func() {
@@ -50,7 +50,7 @@ func (a *App) StartAutoActorProfileScrapeLoop(ctx context.Context) {
 }
 
 func (a *App) enqueueMissingLibraryActorProfileSweep(ctx context.Context) {
-	if a == nil || a.store == nil || !a.AutoActorProfileScrape() {
+	if a == nil || a.scraper == nil || a.store == nil || !a.AutoActorProfileScrape() {
 		return
 	}
 	if !a.autoActorProfileSweepMu.TryLock() {

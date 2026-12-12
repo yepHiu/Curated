@@ -80,3 +80,13 @@ type TitleHit struct {
 type TitleSearcher interface {
 	SearchTitles(ctx context.Context, keyword string, limit int) ([]TitleHit, error)
 }
+
+// ProviderRuntimeHealth tracks the outcome of recent provider health probes for cooldown decisions.
+type ProviderRuntimeHealth struct {
+	LastOKAt            string
+	LastFailAt          string
+	ConsecutiveFailures int
+	AvgLatencyMs        int64
+	CooldownUntil       string
+	ErrorCategory       string
+}

@@ -25,7 +25,6 @@ import (
 	"curated-backend/internal/proxyenv"
 	"curated-backend/internal/scanner"
 	"curated-backend/internal/scraper"
-	"curated-backend/internal/scraper/metatube"
 	"curated-backend/internal/server"
 	"curated-backend/internal/storage"
 	"curated-backend/internal/storagehealth"
@@ -176,7 +175,7 @@ type App struct {
 //   - librarySettingsPath：持久化库行为开关的 JSON 文件路径（如 config/library-config.cfg），
 //     供 SetOrganizeLibrary 原子写回；可为空字符串但此时 PATCH 整理库开关会失败。
 //
-// 若 Metatube 刮削服务初始化失败，返回 (nil, err)。
+// 默认构建初始化刮削服务，no_scraper 验证构建保留历史配置并暂停相关任务。
 func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *storage.SQLiteStore, librarySettingsPath string) (*App, error) {
 	normalizedProxy, err := config.NormalizeProxy(cfg.Proxy)
 	if err != nil {
@@ -184,11 +183,7 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 	}
 	cfg.Proxy = normalizedProxy
 	proxyenv.Sync(cfg.Proxy, logger)
-	if err := proxyenv.StartLegacyBridge(); err != nil {
-		return nil, err
-	}
-
-	scraperService, err := metatube.NewService(logger, time.Duration(cfg.Scraper.RequestTimeoutSeconds)*time.Second)
+	scraperService, err := newMetadataProvider(logger, time.Duration(cfg.Scraper.RequestTimeoutSeconds)*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +257,9 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 	app.appUpdate.SetTaskManager(app.tasks)
 
 	app.startSubtitles()
-	app.startWishlistWorker()
+	if app.scraper != nil {
+		app.startWishlistWorker()
+	}
 	// 无待恢复任务时不创建常驻整理 goroutine；首次显式请求再启动。
 	if jobs, err := store.ListTagOrganizations(ctx, true); err == nil && len(jobs) > 0 {
 		app.startTagOrganizationWorker()
@@ -334,6 +331,7 @@ func (a *App) HTTPHandler() http.Handler {
 			BackupDirectoryCtl:               a,
 			MetadataScrapeCtl:                a,
 			ProviderHealthChecker:            a.scraper,
+			MetadataUnavailable:              a.scraper == nil,
 			ProxyCtl:                         a,
 			BackendLogCtl:                    a,
 			PlayerSettingsCtl:                a,

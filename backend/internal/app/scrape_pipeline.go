@@ -21,6 +21,9 @@ import (
 
 // enqueueScrape runs runScrape in a goroutine bounded by scrapeSem (config scraper.maxConcurrent).
 func (a *App) enqueueScrape(parentCtx context.Context, output io.Writer, result contracts.ScanFileResultDTO, parentScanTaskID string) {
+	if a.scraper == nil {
+		return
+	}
 	a.scrapeWg.Add(1)
 	go func(r contracts.ScanFileResultDTO, parent string) {
 		defer a.scrapeWg.Done()
@@ -260,6 +263,9 @@ func (a *App) startAsyncMovieMetadataScrape(ctx context.Context, detail contract
 // StartMovieMetadataRefresh enqueues a single-movie rescrape (same pipeline as scan-triggered scrape).
 // It returns the scrape task immediately; work continues in a background goroutine.
 func (a *App) StartMovieMetadataRefresh(ctx context.Context, movieID string) (contracts.TaskDTO, error) {
+	if a.scraper == nil {
+		return contracts.TaskDTO{}, errors.New("metadata providers unavailable")
+	}
 	detail, err := a.store.GetMovieDetail(ctx, movieID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return contracts.TaskDTO{}, contracts.ErrScrapeMovieNotFound
@@ -379,7 +385,7 @@ func (a *App) enqueueActorProfileScrapeTask(task contracts.TaskDTO, actorName st
 }
 
 func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []string, trigger string, respectCooldown bool) {
-	if !a.AutoActorProfileScrape() {
+	if a.scraper == nil || !a.AutoActorProfileScrape() {
 		return
 	}
 	trigger = strings.TrimSpace(trigger)
@@ -427,6 +433,9 @@ func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []s
 
 // StartActorProfileScrape resolves aliases and enqueues Metatube lookup for the canonical actor.
 func (a *App) StartActorProfileScrape(ctx context.Context, actorName string) (contracts.TaskDTO, error) {
+	if a.scraper == nil {
+		return contracts.TaskDTO{}, errors.New("metadata providers unavailable")
+	}
 	actorName = strings.TrimSpace(actorName)
 	if actorName == "" {
 		return contracts.TaskDTO{}, fmt.Errorf("actor name is required")
@@ -469,6 +478,9 @@ func matchConfiguredLibraryPath(req string, configured []contracts.LibraryPathDT
 // StartMetadataRefreshForLibraryPaths queues metadata rescrape for all indexed movies under the given paths.
 // Each requested path must match a configured library root; non-matching paths are listed in invalidPaths.
 func (a *App) StartMetadataRefreshForLibraryPaths(ctx context.Context, requestedPaths []string) (contracts.MetadataRefreshQueuedDTO, error) {
+	if a.scraper == nil {
+		return contracts.MetadataRefreshQueuedDTO{}, errors.New("metadata providers unavailable")
+	}
 	out := contracts.MetadataRefreshQueuedDTO{}
 	if len(requestedPaths) == 0 {
 		return out, nil
