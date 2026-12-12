@@ -80,7 +80,8 @@ describe("backend events", () => {
     vi.stubGlobal("EventSource", FakeEventSource)
     const onTaskUpdated = vi.fn()
 
-    const subscription = subscribeBackendEvents({ onTaskUpdated })
+    const onResync = vi.fn()
+    const subscription = subscribeBackendEvents({ onTaskUpdated, onResync })
 
     const instance = FakeEventSource.instances[0]
     expect(instance.url).toMatch(/\/api\/events$/)
@@ -91,6 +92,10 @@ describe("backend events", () => {
 
     expect(onTaskUpdated).toHaveBeenCalledWith(task)
 
+    expect(onResync).not.toHaveBeenCalled()
+    instance.emit("task.updated", JSON.stringify({ type: "task.updated", task, resync: true }))
+    expect(onResync).toHaveBeenCalledOnce()
+    expect(onTaskUpdated).toHaveBeenCalledTimes(2)
     subscription.close()
     expect(instance.closed).toBe(true)
   })

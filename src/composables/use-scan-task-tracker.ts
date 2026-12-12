@@ -14,6 +14,7 @@ import {
 } from "@/lib/backend-events"
 import { useComicLibraryService } from "@/services/comic-library-service"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
+import { isUnchangedMovieScan } from "@/lib/movie-scan-changes"
 import { useLibraryService } from "@/services/library-service"
 
 function isFsnotifyLibraryScan(task: TaskDTO): boolean {
@@ -242,7 +243,7 @@ function handleTerminalTask(t: TaskDTO, dismissTaskId = t.taskId) {
         },
       )
     }
-    void libraryService.reloadMoviesFromApi()
+    if (!isUnchangedMovieScan(t)) void libraryService.reloadMoviesFromApi()
   } else if (t.type === "scan.comics" || t.type === "scan.photos") {
     const photo = t.type === "scan.photos"
     const msg = t.message ?? ""

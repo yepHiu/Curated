@@ -3,6 +3,7 @@ import { useI18n } from "vue-i18n"
 import { api } from "@/api/endpoints"
 import type { TaskDTO } from "@/api/types"
 import { pushAppToast, taskTerminalToastVariant } from "@/composables/use-app-toast"
+import { isUnchangedMovieScan } from "@/lib/movie-scan-changes"
 import { bumpMovieImageVersion } from "@/lib/image-version"
 import {
   subscribeBackendEvents,
@@ -13,6 +14,8 @@ import { useLibraryService } from "@/services/library-service"
 
 const USE_WEB = import.meta.env.VITE_USE_WEB_API === "true"
 const POLL_MS = 2000
+const HEALTHY_POLL_MS = 60_000
+const RECENT_LIMIT = 100
 const REDUNDANT_NO_CHANGE_SCAN_WINDOW_MS = 15_000
 
 /** 同标签页刷新后仍会去拉 recent tasks；持久化已弹过的 taskId，避免每次 F5 重复 toast */
@@ -140,7 +143,14 @@ export function useLibraryWatchToasts() {
   const { t } = useI18n()
   const libraryService = useLibraryService()
   const comicService = useComicLibraryService()
-  let timer: ReturnType<typeof setInterval> | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let reconnecting = false
+  let connected = false
+  let disposed = false
+  let polling = false
+  let catchUp = false
+  let gap = false
+  let lastRecentHead: string | undefined
   const seenToastIds = readSeenToastIds()
   const fsnotifyScanParents = new Set<string>()
   const bumpedAssetDownloadTaskIds = new Set<string>()
@@ -214,7 +224,7 @@ export function useLibraryWatchToasts() {
   }
 
   function shouldSuppressRedundantNoChangeScan(task: TaskDTO): boolean {
-    if (!fsnotifyScanNoChange(task)) return false
+    if (!isUnchangedMovieScan(task)) return false
     const key = scanPathsKey(task)
     const finishedMs = taskFinishedMs(task)
     if (!key || finishedMs <= 0) return false
@@ -226,15 +236,17 @@ export function useLibraryWatchToasts() {
     )
   }
 
-  function processTasks(tasks: TaskDTO[]) {
+  /** 合并扫描、刮削及资源更新，同一批次仅发出一次刷新请求。 */
+  function processTasks(tasks: TaskDTO[], invalidate = false) {
     for (const task of tasks) {
       if (isTerminalStatus(task.status) && isMovieFsnotifyScan(task)) {
         rememberChangedFsnotifyScan(task)
       }
     }
 
-    let needsMovieReload = false
-    let needsComicReload = false
+    const changedMovies = new Set<string>()
+    let needsMovieReload = invalidate
+    let needsComicReload = invalidate
     for (const task of tasks) {
       if (!isTerminalStatus(task.status) || !isMovieFsnotifyScan(task)) {
         continue
@@ -248,7 +260,7 @@ export function useLibraryWatchToasts() {
         continue
       }
       markToastSeen(task.taskId)
-      needsMovieReload = true
+      if (!isUnchangedMovieScan(task)) needsMovieReload = true
       const scanFailed = task.status === "failed"
       pushAppToast(libraryWatchScanToastMessage(task), {
         variant: taskTerminalToastVariant(task.status),
@@ -304,10 +316,12 @@ export function useLibraryWatchToasts() {
         continue
       }
       markToastSeen(task.taskId)
-      needsMovieReload = true
-      const mid = movieId(task)
+      const mid = movieId(task).trim()
       if (mid && task.status === "completed") {
+        changedMovies.add(mid)
         bumpMovieImageVersion(mid)
+      } else {
+        needsMovieReload = true
       }
       if (!isFsnotifyLinkedScrape(task)) {
         continue
@@ -337,6 +351,8 @@ export function useLibraryWatchToasts() {
 
     if (needsMovieReload) {
       void libraryService.reloadMoviesFromApi()
+    } else if (changedMovies.size) {
+      void libraryService.reloadMoviesFromApi([...changedMovies])
     }
     if (needsComicReload) {
       void comicService.reloadComicsFromApi()
@@ -366,36 +382,91 @@ export function useLibraryWatchToasts() {
     }
   }
 
+  /** 使用单次定时器，上一轮结束后才安排下一轮。 */
+  function schedule() {
+    clearTimeout(timer)
+    if (disposed || polling) return
+    timer = setTimeout(poll, connected && !gap ? HEALTHY_POLL_MS : POLL_MS)
+  }
+
+  /** 订阅异常、缓冲溢出与恢复前台时立即对账，在途请求最多追加一次补查。 */
   async function poll() {
+    if (disposed) return
+    clearTimeout(timer)
+    if (polling) {
+      catchUp = true
+      return
+    }
+    polling = true
+    const recovering = gap || reconnecting
+    gap = false
     try {
-      const { tasks } = await api.getRecentTasks(40)
-      processTasks(tasks)
+      const { tasks } = await api.getRecentTasks(RECENT_LIMIT)
+      if (disposed) return
+      // 上次最新的任务仍在窗口内时，即使历史已满也能补齐其后的所有终态。
+      const lostHistory = recovering && tasks.length >= RECENT_LIMIT &&
+        !tasks.some(/* 按 ID 区分同秒结束的任务。 */ task => task.taskId === lastRecentHead)
+      processTasks(tasks, lostHistory)
+      lastRecentHead = tasks[0]?.taskId
     } catch {
-      // Offline / transient API errors: skip silently
+      gap = true
+    } finally {
+      polling = false
+      if (catchUp) {
+        catchUp = false
+        void poll()
+      } else schedule()
+    }
+  }
+
+  /** 隐藏标签页可能错过任务流，恢复可见时重新读取。 */
+  function checkVisibility() {
+    if (document.visibilityState === "visible") {
+      gap = true
+      void poll()
     }
   }
 
   onMounted(() => {
-    if (!USE_WEB) {
-      return
-    }
+    // Mock 模式无需连接或轮询。
+    if (!USE_WEB) return
     libraryWatchAppMountedAtMs = Date.now() - 15_000
+    document.addEventListener("visibilitychange", checkVisibility)
     backendEventsSubscription = subscribeBackendEvents({
+      /** 初次连接复用挂载时的补查，重连后主动补齐。 */
+      onOpen() {
+        connected = true
+        if (reconnecting || gap) {
+          reconnecting = false
+          gap = true
+          void poll()
+        } else schedule()
+      },
+      /** EventSource 会自动重连，期间恢复短轮询。 */
+      onError() {
+        connected = false
+        reconnecting = true
+        gap = true
+        schedule()
+      },
+      /** 慢订阅者发生丢帧时主动补查终态。 */
+      onResync() {
+        gap = true
+        void poll()
+      },
+      /** 只在完成后更新资料库。 */
       onTaskUpdated(task) {
-        if (isTerminalStatus(task.status)) {
-          processTasks([task])
-        }
+        if (!disposed && isTerminalStatus(task.status)) processTasks([task])
       },
     })
     void poll()
-    timer = setInterval(() => void poll(), POLL_MS)
   })
 
   onBeforeUnmount(() => {
-    if (timer) {
-      clearInterval(timer)
-      timer = null
-    }
+    // 迟到的请求不能触发刷新或重新启动轮询。
+    disposed = true
+    clearTimeout(timer)
+    document.removeEventListener("visibilitychange", checkVisibility)
     backendEventsSubscription?.close()
     backendEventsSubscription = null
   })

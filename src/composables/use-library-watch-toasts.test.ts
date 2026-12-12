@@ -159,7 +159,7 @@ describe("useLibraryWatchToasts", () => {
       "toasts.libraryWatchScanDoneNoChanges",
       expect.objectContaining({ variant: "success" }),
     )
-    expect(mocks.reloadMoviesFromApi).toHaveBeenCalledTimes(1)
+    expect(mocks.reloadMoviesFromApi).not.toHaveBeenCalled()
 
     wrapper.unmount()
   })
@@ -193,7 +193,7 @@ describe("useLibraryWatchToasts", () => {
       expect.stringContaining("Scan finished:"),
       expect.anything(),
     )
-    expect(mocks.reloadMoviesFromApi).toHaveBeenCalledTimes(1)
+    expect(mocks.reloadMoviesFromApi).not.toHaveBeenCalled()
 
     wrapper.unmount()
   })
@@ -266,10 +266,83 @@ describe("useLibraryWatchToasts", () => {
     const wrapper = await mountLibraryWatchHarness()
     await flushPromises()
 
-    expect(mocks.reloadMoviesFromApi).toHaveBeenCalledTimes(1)
+    expect(mocks.reloadMoviesFromApi).toHaveBeenCalledWith(["movie-1"])
     expect(mocks.bumpMovieImageVersion).toHaveBeenCalledWith("movie-1")
     expect(mocks.pushAppToast).not.toHaveBeenCalled()
 
     wrapper.unmount()
+  })
+
+  it("slows polling while connected and catches up after reconnect and overflow", async () => {
+    // 使用假时钟验证挂载、健康连接、降级与卸载四个阶段。
+    vi.useFakeTimers()
+    mocks.getRecentTasks.mockResolvedValue({ tasks: [] })
+    const wrapper = await mountLibraryWatchHarness()
+    await flushPromises()
+    const stream = mocks.subscribeBackendEvents.mock.calls[0][0]
+    stream.onOpen()
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(mocks.getRecentTasks).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.getRecentTasks).toHaveBeenCalledTimes(2)
+    stream.onError()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(mocks.getRecentTasks).toHaveBeenCalledTimes(3)
+    stream.onOpen()
+    await flushPromises()
+    expect(mocks.getRecentTasks).toHaveBeenCalledTimes(4)
+    stream.onResync()
+    await flushPromises()
+    expect(mocks.getRecentTasks).toHaveBeenCalledTimes(5)
+    expect(mocks.getRecentTasks).toHaveBeenLastCalledWith(100)
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(mocks.getRecentTasks).toHaveBeenCalledTimes(5)
+  })
+
+  it("recovers over 40 events and only invalidates when the last known task falls out of the window", async () => {
+    // 同秒的 100 条记录占满窗口。先补查 45 条，再模拟完全失去衔接的情况。
+    vi.useFakeTimers()
+    const history = Array.from({ length: 100 }, /* 使用无变更任务隔离整库刷新。 */ (_, i) =>
+      makeFsnotifyScanTask({ taskId: `old-${i}` }))
+    const scrapes = Array.from({ length: 45 }, /* 每个任务都应补取对应的影片。 */ (_, i) => ({
+      ...makeLinkedScrapeTask(), taskId: `scrape-${i}`, metadata: { movieId: `movie-${i}` },
+    }))
+    mocks.getRecentTasks.mockResolvedValueOnce({ tasks: history })
+      .mockResolvedValueOnce({ tasks: [...scrapes, ...history.slice(0, 55)] })
+      .mockResolvedValueOnce({ tasks: history })
+    const wrapper = await mountLibraryWatchHarness()
+    await flushPromises()
+    const stream = mocks.subscribeBackendEvents.mock.calls[0][0]
+    stream.onResync()
+    await flushPromises()
+    expect(mocks.reloadMoviesFromApi).toHaveBeenCalledTimes(1)
+    expect(mocks.reloadMoviesFromApi.mock.calls[0][0]).toHaveLength(45)
+    expect(mocks.reloadComicsFromApi).not.toHaveBeenCalled()
+    stream.onResync()
+    await flushPromises()
+    expect(mocks.reloadMoviesFromApi).toHaveBeenLastCalledWith()
+    expect(mocks.reloadComicsFromApi).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it("serializes gap recovery and ignores a late result after unmount", async () => {
+    // 多次缺口信号不能产生重叠请求。
+    let finish!: (value: { tasks: TaskDTO[] }) => void
+    const response = new Promise<{ tasks: TaskDTO[] }>((resolve) => {
+      // 控制响应到达时间，重现并发请求。
+      finish = resolve
+    })
+    mocks.getRecentTasks.mockReturnValueOnce(response)
+    const wrapper = await mountLibraryWatchHarness()
+    const stream = mocks.subscribeBackendEvents.mock.calls[0][0]
+    stream.onResync()
+    stream.onResync()
+    expect(mocks.getRecentTasks).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+    finish({ tasks: [makeLinkedScrapeTask()] })
+    await flushPromises()
+    expect(mocks.reloadMoviesFromApi).not.toHaveBeenCalled()
+    expect(mocks.getRecentTasks).toHaveBeenCalledTimes(1)
   })
 })
