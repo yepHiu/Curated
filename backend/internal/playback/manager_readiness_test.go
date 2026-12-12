@@ -183,3 +183,19 @@ func TestWaitForPlaylistSegmentReferenceOptionalContinuesOnCleanProcessExit(t *t
 		t.Fatal("expected optional segment wait to report not found after clean process exit")
 	}
 }
+
+// TestCleanExitChecksLastOutput 模拟首次检查与进程正常退出之间完成最终写入的时序。
+func TestCleanExitChecksLastOutput(t *testing.T) {
+	exited := make(chan error, 1)
+	exited <- nil
+	close(exited)
+	checks := 0
+	// 仅最后一次检查能观察到完成的输出。
+	ready := func() bool { checks++; return checks == 2 }
+	if err := waitForRequiredOutput(t.Context(), exited, time.Second, ready, "missing", "timeout"); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitForNonEmptyFileOrProcessExit(t.Context(), filepath.Join(t.TempDir(), "missing"), exited, time.Second); err == nil || err.Error() != "transcoder exited before stream file was populated" {
+		t.Fatal(err)
+	}
+}

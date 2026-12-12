@@ -497,10 +497,7 @@ func pollPlaybackReady(ctx context.Context, waitCh <-chan error) error {
 		done = ctx.Done()
 	}
 	select {
-	case err, ok := <-waitCh:
-		if !ok {
-			return nil
-		}
+	case err := <-waitCh:
 		if err == nil {
 			return errPlaybackProcessExited
 		}
@@ -527,88 +524,45 @@ func waitForFile(ctx context.Context, path string, timeout time.Duration) error 
 	}
 }
 
+// waitForRequiredOutput 在进程正常退出后复查最后一次写入，避免短视频在两次轮询间完成时误报失败。
+func waitForRequiredOutput(ctx context.Context, waitCh <-chan error, timeout time.Duration, ready func() bool, missing, timedOut string) error {
+	deadline := time.Now().Add(timeout)
+	for !ready() {
+		if time.Now().After(deadline) {
+			return errors.New(timedOut)
+		}
+		if err := pollPlaybackReady(ctx, waitCh); err != nil {
+			if !errors.Is(err, errPlaybackProcessExited) {
+				return err
+			}
+			if !ready() {
+				return errors.New(missing)
+			}
+			return nil
+		}
+	}
+	return nil
+}
+
+// waitForFileOrProcessExit 等待播放列表写入。
 func waitForFileOrProcessExit(ctx context.Context, path string, waitCh <-chan error, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		if _, err := os.Stat(path); err == nil {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out waiting for stream output")
-		}
-		if err := pollPlaybackReady(ctx, waitCh); err != nil {
-			if errors.Is(err, errPlaybackProcessExited) {
-				return fmt.Errorf("transcoder exited before playlist was ready")
-			}
-			return err
-		}
-	}
+	// 播放列表还须由后续步骤校验首片引用。
+	ready := func() bool { _, err := os.Stat(path); return err == nil }
+	return waitForRequiredOutput(ctx, waitCh, timeout, ready, "transcoder exited before playlist was ready", "timed out waiting for stream output")
 }
 
+// waitForNonEmptyFileOrProcessExit 拒绝空的初始化文件或媒体片段。
 func waitForNonEmptyFileOrProcessExit(ctx context.Context, path string, waitCh <-chan error, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		if info, err := os.Stat(path); err == nil && info.Size() > 0 {
-			return nil
-		}
-		select {
-		case err := <-waitCh:
-			if err == nil {
-				return fmt.Errorf("transcoder exited before stream file was populated")
-			}
-			return err
-		default:
-		}
-		if ctx != nil {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			default:
-			}
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out waiting for populated stream output")
-		}
-		if err := pollPlaybackReady(ctx, waitCh); err != nil {
-			if errors.Is(err, errPlaybackProcessExited) {
-				return fmt.Errorf("transcoder exited before stream file was populated")
-			}
-			return err
-		}
-	}
+	// 文件已生成且有可读数据才可继续。
+	ready := func() bool { info, err := os.Stat(path); return err == nil && info.Size() > 0 }
+	return waitForRequiredOutput(ctx, waitCh, timeout, ready, "transcoder exited before stream file was populated", "timed out waiting for populated stream output")
 }
 
+// waitForPlaylistSegmentReference 确保首片已发布到播放列表。
 func waitForPlaylistSegmentReference(ctx context.Context, playlistPath string, segmentName string, waitCh <-chan error, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		if playlistReferencesSegment(playlistPath, segmentName) {
-			return nil
-		}
-		select {
-		case err := <-waitCh:
-			if err == nil {
-				return fmt.Errorf("transcoder exited before playlist referenced a segment")
-			}
-			return err
-		default:
-		}
-		if ctx != nil {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			default:
-			}
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out waiting for playlist segment reference")
-		}
-		if err := pollPlaybackReady(ctx, waitCh); err != nil {
-			if errors.Is(err, errPlaybackProcessExited) {
-				return fmt.Errorf("transcoder exited before playlist referenced a segment")
-			}
-			return err
-		}
-	}
+	// 每次重读原子替换后的列表。
+	ready := func() bool { return playlistReferencesSegment(playlistPath, segmentName) }
+	return waitForRequiredOutput(ctx, waitCh, timeout, ready, "transcoder exited before playlist referenced a segment", "timed out waiting for playlist segment reference")
 }
 
 func waitForPlaylistSegmentReferenceOptional(ctx context.Context, playlistPath string, segmentName string, waitCh <-chan error, timeout time.Duration) (bool, error) {
@@ -717,6 +671,8 @@ func startTranscodeSession(
 		err := cmd.Wait()
 		markSessionFinished(state, err)
 		state.waitCh <- err
+		// 后续首片和可选预缓冲检查也能观察到进程已经退出。
+		close(state.waitCh)
 		close(state.done)
 	}()
 
