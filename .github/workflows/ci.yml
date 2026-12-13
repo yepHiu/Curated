@@ -196,6 +196,23 @@ jobs:
           go build -ldflags='-s -w' -o "$RUNNER_TEMP/curated-metadata-next" ./cmd/curated-metadata
           python3 ../scripts/build/metadata-extension.py check "$RUNNER_TEMP/curated-metadata" "$RUNNER_TEMP/external-server" --upgrade "$RUNNER_TEMP/curated-metadata-next"
 
+  windows-local-libraries:
+    name: Windows local library paths and playback
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Exercise junctions, offline roots, identity and host-only routes
+        working-directory: backend
+        run: go test ./internal/storage ./internal/localmedia ./internal/server -run 'TestLocal|TestRelinkOfflineRoot|TestCachedLegacyStreamRejectsLocalReplacement' -count=1
+
   runtime-e2e:
     name: Runtime browser e2e
     runs-on: ubuntu-latest
