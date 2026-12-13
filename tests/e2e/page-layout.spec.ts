@@ -19,3 +19,18 @@ test("empty curated frames keep equal gutters outside the border", async ({ page
     }).toBe(true)
   }
 })
+
+test("settings navigation stays scrollable without a visible scrollbar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 580 })
+  await page.goto(`${MOCK_BASE_URL}/#/settings`, { waitUntil: "domcontentloaded" })
+  const nav = page.locator("[data-router-view-frame] nav")
+  await expect(nav).toHaveCSS("scrollbar-width", "none")
+  await expect(page.locator("#settings-scroll-root")).not.toHaveCSS("scrollbar-width", "none")
+  await nav.hover()
+  await page.mouse.wheel(0, 400)
+  await expect.poll(() => nav.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  const tabs = nav.getByRole("tab")
+  await tabs.first().press("End")
+  await expect(tabs.last()).toBeFocused()
+  await expect(tabs.last()).toBeInViewport()
+})

@@ -1935,7 +1935,7 @@ async function runFullScan() {
     "
   >
     <nav
-      class="w-full shrink-0 pr-[var(--app-page-px)] sm:pr-[var(--app-page-px-sm)] lg:max-h-[calc(100dvh-10.5rem)] lg:w-56 lg:overflow-y-auto lg:overscroll-contain lg:self-start lg:rounded-3xl lg:border lg:border-border lg:bg-(--glass-control) lg:shadow-card lg:p-2"
+      class="w-full shrink-0 pr-[var(--app-page-px)] sm:pr-[var(--app-page-px-sm)] lg:max-h-[calc(100dvh-10.5rem)] lg:w-56 lg:overflow-y-auto lg:overscroll-contain lg:self-start lg:rounded-3xl lg:border lg:border-border lg:bg-(--glass-control) lg:shadow-card lg:p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       :aria-label="t('settings.navAriaLabel')"
     >
       <div class="lg:hidden">
