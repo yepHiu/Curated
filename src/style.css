@@ -38,11 +38,9 @@
 @theme inline {
   --font-sans: var(--app-font-stack);
   --font-curated: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
-  --shadow-float: 0 14px 40px -10px var(--glass-shadow), 0 2px 8px var(--glass-shadow);
-  --shadow-control: 0 3px 10px -3px var(--glass-shadow);
+  --shadow-float: 0 18px 44px -12px var(--glass-shadow), 0 2px 8px var(--glass-shadow);
+  --shadow-control: 0 3px 12px -3px var(--glass-shadow), 0 1px 3px -1px var(--glass-shadow);
   --shadow-card: 0 6px 22px -10px var(--glass-shadow);
-  --inset-shadow-glass: inset 0 1px 0 var(--glass-edge), inset 1px 0 0 var(--glass-sheen), inset -1px -1px 0 var(--glass-sheen);
-  --inset-shadow-rim: inset 0 1px 0 var(--glass-sheen);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -96,13 +94,13 @@
   --app-font-stack: "Noto Sans Variable", "Curated HarmonyOS Sans SC", "Noto Sans JP Variable", ui-sans-serif, system-ui, sans-serif;
   --radius: 0.625rem;
   /* 明亮模式（默认无 html.dark 时） */
-  --background: #f4f6fc;
+  --background: #f3f3f5;
   --foreground: #0f1219;
   --card: #ffffff;
   --card-foreground: #0f1219;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
-  --surface-muted: #ebeef5;
+  --surface-muted: #eaeaec;
   --popover: #ffffff;
   --popover-foreground: #0f1219;
   --primary: #fe628e;
@@ -115,11 +113,11 @@
   --danger-foreground: #25070f;
   --info: #5b6fd4;
   --info-foreground: #0b1332;
-  --secondary: #e8ecf6;
+  --secondary: #ebebee;
   --secondary-foreground: #1a1f2e;
-  --muted: #ebeef5;
-  --muted-foreground: #5a6378;
-  --accent: #dfe5f2;
+  --muted: #eaeaec;
+  --muted-foreground: #58585f;
+  --accent: #e1e1e5;
   --accent-foreground: #141a24;
   --destructive: #e11d48;
   --border: rgb(15 18 25 / 9%);
@@ -131,11 +129,11 @@
   --chart-3: #2d9d78;
   --chart-4: #d97706;
   --chart-5: #8b5cf6;
-  --sidebar: #eef1f8;
+  --sidebar: #ededf0;
   --sidebar-foreground: #0f1219;
   --sidebar-primary: #fe628e;
   --sidebar-primary-foreground: #1d0910;
-  --sidebar-accent: #e2e7f2;
+  --sidebar-accent: #e1e1e5;
   --sidebar-accent-foreground: #0f1219;
   --sidebar-border: rgb(15 18 25 / 10%);
   --sidebar-ring: rgb(254 98 142 / 42%);
@@ -193,14 +191,14 @@
 }
 
 .dark {
-  --background: #0d0f1a;
+  --background: #101011;
   --foreground: #f8f7fb;
-  --card: #141826;
+  --card: #1d1d1f;
   --card-foreground: #f8f7fb;
-  --surface: #141826;
-  --surface-elevated: #171b2b;
-  --surface-muted: #121827;
-  --popover: #171b2b;
+  --surface: #1d1d1f;
+  --surface-elevated: #29292b;
+  --surface-muted: #242426;
+  --popover: #29292b;
   --popover-foreground: #f8f7fb;
   --primary: #fe628e;
   --primary-foreground: #1d0910;
@@ -212,12 +210,12 @@
   --danger-foreground: #2b0811;
   --info: #8b9cff;
   --info-foreground: #0d1330;
-  --secondary: #1b2234;
+  --secondary: #2c2c2e;
   --secondary-foreground: #f7f5fb;
-  --muted: #121827;
-  --muted-foreground: #b4bdd2;
-  --accent: #252d43;
-  --accent-foreground: #fff4f7;
+  --muted: #242426;
+  --muted-foreground: #b6b6bc;
+  --accent: #38383b;
+  --accent-foreground: #fafafa;
   --destructive: #ff6f87;
   --border: rgb(255 255 255 / 10%);
   --border-strong: rgb(255 255 255 / 18%);
@@ -228,11 +226,11 @@
   --chart-3: #8fd6bf;
   --chart-4: #f5b971;
   --chart-5: #b48dff;
-  --sidebar: #101423;
+  --sidebar: #1b1b1d;
   --sidebar-foreground: #f8f7fb;
   --sidebar-primary: #fe628e;
   --sidebar-primary-foreground: #1d0910;
-  --sidebar-accent: #1f2639;
+  --sidebar-accent: #353538;
   --sidebar-accent-foreground: #f8f7fb;
   --sidebar-border: rgb(255 255 255 / 10%);
   --sidebar-ring: rgb(254 98 142 / 45%);
@@ -247,40 +245,26 @@
   --glass-panel: var(--popover);
   --glass-control: var(--surface-elevated);
   --glass-reading: var(--card);
-  --glass-media: #19202e;
+  --glass-media: #242426;
   --glass-blur: none;
-  --glass-edge: rgb(255 255 255 / 92%);
-  --glass-sheen: rgb(255 255 255 / 48%);
-  --glass-shadow: rgb(38 48 85 / 13%);
-  --glass-selection: color-mix(in srgb, var(--primary) 19%, var(--glass-control));
+  --glass-shadow: rgb(0 0 0 / 13%);
+  --glass-selection: color-mix(in srgb, var(--primary) 10%, var(--surface-elevated));
   --glass-selected-ink: #97234d;
-  --glass-sky: #a2cbff;
-  --glass-rose: #ffc5d9;
-  --glass-violet: #d5c6ff;
-  --glass-canvas:
-    radial-gradient(ellipse 54% 70% at 0% 0%, var(--glass-rose), transparent 86%),
-    radial-gradient(ellipse 60% 60% at 85% -8%, var(--glass-violet), transparent 90%),
-    radial-gradient(ellipse 55% 66% at 16% 105%, var(--glass-sky), transparent 90%),
-    radial-gradient(ellipse 38% 65% at 110% 85%, var(--glass-rose), transparent);
 }
 
 .dark {
-  --glass-edge: rgb(255 255 255 / 29%);
-  --glass-sheen: rgb(255 255 255 / 11%);
-  --glass-shadow: rgb(0 3 16 / 32%);
-  --glass-selected-ink: #ffc4db;
-  --glass-sky: #173e57;
-  --glass-rose: #52243f;
-  --glass-violet: #373361;
+  --glass-shadow: rgb(0 0 0 / 36%);
+  --glass-selection: #373739;
+  --glass-selected-ink: #ff94b2;
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root, .dark {
-    --glass-blur: blur(24px) saturate(155%);
+    --glass-blur: blur(12px);
     --glass-panel: color-mix(in srgb, var(--popover) 88%, transparent);
-    --glass-control: color-mix(in srgb, var(--surface-elevated) 54%, transparent);
-    --glass-reading: color-mix(in srgb, var(--card) 72%, transparent);
-    --glass-media: rgb(10 14 25 / 52%);
+    --glass-control: color-mix(in srgb, var(--surface-elevated) 84%, transparent);
+    --glass-reading: color-mix(in srgb, var(--card) 94%, transparent);
+    --glass-media: rgb(12 12 12 / 58%);
   }
 }
 
@@ -290,15 +274,22 @@
     --glass-panel: var(--popover);
     --glass-control: var(--surface-elevated);
     --glass-reading: var(--card);
-    --glass-media: #19202e;
-    --glass-canvas: none;
-    --glass-sheen: transparent;
-    --glass-edge: var(--border-strong);
+    --glass-media: #242426;
   }
 }
 
 @layer components {
-  /* Only floating surfaces sample their backdrop. Repeated content cards stay cheap. */
+  .glass-card, [data-shell-sidebar] {
+    background-color: var(--glass-reading);
+    @apply shadow-card;
+  }
+
+  .glass-control {
+    background-color: var(--glass-control);
+    @apply shadow-control;
+  }
+
+  /* Keep backdrop sampling off repeated content cards. */
   [data-sonner-toast], .glass-panel, .glass-media {
     background-color: var(--glass-panel);
     -webkit-backdrop-filter: var(--glass-blur);
@@ -310,37 +301,9 @@
     background-color: var(--glass-media);
   }
 
-  .glass-card {
-    background-color: var(--glass-reading);
-    background-image: linear-gradient(145deg, var(--glass-sheen), transparent 40%);
-    @apply shadow-card inset-shadow-rim;
-  }
-
-  .glass-panel, .glass-media, .glass-control, .glass-selected {
-    @apply inset-shadow-glass;
-    background-image: linear-gradient(158deg, var(--glass-sheen), transparent 40%, transparent 72%, var(--glass-sheen));
-  }
-
-  .glass-control {
-    background-color: var(--glass-control);
-    @apply shadow-control;
-  }
-
   .glass-selected {
     background-color: var(--glass-selection);
     color: var(--glass-selected-ink);
-  }
-
-  /* Move only the reflection. Hit targets and popup anchors never move. */
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .glass-control:is(button, a, input) {
-      background-size: 145% 100%;
-      transition: background-position 320ms ease-out, background-color 160ms, border-color 160ms, box-shadow 160ms;
-    }
-
-    .glass-control:is(button, a, input):is(:hover, :focus-visible) {
-      background-position: 100% 0;
-    }
   }
 }
 
@@ -417,7 +380,6 @@
     font-family: var(--app-font-stack);
     height: 100%;
     overflow: hidden;
-    background-image: var(--glass-canvas);
   }
 
   #app {

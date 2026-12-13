@@ -54,7 +54,7 @@ function reloadApp() {
       </p>
       <button
         type="button"
-        class="mt-6 inline-flex h-10 items-center justify-center rounded-full inset-shadow-glass bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        class="mt-6 inline-flex h-10 items-center justify-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         @click="reloadApp"
       >
         {{ t("app.reload") }}

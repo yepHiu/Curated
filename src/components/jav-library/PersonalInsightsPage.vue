@@ -349,7 +349,7 @@ async function generateNarrative() {
             <label
               v-for="option in rangeOptions"
               :key="option.value"
-              class="relative flex min-h-11 cursor-pointer items-center justify-center rounded-full px-3 text-center text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60 has-[:checked]:inset-shadow-glass has-[:checked]:bg-primary has-[:checked]:text-primary-foreground sm:min-h-9"
+              class="relative flex min-h-11 cursor-pointer items-center justify-center rounded-full px-3 text-center text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60 has-[:checked]:bg-primary has-[:checked]:text-primary-foreground sm:min-h-9"
             >
               <input
                 v-model="selectedRange"

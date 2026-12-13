@@ -1935,7 +1935,7 @@ async function runFullScan() {
     "
   >
     <nav
-      class="w-full shrink-0 pr-[var(--app-page-px)] sm:pr-[var(--app-page-px-sm)] lg:max-h-[calc(100dvh-10.5rem)] lg:w-56 lg:overflow-y-auto lg:overscroll-contain lg:self-start lg:rounded-3xl lg:border lg:border-border lg:bg-(--glass-control) lg:inset-shadow-glass lg:shadow-card lg:p-2"
+      class="w-full shrink-0 pr-[var(--app-page-px)] sm:pr-[var(--app-page-px-sm)] lg:max-h-[calc(100dvh-10.5rem)] lg:w-56 lg:overflow-y-auto lg:overscroll-contain lg:self-start lg:rounded-3xl lg:border lg:border-border lg:bg-(--glass-control) lg:shadow-card lg:p-2"
       :aria-label="t('settings.navAriaLabel')"
     >
       <div class="lg:hidden">
@@ -1965,7 +1965,7 @@ async function runFullScan() {
           class="h-auto w-full cursor-pointer flex-initial justify-start rounded-full border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-(--glass-selection) data-[state=active]:font-medium data-[state=active]:text-(--glass-selected-ink) data-[state=active]:shadow-none"
         >{{ t(settingsOverviewNavItem.labelKey) }}</TabsTrigger>
         <template v-for="group in settingsNavGroups" :key="group.labelKey">
-          <div role="presentation" aria-hidden="true" class="w-full px-3 pb-1 pt-3 text-xs font-semibold text-(--glass-selected-ink)">
+          <div role="presentation" aria-hidden="true" class="w-full px-3 pb-1 pt-3 text-xs font-semibold text-muted-foreground">
             <span>{{ t(group.labelKey) }}</span>
             <div class="mt-2 h-px w-full bg-border/60" />
           </div>

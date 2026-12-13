@@ -802,7 +802,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
         <div
           v-if="isLgUp"
           data-shell-sidebar
-          class="min-h-0 min-w-0 overflow-hidden rounded-r-3xl border-r border-sidebar-border/80 glass-control"
+          class="min-h-0 min-w-0 overflow-hidden rounded-r-3xl border-r border-sidebar-border/80"
         >
           <AppSidebar
             class="min-h-0"
@@ -1116,7 +1116,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
   inset: 0;
   width: 100%;
   height: 100%;
-  background: var(--glass-canvas), var(--background);
+  background: var(--background);
 }
 
 .home-library-drawer-enter-active {

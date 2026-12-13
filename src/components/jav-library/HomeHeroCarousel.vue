@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
                     />
                     <div
                       data-hero-slide-overlay
-                      class="absolute inset-0 rounded-[inherit] inset-shadow-glass bg-[linear-gradient(180deg,rgba(8,10,14,0.04)_0%,rgba(8,10,14,0.22)_58%,rgba(8,10,14,0.72)_100%)]"
+                      class="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,10,14,0.04)_0%,rgba(8,10,14,0.22)_58%,rgba(8,10,14,0.72)_100%)]"
                       aria-hidden="true"
                     />
                     <div class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-4 sm:p-5 lg:p-6">

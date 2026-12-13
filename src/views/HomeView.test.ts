@@ -181,7 +181,7 @@ describe("HomeView", () => {
     expect(wrapper.get("[data-home-scroll-region]").classes()).toContain("overflow-y-auto")
     expect(heroFrame.classes()).not.toContain("rounded-[2rem]")
     expect(heroFrame.classes()).not.toContain("bg-card/35")
-    expect(heroProgressRail.classes()).toContain("bg-background/72")
+    expect(heroProgressRail.classes()).toContain("glass-control")
     expect(heroProgressRail.classes()).toContain("mt-3")
     expect(heroProgressRail.classes()).toContain("mx-auto")
     expect(heroProgressRail.classes()).toContain("w-3/4")
