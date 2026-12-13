@@ -232,12 +232,12 @@ const getNavigationTarget = (page: AppPage) => {
   <aside
     :data-sidebar-compact="props.compact"
     class="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden text-sidebar-foreground motion-reduce:transition-none"
-    :class="props.compact ? 'px-2 pb-3 pt-0' : 'px-3.5 pb-3.5 pt-0'"
+    :class="props.compact ? 'px-1 pb-3' : 'px-3 pb-3'"
   >
     <div
       data-sidebar-header
-      class="flex min-h-[var(--app-header-min-height)] shrink-0 items-center"
-      :class="props.compact ? 'justify-center py-[var(--app-header-py)] lg:py-[var(--app-header-py-lg)]' : 'justify-between gap-2 px-2 py-[var(--app-header-py)] sm:px-2 lg:px-2 lg:py-[var(--app-header-py-lg)]'"
+      class="flex min-h-[calc(var(--app-header-min-height)-1rem)] shrink-0 items-center"
+      :class="props.compact ? 'justify-center' : 'justify-between gap-2 px-2'"
     >
       <div
         class="flex min-w-0 items-center"
@@ -272,7 +272,6 @@ const getNavigationTarget = (page: AppPage) => {
         <template v-for="section in sidebarSections" :key="section.key">
           <section
             class="flex flex-col gap-2"
-            :class="{ 'pr-2.5': !props.compact }"
             :aria-label="section.title"
           >
             <span

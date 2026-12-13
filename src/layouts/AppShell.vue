@@ -802,7 +802,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
         <div
           v-if="isLgUp"
           data-shell-sidebar
-          class="min-h-0 min-w-0 overflow-hidden rounded-r-3xl border-r border-sidebar-border/80"
+          class="m-2 min-h-0 min-w-0 overflow-hidden rounded-3xl border border-sidebar-border/80"
         >
           <AppSidebar
             class="min-h-0"
@@ -1089,15 +1089,13 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
         />
         <aside
           data-shell-mobile-drawer
-          class="absolute top-0 bottom-0 left-0 flex w-[var(--app-sidebar-mobile-width)] max-w-full flex-col rounded-r-3xl border-r border-border/60 glass-panel transition-transform duration-200 ease-out"
-          :class="mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'"
+          class="absolute inset-y-2 left-2 flex w-[var(--app-sidebar-mobile-width)] max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-3xl border border-sidebar-border/80 glass-panel transition-transform duration-200 ease-out"
+          :class="mobileSidebarOpen ? 'translate-x-0' : '-translate-x-[calc(100%+0.5rem)] shadow-none'"
           role="dialog"
           aria-modal="true"
           :aria-label="t('shell.navDialog')"
         >
-          <div class="min-h-0 flex-1 overflow-hidden p-3 pt-4">
-            <AppSidebar />
-          </div>
+          <AppSidebar />
         </aside>
       </div>
     </Teleport>
