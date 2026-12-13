@@ -173,14 +173,21 @@ describe("AppSidebar", () => {
     expect(expandedLinks).toHaveLength(compactLinks.length)
   })
 
-  it("centers the brand icon without the collapsed label gap", async () => {
-    const wrapper = mount(AppSidebar, { props: { compact: true } })
-    await flushPromises()
-
-    const brandLink = wrapper.get("[data-sidebar-brand-link]")
-    expect(brandLink.classes()).toContain("justify-center")
-    expect(brandLink.find("img").exists()).toBe(true)
-    expect(brandLink.text()).toBe("")
+  it.each([
+    [undefined, "Curated Web"],
+    [{ windowChrome: "macos" }, "Curated Desktop"],
+  ] as const)("shows only the client name for bridge %j and removes it when collapsed", async (bridge, name) => {
+    vi.stubGlobal("javLibrary", bridge)
+    try {
+      const wrapper = mount(AppSidebar)
+      const brandLink = wrapper.get("[data-sidebar-brand-link]")
+      expect(brandLink.text()).toBe(name)
+      expect(brandLink.find("img").exists()).toBe(false)
+      await wrapper.setProps({ compact: true })
+      expect(wrapper.find("[data-sidebar-header]").exists()).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it("hides the comic entry when the comic library is disabled", async () => {

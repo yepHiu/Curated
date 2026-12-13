@@ -82,17 +82,19 @@ test("sidebar centers the visible brand and leaves room for keyboard focus", asy
   const active = sidebar.locator("[data-sidebar-nav-link].glass-selected")
   await expect(active).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
+  await expect(brand).toHaveText("Curated Web")
+  await expect(brand.locator("img")).toHaveCount(0)
+  await expect.poll(() => brand.evaluate(link => {
+    const panel = link.closest("[data-shell-sidebar]")!.getBoundingClientRect()
+    const rect = link.getBoundingClientRect()
+    return Math.abs((rect.left + rect.right - panel.left - panel.right) / 2)
+  })).toBeLessThan(1)
   for (const compact of [false, true]) {
-    if (compact) await page.locator('[data-sidebar-toggle="desktop"]').click()
-    await expect(brand.locator("span")).toHaveCount(compact ? 0 : 1)
-    for (const part of await brand.locator("img, span").all()) {
-      await expect.poll(() => part.evaluate(el => {
-        const panel = el.closest("[data-shell-sidebar]")!.getBoundingClientRect()
-        const rect = el.getBoundingClientRect()
-        return Math.abs((rect.left + rect.right - panel.left - panel.right) / 2)
-      })).toBeLessThan(1)
+    if (compact) {
+      await page.locator('[data-sidebar-toggle="desktop"]').click()
+      await expect(brand).toHaveCount(0)
     }
-    await brand.focus()
+    await sidebar.locator("[data-sidebar-nav-link]").first().focus()
     await page.keyboard.press("Tab")
     await active.focus()
     await expect(active).toHaveCSS("box-shadow", /2px/)

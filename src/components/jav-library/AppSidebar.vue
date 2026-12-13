@@ -26,7 +26,6 @@ import { buildBrowseRouteTarget } from "@/lib/library-query"
 import { statusDotClass } from "@/lib/ui/status-tone"
 import { useComicLibraryService } from "@/services/comic-library-service"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
-import curatedMark from "@/icon/curated-mark.png"
 
 const props = withDefaults(
   defineProps<{
@@ -234,18 +233,15 @@ const getNavigationTarget = (page: AppPage) => {
     class="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden text-sidebar-foreground motion-reduce:transition-none"
     :class="props.compact ? 'px-1 pb-3' : 'px-3 pb-3'"
   >
-    <div data-sidebar-header class="flex shrink-0 items-center justify-center py-5">
+    <div v-if="!props.compact" data-sidebar-header class="flex shrink-0 items-center justify-center py-5">
       <RouterLink
         :to="brandHomeTarget"
         data-sidebar-brand-link
-        class="font-curated inline-flex min-w-0 max-w-full flex-col items-center justify-center gap-1.5 p-1 text-lg leading-6 font-semibold tracking-wide text-primary"
+        class="font-curated min-w-0 truncate p-1 text-lg leading-6 font-semibold tracking-wide text-primary"
         :title="`${brandName} · ${t('nav.home')}`"
         :aria-label="`${brandName} · ${t('nav.home')}`"
       >
-        <img :src="curatedMark" class="size-7 shrink-0 scale-150 object-contain" alt="" aria-hidden="true" />
-        <span v-if="!props.compact" class="max-w-full truncate">
-          {{ brandName }}
-        </span>
+        {{ brandName }}
       </RouterLink>
     </div>
 
