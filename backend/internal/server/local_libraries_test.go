@@ -18,6 +18,17 @@ import (
 	"go.uber.org/zap"
 )
 
+type recordingLocalPlayer struct {
+	path     string
+	position float64
+}
+
+func (p *recordingLocalPlayer) Enabled() bool { return true }
+func (p *recordingLocalPlayer) Launch(_ context.Context, path string, pos float64, _ string) error {
+	p.path = path
+	p.position = pos
+	return nil
+}
 func TestLocalLibrariesEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "catalog.db"))
@@ -29,7 +40,8 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	shared := tasks.NewManager()
-	h := NewHandler(Deps{Store: store, Tasks: shared, Logger: zap.NewNop()})
+	player := &recordingLocalPlayer{}
+	h := NewHandler(Deps{LocalPlayer: player, Store: store, Tasks: shared, Logger: zap.NewNop()})
 	routes := h.Routes()
 	request := func(method, path string, body any, code int) []byte {
 		t.Helper()
@@ -151,6 +163,19 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 	}
 	request("PATCH", path, map[string]any{"title": "Same edit", "userRating": 4.5, "isFavorite": true, "positionSec": 42, "durationSec": 300}, 200)
 	scan(a)
+	confirm := map[string]bool{"confirm": true}
+	request("POST", path+"/native-play", confirm, 403)
+	request("POST", other+"/native-play", confirm, 404)
+	request("POST", path+"/native-play", map[string]any{"confirm": true, "path": film}, 400)
+	request("POST", path+"/native-play", map[string]bool{}, 400)
+	if player.path != "" {
+		t.Fatal("unexpected native playback")
+	}
+	request("POST", path+"/native-play", confirm, 204)
+	want, err := filepath.EvalSymlinks(filepath.Join(rootA, film))
+	if err != nil || player.path != want || player.position != 42 {
+		t.Fatal(player, err)
+	}
 	after := get(a)
 	if after.ID != x.ID || after.Title != "Same edit" || after.Rating != 4.5 || !after.Favorite || after.Position != 42 || get(b).Favorite {
 		t.Fatal(after)

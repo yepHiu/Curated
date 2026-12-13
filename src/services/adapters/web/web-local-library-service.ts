@@ -89,5 +89,6 @@ export const localLibraryService = {
   subtitles: (movie: LocalMovie, signal: AbortSignal) => httpClient.get<{
     items: { format: "srt" | "vtt", text: string, language: string }[]
   }>(`${item(movie)}/subtitles`, undefined, signal),
+  nativePlay: (movie: LocalMovie) => httpClient.post<void>(`${item(movie)}/native-play`, { confirm: true }),
   stream: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/stream?play=${Date.now()}`),
 }

@@ -354,6 +354,7 @@ type Handler struct {
 	libraryWatchReloader           LibraryWatchReloader
 	devPerformanceProvider         DevPerformanceProvider
 	playbackResolver               PlaybackResolver
+	localPlayer                    localmedia.Player
 	nativePlaybackLauncher         NativePlaybackLauncher
 	topicOrganization              TopicOrganizationProvider
 	homepageRecommendations        HomepageRecommendationsProvider
@@ -422,6 +423,7 @@ type Deps struct {
 	PhotoLibraryWatchReloader        PhotoLibraryWatchReloader
 	DevPerformanceProvider           DevPerformanceProvider
 	PlaybackResolver                 PlaybackResolver
+	LocalPlayer                      localmedia.Player
 	NativePlaybackLauncher           NativePlaybackLauncher
 	TopicOrganization                TopicOrganizationProvider
 	HomepageRecommendations          HomepageRecommendationsProvider
@@ -506,6 +508,7 @@ func NewHandler(deps Deps) *Handler {
 		libraryWatchReloader:           deps.LibraryWatchReloader,
 		devPerformanceProvider:         deps.DevPerformanceProvider,
 		playbackResolver:               deps.PlaybackResolver,
+		localPlayer:                    deps.LocalPlayer,
 		nativePlaybackLauncher:         deps.NativePlaybackLauncher,
 		topicOrganization:              deps.TopicOrganization,
 		homepageRecommendations:        deps.HomepageRecommendations,

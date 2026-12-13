@@ -76,7 +76,12 @@ def exercise(old, new, root):
                         '-c:v', 'mpeg4', str(path)], check=True)
     subtitle = files[1].with_suffix('.srt')
     subtitle.write_text('1\n00:00:00,100 --> 00:00:01,000\nTest\n')
-    config.write_text(json.dumps(dict(httpAddr=addr, databasePath=str(db), autoScanIntervalSeconds=0,
+    mpv_log = root / 'native-play.log'
+    player = {}
+    if os.environ.get('CURATED_TEST_MPV') == '1':
+        player = dict(nativePlayerEnabled=True, nativePlayerPreset='mpv', nativePlayerCommand='mpv',
+                      nativePlayerArgs=['--no-config', '--vo=null', '--ao=null', '--frames=2', '--log-file=' + str(mpv_log)])
+    config.write_text(json.dumps(dict(player=player, httpAddr=addr, databasePath=str(db), autoScanIntervalSeconds=0,
                                       libraryPaths=[str(f.parent) for f in files])))
 
     extras = [files[0].with_suffix('.nfo'), files[0].parent / 'poster.jpg', root / 'original.zip', root / 'export.png']
@@ -243,6 +248,10 @@ def exercise(old, new, root):
         with server(new, root, origin):
             subprocess.run(['node', Path(__file__).with_name('check-local-libraries.mjs'), origin, media, cinema],
                            check=True, timeout=90)
+        if player:
+            log = mpv_log.read_text(errors='replace')
+            require('--start=6.' in log and 'VO: [null]' in log and 'Exiting...' in log, 'mpv did not resume and decode')
+            print('PASS: local native handoff, mpv resumed and decoded video')
         require(video.read_bytes() == original_bytes and cinema_video.read_bytes() == original_bytes
                 and nfo.read_bytes() == nfo_data and poster.read_bytes() == poster_data
                 and captions.read_bytes() == caption_data, 'Local original changed')

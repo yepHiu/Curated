@@ -22,15 +22,16 @@ func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
 		"PUT " + library: h.saveLocalLibrary, "DELETE " + library: h.deleteLocalLibrary,
 		"POST " + library + "/relocate": h.relocateLocalRoots,
 		"POST " + library + "/scan":     h.scanLocalLibrary, "GET " + library + "/tasks/{taskId}": h.localTask,
-		"POST " + movie + "/wikidata":   h.localWikidata,
-		"DELETE " + movie + "/wikidata": h.localWikidata,
-		"GET " + movie + "/sequence":    h.localSequence,
-		"GET " + movie + "/poster":      h.localPoster,
-		"GET " + movie + "/subtitles":   h.localSubtitles,
-		"GET " + movie + "/subtitle":    h.localSubtitle,
-		"POST " + movie + "/relink":     h.relinkLocalMovie,
-		"GET " + base + "/movies":       h.listLocalMovies,
-		"GET " + library + "/movies":    h.listLocalMovies, "GET " + movie: h.localMovie, "PATCH " + movie: h.localMovie, "GET " + movie + "/stream": h.streamLocalMovie,
+		"POST " + movie + "/wikidata":    h.localWikidata,
+		"DELETE " + movie + "/wikidata":  h.localWikidata,
+		"GET " + movie + "/sequence":     h.localSequence,
+		"GET " + movie + "/poster":       h.localPoster,
+		"GET " + movie + "/subtitles":    h.localSubtitles,
+		"GET " + movie + "/subtitle":     h.localSubtitle,
+		"POST " + movie + "/native-play": h.localNativePlay,
+		"POST " + movie + "/relink":      h.relinkLocalMovie,
+		"GET " + base + "/movies":        h.listLocalMovies,
+		"GET " + library + "/movies":     h.listLocalMovies, "GET " + movie: h.localMovie, "PATCH " + movie: h.localMovie, "GET " + movie + "/stream": h.streamLocalMovie,
 	} {
 		mux.HandleFunc(pattern, localServerManagement(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, no-store")
@@ -259,4 +260,26 @@ func (h *Handler) localSubtitles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"items": items})
+}
+
+func (h *Handler) localNativePlay(w http.ResponseWriter, r *http.Request) {
+	if !requireLocalDesktopOperation(w, r) {
+		return
+	}
+	var body struct {
+		Confirm bool `json:"confirm"`
+	}
+	if err := decodeStrictJSON64K(w, r, &body); err != nil || !body.Confirm {
+		localFailure(w, storage.ErrLibraryInvalid)
+		return
+	}
+	if h.localPlayer == nil || !h.localPlayer.Enabled() {
+		writeAppError(w, 409, contracts.ErrorCodeConflict, "native playback disabled")
+		return
+	}
+	if err := h.localMedia.Play(r.Context(), r.PathValue("libraryId"), r.PathValue("movieId"), h.localPlayer); err != nil {
+		localFailure(w, err)
+		return
+	}
+	w.WriteHeader(204)
 }

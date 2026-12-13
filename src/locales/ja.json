@@ -1,5 +1,10 @@
 {
   "localLibrary": {
+    "native": "外部プレーヤー",
+    "nativeHint": "サーバーの端末で元ファイルを開きます。外部プレーヤーは同じフォルダー内のファイルを読み取り、履歴を保存する場合があります。再生位置は Curated に同期されません。",
+    "nativeOpen": "プレーヤーを開く",
+    "nativeStarted": "起動をリクエストしました。",
+    "nativeFailed": "ファイルとプレーヤー設定を確認して再試行してください。",
     "series": "シリーズ",
     "seriesCount": "{n} シリーズ",
     "seriesInfo": "全 {seasons} シーズン · {n}/{total} 話を視聴済み",

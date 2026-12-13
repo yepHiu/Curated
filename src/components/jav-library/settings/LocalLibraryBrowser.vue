@@ -5,6 +5,7 @@ import { Heart, Play } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useLocalLibraryService, type LocalLibrary, type LocalMovie, type LocalSeries, type LocalView } from "@/services/local-library-service"
+import { useLibraryService } from "@/services/library-service"
 import LocalMovieWikidata from "./LocalMovieWikidata.vue"
 import LocalSeriesDetails from "./LocalSeriesDetails.vue"
 import LocalSequenceSelect from "./LocalSequenceSelect.vue"
@@ -14,6 +15,8 @@ import LocalMovieRelink from "./LocalMovieRelink.vue"
 const props = defineProps<{ libraryId: string | null, libraries: Pick<LocalLibrary, "id" | "name">[] }>()
 const emit = defineEmits<{ relinked: [] }>()
 const service = useLocalLibraryService()
+const { playerSettings } = useLibraryService()
+const nativeStatus = ref("")
 type View = LocalView | "series"
 const series = ref<LocalSeries[]>([])
 const views: View[] = ["all", "series", "continue", "favorites"]
@@ -83,6 +86,7 @@ function select(movie: LocalMovie | null) {
   title.value = movie?.title ?? ""
   rating.value = movie?.userRating ?? 0
   // A stable movie ID may point to a different file after a move. Avoid reusing buffered bytes.
+  nativeStatus.value = ""
   subtitleFailed.value = false
   stream.value = movie ? service.stream(movie) : ""
   playing.value = movie
@@ -156,6 +160,23 @@ async function toggleFavorite(movie: LocalMovie) {
     await search(movies.value.length === 1 ? Math.max(0, offset.value - 20) : offset.value)
   }
 }
+async function playNative() {
+  const movie = playing.value
+  if (!movie || busy.value) return
+  busy.value = true
+  nativeStatus.value = ""
+  try {
+    player.value?.pause()
+    saveProgress(true)
+    await changes
+    await service.nativePlay(movie)
+    nativeStatus.value = "nativeStarted"
+  } catch {
+    nativeStatus.value = "nativeFailed"
+  } finally {
+    busy.value = false
+  }
+}
 function resume() {
   const video = player.value
   if (video && lastPosition > 0 && lastPosition < video.duration) video.currentTime = lastPosition
@@ -175,6 +196,12 @@ onBeforeUnmount(() => saveProgress(true))
       </video>
       <p v-if="subtitleFailed" role="status" class="text-sm text-muted-foreground">{{ t('localLibrary.subtitleFailed') }}</p>
       <LocalSequenceSelect :movie="playing" :disabled="busy || title !== playing.title || Number(rating) !== playing.userRating" @change="changeFile" />
+      <details v-if="playerSettings.nativePlayerEnabled" :key="`native-${playing.id}`" data-local-native class="space-y-2 text-sm">
+        <summary class="cursor-pointer text-muted-foreground">{{ t('localLibrary.native') }}</summary>
+        <p>{{ t('localLibrary.nativeHint') }}</p>
+        <Button variant="outline" class="max-sm:min-h-11" :disabled="busy" @click="playNative">{{ t('localLibrary.nativeOpen') }}</Button>
+        <p v-if="nativeStatus" role="status">{{ t(`localLibrary.${nativeStatus}`) }}</p>
+      </details>
       <LocalMovieRelink v-if="error === 'unavailable'" :movie="playing" @linked="relinked" />
       <p v-if="playing.hasNfo" class="break-all text-sm text-muted-foreground">{{ ['NFO', playing.year, playing.externalId].filter(Boolean).join(' · ') }}</p>
       <LocalMovieWikidata v-if="playing.allowWikidata" :key="playing.id" :movie="playing" :disabled="busy || title !== playing.title" @updated="sourceUpdated" />

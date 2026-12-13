@@ -1,5 +1,10 @@
 {
   "localLibrary": {
+    "native": "External player",
+    "nativeHint": "Opens the original on the Server computer. The player can read nearby files and keep its own history. Playback progress will not sync back to Curated.",
+    "nativeOpen": "Open player",
+    "nativeStarted": "Player launch requested.",
+    "nativeFailed": "Check the file and player settings, then try again.",
     "series": "Series",
     "seriesCount": "{n} series",
     "seriesInfo": "{seasons} seasons · {n}/{total} episodes watched",

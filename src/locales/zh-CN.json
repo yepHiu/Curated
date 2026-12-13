@@ -1,5 +1,10 @@
 {
   "localLibrary": {
+    "native": "外部播放器",
+    "nativeHint": "将在服务器本机打开原文件。外部播放器可自行读取同目录文件并保存历史，播放进度不会同步回 Curated。",
+    "nativeOpen": "打开播放器",
+    "nativeStarted": "已请求打开播放器。",
+    "nativeFailed": "无法打开，请检查原文件和播放器设置。",
     "series": "剧集",
     "seriesCount": "{n} 部剧集",
     "seriesInfo": "{seasons} 季 · 已看完 {n}/{total} 集",

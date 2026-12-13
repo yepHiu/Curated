@@ -343,6 +343,7 @@ func (a *App) HTTPHandler() http.Handler {
 			DevPerformanceProvider:           a,
 			PlaybackResolver:                 a,
 			NativePlaybackLauncher:           a,
+			LocalPlayer:                      a.player,
 			TopicOrganization:                a,
 			HomepageRecommendations:          a,
 			HomepageRecommendationFeedback:   a,
