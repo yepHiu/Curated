@@ -106,8 +106,9 @@ function setMotionActive(active: boolean) {
         />
       </div>
       <div class="p-3">
-        <p class="text-xs text-muted-foreground">
-          {{ row.code }} · {{ positionLabel }}
+        <p class="flex gap-1 text-xs text-muted-foreground">
+          <span class="truncate" :title="row.code">{{ row.code }}</span>
+          <span class="shrink-0 whitespace-nowrap"> · {{ positionLabel }}</span>
         </p>
       </div>
     </button>

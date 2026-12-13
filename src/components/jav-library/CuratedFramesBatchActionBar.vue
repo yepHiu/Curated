@@ -29,7 +29,7 @@ const { t } = useI18n()
   <div
     role="toolbar"
     :aria-label="t('curated.batchToolbarAria')"
-    class="relative z-30 w-full shrink-0 overflow-hidden border-t border-border glass-panel px-3 py-3 sm:px-4"
+    class="relative z-30 w-full shrink-0 overflow-hidden rounded-2xl border border-border glass-panel px-3 py-3 sm:px-4"
     style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))"
   >
     <div class="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">

@@ -803,12 +803,11 @@ defineExpose({
     class="relative isolate flex h-full min-h-0 w-full flex-col gap-6"
   >
     <Button v-if="rowsLoadError && isLibraryEmpty" variant="outline" class="mx-auto" @click="reloadFromDb">{{ t('curated.retryLoad') }}</Button>
-    <div
+    <CuratedFrameEmptyState
       v-if="isLibraryEmpty && !rowsLoadError"
-      class="mx-auto w-full max-w-[120rem] px-3 pt-4 sm:px-6 sm:pt-6"
-    >
-      <CuratedFrameEmptyState variant="library" :show-clear-filter="false" />
-    </div>
+      variant="library"
+      :show-clear-filter="false"
+    />
 
     <Tabs
       v-else-if="!isLibraryEmpty"
@@ -816,7 +815,6 @@ defineExpose({
       class="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4 overflow-hidden"
     >
       <CuratedFrameLibraryToolbar
-        class="mx-auto w-full max-w-[120rem] px-3 sm:px-6"
         :shown-count="rawRows.length"
         :total-rows="totalRows"
         :batch-mode="batchMode"
@@ -842,7 +840,7 @@ defineExpose({
         :data-scrolling="scrollbarVisible"
         @scroll.passive="onRowsScroll"
       >
-      <div class="mx-auto w-full max-w-[120rem] px-3 pb-2 sm:px-6">
+      <div class="min-w-0 pb-2 wrap-anywhere">
       <CuratedFrameEmptyState
         v-if="isFilteredEmpty && !rowsLoadError"
         variant="filtered"

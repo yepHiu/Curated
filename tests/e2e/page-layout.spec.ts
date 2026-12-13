@@ -34,3 +34,42 @@ test("settings navigation stays scrollable without a visible scrollbar", async (
   await expect(tabs.last()).toBeFocused()
   await expect(tabs.last()).toBeInViewport()
 })
+
+test("curated frame groups and batch controls stay inside the gallery gutters", async ({ page }) => {
+  await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
+  const frame = page.locator("[data-router-view-frame]")
+  await expect(frame.locator('[data-empty-kind="collection"]')).toBeVisible()
+  // Populate this isolated Mock context through the same store as a local capture.
+  await page.evaluate(async () => {
+    const store = "/src/lib/curated-frames/db.ts"
+    const { putCuratedFrame } = await import(store)
+    const imageBlob = await new Promise<Blob | null>(resolve => document.createElement("canvas").toBlob(resolve))
+    await putCuratedFrame({
+      id: "frame-1", movieId: "movie-1", title: "Sample", code: "ABC".repeat(60),
+      actors: ["Name".repeat(40)], positionSec: 15, capturedAt: new Date().toISOString(), tags: [], imageBlob,
+    })
+  })
+  await page.reload({ waitUntil: "domcontentloaded" })
+  const gallery = frame.locator(".curated-frames-scroll")
+  const bar = frame.getByRole("toolbar")
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 812 })
+    const outer = (await frame.boundingBox())!
+    const tabs = frame.getByRole("tab")
+    await expect(tabs).toHaveCount(3)
+    for (const tab of await tabs.all()) {
+      await tab.click()
+      await expect(gallery.locator("img").first()).toBeVisible()
+      // Changing groups exits batch mode.
+      await frame.locator("[data-curated-batch-trigger]").click()
+      await expect(bar).toBeVisible()
+      const bounds = (await bar.boundingBox())!
+      expect(bounds.x).toBeGreaterThan(outer.x)
+      expect(bounds.x + bounds.width).toBeLessThan(outer.x + outer.width)
+      expect(await gallery.boundingBox()).toMatchObject({ x: bounds.x, width: bounds.width })
+      for (const area of [frame.locator('[data-slot="tabs"]'), gallery, bar]) {
+        expect(await area.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      }
+    }
+  }
+})

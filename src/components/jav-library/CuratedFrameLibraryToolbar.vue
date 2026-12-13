@@ -22,8 +22,8 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 pt-4 sm:pt-6">
-    <div class="flex flex-wrap items-center gap-3">
+  <div class="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3">
+    <div class="flex min-w-0 max-w-full flex-wrap items-center gap-3">
       <TabsList class="h-auto w-fit max-w-full flex-wrap rounded-3xl bg-(--glass-control) p-1">
         <TabsTrigger value="timeline" class="rounded-xl px-4 py-2">{{ t("curated.tabTimeline") }}</TabsTrigger>
         <TabsTrigger value="actors" class="rounded-xl px-4 py-2">{{ t("curated.tabActors") }}</TabsTrigger>
@@ -33,7 +33,7 @@ const { t } = useI18n()
         {{ t("curated.pageSummary", { shown: shownCount, total: totalRows }) }}
       </p>
     </div>
-    <div class="flex shrink-0 flex-wrap items-center gap-2">
+    <div class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <slot name="actions-start" />
       <template v-if="!batchMode">
         <Button
@@ -41,6 +41,7 @@ const { t } = useI18n()
           variant="outline"
           size="sm"
           class="gap-1.5 rounded-xl"
+          data-curated-batch-trigger
           @click="emit('enterBatchMode')"
         >
           <ListChecks class="size-4 opacity-80" aria-hidden="true" />
