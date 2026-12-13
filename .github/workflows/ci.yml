@@ -93,7 +93,15 @@ jobs:
         run: pnpm build
 
       - name: Verify Web media sources and license files
-        run: python3 scripts/build/check-library-assets.py
+        run: python3 scripts/build/check-library-assets.py --report web-asset-inventory.json
+
+      - name: Upload Web asset inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-assets-${{ inputs.source_ref || github.sha }}-${{ github.run_attempt }}
+          path: web-asset-inventory.json
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Upload bundle size reports
         if: always()
