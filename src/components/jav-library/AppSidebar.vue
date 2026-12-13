@@ -231,7 +231,7 @@ const getNavigationTarget = (page: AppPage) => {
   <aside
     :data-sidebar-compact="props.compact"
     class="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden text-sidebar-foreground motion-reduce:transition-none"
-    :class="props.compact ? 'px-1 pb-3' : 'px-3 pb-3'"
+    :class="props.compact ? 'px-2 pb-3' : 'px-3.5 pb-3.5'"
   >
     <div v-if="!props.compact" data-sidebar-header class="flex shrink-0 items-center justify-center py-5">
       <RouterLink
@@ -251,6 +251,7 @@ const getNavigationTarget = (page: AppPage) => {
         <template v-for="section in sidebarSections" :key="section.key">
           <section
             class="flex flex-col gap-2"
+            :class="{ 'pr-2.5': !props.compact }"
             :aria-label="section.title"
           >
             <span
