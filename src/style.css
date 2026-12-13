@@ -38,6 +38,11 @@
 @theme inline {
   --font-sans: var(--app-font-stack);
   --font-curated: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  --shadow-float: 0 14px 40px -10px var(--glass-shadow), 0 2px 8px var(--glass-shadow);
+  --shadow-control: 0 3px 10px -3px var(--glass-shadow);
+  --shadow-card: 0 6px 22px -10px var(--glass-shadow);
+  --inset-shadow-glass: inset 0 1px 0 var(--glass-edge), inset 1px 0 0 var(--glass-sheen), inset -1px -1px 0 var(--glass-sheen);
+  --inset-shadow-rim: inset 0 1px 0 var(--glass-sheen);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -210,7 +215,7 @@
   --secondary: #1b2234;
   --secondary-foreground: #f7f5fb;
   --muted: #121827;
-  --muted-foreground: #a2abc2;
+  --muted-foreground: #b4bdd2;
   --accent: #252d43;
   --accent-foreground: #fff4f7;
   --destructive: #ff6f87;
@@ -235,6 +240,107 @@
   --scrollbar-track: rgb(255 255 255 / 6%);
   --scrollbar-thumb: rgb(255 255 255 / 20%);
   --scrollbar-thumb-hover: rgb(255 255 255 / 32%);
+}
+
+/* Liquid Glass. Opaque defaults also cover engines without backdrop sampling. */
+:root, .dark {
+  --glass-panel: var(--popover);
+  --glass-control: var(--surface-elevated);
+  --glass-reading: var(--card);
+  --glass-media: #19202e;
+  --glass-blur: none;
+  --glass-edge: rgb(255 255 255 / 92%);
+  --glass-sheen: rgb(255 255 255 / 48%);
+  --glass-shadow: rgb(38 48 85 / 13%);
+  --glass-selected-ink: #97234d;
+  --glass-sky: #a2cbff;
+  --glass-rose: #ffc5d9;
+  --glass-violet: #d5c6ff;
+  --glass-canvas:
+    radial-gradient(ellipse 54% 70% at 0% 0%, var(--glass-rose), transparent 86%),
+    radial-gradient(ellipse 60% 60% at 85% -8%, var(--glass-violet), transparent 90%),
+    radial-gradient(ellipse 55% 66% at 16% 105%, var(--glass-sky), transparent 90%),
+    radial-gradient(ellipse 38% 65% at 110% 85%, var(--glass-rose), transparent);
+}
+
+.dark {
+  --glass-edge: rgb(255 255 255 / 29%);
+  --glass-sheen: rgb(255 255 255 / 11%);
+  --glass-shadow: rgb(0 3 16 / 32%);
+  --glass-selected-ink: #ffc4db;
+  --glass-sky: #173e57;
+  --glass-rose: #52243f;
+  --glass-violet: #373361;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root, .dark {
+    --glass-blur: blur(24px) saturate(155%);
+    --glass-panel: color-mix(in srgb, var(--popover) 88%, transparent);
+    --glass-control: color-mix(in srgb, var(--surface-elevated) 54%, transparent);
+    --glass-reading: color-mix(in srgb, var(--card) 72%, transparent);
+    --glass-media: rgb(10 14 25 / 52%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root, .dark {
+    --glass-blur: none;
+    --glass-panel: var(--popover);
+    --glass-control: var(--surface-elevated);
+    --glass-reading: var(--card);
+    --glass-media: #19202e;
+    --glass-canvas: none;
+    --glass-sheen: transparent;
+    --glass-edge: var(--border-strong);
+  }
+}
+
+@layer components {
+  /* Only floating surfaces sample their backdrop. Repeated content cards stay cheap. */
+  [data-sonner-toast], .glass-panel, .glass-media {
+    background-color: var(--glass-panel);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    @apply shadow-float;
+  }
+
+  .glass-media {
+    background-color: var(--glass-media);
+  }
+
+  .glass-card {
+    background-color: var(--glass-reading);
+    background-image: linear-gradient(145deg, var(--glass-sheen), transparent 40%);
+    @apply shadow-card inset-shadow-rim;
+  }
+
+  .glass-panel, .glass-media, .glass-control, .glass-selected {
+    @apply inset-shadow-glass;
+    background-image: linear-gradient(158deg, var(--glass-sheen), transparent 40%, transparent 72%, var(--glass-sheen));
+  }
+
+  .glass-control {
+    background-color: var(--glass-control);
+    @apply shadow-control;
+  }
+
+  .glass-selected {
+    background-color: color-mix(in srgb, var(--primary) 19%, var(--glass-control));
+    color: var(--glass-selected-ink);
+  }
+
+  /* Move only the reflection. Hit targets and popup anchors never move. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .glass-control:is(button, a, input) {
+      background-size: 145% 100%;
+      transition: background-position 320ms ease-out, background-color 160ms, border-color 160ms, box-shadow 160ms;
+    }
+
+    .glass-control:is(button, a, input):is(:hover, :focus-visible) {
+      background-position: 100% 0;
+    }
+  }
 }
 
 @layer base {
@@ -310,20 +416,7 @@
     font-family: var(--app-font-stack);
     height: 100%;
     overflow: hidden;
-  }
-
-  /* 明亮：顶部淡粉高光 + 轻微纵向层次 */
-  html:not(.dark) body {
-    background-image:
-      radial-gradient(circle at 50% -10%, rgb(254 98 142 / 0.12), transparent 42%),
-      linear-gradient(180deg, rgb(255 255 255 / 0.85), transparent 22%);
-  }
-
-  /* 深色：与原先一致 */
-  html.dark body {
-    background-image:
-      radial-gradient(circle at top, rgb(254 98 142 / 0.14), transparent 28%),
-      linear-gradient(180deg, rgb(255 255 255 / 0.02), transparent 18%);
+    background-image: var(--glass-canvas);
   }
 
   #app {
