@@ -20,6 +20,7 @@ func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
 		"GET " + base: h.listLocalLibraries, "POST " + base: h.saveLocalLibrary,
 		"PUT " + library: h.saveLocalLibrary, "DELETE " + library: h.deleteLocalLibrary,
 		"POST " + library + "/scan": h.scanLocalLibrary, "GET " + library + "/tasks/{taskId}": h.localTask,
+		"POST " + movie + "/relink":  h.relinkLocalMovie,
 		"GET " + base + "/movies":    h.listLocalMovies,
 		"GET " + library + "/movies": h.listLocalMovies, "GET " + movie: h.localMovie, "PATCH " + movie: h.localMovie, "GET " + movie + "/stream": h.streamLocalMovie,
 	} {
@@ -153,4 +154,18 @@ func (h *Handler) streamLocalMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}
+
+func (h *Handler) relinkLocalMovie(w http.ResponseWriter, r *http.Request) {
+	var req contracts.LocalRelinkRequest
+	if err := decodeStrictJSON64K(w, r, &req); err != nil {
+		localFailure(w, storage.ErrLibraryInvalid)
+		return
+	}
+	preview, err := h.localMedia.Relink(r.Context(), r.PathValue("libraryId"), r.PathValue("movieId"), req)
+	if err != nil {
+		localFailure(w, err)
+		return
+	}
+	writeJSON(w, 200, preview)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"curated-backend/internal/contracts"
@@ -36,7 +37,7 @@ func (s *SQLiteStore) IndexLocalMovies(ctx context.Context, library contracts.Lo
 	if revision != library.Revision {
 		return ErrLibraryConflict
 	}
-	if err := reconcileLocalFiles(ctx, tx, library.ID, library.ReadNFO, entries); err != nil {
+	if err := reconcileLocalFiles(ctx, tx, library.ID, library.ReadNFO, library.Roots, entries); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -50,7 +51,7 @@ type localBinding struct {
 
 // Work from both complete snapshots. A matching name, year, or external ID
 // never joins two videos. Ambiguous hard links and offline rows stay separate.
-func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, readNFO bool, entries []LocalIndexEntry) error {
+func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, readNFO bool, online []string, entries []LocalIndexEntry) error {
 	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.root,m.relative_path,COALESCE(f.file_key,'')
  FROM local_movies m LEFT JOIN local_file_identity f ON f.movie_id=m.id WHERE m.library_id=?`, library)
 	if err != nil {
@@ -87,7 +88,7 @@ func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, readNF
 	for _, e := range entries {
 		old := unique[e.FileKey]
 		path := localPath{e.Root, e.RelativePath}
-		if e.FileKey == "" || old.id == "" || frequency[e.FileKey] != 1 || old.path == path {
+		if e.FileKey == "" || old.id == "" || frequency[e.FileKey] != 1 || old.path == path || (len(online) > 0 && !slices.Contains(online, old.path.root)) {
 			continue
 		}
 		moves[path] = old

@@ -5,6 +5,7 @@ package localmedia
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -104,6 +105,10 @@ func (s *Service) Start(ctx context.Context, id string) (contracts.TaskDTO, erro
 	}
 	for _, lib := range libs {
 		if lib.ID == id {
+			if lib.AutoScan {
+				// A manual rescan also reattaches watchers to reconnected roots.
+				s.Reload()
+			}
 			return s.start(lib, false)
 		}
 	}
@@ -131,7 +136,9 @@ func (s *Service) start(lib contracts.LocalLibrary, watch bool) (contracts.TaskD
 		delete(s.active, lib.ID)
 		pending := s.pending[lib.ID]
 		delete(s.pending, lib.ID)
-		if err != nil {
+		if errors.Is(err, errPartialScan) {
+			s.tasks.PartialFail(task.TaskID, contracts.ErrorCodeNotFound, "Some directories are offline. Online files were indexed.", nil)
+		} else if err != nil {
 			s.tasks.Fail(task.TaskID, contracts.ErrorCodeInternal, "Local scan failed. Check directories and retry.")
 		} else {
 			s.tasks.Complete(task.TaskID, "Local index updated")
@@ -150,6 +157,8 @@ func (s *Service) Task(id, taskID string) (contracts.TaskDTO, bool) {
 
 var yearSuffix = regexp.MustCompile(`^(.+?)\s+\(((?:19|20)[0-9]{2})\)$`)
 
+var errPartialScan = errors.New("some local roots are offline")
+
 func (s *Service) scan(lib contracts.LocalLibrary) error {
 	s.policy.RLock()
 	epoch := s.changed[lib.ID]
@@ -161,12 +170,17 @@ func (s *Service) scan(lib contracts.LocalLibrary) error {
 	if !valid {
 		return storage.ErrLibraryConflict
 	}
+	var online []string
 	var entries []storage.LocalIndexEntry
 	for _, path := range lib.Roots {
 		root, err := openRoot(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
+		online = append(online, path)
 		err = fs.WalkDir(root.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -210,7 +224,18 @@ func (s *Service) scan(lib contracts.LocalLibrary) error {
 			return err
 		}
 	}
-	return s.store.IndexLocalMovies(s.ctx, lib, entries)
+	if len(online) == 0 {
+		return fs.ErrNotExist
+	}
+	partial := len(online) != len(lib.Roots)
+	lib.Roots = online
+	if err := s.store.IndexLocalMovies(s.ctx, lib, entries); err != nil {
+		return err
+	}
+	if partial {
+		return errPartialScan
+	}
+	return nil
 }
 func openRoot(path string) (*os.Root, error) {
 	resolved, err := filepath.EvalSymlinks(path)

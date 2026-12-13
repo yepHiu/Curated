@@ -95,7 +95,16 @@ func validateLocalRoots(ctx context.Context, tx *sql.Tx, id string, roots []stri
 			return ErrLibraryInvalid
 		}
 		info, err := os.Stat(canonical)
-		if err != nil || !info.IsDir() {
+		if os.IsNotExist(err) && canonical == path && id != "" {
+			// Keep a known disconnected drive while adding its replacement.
+			var known bool
+			if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM local_movie_roots WHERE library_id=? AND path=?)`, id, path).Scan(&known); err != nil {
+				return err
+			}
+			if !known {
+				return ErrLibraryInvalid
+			}
+		} else if err != nil || !info.IsDir() {
 			return ErrLibraryInvalid
 		}
 		for _, prior := range roots[:i] {

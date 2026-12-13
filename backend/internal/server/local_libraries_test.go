@@ -126,6 +126,10 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 	}
 	path := base + "/" + a + "/movies/" + x.ID
 	other := base + "/" + b + "/movies/" + x.ID
+	relink := contracts.LocalRelinkRequest{Path: filepath.Join(rootA, film)}
+	request("POST", path+"/relink", relink, 403)
+	request("POST", other+"/relink", relink, 404)
+	request("POST", path+"/relink", contracts.LocalRelinkRequest{Path: filepath.Join(rootB, film)}, 400)
 	request("GET", path+"/stream", nil, 403)
 	request("GET", other+"/stream", nil, 404)
 	request("GET", other, nil, 404)

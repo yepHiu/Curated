@@ -37,3 +37,15 @@ type LocalMoviePatch struct {
 	Position *float64 `json:"positionSec,omitempty"`
 	Duration *float64 `json:"durationSec,omitempty"`
 }
+
+// An empty confirmation requests a preview. The client resubmits its token
+// only after showing the user both paths and explaining the index merge.
+type LocalRelinkRequest struct {
+	Path         string `json:"path"`
+	Confirmation string `json:"confirmation,omitempty"`
+}
+type LocalRelinkPreview struct {
+	From         string `json:"from"`
+	To           string `json:"to"`
+	Confirmation string `json:"confirmation"`
+}
