@@ -230,6 +230,14 @@ func (s *SQLiteStore) SaveLocalLibrary(ctx context.Context, id string, input con
 	if err != nil {
 		return "", err
 	}
+	if input.ReadSidecars {
+		_, err = tx.ExecContext(ctx, `INSERT INTO local_sidecar_grants(library_id) VALUES(?) ON CONFLICT DO NOTHING`, id)
+	} else {
+		_, err = tx.ExecContext(ctx, `DELETE FROM local_sidecar_grants WHERE library_id=?`, id)
+	}
+	if err != nil {
+		return "", err
+	}
 	args := []any{id}
 	for _, root := range roots {
 		args = append(args, root)
@@ -258,7 +266,7 @@ func (s *SQLiteStore) DeleteLocalLibrary(ctx context.Context, id string) error {
 }
 
 func (s *SQLiteStore) LocalLibraries(ctx context.Context) ([]contracts.LocalLibrary, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT l.id,l.name,l.profile,l.auto_scan,l.revision,r.path,EXISTS(SELECT 1 FROM local_nfo_grants g WHERE g.library_id=l.id),(SELECT count(*) FROM local_movies m WHERE m.library_id=l.id) FROM local_movie_libraries l JOIN local_movie_roots r ON r.library_id=l.id ORDER BY l.name,l.id,r.path`)
+	rows, err := s.db.QueryContext(ctx, `SELECT l.id,l.name,l.profile,l.auto_scan,l.revision,r.path,EXISTS(SELECT 1 FROM local_nfo_grants g WHERE g.library_id=l.id),EXISTS(SELECT 1 FROM local_sidecar_grants g WHERE g.library_id=l.id),(SELECT count(*) FROM local_movies m WHERE m.library_id=l.id) FROM local_movie_libraries l JOIN local_movie_roots r ON r.library_id=l.id ORDER BY l.name,l.id,r.path`)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +275,7 @@ func (s *SQLiteStore) LocalLibraries(ctx context.Context) ([]contracts.LocalLibr
 	for rows.Next() {
 		var item contracts.LocalLibrary
 		var root string
-		if err := rows.Scan(&item.ID, &item.Name, &item.Profile, &item.AutoScan, &item.Revision, &root, &item.ReadNFO, &item.Total); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Profile, &item.AutoScan, &item.Revision, &root, &item.ReadNFO, &item.ReadSidecars, &item.Total); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != item.ID {

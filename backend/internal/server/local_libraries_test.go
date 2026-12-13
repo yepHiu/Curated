@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -164,6 +166,55 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 		if want == 2 && page.Items[0].LibraryID == page.Items[1].LibraryID {
 			t.Fatal(endpoint, page)
 		}
+	}
+	var imageData bytes.Buffer
+	if err := png.Encode(&imageData, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	poster, sub := filepath.Join(rootA, "Same (2021).png"), filepath.Join(rootA, "Same (2021).srt")
+	write := func(path string, raw []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(poster, imageData.Bytes())
+	write(sub, []byte("1\n00:00:00,000 --> 00:00:01,000\nHello\n"))
+	scan(a)
+	for _, suffix := range []string{"/poster", "/subtitle"} {
+		request("GET", path+suffix, nil, 404)
+		request("GET", path+suffix, nil, 403)
+	}
+	grant := contracts.LocalLibraryInput{Name: "title-year", Roots: []string{rootA, extra}, Profile: "title-year", ReadSidecars: true}
+	request("PUT", base+"/"+a, grant, 200)
+	scan(a)
+	if item := get(a); !item.HasPoster || !item.HasSubtitle || item.HasNFO {
+		t.Fatal(item)
+	}
+	if !bytes.Equal(request("GET", path+"/poster", nil, 200), imageData.Bytes()) || !bytes.Contains(request("GET", path+"/subtitle", nil, 200), []byte("Hello")) {
+		t.Fatal("incorrect sidecar")
+	}
+	for _, suffix := range []string{"/poster", "/subtitle"} {
+		request("GET", other+suffix, nil, 404)
+	}
+	write(poster, []byte("not an image"))
+	write(sub, make([]byte, 2<<20+1))
+	request("GET", path+"/poster", nil, 404)
+	request("GET", path+"/subtitle", nil, 404)
+	if err := os.Remove(poster); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(rootA, "other.png"), imageData.Bytes())
+	if os.Symlink("other.png", poster) == nil {
+		request("GET", path+"/poster", nil, 404)
+	}
+	write(sub, []byte("1\n00:00:00,000 --> 00:00:01,000\nRestored\n"))
+	request("GET", path+"/subtitle", nil, 200)
+	grant.ReadSidecars = false
+	request("PUT", base+"/"+a, grant, 200)
+	request("GET", path+"/subtitle", nil, 404)
+	if item := get(a); item.HasPoster || item.HasSubtitle || item.Position != 42 {
+		t.Fatal(item)
 	}
 	request("DELETE", base+"/"+a, nil, 409)
 	request("PUT", base+"/"+a, contracts.LocalLibraryInput{Name: "Moved", Roots: []string{extra}, Profile: "filename"}, 409)

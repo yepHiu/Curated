@@ -59,6 +59,8 @@ func (s *SQLiteStore) RelinkLocalMovie(ctx context.Context, library, movie strin
 		sql  string
 		args []any
 	}{
+		{`DELETE FROM local_sidecars WHERE movie_id=?`, []any{movie}},
+		{`UPDATE local_sidecars SET movie_id=? WHERE movie_id=?`, []any{movie, p.TargetID}},
 		{`DELETE FROM local_nfo_metadata WHERE movie_id=?`, []any{movie}},
 		{`UPDATE local_nfo_metadata SET movie_id=? WHERE movie_id=?`, []any{movie, p.TargetID}},
 		{`DELETE FROM local_movies WHERE id=?`, []any{p.TargetID}},

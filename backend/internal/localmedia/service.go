@@ -208,13 +208,19 @@ func (s *Service) scan(lib contracts.LocalLibrary) error {
 			}
 			local := filepath.FromSlash(rel)
 			entry := storage.LocalIndexEntry{Root: path, RelativePath: local, Title: name, Year: year, FileKey: fileIdentity(root, local, info)}
-			if lib.ReadNFO {
+			if lib.ReadNFO || lib.ReadSidecars {
 				s.policy.RLock()
 				defer s.policy.RUnlock()
 				if s.changed[lib.ID] != epoch {
 					return storage.ErrLibraryConflict
 				}
-				entry.NFO = readNFO(root, local)
+				if lib.ReadNFO {
+					entry.NFO = readNFO(root, local)
+				}
+				if lib.ReadSidecars {
+					entry.Poster = matchSidecar(root, local, maxPoster, ".jpg", ".jpeg", ".png")
+					entry.Subtitle = matchSidecar(root, local, maxSubtitle, ".vtt", ".srt")
+				}
 			}
 			entries = append(entries, entry)
 			return nil

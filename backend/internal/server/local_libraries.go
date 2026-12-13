@@ -20,6 +20,8 @@ func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
 		"GET " + base: h.listLocalLibraries, "POST " + base: h.saveLocalLibrary,
 		"PUT " + library: h.saveLocalLibrary, "DELETE " + library: h.deleteLocalLibrary,
 		"POST " + library + "/scan": h.scanLocalLibrary, "GET " + library + "/tasks/{taskId}": h.localTask,
+		"GET " + movie + "/poster":   h.localPoster,
+		"GET " + movie + "/subtitle": h.localSubtitle,
 		"POST " + movie + "/relink":  h.relinkLocalMovie,
 		"GET " + base + "/movies":    h.listLocalMovies,
 		"GET " + library + "/movies": h.listLocalMovies, "GET " + movie: h.localMovie, "PATCH " + movie: h.localMovie, "GET " + movie + "/stream": h.streamLocalMovie,
@@ -168,4 +170,23 @@ func (h *Handler) relinkLocalMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, preview)
+}
+
+func (h *Handler) localPoster(w http.ResponseWriter, r *http.Request) {
+	data, mime, err := h.localMedia.Sidecar(r.Context(), r.PathValue("libraryId"), r.PathValue("movieId"), false)
+	if err != nil {
+		localFailure(w, sql.ErrNoRows)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(data)
+}
+func (h *Handler) localSubtitle(w http.ResponseWriter, r *http.Request) {
+	data, format, err := h.localMedia.Sidecar(r.Context(), r.PathValue("libraryId"), r.PathValue("movieId"), true)
+	if err != nil {
+		localFailure(w, sql.ErrNoRows)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"format": format, "text": string(data)})
 }

@@ -17,6 +17,7 @@ type LocalNFO struct {
 }
 
 type LocalIndexEntry struct {
+	Poster, Subtitle                   string
 	NFO                                LocalNFO
 	Root, RelativePath, Title, FileKey string
 	Year                               int
@@ -37,7 +38,7 @@ func (s *SQLiteStore) IndexLocalMovies(ctx context.Context, library contracts.Lo
 	if revision != library.Revision {
 		return ErrLibraryConflict
 	}
-	if err := reconcileLocalFiles(ctx, tx, library.ID, library.ReadNFO, library.Roots, entries); err != nil {
+	if err := reconcileLocalFiles(ctx, tx, library, entries); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -51,7 +52,8 @@ type localBinding struct {
 
 // Work from both complete snapshots. A matching name, year, or external ID
 // never joins two videos. Ambiguous hard links and offline rows stay separate.
-func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, readNFO bool, online []string, entries []LocalIndexEntry) error {
+func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, lib contracts.LocalLibrary, entries []LocalIndexEntry) error {
+	library, readNFO, online := lib.ID, lib.ReadNFO, lib.Roots
 	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.root,m.relative_path,COALESCE(f.file_key,'')
  FROM local_movies m LEFT JOIN local_file_identity f ON f.movie_id=m.id WHERE m.library_id=?`, library)
 	if err != nil {
@@ -135,6 +137,18 @@ func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, readNF
 		if err != nil {
 			return err
 		}
+		if lib.ReadSidecars {
+			if e.Poster == "" && e.Subtitle == "" {
+				_, err = tx.ExecContext(ctx, `DELETE FROM local_sidecars WHERE movie_id=?`, binding.id)
+			} else {
+				_, err = tx.ExecContext(ctx, `INSERT INTO local_sidecars(movie_id,library_id,poster,subtitle) VALUES(?,?,?,?)
+ ON CONFLICT(movie_id) DO UPDATE SET poster=excluded.poster,subtitle=excluded.subtitle
+ WHERE poster<>excluded.poster OR subtitle<>excluded.subtitle`, binding.id, library, e.Poster, e.Subtitle)
+			}
+			if err != nil {
+				return err
+			}
+		}
 		if binding.key == e.FileKey {
 			continue
 		}
@@ -150,11 +164,13 @@ func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, library string, readNF
 	return nil
 }
 
-const localMovieFields = `id,library_id,title,year,favorite,rating,position_sec,duration_sec,external_id,has_nfo`
+const localMovieFields = `id,library_id,title,year,favorite,rating,position_sec,duration_sec,external_id,has_nfo,
+ EXISTS(SELECT 1 FROM local_sidecars sc WHERE sc.movie_id=local_movie_catalog.id AND sc.library_id=local_movie_catalog.library_id AND sc.poster<>''),
+ EXISTS(SELECT 1 FROM local_sidecars sc WHERE sc.movie_id=local_movie_catalog.id AND sc.library_id=local_movie_catalog.library_id AND sc.subtitle<>'')`
 
 func readLocalMovie(row interface{ Scan(...any) error }) (contracts.LocalMovie, error) {
 	var m contracts.LocalMovie
-	err := row.Scan(&m.ID, &m.LibraryID, &m.Title, &m.Year, &m.Favorite, &m.Rating, &m.Position, &m.Duration, &m.ExternalID, &m.HasNFO)
+	err := row.Scan(&m.ID, &m.LibraryID, &m.Title, &m.Year, &m.Favorite, &m.Rating, &m.Position, &m.Duration, &m.ExternalID, &m.HasNFO, &m.HasPoster, &m.HasSubtitle)
 	return m, err
 }
 
@@ -247,4 +263,11 @@ func (s *SQLiteStore) LocalMediaPath(ctx context.Context, id, movie string) (str
 	var root, rel string
 	err := s.db.QueryRowContext(ctx, `SELECT root,relative_path FROM local_movies WHERE library_id=? AND id=?`, id, movie).Scan(&root, &rel)
 	return root, rel, err
+}
+
+func (s *SQLiteStore) LocalSidecars(ctx context.Context, library, movie string) (root, rel, poster, subtitle string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT m.root,m.relative_path,c.poster,c.subtitle FROM local_movies m
+ JOIN local_sidecars c ON c.movie_id=m.id AND c.library_id=m.library_id
+ JOIN local_sidecar_grants g ON g.library_id=m.library_id WHERE m.library_id=? AND m.id=?`, library, movie).Scan(&root, &rel, &poster, &subtitle)
+	return
 }

@@ -2,7 +2,6 @@ package localmedia
 
 import (
 	"encoding/xml"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,21 +15,8 @@ import (
 func readNFO(root *os.Root, video string) storage.LocalNFO {
 	const maxSize = 1 << 20
 	path := strings.TrimSuffix(video, filepath.Ext(video)) + ".nfo"
-	info, err := root.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSize {
-		return storage.LocalNFO{}
-	}
-	f, err := root.Open(path)
+	data, err := readSibling(root, path, maxSize)
 	if err != nil {
-		return storage.LocalNFO{}
-	}
-	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil || !os.SameFile(info, actual) {
-		return storage.LocalNFO{}
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxSize+1))
-	if err != nil || len(data) > maxSize {
 		return storage.LocalNFO{}
 	}
 	var fields struct {
