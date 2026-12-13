@@ -8,7 +8,7 @@
 
 [Apple HIG · Materials](https://developer.apple.com/design/human-interface-guidelines/materials) 将导航与操作置于浮动材质层，文字密集的面板用较厚的 Regular，媒体上的操作用 Clear 并按需压暗底色。[Telegram iOS 更新](https://telegram.org/blog/new-design-ai-summaries) 展示了跨页面透明、折射与节能取舍。Web 和 Electron 共用 CSS 实现，不依赖 Apple 原生材质。
 
-根据视觉反馈，浅深主题统一使用中性灰底，取消彩色光斑、亮边、悬停高光与模拟折射。保留品牌粉色、选中态和键盘焦点提示。用底色明度和柔和投影区分层次。浮层和桌面首页悬浮控件只做局部背景模糊，不增强饱和度。
+根据视觉反馈，保留升级前的浅色和深色背景、侧栏与卡片底色，取消彩色光斑、亮边、悬停高光与模拟折射。保留品牌粉色、选中态和键盘焦点提示。用底色明度和柔和投影区分层次。浮层和桌面首页悬浮控件只做局部背景模糊，不增强饱和度。
 
 ## 实施顺序与边界
 

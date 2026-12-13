@@ -32,7 +32,7 @@
 
 ### 2.1 Liquid Glass 材质（2026-12-13）
 
-[升级记录](../plan/2026-12-13-liquid-glass-ui.md) · `src/style.css` 的 `:root` 是浅色，`.dark` 是深色。`body` 使用中性 `--background`，普通路由沿用壳层底色。视频、图片画布、原生透明窗口和播放诊断实色面板保留各自的背景。
+[升级记录](../plan/2026-12-13-liquid-glass-ui.md) · `src/style.css` 的 `:root` 是浅色，`.dark` 是深色。`body` 沿用原主题的 `--background`（浅色 `#f4f6fc`，深色 `#0d0f1a`），侧栏使用 `--sidebar`，普通路由沿用壳层底色。视频、图片画布、原生透明窗口和播放诊断实色面板保留各自的背景。
 
 | 类名 | 使用位置 | 绘制约束 |
 | --- | --- | --- |
