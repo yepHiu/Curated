@@ -237,7 +237,7 @@ const getNavigationTarget = (page: AppPage) => {
       <RouterLink
         :to="brandHomeTarget"
         data-sidebar-brand-link
-        class="font-curated min-w-0 truncate p-1 text-lg leading-6 font-semibold tracking-wide text-primary"
+        class="font-curated min-w-0 truncate p-1 text-xl leading-6 font-semibold tracking-wide text-primary"
         :title="`${brandName} · ${t('nav.home')}`"
         :aria-label="`${brandName} · ${t('nav.home')}`"
       >
