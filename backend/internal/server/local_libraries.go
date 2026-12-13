@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/localmedia"
 	"curated-backend/internal/storage"
 )
 
@@ -20,12 +21,14 @@ func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
 		"GET " + base: h.listLocalLibraries, "POST " + base: h.saveLocalLibrary,
 		"PUT " + library: h.saveLocalLibrary, "DELETE " + library: h.deleteLocalLibrary,
 		"POST " + library + "/scan": h.scanLocalLibrary, "GET " + library + "/tasks/{taskId}": h.localTask,
-		"GET " + movie + "/sequence": h.localSequence,
-		"GET " + movie + "/poster":   h.localPoster,
-		"GET " + movie + "/subtitle": h.localSubtitle,
-		"POST " + movie + "/relink":  h.relinkLocalMovie,
-		"GET " + base + "/movies":    h.listLocalMovies,
-		"GET " + library + "/movies": h.listLocalMovies, "GET " + movie: h.localMovie, "PATCH " + movie: h.localMovie, "GET " + movie + "/stream": h.streamLocalMovie,
+		"POST " + movie + "/wikidata":   h.localWikidata,
+		"DELETE " + movie + "/wikidata": h.localWikidata,
+		"GET " + movie + "/sequence":    h.localSequence,
+		"GET " + movie + "/poster":      h.localPoster,
+		"GET " + movie + "/subtitle":    h.localSubtitle,
+		"POST " + movie + "/relink":     h.relinkLocalMovie,
+		"GET " + base + "/movies":       h.listLocalMovies,
+		"GET " + library + "/movies":    h.listLocalMovies, "GET " + movie: h.localMovie, "PATCH " + movie: h.localMovie, "GET " + movie + "/stream": h.streamLocalMovie,
 	} {
 		mux.HandleFunc(pattern, localServerManagement(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, no-store")
@@ -39,6 +42,10 @@ func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
 }
 func localFailure(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, localmedia.ErrLookupDisabled):
+		writeAppError(w, 403, contracts.ErrorCodeForbidden, "manual source disabled")
+	case errors.Is(err, localmedia.ErrLookupFailed):
+		writeAppError(w, 502, contracts.ErrorCodeScraperRun, "wikidata lookup failed")
 	case errors.Is(err, sql.ErrNoRows):
 		writeAppError(w, 404, contracts.ErrorCodeNotFound, "library or item not found")
 	case errors.Is(err, storage.ErrLibraryConflict), errors.Is(err, storage.ErrLibraryOverlap):
@@ -199,4 +206,20 @@ func (h *Handler) localSequence(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"items": items})
+}
+
+func (h *Handler) localWikidata(w http.ResponseWriter, r *http.Request) {
+	var req *contracts.LocalWikidataRequest
+	if r.Method == http.MethodPost {
+		req = &contracts.LocalWikidataRequest{}
+		if err := decodeStrictJSON64K(w, r, req); err != nil {
+			localFailure(w, storage.ErrLibraryInvalid)
+			return
+		}
+	}
+	if err := h.localMedia.Wikidata(r.Context(), r.PathValue("libraryId"), r.PathValue("movieId"), req); err != nil {
+		localFailure(w, err)
+		return
+	}
+	h.localMovie(w, r)
 }

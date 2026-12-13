@@ -165,12 +165,11 @@ func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, lib contracts.LocalLib
 }
 
 const localMovieFields = `id,library_id,title,year,favorite,rating,position_sec,duration_sec,external_id,has_nfo,
- EXISTS(SELECT 1 FROM local_sidecars sc WHERE sc.movie_id=local_movie_catalog.id AND sc.library_id=local_movie_catalog.library_id AND sc.poster<>''),
- EXISTS(SELECT 1 FROM local_sidecars sc WHERE sc.movie_id=local_movie_catalog.id AND sc.library_id=local_movie_catalog.library_id AND sc.subtitle<>'')`
+ has_poster,has_subtitle,allow_wikidata,wikidata_id,wikidata_title,wikidata_description`
 
 func readLocalMovie(row interface{ Scan(...any) error }) (contracts.LocalMovie, error) {
 	var m contracts.LocalMovie
-	err := row.Scan(&m.ID, &m.LibraryID, &m.Title, &m.Year, &m.Favorite, &m.Rating, &m.Position, &m.Duration, &m.ExternalID, &m.HasNFO, &m.HasPoster, &m.HasSubtitle)
+	err := row.Scan(&m.ID, &m.LibraryID, &m.Title, &m.Year, &m.Favorite, &m.Rating, &m.Position, &m.Duration, &m.ExternalID, &m.HasNFO, &m.HasPoster, &m.HasSubtitle, &m.AllowWikidata, &m.WikidataID, &m.WikidataTitle, &m.WikidataDescription)
 	return m, err
 }
 
@@ -184,8 +183,8 @@ func (s *SQLiteStore) BrowseLocalMovies(ctx context.Context, library *string, qu
 	if limit < 1 || limit > 200 || offset < 0 {
 		return nil, 0, ErrLibraryInvalid
 	}
-	filter := ` FROM local_movie_catalog WHERE (instr(lower(title),lower(?))>0 OR instr(lower(external_id),lower(?))>0)`
-	args := []any{query, query}
+	filter := ` FROM local_movie_catalog WHERE (instr(lower(title),lower(?))>0 OR instr(lower(external_id),lower(?))>0 OR instr(lower(wikidata_id),lower(?))>0 OR instr(lower(wikidata_title),lower(?))>0)`
+	args := []any{query, query, query, query}
 	switch view {
 	case "", "all":
 	case "favorites":

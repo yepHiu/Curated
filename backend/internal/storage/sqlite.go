@@ -210,7 +210,7 @@ func migrateTransaction(ctx context.Context, tx *sql.Tx, verifyFKOnNoop bool) er
 	for _, name := range applied {
 		appliedSet[name] = true
 	}
-	const lastLibraryMigration = "0078_local_sidecars.sql"
+	const lastLibraryMigration = "0079_local_wikidata.sql"
 	var original catalogDigests
 	appliedNew := 0
 	for _, name := range available {

@@ -96,6 +96,6 @@ func (s *Service) Relink(ctx context.Context, library, movie string, req contrac
 	if err = s.store.RelinkLocalMovie(ctx, library, movie, pair); err != nil {
 		return preview, err
 	}
-	s.changed[library]++
+	s.policyChanged(library)
 	return preview, nil
 }

@@ -1,14 +1,14 @@
 package contracts
 
-// Local libraries only index existing files. They cannot select external
-// providers or enable writes to media, even when legacy organization is on.
+// Indexing stays offline and read-only. The manual lookup grant is separate.
 type LocalLibraryInput struct {
-	Name         string   `json:"name"`
-	Profile      string   `json:"profile"`
-	Roots        []string `json:"roots"`
-	ReadSidecars bool     `json:"readSidecars"`
-	ReadNFO      bool     `json:"readNfo"`
-	AutoScan     bool     `json:"autoScan"`
+	Name          string   `json:"name"`
+	Profile       string   `json:"profile"`
+	Roots         []string `json:"roots"`
+	AllowWikidata bool     `json:"allowWikidata"`
+	ReadSidecars  bool     `json:"readSidecars"`
+	ReadNFO       bool     `json:"readNfo"`
+	AutoScan      bool     `json:"autoScan"`
 }
 
 type LocalLibrary struct {
@@ -19,18 +19,22 @@ type LocalLibrary struct {
 }
 
 type LocalMovie struct {
-	ID          string  `json:"id"`
-	LibraryID   string  `json:"libraryId"`
-	Title       string  `json:"title"`
-	ExternalID  string  `json:"externalId,omitempty"`
-	HasPoster   bool    `json:"hasPoster,omitempty"`
-	HasSubtitle bool    `json:"hasSubtitle,omitempty"`
-	HasNFO      bool    `json:"hasNfo,omitempty"`
-	Year        int     `json:"year,omitempty"`
-	Favorite    bool    `json:"isFavorite"`
-	Rating      float64 `json:"userRating"`
-	Position    float64 `json:"positionSec"`
-	Duration    float64 `json:"durationSec"`
+	ID                  string  `json:"id"`
+	LibraryID           string  `json:"libraryId"`
+	Title               string  `json:"title"`
+	ExternalID          string  `json:"externalId,omitempty"`
+	AllowWikidata       bool    `json:"allowWikidata,omitempty"`
+	WikidataID          string  `json:"wikidataId,omitempty"`
+	WikidataTitle       string  `json:"wikidataTitle,omitempty"`
+	WikidataDescription string  `json:"wikidataDescription,omitempty"`
+	HasPoster           bool    `json:"hasPoster,omitempty"`
+	HasSubtitle         bool    `json:"hasSubtitle,omitempty"`
+	HasNFO              bool    `json:"hasNfo,omitempty"`
+	Year                int     `json:"year,omitempty"`
+	Favorite            bool    `json:"isFavorite"`
+	Rating              float64 `json:"userRating"`
+	Position            float64 `json:"positionSec"`
+	Duration            float64 `json:"durationSec"`
 }
 
 type LocalMoviePatch struct {
@@ -60,4 +64,9 @@ type LocalSequenceItem struct {
 	PartIndex int    `json:"partIndex,omitempty"`
 	Season    int    `json:"season,omitempty"`
 	Episode   int    `json:"episode,omitempty"`
+}
+
+type LocalWikidataRequest struct {
+	EntityID string `json:"entityId"`
+	Language string `json:"language"`
 }

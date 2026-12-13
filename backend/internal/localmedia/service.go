@@ -22,19 +22,25 @@ import (
 )
 
 type Service struct {
-	ctx     context.Context
-	store   *storage.SQLiteStore
-	tasks   *tasks.Manager
-	watcher *librarywatch.Watcher
-	mu      sync.Mutex
-	policy  sync.RWMutex
-	changed map[string]int64
-	active  map[string]string
-	pending map[string]bool
+	ctx           context.Context
+	store         *storage.SQLiteStore
+	tasks         *tasks.Manager
+	watcher       *librarywatch.Watcher
+	mu            sync.Mutex
+	policy        sync.RWMutex
+	changed       map[string]int64
+	active        map[string]string
+	pending       map[string]bool
+	lookups       map[string]context.CancelFunc
+	fetchWikidata wikidataLookup
 }
 
 func New(ctx context.Context, store *storage.SQLiteStore) *Service {
-	s := &Service{changed: map[string]int64{}, ctx: ctx, store: store, tasks: tasks.NewManager(), active: map[string]string{}, pending: map[string]bool{}}
+	s := &Service{
+		ctx: ctx, store: store, tasks: tasks.NewManager(),
+		active: map[string]string{}, pending: map[string]bool{}, changed: map[string]int64{},
+		lookups: map[string]context.CancelFunc{}, fetchWikidata: lookupWikidata,
+	}
 	if ctx == nil {
 		s.ctx = context.Background()
 		return s
@@ -54,7 +60,7 @@ func (s *Service) Save(ctx context.Context, id string, input contracts.LocalLibr
 	defer s.policy.Unlock()
 	saved, err := s.store.SaveLocalLibrary(ctx, id, input)
 	if err == nil {
-		s.changed[saved]++
+		s.policyChanged(saved)
 	}
 	return saved, err
 }
@@ -63,7 +69,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	defer s.policy.Unlock()
 	err := s.store.DeleteLocalLibrary(ctx, id)
 	if err == nil {
-		s.changed[id]++
+		s.policyChanged(id)
 	}
 	return err
 }
