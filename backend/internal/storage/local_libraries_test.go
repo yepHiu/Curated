@@ -165,3 +165,39 @@ func TestLocalFileIdentityUpgradeAndMoves(t *testing.T) {
 	scan(entry("f", "first"))
 	check("c", 6)
 }
+
+// Branch upgrades must preserve explicit local grants and never silently
+// authorize a newly added source, including when the media is offline.
+func TestLocalGrantUpgrade(t *testing.T) {
+	ctx := context.Background()
+	for _, version := range []string{"0077", "0078"} {
+		t.Run(version, func(t *testing.T) {
+			s := legacyStore(t, version)
+			root := filepath.Join(t.TempDir(), "offline")
+			execFixture(t, s, `INSERT INTO local_movie_libraries(id,name,profile) VALUES('L','Films','filename')`)
+			execFixture(t, s, `INSERT INTO local_movie_roots VALUES('L',?)`, root)
+			execFixture(t, s, `INSERT INTO local_movies(id,library_id,root,relative_path,title,year,position_sec,duration_sec) VALUES('old','L',?,'a.mp4','a',0,33,100)`, root)
+			execFixture(t, s, `INSERT INTO local_file_identity VALUES('old','original')`)
+			execFixture(t, s, `INSERT INTO local_nfo_grants VALUES('L')`)
+			execFixture(t, s, `INSERT INTO local_nfo_metadata VALUES('old','L','Title',2020,'imdb:tt123')`)
+			sidecars := version == "0078"
+			if sidecars {
+				execFixture(t, s, `INSERT INTO local_sidecar_grants VALUES('L')`)
+				execFixture(t, s, `INSERT INTO local_sidecars VALUES('old','L','.jpg','.vtt')`)
+			}
+			for range 2 {
+				if err := s.MigrateForStartup(ctx); err != nil {
+					t.Fatal(err)
+				}
+				libs, err := s.LocalLibraries(ctx)
+				if err != nil || len(libs) != 1 || libs[0].AllowWikidata || libs[0].ReadSidecars != sidecars || !libs[0].ReadNFO {
+					t.Fatal(libs, err)
+				}
+				m, err := s.LocalMovie(ctx, "L", "old")
+				if err != nil || m.Title != "Title" || m.Position != 33 || m.Year != 2020 || m.ExternalID != "imdb:tt123" || m.HasPoster != sidecars || m.HasSubtitle != sidecars || m.AllowWikidata {
+					t.Fatal(m, err)
+				}
+			}
+		})
+	}
+}
