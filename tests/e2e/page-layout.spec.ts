@@ -2,6 +2,34 @@ import { expect, test } from "@playwright/test"
 
 const MOCK_BASE_URL = "http://127.0.0.1:4173"
 
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } })
+
+test.describe("content scrollbars", () => {
+  for (const [path, selector] of [["/", "[data-home-scroll-region]"], ["/library", "[data-movie-scroll-region]"]] as const) {
+    test(`${path} keeps a narrow draggable scrollbar at the workspace edge`, async ({ page }) => {
+      await page.goto(`${MOCK_BASE_URL}/#${path}`, { waitUntil: "domcontentloaded" })
+      const region = page.locator(selector)
+      await expect(region).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      for (const width of [1280, 375]) {
+        await page.setViewportSize({ width, height: 800 })
+        await expect.poll(() => region.evaluate(el => ({
+          right: el.getBoundingClientRect().right,
+          scrollbar: el.offsetWidth - el.clientWidth,
+          overflow: el.scrollWidth - el.clientWidth,
+        }))).toEqual({ right: width, scrollbar: 4, overflow: 0 })
+        await region.evaluate(el => { el.scrollTop = 0 })
+        const top = (await region.boundingBox())!.y
+        await page.mouse.move(width - 2, top + 5)
+        await page.mouse.down()
+        await page.mouse.move(width - 2, top + 120, { steps: 8 })
+        await page.mouse.up()
+        await expect.poll(() => region.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+      }
+    })
+  }
+})
+
 test("empty curated frames keep equal gutters outside the border", async ({ page }) => {
   await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
   const frame = page.locator("[data-router-view-frame]")
@@ -66,7 +94,9 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
       const bounds = (await bar.boundingBox())!
       expect(bounds.x).toBeGreaterThan(outer.x)
       expect(bounds.x + bounds.width).toBeLessThan(outer.x + outer.width)
-      expect(await gallery.boundingBox()).toMatchObject({ x: bounds.x, width: bounds.width })
+      expect(await gallery.boundingBox()).toMatchObject({ x: outer.x, width: outer.width })
+      const scrollbar = await gallery.evaluate(el => el.offsetWidth - el.clientWidth)
+      expect(await gallery.getByRole("tabpanel").boundingBox()).toMatchObject({ x: bounds.x, width: bounds.width - scrollbar })
       for (const area of [frame.locator('[data-slot="tabs"]'), gallery, bar]) {
         expect(await area.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
       }

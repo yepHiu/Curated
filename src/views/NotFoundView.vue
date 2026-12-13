@@ -6,7 +6,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto pr-2">
+  <div class="h-full page-scroll-inset overflow-y-auto">
     <NotFoundState
       :title="t('notFound.title')"
       :description="t('notFound.description')"

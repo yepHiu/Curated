@@ -315,7 +315,7 @@ async function generateNarrative() {
 <template>
   <div
     data-personal-insights-page
-    class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+    class="flex h-full min-h-0 min-w-0 flex-1 flex-col page-scroll overflow-y-auto"
   >
     <main class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-3 pb-8 pt-5 sm:px-6 lg:px-8">
       <header class="flex flex-col gap-4">

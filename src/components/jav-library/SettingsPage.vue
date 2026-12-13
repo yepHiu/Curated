@@ -1986,7 +1986,7 @@ async function runFullScan() {
     <div
       :id="SETTINGS_SCROLL_ROOT_ID"
       :ref="bindSettingsScrollRoot"
-      class="min-h-0 min-w-0 flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
+      class="min-h-0 min-w-0 flex flex-1 flex-col overflow-x-hidden page-scroll overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
     >
     <div class="w-full min-w-0 max-w-[64.5rem] pr-[var(--app-page-px)] sm:pr-[var(--app-page-px-sm)] lg:pr-[var(--app-page-px-lg)] xl:pr-[var(--app-page-px-xl)]">
     <TabsContent

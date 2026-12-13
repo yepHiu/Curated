@@ -179,7 +179,7 @@ function onScrollerScroll(event: Event) {
       :min-item-size="estimatedChunkHeight"
       :buffer="BOOK_VIRTUAL_BUFFER_PX"
       :pool-size="BOOK_VIRTUAL_BUFFER_CHUNKS * 2 + 7"
-      class="h-full min-h-0 overflow-y-auto pr-2"
+      class="h-full min-h-0 page-scroll-inset overflow-y-auto"
       @scroll="onScrollerScroll"
     >
       <template #default="{ item, index, active }">
@@ -229,7 +229,7 @@ function onScrollerScroll(event: Event) {
     <div
       v-else
       data-photo-grid-scroller
-      class="h-full min-h-0 overflow-y-auto pr-2"
+      class="h-full min-h-0 page-scroll-inset overflow-y-auto"
     >
       <div
         data-virtual-photo-grid

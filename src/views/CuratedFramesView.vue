@@ -66,24 +66,25 @@ function onCuratedBatchDeleteSelected() {
 
 <template>
   <div
-    class="mx-auto flex h-full min-h-0 w-full min-w-0 max-w-[120rem] flex-1 flex-col gap-3 overflow-hidden px-[var(--app-page-px)] py-[var(--app-page-py)] sm:px-[var(--app-page-px-sm)] lg:px-[var(--app-page-px-lg)] lg:py-[var(--app-page-py-lg)] xl:px-[var(--app-page-px-xl)]"
+    class="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-hidden py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
   >
     <CuratedFramesLibrary ref="curatedLibRef" class="min-h-0 min-w-0 flex-1" />
 
-    <CuratedFramesBatchActionBar
-      v-if="showCuratedBatchBar"
-      :selected-count="batchSelectedCount"
-      :export-busy="batchExportBusy"
-      :delete-busy="batchDeleteBusy"
-      :show-select-visible="batchShowSelectVisible"
-      :use-web-api="useWebApi"
-      :export-error="batchExportError"
-      @exit="onCuratedBatchExit"
-      @clear-selection="onCuratedBatchClear"
-      @select-all-visible="onCuratedBatchSelectAllVisible"
-      @delete-selected="onCuratedBatchDeleteSelected"
-      @export="onCuratedBatchExport"
-      @export-watermarked="onCuratedBatchExportWatermarked"
-    />
+    <div v-if="showCuratedBatchBar" class="mx-auto w-full max-w-[120rem] shrink-0 px-(--app-page-gutter)">
+      <CuratedFramesBatchActionBar
+        :selected-count="batchSelectedCount"
+        :export-busy="batchExportBusy"
+        :delete-busy="batchDeleteBusy"
+        :show-select-visible="batchShowSelectVisible"
+        :use-web-api="useWebApi"
+        :export-error="batchExportError"
+        @exit="onCuratedBatchExit"
+        @clear-selection="onCuratedBatchClear"
+        @select-all-visible="onCuratedBatchSelectAllVisible"
+        @delete-selected="onCuratedBatchDeleteSelected"
+        @export="onCuratedBatchExport"
+        @export-watermarked="onCuratedBatchExportWatermarked"
+      />
+    </div>
   </div>
 </template>

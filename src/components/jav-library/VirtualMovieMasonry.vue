@@ -255,7 +255,7 @@ function posterLoadPolicyForChunk(index: number) {
       :min-item-size="estimatedChunkHeight"
       :buffer="BUFFER_PX"
       :pool-size="BUFFER_CHUNKS * 2 + 7"
-      :class="cn('h-full min-h-0 overflow-y-auto pr-2', props.scrollClass)"
+      :class="cn('h-full min-h-0 overflow-y-auto', props.scrollClass)"
     >
       <template #before>
         <div v-if="hasHeaderSlot" class="pb-5 lg:pb-6">
@@ -312,7 +312,7 @@ function posterLoadPolicyForChunk(index: number) {
       v-else
       :ref="setScrollerRef"
       data-movie-scroll-region
-      :class="cn('h-full min-h-0 overflow-y-auto pr-2', props.scrollClass)"
+      :class="cn('h-full min-h-0 overflow-y-auto', props.scrollClass)"
     >
       <div v-if="hasHeaderSlot" class="pb-5 lg:pb-6">
         <slot name="header" />

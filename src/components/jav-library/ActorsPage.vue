@@ -149,9 +149,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="mx-auto flex h-full min-h-0 w-full max-w-[min(100%,88rem)] flex-col gap-4 px-2 py-4 sm:px-4 lg:px-6 lg:py-6"
+    class="flex h-full min-h-0 w-full flex-col gap-4 py-4 lg:py-6"
   >
-    <header class="shrink-0 space-y-1">
+    <header class="mx-auto w-full max-w-[88rem] shrink-0 space-y-1 px-2 sm:px-4 lg:px-6">
       <h1 class="text-xl font-semibold tracking-tight lg:text-2xl">
         {{ t("actors.title") }}
       </h1>
@@ -160,20 +160,21 @@ onBeforeUnmount(() => {
       </p>
     </header>
 
-    <div v-if="loadError" class="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-      {{ loadError }}
+    <div v-if="loadError || (!loading && actors.length === 0)" class="mx-auto w-full max-w-[88rem] px-2 sm:px-4 lg:px-6">
+      <div v-if="loadError" class="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        {{ loadError }}
+      </div>
+      <MediaEmptyState
+        v-else
+        :filtered="Boolean(listBase.q)"
+        :description="t('actors.emptyDescription')"
+      />
     </div>
-
-    <MediaEmptyState
-      v-else-if="!loading && actors.length === 0"
-      :filtered="Boolean(listBase.q)"
-      :description="t('actors.emptyDescription')"
-    />
 
     <div
       v-else
       ref="scrollRoot"
-      class="min-h-0 flex-1 overflow-y-auto"
+      class="page-scroll-inset min-h-0 flex-1 overflow-y-auto"
       @scroll.passive="maybeAutoLoadMore"
     >
       <div
@@ -185,7 +186,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <div
           data-actor-grid
-          class="grid w-full min-w-0 grid-cols-[repeat(auto-fill,minmax(9.25rem,9.5rem))] justify-center gap-4 pb-4 [&>*]:min-w-0"
+          class="mx-auto grid w-full min-w-0 max-w-[88rem] px-2 sm:px-4 lg:px-6 grid-cols-[repeat(auto-fill,minmax(9.25rem,9.5rem))] justify-center gap-4 pb-4 [&>*]:min-w-0"
         >
           <ActorLibraryCard
             v-for="a in actors"

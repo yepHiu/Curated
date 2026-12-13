@@ -180,7 +180,7 @@ function runBatchDeletePhotos() {
   <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div
       data-photos-view-content
-      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-[var(--app-page-px)] py-[var(--app-page-py)] sm:px-[var(--app-page-px-sm)] lg:px-[var(--app-page-px-lg)] lg:py-[var(--app-page-py-lg)] xl:px-[var(--app-page-px-xl)]"
+      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
     >
       <PhotoLibraryPage
         :photos="visiblePhotos"

@@ -40,7 +40,7 @@ useLibraryScrollPreserve({ scrollElRef: scrollEl, preserveKey: computed(() => pr
     :items="rows"
     :min-item-size="360"
     key-field="id"
-    class="h-full min-h-0 overflow-y-auto pr-2"
+    class="h-full min-h-0 page-scroll-inset overflow-y-auto"
   >
     <template #before>
       <div ref="probe" class="invisible grid h-0 w-full" :style="{ gridTemplateColumns: gridStyle.gridTemplateColumns, columnGap: gridStyle.columnGap }" aria-hidden="true" />

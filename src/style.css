@@ -143,6 +143,7 @@
   --app-sidebar-width: 272px;
   --app-sidebar-collapsed-width: 4.75rem;
   --app-sidebar-mobile-width: min(272px, 88vw);
+  --app-page-scrollbar-width: 4px;
   --app-header-min-height: 4.5rem;
   --app-header-px: 1rem;
   --app-header-px-sm: 1.25rem;
@@ -279,6 +280,32 @@
 }
 
 @layer components {
+  [data-router-view-frame] {
+    --app-page-gutter: var(--app-page-px);
+    @variant sm { --app-page-gutter: var(--app-page-px-sm); }
+    @variant lg { --app-page-gutter: var(--app-page-px-lg); }
+    @variant xl { --app-page-gutter: var(--app-page-px-xl); }
+  }
+
+  /* Extend the scrollport through the page gutter while keeping its contents inset. */
+  .page-scroll-inset {
+    margin-right: calc(-1 * var(--app-page-gutter));
+    padding-right: var(--app-page-gutter);
+  }
+
+  .page-scroll, .page-scroll-inset {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+
+    /* Chromium ignores the pixel width when standard scrollbar properties are set. */
+    @supports selector(::-webkit-scrollbar) {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+
+      &::-webkit-scrollbar { width: var(--app-page-scrollbar-width); }
+      &::-webkit-scrollbar-track { background: transparent; }
+    }
+  }
+
   .glass-card {
     background-color: var(--glass-reading);
     @apply shadow-card;

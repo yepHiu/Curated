@@ -14,7 +14,7 @@ vi.mock("vue-virtual-scroller", () => ({
   DynamicScroller: {
     props: ["items"],
     template: `
-      <div data-dynamic-scroller data-comic-grid-scroller class="h-full min-h-0 overflow-y-auto pr-2">
+      <div data-dynamic-scroller data-comic-grid-scroller>
         <template v-for="(item, index) in ((items || []).length <= 4 ? items : (items || []).slice(0, 2))" :key="item.id ?? index">
           <slot :item="item" :index="index" :active="true" />
         </template>
@@ -95,7 +95,7 @@ describe("VirtualComicGrid", () => {
     })
 
     expect(wrapper.get("[data-comic-grid-scroller]").classes()).toEqual(
-      expect.arrayContaining(["h-full", "min-h-0", "overflow-y-auto", "pr-2"]),
+      expect.arrayContaining(["h-full", "min-h-0", "overflow-y-auto", "page-scroll-inset"]),
     )
   })
 

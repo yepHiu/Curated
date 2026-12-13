@@ -803,11 +803,9 @@ defineExpose({
     class="relative isolate flex h-full min-h-0 w-full flex-col gap-6"
   >
     <Button v-if="rowsLoadError && isLibraryEmpty" variant="outline" class="mx-auto" @click="reloadFromDb">{{ t('curated.retryLoad') }}</Button>
-    <CuratedFrameEmptyState
-      v-if="isLibraryEmpty && !rowsLoadError"
-      variant="library"
-      :show-clear-filter="false"
-    />
+    <div v-if="isLibraryEmpty && !rowsLoadError" class="mx-auto w-full max-w-[120rem] px-(--app-page-gutter)">
+      <CuratedFrameEmptyState variant="library" :show-clear-filter="false" />
+    </div>
 
     <Tabs
       v-else-if="!isLibraryEmpty"
@@ -815,6 +813,7 @@ defineExpose({
       class="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4 overflow-hidden"
     >
       <CuratedFrameLibraryToolbar
+        class="mx-auto w-full max-w-[120rem] px-(--app-page-gutter)"
         :shown-count="rawRows.length"
         :total-rows="totalRows"
         :batch-mode="batchMode"
@@ -836,11 +835,11 @@ defineExpose({
 
       <div
         ref="rowsScrollRoot"
-        class="curated-frames-scroll min-h-0 flex-1 overflow-y-auto"
+        class="curated-frames-scroll page-scroll min-h-0 flex-1 overflow-y-auto"
         :data-scrolling="scrollbarVisible"
         @scroll.passive="onRowsScroll"
       >
-      <div class="min-w-0 pb-2 wrap-anywhere">
+      <div class="mx-auto w-full min-w-0 max-w-[120rem] px-(--app-page-gutter) pb-2 wrap-anywhere">
       <CuratedFrameEmptyState
         v-if="isFilteredEmpty && !rowsLoadError"
         variant="filtered"
@@ -934,13 +933,15 @@ defineExpose({
 </template>
 
 <style scoped>
-.curated-frames-scroll {
-  scrollbar-color: transparent transparent;
-  transition: scrollbar-color 200ms ease;
-}
+@supports not selector(::-webkit-scrollbar) {
+  .curated-frames-scroll {
+    scrollbar-color: transparent transparent;
+    transition: scrollbar-color 200ms ease;
+  }
 
-.curated-frames-scroll[data-scrolling="true"] {
-  scrollbar-color: var(--scrollbar-thumb) transparent;
+  .curated-frames-scroll[data-scrolling="true"] {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
 }
 
 .curated-frames-scroll::-webkit-scrollbar-track,

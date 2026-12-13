@@ -236,7 +236,7 @@ const routerViewFrameClass = computed(() =>
     ? "flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
     : route.name === "settings"
       ? "flex h-full min-h-0 min-w-0 flex-col overflow-hidden py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
-    : "flex h-full min-h-0 min-w-0 flex-col overflow-hidden px-[var(--app-page-px)] py-[var(--app-page-py)] sm:px-[var(--app-page-px-sm)] lg:px-[var(--app-page-px-lg)] lg:py-[var(--app-page-py-lg)] xl:px-[var(--app-page-px-xl)]",
+    : "flex h-full min-h-0 min-w-0 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]",
 )
 
 const headerBackIntent = computed(() => resolveNavigationBackLink(route, currentMovieId.value))
@@ -1114,6 +1114,9 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     [data-shell-header] {
       position: relative;
       z-index: 30;
+      /* Keep the top of the scrollbar draggable beneath the floating header. */
+      margin-right: var(--app-page-scrollbar-width);
+      padding-right: calc(var(--app-header-px-lg) - var(--app-page-scrollbar-width));
       border-bottom: 0;
       padding-bottom: 1px;
     }

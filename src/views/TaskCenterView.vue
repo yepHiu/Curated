@@ -79,7 +79,7 @@ watch(center.revision, () => { if (!loading.value) void load(true) })
 onBeforeUnmount(() => generation++)
 </script>
 <template>
-  <div ref="scrollEl" class="h-full min-h-0 overflow-y-auto" data-task-center>
+  <div ref="scrollEl" class="h-full min-h-0 page-scroll-inset overflow-y-auto" data-task-center>
     <div class="mx-auto flex max-w-6xl flex-col gap-6 px-1 py-3 sm:px-4 sm:py-5">
       <h1 class="text-2xl font-semibold tracking-tight">{{ t('tasks.title') }}</h1>
       <Alert v-if="failed || !center.connected.value"><AlertDescription class="flex flex-wrap items-center justify-between gap-3"><span>{{ items.length ? t('tasks.stale', { time: taskDate(center.updatedAt.value) }) : t('tasks.loadFailed') }}</span><Button variant="outline" size="sm" @click="load()"><RefreshCw data-icon="inline-start" />{{ t('tasks.reload') }}</Button></AlertDescription></Alert>

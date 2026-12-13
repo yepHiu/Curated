@@ -180,6 +180,7 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
       :style="{ '--library-toolbar-height': `${toolbarHeight}px` }"
     >
       <VirtualMovieMasonry
+        scroll-class="page-scroll-inset"
         :movies="props.visibleMovies"
         :batch-mode="batchModeOn"
         :batch-selected-ids="props.batchSelectedIds ?? []"
