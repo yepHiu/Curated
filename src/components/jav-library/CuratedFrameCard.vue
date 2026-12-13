@@ -34,7 +34,7 @@ function setMotionActive(active: boolean) {
 
 <template>
   <div
-    class="group relative min-w-0 overflow-hidden rounded-2xl border bg-card/90 shadow-md transition hover:border-primary/40 hover:shadow-lg"
+    class="group relative min-w-0 overflow-hidden rounded-2xl border glass-card transition hover:border-primary/40 hover:shadow-lg"
     :class="nearDuplicate ? 'border-amber-400/70' : 'border-border/70'"
     @mouseenter="setMotionActive(true)"
     @mouseleave="setMotionActive(false)"

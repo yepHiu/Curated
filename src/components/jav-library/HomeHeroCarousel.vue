@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
 <template>
   <section
     data-home-hero
-    class="relative isolate bg-[radial-gradient(circle_at_top,_hsl(var(--primary)/0.24),_transparent_52%),linear-gradient(180deg,hsl(var(--background)),hsl(var(--background)))]"
+    class="relative isolate"
   >
     <div
       data-home-hero-shell
@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
         >
           <div
             data-home-hero-stage
-            class="relative w-full overflow-hidden bg-[radial-gradient(circle_at_top,_hsl(var(--primary)/0.24),_transparent_68%),linear-gradient(180deg,rgba(8,10,14,0.92),rgba(8,10,14,0.98))] [--hero-card-fraction:0.82] [--hero-card-gap:0.75rem] [--hero-card-width:calc(var(--hero-card-fraction)*100%)] sm:[--hero-card-fraction:0.76] sm:[--hero-card-gap:0.9rem] lg:[--hero-card-fraction:0.68] lg:[--hero-card-gap:1rem] xl:[--hero-card-fraction:0.64]"
+            class="relative w-full overflow-hidden [--hero-card-fraction:0.82] [--hero-card-gap:0.75rem] [--hero-card-width:calc(var(--hero-card-fraction)*100%)] sm:[--hero-card-fraction:0.76] sm:[--hero-card-gap:0.9rem] lg:[--hero-card-fraction:0.68] lg:[--hero-card-gap:1rem] xl:[--hero-card-fraction:0.64]"
             :class="activeMovie ? 'aspect-[calc(1.5/var(--hero-card-fraction))]' : 'h-[clamp(22rem,44vw,40rem)] sm:h-[clamp(25rem,46vw,44rem)]'"
           >
             <template v-if="activeMovie">
@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
                     />
                     <div
                       data-hero-slide-overlay
-                      class="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,10,14,0.04)_0%,rgba(8,10,14,0.22)_58%,rgba(8,10,14,0.72)_100%)]"
+                      class="absolute inset-0 rounded-[inherit] inset-shadow-glass bg-[linear-gradient(180deg,rgba(8,10,14,0.04)_0%,rgba(8,10,14,0.22)_58%,rgba(8,10,14,0.72)_100%)]"
                       aria-hidden="true"
                     />
                     <div class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-4 sm:p-5 lg:p-6">
@@ -302,14 +302,14 @@ onBeforeUnmount(() => {
                       >
                         <button
                           type="button"
-                          class="rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                          class="glass-media rounded-full px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-black/70"
                           @click.stop="emit('openDetails', slide.movie.id)"
                         >
                           {{ t("home.heroDetailsAction") }}
                         </button>
                         <button
                           type="button"
-                          class="rounded-full bg-primary/35 px-4 py-2 text-sm font-medium text-white backdrop-blur-xl transition-colors hover:bg-primary/50"
+                          class="glass-control rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
                           @click.stop="emit('openPlayer', slide.movie.id)"
                         >
                           {{ t("home.heroPlayAction") }}
@@ -342,7 +342,7 @@ onBeforeUnmount(() => {
 
         <div
           data-home-hero-progress-rail
-          class="relative mx-auto mt-3 w-3/4 max-w-[28rem] rounded-[1.4rem] bg-background/72 px-5 py-4 backdrop-blur-md"
+          class="relative mx-auto mt-3 w-3/4 max-w-[28rem] rounded-[1.4rem] glass-control px-5 py-4"
         >
           <div class="grid grid-cols-8 gap-2">
             <button

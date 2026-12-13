@@ -11,13 +11,13 @@ const posterSkeletons = Array.from({ length: 6 }, (_, index) => `poster-${index}
   >
     <section
       data-homepage-skeleton-hero
-      class="relative isolate bg-[radial-gradient(circle_at_top,_hsl(var(--primary)/0.24),_transparent_52%),linear-gradient(180deg,hsl(var(--background)),hsl(var(--background)))]"
+      class="relative isolate"
     >
       <div class="flex w-full justify-center px-0 py-4 lg:py-5">
         <div class="w-full">
           <div class="w-full overflow-visible">
             <div
-              class="relative h-[clamp(22rem,44vw,40rem)] w-full overflow-hidden bg-[radial-gradient(circle_at_top,_hsl(var(--primary)/0.24),_transparent_68%),linear-gradient(180deg,rgba(8,10,14,0.92),rgba(8,10,14,0.98))] sm:h-[clamp(25rem,46vw,44rem)]"
+              class="relative h-[clamp(22rem,44vw,40rem)] w-full overflow-hidden sm:h-[clamp(25rem,46vw,44rem)]"
             >
               <div class="flex h-full items-center justify-center px-4 sm:px-6 lg:px-8">
                 <Skeleton class="h-[82%] w-[82%] rounded-[1.6rem] sm:w-[76%] lg:w-[68%] xl:w-[64%]" />
@@ -26,7 +26,7 @@ const posterSkeletons = Array.from({ length: 6 }, (_, index) => `poster-${index}
           </div>
 
           <div
-            class="relative mx-auto mt-3 w-[calc(100%-2rem)] max-w-[54rem] rounded-[1.4rem] bg-background/72 px-5 py-4 backdrop-blur-md sm:w-[calc(100%-2.5rem)] sm:px-7 lg:w-[calc(100%-3rem)] lg:px-10 xl:w-[calc(100%-4rem)] xl:px-14"
+            class="relative mx-auto mt-3 w-[calc(100%-2rem)] max-w-[54rem] rounded-[1.4rem] glass-control px-5 py-4 sm:w-[calc(100%-2.5rem)] sm:px-7 lg:w-[calc(100%-3rem)] lg:px-10 xl:w-[calc(100%-4rem)] xl:px-14"
           >
             <div class="grid grid-cols-8 gap-2">
               <Skeleton

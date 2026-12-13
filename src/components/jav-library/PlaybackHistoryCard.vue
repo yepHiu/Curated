@@ -46,7 +46,7 @@ const actorsLine = computed(() => {
 
 <template>
   <div
-    class="group relative w-full overflow-hidden rounded-[1.2rem] border border-border/70 bg-card/80 py-0 text-left shadow-md shadow-black/5 transition-[border-color,box-shadow] duration-150 hover:border-primary/25 hover:shadow-lg motion-reduce:transition-none"
+    class="group relative w-full overflow-hidden rounded-[1.2rem] border border-border/70 glass-card py-0 text-left transition-[border-color,box-shadow] duration-150 hover:border-primary/25 hover:shadow-lg motion-reduce:transition-none"
     :class="props.batchMode && props.selected ? 'border-primary/40 ring-1 ring-primary/20' : ''"
   >
     <button type="button" class="block w-full p-3 text-left focus-visible:outline-none" @click="emit('click')">

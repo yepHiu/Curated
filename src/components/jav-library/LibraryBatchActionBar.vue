@@ -133,7 +133,7 @@ const { highlightIndex, onTagSuggestKeydown } = useUserTagSuggestKeyboard({
   <div
     role="toolbar"
     :aria-label="t('library.batchToolbarAria')"
-    class="w-full shrink-0 overflow-hidden border-t border-border/70 bg-card/95 px-3 py-3 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] backdrop-blur-md sm:px-4"
+    class="w-full shrink-0 overflow-hidden border-t border-border/70 glass-panel px-3 py-3 sm:px-4"
     style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))"
   >
     <div class="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -425,7 +425,7 @@ const { highlightIndex, onTagSuggestKeydown } = useUserTagSuggestKeyboard({
               v-if="showTagSuggestions"
               :id="`${tagSuggestDomId}-list`"
               ref="tagSuggestListRef"
-              class="absolute top-full left-0 z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-2xl border border-border/80 bg-popover/98 py-1 text-popover-foreground shadow-lg backdrop-blur-sm"
+              class="absolute top-full left-0 z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-2xl border border-border/80 glass-panel py-1 text-popover-foreground"
               role="listbox"
               :aria-label="t('detailPanel.tagSuggestAria')"
             >

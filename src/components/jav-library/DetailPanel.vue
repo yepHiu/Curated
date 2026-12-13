@@ -367,7 +367,7 @@ watch(
               type="button"
               variant="secondary"
               data-user-cover-entry
-              class="pointer-events-auto min-h-11 rounded-full bg-background/90 shadow-sm sm:min-h-9"
+              class="pointer-events-auto min-h-11 rounded-full glass-panel sm:min-h-9"
               @click.stop="emit('openUserCover')"
             >
               {{ t("detailPanel.setCoverFromFrames") }}
@@ -377,7 +377,7 @@ watch(
               type="button"
               variant="secondary"
               data-user-cover-restore
-              class="pointer-events-auto min-h-11 rounded-full bg-background/90 shadow-sm sm:min-h-9"
+              class="pointer-events-auto min-h-11 rounded-full glass-panel sm:min-h-9"
               @click.stop="emit('requestRestoreUserCover')"
             >
               {{ t("detailPanel.restoreScrapedCover") }}
@@ -712,7 +712,7 @@ watch(
         <div
           v-if="!props.readOnly || movie.rating > 0"
           data-detail-rating-card
-          class="w-[250px] max-w-full rounded-2xl border border-border/70 bg-background/50 p-3"
+          class="w-[250px] max-w-full rounded-2xl border border-border/70 glass-control p-3"
         >
           <p class="text-xs text-muted-foreground">{{ t("detailPanel.rating") }}</p>
           <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
@@ -763,7 +763,7 @@ watch(
             <div
               v-for="actor in movie.actors"
               :key="actor"
-              class="flex w-[15rem] max-w-full rounded-2xl border border-border/70 bg-background/50 p-3"
+              class="flex w-[15rem] max-w-full rounded-2xl border border-border/70 glass-control p-3"
             >
               <button
                 type="button"

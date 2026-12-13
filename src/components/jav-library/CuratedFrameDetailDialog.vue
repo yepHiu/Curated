@@ -875,7 +875,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                       v-if="showUserTagSuggestions"
                       :id="`${tagSuggestDomId}-list`"
                       ref="userTagSuggestListRef"
-                      class="absolute top-full left-0 z-50 mt-1 max-h-60 w-full min-w-[min(100%,12rem)] overflow-y-auto rounded-2xl border border-border/80 bg-popover/98 py-1 text-popover-foreground shadow-lg backdrop-blur-sm"
+                      class="absolute top-full left-0 z-50 mt-1 max-h-60 w-full min-w-[min(100%,12rem)] overflow-y-auto rounded-2xl border border-border/80 glass-panel py-1 text-popover-foreground"
                       role="listbox"
                       :aria-label="t('curated.tagSuggestAria')"
                     >

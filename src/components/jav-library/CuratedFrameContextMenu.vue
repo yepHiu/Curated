@@ -93,7 +93,7 @@ watch(
       ref="menuRef"
       role="menu"
       tabindex="-1"
-      class="bg-popover text-popover-foreground fixed z-[100] min-w-[11rem] rounded-md border p-1 shadow-md outline-none"
+      class="glass-panel text-popover-foreground fixed z-[100] min-w-[11rem] rounded-2xl border p-1 outline-none"
       :style="{ left: `${x}px`, top: `${y}px` }"
       @contextmenu.prevent
     >

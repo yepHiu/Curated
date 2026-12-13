@@ -24,7 +24,7 @@ const { t } = useI18n()
 <template>
   <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 pt-4 sm:pt-6">
     <div class="flex flex-wrap items-center gap-3">
-      <TabsList class="h-auto w-fit max-w-full flex-wrap rounded-2xl bg-muted/60 p-1">
+      <TabsList class="h-auto w-fit max-w-full flex-wrap rounded-3xl bg-(--glass-control) inset-shadow-glass p-1">
         <TabsTrigger value="timeline" class="rounded-xl px-4 py-2">{{ t("curated.tabTimeline") }}</TabsTrigger>
         <TabsTrigger value="actors" class="rounded-xl px-4 py-2">{{ t("curated.tabActors") }}</TabsTrigger>
         <TabsTrigger value="movies" class="rounded-xl px-4 py-2">{{ t("curated.tabMovies") }}</TabsTrigger>
