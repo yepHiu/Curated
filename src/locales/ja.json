@@ -1493,6 +1493,7 @@
     "playbackSeekBackwardInvalid": "巻き戻しステップは 0 より大きい整数である必要があります。",
     "playbackSeekForwardInvalid": "早送りステップは 0 より大きい整数である必要があります。",
     "playbackSyncing": "再生設定をバックエンドへ同期しています…",
+    "specialistUnavailable": "この Server には専用のメタデータ取得機能が含まれていません。既存の情報と設定は保持され、フォルダー監視は利用できます。",
     "autoScrape": "メタデータ自動スクレイプ",
     "autoScrapeHint": "オンでライブラリルートを監視し、新規ファイルを検知したらデバウンス後に自動スキャンとスクレイプをキュー。オフでは監視起因の処理のみ無効（手動・定期フルスキャンは従来どおり）。",
     "autoLibraryWatchSyncing": "バックエンドに同期中…",

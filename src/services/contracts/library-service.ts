@@ -141,6 +141,7 @@ export interface LibraryService extends TopicLibraryService {
   setCuratedFrameExportMode(mode: CuratedFrameExportMode): Promise<void>
   /** 影片刮削源：空为自动；mock 下列表常为空，仅支持自动 */
   metadataMovieProvider: ComputedRef<string>
+  specialistMetadataUnavailable: ComputedRef<boolean>
   metadataMovieProviders: ComputedRef<readonly string[]>
   /** 有序的 Provider 列表；空数组表示自动（全源） */
   metadataMovieProviderChain: ComputedRef<readonly string[]>

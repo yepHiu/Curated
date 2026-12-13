@@ -44,6 +44,7 @@ const props = withDefaults(
     // Fuzzy suggestions for user tags, including library-wide user tags and movie metadata tags.
     userTagSuggestions?: readonly string[]
     metadataRefreshBusy?: boolean
+    specialistUnavailable?: boolean
     /** Metadata-only entries share the detail layout without local movie actions. */
     readOnly?: boolean
     sourceUrl?: string
@@ -205,6 +206,7 @@ function openPosterInViewer() {
       :show-actions="!props.readOnly"
       :user-tag-suggestions="props.userTagSuggestions"
       :metadata-refresh-busy="props.metadataRefreshBusy"
+      :specialist-unavailable="props.specialistUnavailable"
       @open-player="(id, fileId, engine) => emit('openPlayer', id, fileId, engine)"
       @update-user-rating="emit('updateUserRating', $event)"
       @update-user-tags="emit('updateUserTags', $event)"

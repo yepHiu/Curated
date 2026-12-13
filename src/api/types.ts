@@ -627,6 +627,7 @@ export interface SettingsDTO {
   /** 空字符串表示自动（全源加权）；非空为 Metatube 影片源注册名 */
   metadataMovieProvider: string
   /** 当前引擎可用的影片源名（排序），供指定模式选择 */
+  specialistMetadataUnavailable?: boolean
   metadataMovieProviders: string[]
   /** 有序的 Provider 列表；优先于 metadataMovieProvider 使用。空数组表示自动（全源） */
   metadataMovieProviderChain: string[]

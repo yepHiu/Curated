@@ -13,6 +13,7 @@ const props = defineProps<{
   x: number
   y: number
   metadataRefreshBusy?: boolean
+  specialistUnavailable?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -143,6 +144,7 @@ watch(
           {{ t("detailPanel.editMovie") }}
         </button>
         <button
+          v-if="!specialistUnavailable"
           type="button"
           role="menuitem"
           :class="itemClass"

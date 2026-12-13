@@ -138,6 +138,7 @@ func (a *App) handleCommand(ctx context.Context, output io.Writer, command contr
 			LANAccessURLs:                   a.LANAccessURLs(),
 			CuratedFrameExportFormat:        a.CuratedFrameExportFormat(),
 			MetadataMovieProvider:           a.MetadataMovieProvider(),
+			SpecialistMetadataUnavailable:   a.scraper == nil,
 			MetadataMovieProviders:          a.ListMetadataMovieProviders(),
 			MetadataMovieProviderChain:      a.MetadataMovieProviderChain(),
 			MetadataMovieScrapeMode:         a.MetadataMovieScrapeMode(),

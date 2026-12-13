@@ -12,6 +12,17 @@ const button = (area, name) => area.getByRole('button', { name, exact: true })
 const card = page.locator('[data-local-libraries]')
 const dialog = page.getByRole('dialog')
 try {
+  const settings = await (await page.request.get(`${url}/api/settings`)).json()
+  await page.goto(`${url}/#/settings?section=metadata`)
+  const metadata = page.locator('#settings-section-metadata')
+  await expect(metadata).toBeVisible()
+  if (settings.specialistMetadataUnavailable) {
+    await expect(metadata.locator('[data-specialist-unavailable]')).toBeVisible()
+    await expect(metadata.locator('[data-provider-ping-all]')).toHaveCount(0)
+    await expect(metadata.getByRole('switch')).toHaveCount(1)
+  } else {
+    await expect(metadata.locator('[data-provider-ping-all]')).toBeVisible()
+  }
   await page.goto(`${url}/#/settings?section=library`)
   await button(card, '新建库').click()
   await card.getByLabel('库名称').fill('Family')

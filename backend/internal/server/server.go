@@ -2168,20 +2168,21 @@ func (h *Handler) buildSettingsDTO(ctx context.Context) (contracts.SettingsDTO, 
 			SeekForwardStepSec:  h.cfg.Player.SeekForwardStepSec,
 			SeekBackwardStepSec: h.cfg.Player.SeekBackwardStepSec,
 		},
-		OrganizeLibrary:          org,
-		AutoLibraryWatch:         autoWatch,
-		AutoActorProfileScrape:   autoActorProfileScrape,
-		AutoDownloadUpdates:      autoDownloadUpdates,
-		LaunchAtLogin:            launchAtLogin,
-		LaunchAtLoginSupported:   launchAtLoginSupported,
-		LANEnabled:               lanEnabled,
-		DiscoveryEnabled:         discoveryEnabled,
-		BrowserPluginEnabled:     h.browserPluginEnabled(),
-		LANListening:             lanListening,
-		LANAccessURLs:            lanAccessURLs,
-		CuratedFrameExportFormat: curatedFrameExportFormat,
-		CuratedFrameExportMode:   curatedFrameExportMode,
-		MetadataMovieProviders:   []string{},
+		OrganizeLibrary:               org,
+		AutoLibraryWatch:              autoWatch,
+		AutoActorProfileScrape:        autoActorProfileScrape,
+		AutoDownloadUpdates:           autoDownloadUpdates,
+		LaunchAtLogin:                 launchAtLogin,
+		LaunchAtLoginSupported:        launchAtLoginSupported,
+		LANEnabled:                    lanEnabled,
+		DiscoveryEnabled:              discoveryEnabled,
+		BrowserPluginEnabled:          h.browserPluginEnabled(),
+		LANListening:                  lanListening,
+		LANAccessURLs:                 lanAccessURLs,
+		CuratedFrameExportFormat:      curatedFrameExportFormat,
+		CuratedFrameExportMode:        curatedFrameExportMode,
+		SpecialistMetadataUnavailable: h.metadataUnavailable,
+		MetadataMovieProviders:        []string{},
 	}
 	if strings.TrimSpace(dto.Player.NativePlayerCommand) == "" {
 		dto.Player.NativePlayerCommand = "mpv"
@@ -2410,6 +2411,10 @@ func (h *Handler) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if h.metadataUnavailable && (body.MetadataMovieProvider != nil || body.MetadataMovieProviderChain != nil || body.MetadataMovieStrategy != nil || body.MetadataMovieScrapeMode != nil || body.AutoActorProfileScrape != nil) {
+		writeAppError(w, http.StatusNotImplemented, contracts.ErrorCodeProviderNotFound, "metadata providers are not included in this build")
+		return
+	}
 	if body.DefaultImportLibraryPathID != nil || body.DefaultComicImportLibraryPathID != nil || body.DefaultPhotoImportLibraryPathID != nil {
 		if !requireLocalLibraryPathManagement(w, r) {
 			return

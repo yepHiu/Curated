@@ -106,6 +106,7 @@ function actorNotificationSource(name: string) {
 }
 
 async function runScrapePipeline(seq: number, name: string, force: boolean): Promise<void> {
+  if (libraryService.specialistMetadataUnavailable?.value) return
   if (seq !== loadSeq || disposed) {
     return
   }
@@ -351,7 +352,7 @@ onUnmounted(() => {
             {{ t("library.editActorInfo") }}
           </Button>
           <Button
-            v-if="useWeb && profile && !initialLoading && !notFound && !loadError"
+            v-if="useWeb && !libraryService.specialistMetadataUnavailable?.value && profile && !initialLoading && !notFound && !loadError"
             type="button"
             variant="secondary"
             size="sm"

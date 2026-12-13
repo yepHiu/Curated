@@ -1006,11 +1006,12 @@ type SettingsDTO struct {
 	// LANListening reports whether the current process is already bound to a non-loopback address.
 	LANListening bool `json:"lanListening"`
 	// LANAccessURLs lists private IPv4 http://host:port candidates for the current listen port.
-	LANAccessURLs            []string `json:"lanAccessUrls"`
-	CuratedFrameExportFormat string   `json:"curatedFrameExportFormat"`
-	CuratedFrameExportMode   string   `json:"curatedFrameExportMode"`
-	MetadataMovieProvider    string   `json:"metadataMovieProvider"`
-	MetadataMovieProviders   []string `json:"metadataMovieProviders"`
+	LANAccessURLs                 []string `json:"lanAccessUrls"`
+	CuratedFrameExportFormat      string   `json:"curatedFrameExportFormat"`
+	CuratedFrameExportMode        string   `json:"curatedFrameExportMode"`
+	MetadataMovieProvider         string   `json:"metadataMovieProvider"`
+	SpecialistMetadataUnavailable bool     `json:"specialistMetadataUnavailable,omitempty"`
+	MetadataMovieProviders        []string `json:"metadataMovieProviders"`
 	// MetadataMovieProviderChain: ordered provider priority list (may be non-empty while UI mode is auto/specified).
 	MetadataMovieProviderChain []string `json:"metadataMovieProviderChain"`
 	// MetadataMovieScrapeMode: auto | specified | chain — which strategy the backend uses for new scrapes.

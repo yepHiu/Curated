@@ -1493,6 +1493,7 @@
     "playbackSeekBackwardInvalid": "向后步进步长必须是大于 0 的整数秒。",
     "playbackSeekForwardInvalid": "向前步进步长必须是大于 0 的整数秒。",
     "playbackSyncing": "正在同步播放设置到后端…",
+    "specialistUnavailable": "当前 Server 未包含专用刮削组件。原有资料和设置已保留，目录监听仍可使用。",
     "autoScrape": "自动刮削元数据",
     "autoScrapeHint": "开启后监听库根目录下的新文件，防抖后自动扫描并排队刮削；关闭则忽略监听触发（手动或定时全库扫描不受影响）。",
     "autoLibraryWatchSyncing": "正在同步到后端…",

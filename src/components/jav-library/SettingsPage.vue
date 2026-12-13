@@ -2134,6 +2134,7 @@ async function runFullScan() {
     >
     <h2 class="sr-only">{{ t("settings.navMetadata") }}</h2>
       <SettingsMetadataSection
+        :specialist-unavailable="libraryService.specialistMetadataUnavailable?.value"
         v-model:selected-provider-to-add="selectedProviderToAdd"
         :use-web-api="useWebApi"
         :provider-ping-all-busy="providerPingAllBusy"
@@ -2194,8 +2195,9 @@ async function runFullScan() {
     >
     <h2 class="sr-only">{{ t("settings.navNetwork") }}</h2>
       <SettingsServerConnectionsSection v-if="activeSlug === 'network'" />
-      <SettingsWishlistSection v-if="isServerLocal" />
+      <SettingsWishlistSection v-if="isServerLocal && !libraryService.specialistMetadataUnavailable?.value" />
       <SettingsNetworkSection
+        :specialist-unavailable="libraryService.specialistMetadataUnavailable?.value"
         v-if="isServerLocal"
         v-model:proxy-mode="proxyModeDraft"
         v-model:proxy-scheme="proxySchemeDraft"

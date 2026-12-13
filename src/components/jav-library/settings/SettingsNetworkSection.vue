@@ -35,6 +35,7 @@ type ProxyStatusMessage = {
 const PROXY_SCHEME_OPTIONS: readonly ProxyScheme[] = ["http", "socks5"]
 
 const props = defineProps<{
+  specialistUnavailable?: boolean
   useWebApi: boolean
   proxyMode: ProxyMode
   proxyScheme: ProxyScheme
@@ -369,7 +370,7 @@ function updateProxyPassword(value: unknown) {
           </div>
           <div class="flex flex-wrap items-center justify-end gap-3">
             <Button
-              v-if="useWebApi"
+              v-if="useWebApi && !specialistUnavailable"
               type="button"
               variant="outline"
               class="max-w-full rounded-full"

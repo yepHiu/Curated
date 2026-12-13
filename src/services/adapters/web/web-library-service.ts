@@ -102,6 +102,7 @@ const lanAccessUrlsState = ref<string[]>([])
 const curatedFrameExportFormatState = ref<CuratedFrameExportFormat>("jpg")
 const curatedFrameExportModeState = ref<CuratedFrameExportMode>("raw")
 const metadataMovieProviderState = ref("")
+const specialistMetadataUnavailable = ref(false)
 const metadataMovieProvidersState = ref<string[]>([])
 const metadataMovieProviderChainState = ref<string[]>([])
 const metadataMovieScrapeModeState = ref<MetadataMovieScrapeMode>("auto")
@@ -298,6 +299,7 @@ function resolveMetadataMovieScrapeMode(
 
 function applyMetadataMovieSettingsFromDTO(next: SettingsDTO) {
   metadataMovieProviderState.value = next.metadataMovieProvider?.trim() ?? ""
+  specialistMetadataUnavailable.value = next.specialistMetadataUnavailable === true
   metadataMovieProvidersState.value = Array.isArray(next.metadataMovieProviders)
     ? [...next.metadataMovieProviders]
     : []
@@ -444,6 +446,7 @@ function createWebLibraryService(): LibraryService {
     curatedFrameExportFormat: computed(() => curatedFrameExportFormatState.value),
     curatedFrameExportMode: computed(() => curatedFrameExportModeState.value),
     metadataMovieProvider: computed(() => metadataMovieProviderState.value),
+    specialistMetadataUnavailable: computed(() => specialistMetadataUnavailable.value),
     metadataMovieProviders: computed(() => metadataMovieProvidersState.value),
     metadataMovieProviderChain: computed(() => metadataMovieProviderChainState.value),
     metadataMovieScrapeMode: computed(() => metadataMovieScrapeModeState.value),

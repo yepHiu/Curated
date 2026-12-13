@@ -429,7 +429,7 @@ function downloadDiagnostics() {
             <p class="text-xs leading-relaxed text-muted-foreground sm:text-sm">{{ cleanupTask.message }}</p>
           </div>
 
-          <div v-if="report.summary.categoryCounts.metadata_missing || report.summary.categoryCounts.metadata_failed" class="flex flex-col gap-3 rounded-lg border border-border/40 bg-background/30 p-4 xl:flex-row xl:items-center xl:justify-between">
+          <div v-if="!libraryService.specialistMetadataUnavailable?.value && (report.summary.categoryCounts.metadata_missing || report.summary.categoryCounts.metadata_failed)" class="flex flex-col gap-3 rounded-lg border border-border/40 bg-background/30 p-4 xl:flex-row xl:items-center xl:justify-between">
             <div class="flex min-w-0 flex-col gap-2">
               <SettingsHint :text="t('settings.libraryHealthMetadataRepairHint')">
                 <p class="text-sm font-semibold text-foreground">{{ t("settings.libraryHealthMetadataRepairTitle") }}</p>

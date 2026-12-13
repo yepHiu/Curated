@@ -486,6 +486,7 @@ useEventListener("keydown", (event: KeyboardEvent) => {
         :movie="detailMovie"
         :related-movies="relatedMovies"
         :user-tag-suggestions="userTagSuggestionPool"
+        :specialist-unavailable="libraryService.specialistMetadataUnavailable?.value"
         :metadata-refresh-busy="metadataRefreshBusy"
         @open-details="openDetails"
         @open-player="openPlayer"

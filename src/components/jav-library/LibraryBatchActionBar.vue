@@ -27,6 +27,7 @@ const props = withDefaults(
     useWebApi: boolean
     scrapeProgress: { current: number; total: number } | null
     scrapeBusy: boolean
+    specialistUnavailable?: boolean
     operationBusy: boolean
     userTagSuggestions?: readonly string[]
   }>(),
@@ -227,6 +228,7 @@ const { highlightIndex, onTagSuggestKeydown } = useUserTagSuggestKeyboard({
             {{ t("library.batchAddTag") }}
           </Button>
           <Button
+            v-if="!specialistUnavailable"
             type="button"
             variant="outline"
             size="sm"

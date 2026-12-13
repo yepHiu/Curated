@@ -1505,6 +1505,7 @@
     "playbackSeekBackwardInvalid": "Backward seek step must be an integer greater than 0.",
     "playbackSeekForwardInvalid": "Forward seek step must be an integer greater than 0.",
     "playbackSyncing": "Syncing playback settings to the backend…",
+    "specialistUnavailable": "This Server build omits specialist metadata providers. Saved data and settings are preserved. Directory watching remains available.",
     "autoScrape": "Auto-scrape metadata",
     "autoScrapeHint": "When on, watch library roots for new files, debounce, then auto-scan and queue scrapes. Off ignores watch-driven work (manual or scheduled full scans unchanged).",
     "autoLibraryWatchSyncing": "Syncing to backend…",

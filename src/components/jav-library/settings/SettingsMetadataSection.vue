@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Switch } from "@/components/ui/switch"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
@@ -19,6 +20,7 @@ import SettingsMetadataTriggerScrapeSection from "@/components/jav-library/setti
 type MetadataMovieMode = "auto" | "specified" | "chain"
 
 const props = defineProps<{
+  specialistUnavailable?: boolean
   useWebApi: boolean
   providerPingAllBusy: boolean
   providerPingOneName: string | null
@@ -101,7 +103,15 @@ function healthForProvider(name: string): ProviderHealthDTO | undefined {
           <SettingsScopeBadge scope="server" />
         </CardTitle>
       </CardHeader>
-      <CardContent class="flex flex-col gap-3 pt-0">
+      <CardContent v-if="specialistUnavailable" class="space-y-3 pt-0 text-sm" data-specialist-unavailable>
+        <p class="text-muted-foreground">{{ t('settings.specialistUnavailable') }}</p>
+        <label class="flex items-center justify-between gap-3">
+          {{ t('localLibrary.watch') }}
+          <Switch :model-value="autoLibraryWatch" :disabled="autoLibraryWatchSaving" @update:model-value="emit('changeAutoLibraryWatch', $event)" />
+        </label>
+        <p v-if="autoLibraryWatchError" role="alert" class="text-destructive">{{ autoLibraryWatchError }}</p>
+      </CardContent>
+      <CardContent v-else class="flex flex-col gap-3 pt-0">
         <SettingsMetadataAutomationSection
           :use-web-api="useWebApi"
           :provider-ping-all-busy="providerPingAllBusy"

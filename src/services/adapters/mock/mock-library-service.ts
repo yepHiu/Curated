@@ -1238,6 +1238,7 @@ export const mockLibraryService: LibraryService = {
   curatedFrameExportFormat: computed(() => curatedFrameExportFormatMock.value),
   curatedFrameExportMode: computed(() => curatedFrameExportModeMock.value),
   metadataMovieProvider: computed(() => metadataMovieProviderMock.value),
+  specialistMetadataUnavailable: computed(() => false),
   metadataMovieProviders: computed(() => metadataMovieProvidersMock.value),
   metadataMovieProviderChain: computed(() => metadataMovieProviderChainMock.value),
   metadataMovieScrapeMode: computed(() => metadataMovieScrapeModeMock.value),

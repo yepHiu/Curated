@@ -66,6 +66,7 @@ const props = withDefaults(
     compact?: boolean
     showActions?: boolean
     metadataRefreshBusy?: boolean
+    specialistUnavailable?: boolean
     readOnly?: boolean
     sourceUrl?: string
   }>(),
@@ -503,6 +504,7 @@ watch(
                   {{ t("detailPanel.editMovie") }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
+                  v-if="!specialistUnavailable"
                   :disabled="props.metadataRefreshBusy"
                   @click="metadataRefreshConfirmOpen = true"
                 >
