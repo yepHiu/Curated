@@ -1140,7 +1140,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     }
 
     [data-library-overlay] {
-      --library-top: calc(var(--app-header-min-height) + var(--app-page-py-lg));
+      --library-top: calc(var(--app-header-min-height) + var(--spacing) * 2);
       padding-top: var(--library-top);
     }
 
