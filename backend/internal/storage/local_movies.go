@@ -304,23 +304,41 @@ func (s *SQLiteStore) LocalSidecars(ctx context.Context, library, movie string) 
 	return
 }
 
-// Use the composite path index and a literal prefix, even for titles containing % or _.
-func (s *SQLiteStore) LocalSequencePaths(ctx context.Context, library, root, prefix string) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,relative_path FROM local_movies WHERE library_id=? AND root=? AND relative_path>=? AND relative_path<? ORDER BY relative_path LIMIT 2001`, library, root, prefix, prefix+"\U0010ffff")
+type LocalSequenceFile struct {
+	ID, Library, Root, Relative, Title string
+	Position, Duration                 float64
+}
+
+// Stream candidates to the grouping code without exposing absolute paths in JSON.
+func (s *SQLiteStore) VisitLocalSequence(ctx context.Context, library, root, prefix string, episodes bool, visit func(LocalSequenceFile)) error {
+	filter := " WHERE 1=1"
+	args := []any{}
+	if library != "" {
+		var found bool
+		if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM local_movie_libraries WHERE id=?`, library).Scan(&found); err != nil {
+			return err
+		}
+		filter += " AND m.library_id=?"
+		args = append(args, library)
+	}
+	if root != "" {
+		filter += " AND m.root=? AND m.relative_path>=? AND m.relative_path<?"
+		args = append(args, root, prefix, prefix+"\U0010ffff")
+	}
+	if episodes {
+		filter += ` AND m.relative_path GLOB '*[Ss][0-9]*[Ee][0-9]*'`
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT m.id,m.library_id,m.root,m.relative_path,c.title,m.position_sec,m.duration_sec FROM local_movies m JOIN local_movie_catalog c ON c.id=m.id`+filter, args...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	paths := make(map[string]string)
 	for rows.Next() {
-		var id, rel string
-		if err := rows.Scan(&id, &rel); err != nil {
-			return nil, err
+		var file LocalSequenceFile
+		if err := rows.Scan(&file.ID, &file.Library, &file.Root, &file.Relative, &file.Title, &file.Position, &file.Duration); err != nil {
+			return err
 		}
-		paths[id] = rel
+		visit(file)
 	}
-	if len(paths) > 2000 {
-		return nil, nil
-	}
-	return paths, rows.Err()
+	return rows.Err()
 }

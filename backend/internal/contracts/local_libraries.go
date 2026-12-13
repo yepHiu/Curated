@@ -58,12 +58,24 @@ type LocalRelinkPreview struct {
 }
 
 // Sequence entries are navigation hints. Each movie keeps its playback state.
-type LocalSequenceItem struct {
+type LocalSeries struct {
 	ID        string `json:"id"`
-	FileName  string `json:"fileName"`
-	PartIndex int    `json:"partIndex,omitempty"`
-	Season    int    `json:"season,omitempty"`
-	Episode   int    `json:"episode,omitempty"`
+	LibraryID string `json:"libraryId"`
+	Title     string `json:"title"`
+	Seasons   int    `json:"seasons"`
+	Total     int    `json:"total"`
+	Completed int    `json:"completed"`
+	ResumeID  string `json:"resumeId,omitempty"`
+}
+type LocalSequenceItem struct {
+	Title     string  `json:"title"`
+	Position  float64 `json:"positionSec"`
+	Duration  float64 `json:"durationSec"`
+	ID        string  `json:"id"`
+	FileName  string  `json:"fileName"`
+	PartIndex int     `json:"partIndex,omitempty"`
+	Season    int     `json:"season,omitempty"`
+	Episode   int     `json:"episode,omitempty"`
 }
 
 type LocalWikidataRequest struct {

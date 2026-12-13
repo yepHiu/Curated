@@ -79,3 +79,60 @@ func TestLocalSequence(t *testing.T) {
 		t.Fatal("ambiguous parts grouped", seq)
 	}
 }
+
+func TestLocalSeriesFolders(t *testing.T) {
+	ctx, s, lib := localFixture(t, t.TempDir(), t.TempDir())
+	put := func(root int, name string) {
+		t.Helper()
+		p := filepath.Join(lib.Roots[root], name+".webm")
+		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{"A/Season 01/Trip.S01E02", "A/Season 01/Trip.S01E01", "A/Season 02/Trip.S02E01", "A/Season 02/Trip.S01E05", "B/Season 02/Trip.S02E01", "A/Season 02/Else.S02E03"} {
+		put(0, file)
+	}
+	put(1, "A/Season 01/Trip.S01E01")
+	if err := s.scan(lib); err != nil {
+		t.Fatal(err)
+	}
+	rows, n, err := s.Series(ctx, lib.ID, "TRIP", 10, 0)
+	if err != nil || n != 3 {
+		t.Fatal(rows, n, err)
+	}
+	var id string
+	for _, row := range rows {
+		if row.Total == 3 && row.Seasons == 2 {
+			id = row.ID
+		}
+	}
+	seq, err := s.Sequence(ctx, lib.ID, id)
+	if err != nil || len(seq) != 3 || seq[1].Episode != 2 || seq[2].Season != 2 {
+		t.Fatal(seq, err)
+	}
+	for i, pos := range []float64{50, 12} {
+		dur := float64(50)
+		if _, err = s.store.EditLocalMovie(ctx, lib.ID, seq[i].ID, contracts.LocalMoviePatch{Duration: &dur, Position: &pos}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, n, err = s.Series(ctx, "", "", 10, 0)
+	if err != nil || n != 4 {
+		t.Fatal(rows, err)
+	}
+	for _, row := range rows {
+		if row.ID == id && (row.Completed != 1 || row.ResumeID != seq[1].ID) {
+			t.Fatal(row)
+		}
+	}
+	put(0, "A/S01/Trip.S01E02")
+	if err = s.scan(lib); err != nil {
+		t.Fatal(err)
+	}
+	if seq, err = s.Sequence(ctx, lib.ID, id); err != nil || len(seq) != 0 {
+		t.Fatal(seq, err)
+	}
+}

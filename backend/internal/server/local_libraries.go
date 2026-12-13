@@ -125,6 +125,15 @@ func (h *Handler) listLocalMovies(w http.ResponseWriter, r *http.Request) {
 	if id := r.PathValue("libraryId"); id != "" {
 		scope = &id
 	}
+	if q.Get("view") == "series" {
+		items, count, err := h.localMedia.Series(r.Context(), r.PathValue("libraryId"), q.Get("q"), limit, offset)
+		if err != nil {
+			localFailure(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"total": count, "items": items})
+		return
+	}
 	items, count, err := h.store.BrowseLocalMovies(r.Context(), scope, q.Get("q"), q.Get("view"), limit, offset)
 	if err != nil {
 		localFailure(w, err)
