@@ -94,13 +94,13 @@
   --app-font-stack: "Noto Sans Variable", "Curated HarmonyOS Sans SC", "Noto Sans JP Variable", ui-sans-serif, system-ui, sans-serif;
   --radius: 0.625rem;
   /* 明亮模式（默认无 html.dark 时） */
-  --background: #f3f3f5;
+  --background: #f4f6fc;
   --foreground: #0f1219;
   --card: #ffffff;
   --card-foreground: #0f1219;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
-  --surface-muted: #eaeaec;
+  --surface-muted: #ebeef5;
   --popover: #ffffff;
   --popover-foreground: #0f1219;
   --primary: #fe628e;
@@ -113,11 +113,11 @@
   --danger-foreground: #25070f;
   --info: #5b6fd4;
   --info-foreground: #0b1332;
-  --secondary: #ebebee;
+  --secondary: #e8ecf6;
   --secondary-foreground: #1a1f2e;
-  --muted: #eaeaec;
+  --muted: #ebeef5;
   --muted-foreground: #58585f;
-  --accent: #e1e1e5;
+  --accent: #dfe5f2;
   --accent-foreground: #141a24;
   --destructive: #e11d48;
   --border: rgb(15 18 25 / 9%);
@@ -129,11 +129,11 @@
   --chart-3: #2d9d78;
   --chart-4: #d97706;
   --chart-5: #8b5cf6;
-  --sidebar: #ededf0;
+  --sidebar: #eef1f8;
   --sidebar-foreground: #0f1219;
   --sidebar-primary: #fe628e;
   --sidebar-primary-foreground: #1d0910;
-  --sidebar-accent: #e1e1e5;
+  --sidebar-accent: #e2e7f2;
   --sidebar-accent-foreground: #0f1219;
   --sidebar-border: rgb(15 18 25 / 10%);
   --sidebar-ring: rgb(254 98 142 / 42%);
@@ -191,14 +191,14 @@
 }
 
 .dark {
-  --background: #101011;
+  --background: #0d0f1a;
   --foreground: #f8f7fb;
-  --card: #1d1d1f;
+  --card: #141826;
   --card-foreground: #f8f7fb;
-  --surface: #1d1d1f;
-  --surface-elevated: #29292b;
-  --surface-muted: #242426;
-  --popover: #29292b;
+  --surface: #141826;
+  --surface-elevated: #171b2b;
+  --surface-muted: #121827;
+  --popover: #171b2b;
   --popover-foreground: #f8f7fb;
   --primary: #fe628e;
   --primary-foreground: #1d0910;
@@ -210,11 +210,11 @@
   --danger-foreground: #2b0811;
   --info: #8b9cff;
   --info-foreground: #0d1330;
-  --secondary: #2c2c2e;
+  --secondary: #1b2234;
   --secondary-foreground: #f7f5fb;
-  --muted: #242426;
+  --muted: #121827;
   --muted-foreground: #b6b6bc;
-  --accent: #38383b;
+  --accent: #252d43;
   --accent-foreground: #fafafa;
   --destructive: #ff6f87;
   --border: rgb(255 255 255 / 10%);
@@ -226,11 +226,11 @@
   --chart-3: #8fd6bf;
   --chart-4: #f5b971;
   --chart-5: #b48dff;
-  --sidebar: #1b1b1d;
+  --sidebar: #101423;
   --sidebar-foreground: #f8f7fb;
   --sidebar-primary: #fe628e;
   --sidebar-primary-foreground: #1d0910;
-  --sidebar-accent: #353538;
+  --sidebar-accent: #1f2639;
   --sidebar-accent-foreground: #f8f7fb;
   --sidebar-border: rgb(255 255 255 / 10%);
   --sidebar-ring: rgb(254 98 142 / 45%);
@@ -254,7 +254,7 @@
 
 .dark {
   --glass-shadow: rgb(0 0 0 / 36%);
-  --glass-selection: #373739;
+  --glass-selection: var(--sidebar-accent);
   --glass-selected-ink: #ff94b2;
 }
 
@@ -279,9 +279,13 @@
 }
 
 @layer components {
-  .glass-card, [data-shell-sidebar] {
+  .glass-card {
     background-color: var(--glass-reading);
     @apply shadow-card;
+  }
+
+  [data-shell-sidebar] {
+    @apply bg-sidebar shadow-card;
   }
 
   .glass-control {
@@ -295,6 +299,10 @@
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     @apply shadow-float;
+  }
+
+  [data-shell-mobile-drawer] {
+    background-color: var(--sidebar);
   }
 
   .glass-media {
