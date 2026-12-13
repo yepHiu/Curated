@@ -166,7 +166,7 @@ onMounted(async () => {
 
 <template>
   <DesktopReloadMenu v-if="api" :label="t('reload')" />
-  <div class="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+  <div class="flex h-dvh flex-col overflow-hidden text-foreground">
     <div v-if="integratedWindowControls" class="desktop-window-controls h-11 shrink-0" aria-hidden="true" />
     <div class="desktop-window-heading mx-auto flex w-full max-w-xl shrink-0 items-center justify-between gap-3 px-5 pb-4 sm:px-6" :class="integratedWindowControls ? 'pt-2' : 'pt-6'">
       <span class="desktop-wordmark text-xl font-semibold tracking-wide text-primary">Curated Desktop</span>
@@ -177,7 +177,7 @@ onMounted(async () => {
     </div>
     <main class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div class="mx-auto flex w-full max-w-xl flex-col gap-4 px-5 sm:px-6" :class="development ? 'pb-16' : 'pb-6'">
-        <Card class="gap-4 border-0 py-5 shadow-none">
+        <Card class="glass-panel gap-4 border-0 py-5">
           <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-1 items-center gap-x-2.5 px-5 pb-0">
             <span class="flex size-9 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><Server class="size-4" /></span>
             <h1 class="min-w-0 text-lg font-semibold tracking-tight">{{ t('title') }}</h1>

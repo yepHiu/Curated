@@ -31,7 +31,7 @@ function sessionTitle(session: AIChatSessionDTO) {
 
 <template>
   <aside
-    class="flex h-full w-[220px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
+    class="flex h-full w-[220px] shrink-0 flex-col border-r border-sidebar-border glass-panel text-sidebar-foreground"
     data-agent-window-sidebar
   >
     <div

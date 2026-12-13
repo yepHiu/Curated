@@ -7,7 +7,7 @@ const posterSkeletons = Array.from({ length: 6 }, (_, index) => `poster-${index}
 <template>
   <div
     data-homepage-portal-skeleton
-    class="h-full min-h-0 overflow-y-auto bg-background text-foreground"
+    class="h-full min-h-0 overflow-y-auto text-foreground"
   >
     <section
       data-homepage-skeleton-hero

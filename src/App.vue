@@ -39,11 +39,11 @@ function reloadApp() {
   <main
     v-if="appFault"
     data-app-fault
-    class="flex min-h-screen items-center justify-center bg-background px-6 py-10 text-foreground"
+    class="flex min-h-screen items-center justify-center px-6 py-10 text-foreground"
   >
     <section
       role="alert"
-      class="w-full max-w-md rounded-lg border border-border bg-card p-6 text-card-foreground shadow-sm"
+      class="w-full max-w-md rounded-3xl border border-border glass-panel p-6 text-card-foreground"
     >
       <p class="text-sm font-medium text-muted-foreground">Curated</p>
       <h1 class="mt-2 text-xl font-semibold leading-tight">
@@ -54,7 +54,7 @@ function reloadApp() {
       </p>
       <button
         type="button"
-        class="mt-6 inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        class="mt-6 inline-flex h-10 items-center justify-center rounded-full inset-shadow-glass bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         @click="reloadApp"
       >
         {{ t("app.reload") }}

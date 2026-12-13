@@ -277,7 +277,7 @@ describe("AppSidebar", () => {
       .findAll("[data-sidebar-nav-link]")
       .find((link) => link.text().includes("nav.actors"))
 
-    expect(actorsLink?.classes()).toContain("bg-sidebar-accent")
+    expect(actorsLink?.classes()).toContain("glass-selected")
   })
 
   it("exposes personal insights in the Yours group with a direct route target", async () => {

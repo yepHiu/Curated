@@ -231,7 +231,7 @@ const getNavigationTarget = (page: AppPage) => {
 <template>
   <aside
     :data-sidebar-compact="props.compact"
-    class="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden bg-sidebar text-sidebar-foreground motion-reduce:transition-none"
+    class="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden text-sidebar-foreground motion-reduce:transition-none"
     :class="props.compact ? 'px-2 pb-3 pt-0' : 'px-3.5 pb-3.5 pt-0'"
   >
     <div
@@ -289,14 +289,14 @@ const getNavigationTarget = (page: AppPage) => {
               :to="getNavigationTarget(item.page)"
               data-sidebar-nav-link
               :title="props.compact ? item.label : undefined"
-              class="group flex min-w-0 items-center text-sidebar-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
+              class="group flex min-w-0 items-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
               :class="[
                 isActive(item.page)
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                  ? 'glass-selected'
                   : 'hover:bg-sidebar-accent/60',
                 props.compact
-                  ? 'mx-auto size-10 shrink-0 justify-center rounded-lg p-0'
-                  : 'min-h-10 w-full justify-between rounded-2xl px-3',
+                  ? 'mx-auto size-10 shrink-0 justify-center rounded-full p-0'
+                  : 'min-h-10 w-full justify-between rounded-full px-3',
               ]"
             >
               <span
@@ -331,7 +331,7 @@ const getNavigationTarget = (page: AppPage) => {
       class="mb-2 flex min-w-0 flex-col gap-2"
     >
       <div
-        class="flex min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-background/45 px-3 py-2"
+        class="flex min-w-0 items-center gap-2 rounded-2xl border border-border/60 glass-card px-3 py-2"
         role="status"
         :aria-label="backendAriaLabel"
         :aria-live="backendUseWebApi ? 'polite' : 'off'"
@@ -390,14 +390,14 @@ const getNavigationTarget = (page: AppPage) => {
       data-sidebar-nav-link
       :to="getNavigationTarget('settings')"
       :title="props.compact ? t('nav.settings') : undefined"
-      class="group flex min-w-0 items-center text-sidebar-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
+      class="group flex min-w-0 items-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
       :class="[
         isActive('settings')
-          ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+          ? 'glass-selected'
           : 'hover:bg-sidebar-accent/60',
         props.compact
-          ? 'mx-auto size-10 shrink-0 justify-center rounded-lg p-0'
-          : 'min-h-10 w-full justify-between rounded-2xl px-3',
+          ? 'mx-auto size-10 shrink-0 justify-center rounded-full p-0'
+          : 'min-h-10 w-full justify-between rounded-full px-3',
       ]"
     >
       <span

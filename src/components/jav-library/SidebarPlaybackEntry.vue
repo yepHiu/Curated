@@ -119,7 +119,7 @@ const activePlaybackCompactTitle = computed(() => {
   <section
     v-if="showActivePlaybackEntry && activePlaybackSession"
     class="mb-2 min-w-0"
-    :class="props.compact ? 'flex flex-col items-center gap-1' : livePlayback ? 'flex flex-col rounded-lg border border-border/60 bg-background/45' : 'flex flex-col'"
+    :class="props.compact ? 'flex flex-col items-center gap-1' : livePlayback ? 'flex flex-col rounded-2xl border border-border/60 glass-card' : 'flex flex-col'"
   >
     <div
       v-if="livePlayback"
@@ -154,7 +154,7 @@ const activePlaybackCompactTitle = computed(() => {
         type="button"
         variant="ghost"
         @click="returnToPlayer"
-        class="relative inline-flex shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        class="relative inline-flex shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         :class="props.compact ? 'size-11' : 'size-11 lg:size-8'"
         :title="props.compact ? activePlaybackCompactTitle : activePlaybackAriaLabel"
         :aria-label="activePlaybackAriaLabel"
@@ -167,14 +167,14 @@ const activePlaybackCompactTitle = computed(() => {
     </div>
     <div
       v-if="!props.compact"
-      class="relative min-w-0 rounded-lg"
-      :class="livePlayback ? '' : 'border border-border/60 bg-background/45'"
+      class="relative min-w-0 rounded-2xl"
+      :class="livePlayback ? '' : 'border border-border/60 glass-card'"
     >
       <RouterLink
         data-active-playback-card
         @click.capture="onCardClick"
         :to="activePlaybackResumeTarget ?? activePlaybackSession.resumeRouteTarget"
-        class="group flex min-w-0 flex-col gap-2 rounded-lg px-3 py-2.5 text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring/60"
+        class="group flex min-w-0 flex-col gap-2 rounded-2xl px-3 py-2.5 text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring/60"
         :aria-label="activePlaybackAriaLabel"
       >
         <span
@@ -185,7 +185,7 @@ const activePlaybackCompactTitle = computed(() => {
             <span class="size-2 shrink-0 rounded-full bg-primary shadow-[0_0_0_4px_hsl(var(--primary)/0.16)]" aria-hidden="true" />
             <span class="truncate">{{ entryLabel }}</span>
           </span>
-          <span class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <span class="inline-flex size-8 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
             <Play class="size-4 fill-current" aria-hidden="true" />
           </span>
         </span>
@@ -210,7 +210,7 @@ const activePlaybackCompactTitle = computed(() => {
         variant="ghost"
         size="icon"
         data-active-playback-dismiss
-        class="absolute right-3 top-2.5 size-8 rounded-lg text-muted-foreground hover:text-foreground"
+        class="absolute right-3 top-2.5 size-8 rounded-2xl text-muted-foreground hover:text-foreground"
         :aria-label="t('nav.dismissContinuePlayback')"
         @click="dismissActivePlaybackSession(activePlaybackSession.movieId)"
       >
@@ -222,7 +222,7 @@ const activePlaybackCompactTitle = computed(() => {
       v-else-if="!livePlayback"
       data-active-playback-compact
       :to="activePlaybackResumeTarget ?? activePlaybackSession.resumeRouteTarget"
-      class="relative mx-auto inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background/45 text-primary outline-none transition-colors hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring/60"
+      class="relative mx-auto inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-border/60 glass-card text-primary outline-none transition-colors hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring/60"
       :title="activePlaybackCompactTitle"
       :aria-label="activePlaybackAriaLabel"
     >

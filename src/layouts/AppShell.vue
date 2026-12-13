@@ -793,7 +793,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground">
+  <div class="flex h-full min-h-0 flex-col overflow-hidden text-foreground">
     <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div
         data-shell-layout="split"
@@ -802,7 +802,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
         <div
           v-if="isLgUp"
           data-shell-sidebar
-          class="min-h-0 min-w-0 overflow-hidden border-r border-sidebar-border/80 bg-sidebar/95"
+          class="min-h-0 min-w-0 overflow-hidden rounded-r-3xl border-r border-sidebar-border/80 glass-control"
         >
           <AppSidebar
             class="min-h-0"
@@ -812,13 +812,13 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
         <section
           data-shell-workspace
-          class="flex min-h-0 min-w-0 flex-col overflow-hidden bg-background/95"
+          class="flex min-h-0 min-w-0 flex-col overflow-hidden"
         >
           <!-- 桌面由共享顶栏高度控制并垂直居中，避免控件高度加 padding 和边框撑低分隔线。 -->
           <div
             v-if="!isBookReaderRoute"
             data-shell-header
-            class="flex min-h-[var(--app-header-min-height)] flex-wrap items-center justify-between gap-3 border-b border-border/60 px-[var(--app-header-px)] py-[var(--app-header-py)] sm:px-[var(--app-header-px-sm)] lg:px-[var(--app-header-px-lg)] lg:py-0"
+            class="flex min-h-[var(--app-header-min-height)] flex-wrap items-center justify-between gap-3 border-b border-transparent px-[var(--app-header-px)] py-[var(--app-header-py)] sm:px-[var(--app-header-px-sm)] lg:px-[var(--app-header-px-lg)] lg:py-0"
           >
             <div class="flex flex-wrap items-center gap-2">
               <Button
@@ -826,7 +826,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 type="button"
                 variant="ghost"
                 size="icon"
-                class="hidden shrink-0 rounded-2xl text-muted-foreground hover:text-foreground lg:inline-flex"
+                class="hidden shrink-0 rounded-full glass-control text-foreground hover:text-foreground lg:inline-flex"
                 data-sidebar-toggle="desktop"
                 :title="desktopSidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')"
                 :aria-label="desktopSidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')"
@@ -841,7 +841,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 variant="ghost"
                 size="icon"
                 data-mobile-menu-trigger
-                class="size-11 shrink-0 rounded-2xl text-muted-foreground hover:text-foreground lg:hidden"
+                class="size-11 shrink-0 rounded-full glass-control text-foreground hover:text-foreground lg:hidden"
                 :aria-label="t('shell.openMenu')"
                 @click="mobileSidebarOpen = true"
               >
@@ -864,7 +864,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 <Search class="pointer-events-none absolute top-1/2 left-3 z-[1] -translate-y-1/2 text-muted-foreground" />
                 <Input
                   v-model="searchDraft"
-                  class="h-11 rounded-2xl border-border/70 bg-background/70 pl-10 transition-[border-color,background-color,box-shadow] hover:border-primary/60 hover:bg-background/85 hover:ring-1 hover:ring-primary/30 lg:h-10"
+                  class="glass-control h-11 rounded-full border-border bg-(--glass-control) pl-10 hover:border-primary/60 focus-visible:bg-card lg:h-10"
                   :class="searchDraft.trim() ? 'pr-12' : ''"
                   :placeholder="libraryBrowseSearchPlaceholder"
                   autocomplete="off"
@@ -897,7 +897,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 <div
                   v-show="showLibrarySearchSuggestions && librarySuggestionsOpen && searchDraft.trim()"
                   id="library-search-suggest-list"
-                  class="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-lg shadow-black/15"
+                  class="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-2xl border border-border/80 glass-panel text-popover-foreground"
                   role="listbox"
                   :aria-label="t('shell.searchSuggestPanel')"
                 >
@@ -959,7 +959,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 <Search class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   v-model="searchDraftFrames"
-                  class="h-11 rounded-2xl border-border/70 bg-background/70 pl-10 transition-[border-color,background-color,box-shadow] hover:border-primary/60 hover:bg-background/85 hover:ring-1 hover:ring-primary/30 lg:h-10"
+                  class="glass-control h-11 rounded-full border-border bg-(--glass-control) pl-10 hover:border-primary/60 focus-visible:bg-card lg:h-10"
                   :class="searchDraftFrames.trim() ? 'pr-12' : ''"
                   :placeholder="t('shell.searchCuratedPlaceholder')"
                 />
@@ -982,7 +982,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 <Search class="pointer-events-none absolute top-1/2 left-3 z-[1] -translate-y-1/2 text-muted-foreground" />
                 <Input
                   v-model="searchDraftActors"
-                  class="h-11 rounded-2xl border-border/70 bg-background/70 pl-10 transition-[border-color,background-color,box-shadow] hover:border-primary/60 hover:bg-background/85 hover:ring-1 hover:ring-primary/30 lg:h-10"
+                  class="glass-control h-11 rounded-full border-border bg-(--glass-control) pl-10 hover:border-primary/60 focus-visible:bg-card lg:h-10"
                   :class="searchDraftActors.trim() ? 'pr-12' : ''"
                   :placeholder="t('actors.searchPlaceholder')"
                   autocomplete="off"
@@ -1002,40 +1002,42 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
             </div>
 
             <div
-              class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-border/50 sm:border-l sm:pl-3 lg:pl-4"
+              class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-transparent sm:border-l sm:pl-3 lg:pl-4"
             >
-              <ImportMenu />
-              <Button
-                v-if="agentEnabled"
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-controls="agent-panel"
-                data-agent-entry
-                class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
-                :class="agentWindowOpen ? 'text-primary' : ''"
-                :aria-label="t('shell.agentWindowAria')"
-                :title="t('shell.agentWindowAria')"
-                :aria-expanded="agentWindowOpen ? 'true' : 'false'"
-                :aria-pressed="agentWindowOpen ? 'true' : 'false'"
-                @click="toggleAgentWindow"
-              >
-                <MessagesSquare class="size-5" aria-hidden="true" />
-              </Button>
-              <NotificationCenter />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                data-theme-toggle
-                class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
-                :aria-label="t('shell.themeToggleAria')"
-                :title="t('shell.themeToggleHint')"
-                @click="onShellAppearanceSwitch(resolvedMode !== 'dark')"
-              >
-                <Moon v-if="resolvedMode === 'dark'" class="size-5" aria-hidden="true" />
-                <Sun v-else class="size-5" aria-hidden="true" />
-              </Button>
+              <div class="glass-control -m-[3px] flex flex-wrap items-center justify-end gap-2 rounded-3xl p-[3px]">
+                <ImportMenu />
+                <Button
+                  v-if="agentEnabled"
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-controls="agent-panel"
+                  data-agent-entry
+                  class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
+                  :class="agentWindowOpen ? 'text-primary' : ''"
+                  :aria-label="t('shell.agentWindowAria')"
+                  :title="t('shell.agentWindowAria')"
+                  :aria-expanded="agentWindowOpen ? 'true' : 'false'"
+                  :aria-pressed="agentWindowOpen ? 'true' : 'false'"
+                  @click="toggleAgentWindow"
+                >
+                  <MessagesSquare class="size-5" aria-hidden="true" />
+                </Button>
+                <NotificationCenter />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  data-theme-toggle
+                  class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
+                  :aria-label="t('shell.themeToggleAria')"
+                  :title="t('shell.themeToggleHint')"
+                  @click="onShellAppearanceSwitch(resolvedMode !== 'dark')"
+                >
+                  <Moon v-if="resolvedMode === 'dark'" class="size-5" aria-hidden="true" />
+                  <Sun v-else class="size-5" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -1087,7 +1089,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
         />
         <aside
           data-shell-mobile-drawer
-          class="absolute top-0 bottom-0 left-0 flex w-[var(--app-sidebar-mobile-width)] max-w-full flex-col border-r border-border/60 bg-sidebar/98 shadow-2xl shadow-black/30 backdrop-blur-md transition-transform duration-200 ease-out"
+          class="absolute top-0 bottom-0 left-0 flex w-[var(--app-sidebar-mobile-width)] max-w-full flex-col rounded-r-3xl border-r border-border/60 glass-panel transition-transform duration-200 ease-out"
           :class="mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'"
           role="dialog"
           aria-modal="true"
@@ -1114,7 +1116,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
   inset: 0;
   width: 100%;
   height: 100%;
-  background: var(--background);
+  background: var(--glass-canvas), var(--background);
 }
 
 .home-library-drawer-enter-active {

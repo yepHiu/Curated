@@ -73,7 +73,7 @@ function feedbackActionLabel(item: RecommendationFeedbackDTO) {
   <div
     ref="homeScrollRegionRef"
     data-home-scroll-region
-    class="h-full min-h-0 overflow-y-auto bg-background text-foreground"
+    class="h-full min-h-0 overflow-y-auto text-foreground"
     @scroll.passive="persist"
   >
     <HomeHeroCarousel

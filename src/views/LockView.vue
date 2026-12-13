@@ -93,8 +93,8 @@ async function submitUnlock() {
 </script>
 
 <template>
-  <main class="flex min-h-dvh items-center justify-center bg-background px-4 py-10 text-foreground">
-    <Card class="w-full max-w-md gap-2 rounded-xl border border-border bg-card shadow-sm">
+  <main class="flex min-h-dvh items-center justify-center px-4 py-10 text-foreground">
+    <Card class="w-full max-w-md gap-2 glass-panel">
       <CardHeader class="flex flex-row items-center gap-x-2.5 pb-0">
         <span
           class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary"
