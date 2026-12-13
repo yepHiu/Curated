@@ -233,6 +233,17 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
+      - name: Inventory dependency notices by build
+        run: python3 scripts/build/check-library-notices.py --report .workspace/ci/library-notices.json
+
+      - name: Save dependency notice inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-notices-${{ github.run_attempt }}
+          path: .workspace/ci/library-notices.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Build Web for the upgraded Server
         env:
           VITE_USE_WEB_API: "true"
