@@ -66,6 +66,7 @@ function onCuratedBatchDeleteSelected() {
 
 <template>
   <div
+    data-page-overlay="frames"
     class="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-hidden py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
   >
     <CuratedFramesLibrary ref="curatedLibRef" class="min-h-0 min-w-0 flex-1" />

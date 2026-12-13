@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue"
 import { useTimeoutFn } from "@vueuse/core"
+import { usePageToolbar } from "@/composables/use-page-toolbar"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
 import type { CuratedFrameFacetItemDTO } from "@/api/types"
@@ -48,6 +49,7 @@ import {
 import { pushAppToast } from "@/composables/use-app-toast"
 import { useLibraryService } from "@/services/library-service"
 
+const toolbarStyle = usePageToolbar("toolbar")
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -810,9 +812,11 @@ defineExpose({
     <Tabs
       v-else-if="!isLibraryEmpty"
       v-model="mainTab"
-      class="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4 overflow-hidden"
+      class="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4"
     >
       <CuratedFrameLibraryToolbar
+        ref="toolbar"
+        data-page-toolbar
         class="mx-auto w-full max-w-[120rem] px-(--app-page-gutter)"
         :shown-count="rawRows.length"
         :total-rows="totalRows"
@@ -833,72 +837,74 @@ defineExpose({
         </template>
       </CuratedFrameLibraryToolbar>
 
-      <div
-        ref="rowsScrollRoot"
-        class="curated-frames-scroll page-scroll min-h-0 flex-1 overflow-y-auto"
-        :data-scrolling="scrollbarVisible"
-        @scroll.passive="onRowsScroll"
-      >
-      <div class="mx-auto w-full min-w-0 max-w-[120rem] px-(--app-page-gutter) pb-2 wrap-anywhere">
-      <CuratedFrameEmptyState
-        v-if="isFilteredEmpty && !rowsLoadError"
-        variant="filtered"
-        :show-clear-filter="activeTagFilters.length > 0"
-        @clear-filter="clearCuratedFrameTagFilters"
-      />
-      <TabsContent value="timeline" class="mt-0 outline-none">
-        <CuratedFrameTimelineTab
-          :items="listWithUrls"
-          :batch-mode="batchMode"
-          :selected-ids="selectedFrameIds"
-          :near-duplicate-ids="nearDuplicateFrameIdList"
-          @toggle-selection="toggleFrameSelection"
-          @contextmenu="onFrameCardContextMenu"
-          @open="openFrameCardDialog"
-        />
-      </TabsContent>
+      <div data-page-results class="min-h-0 flex-1" :style="toolbarStyle">
+        <div
+          ref="rowsScrollRoot"
+          class="curated-frames-scroll page-scroll h-full min-h-0 overflow-y-auto"
+          :data-scrolling="scrollbarVisible"
+          @scroll.passive="onRowsScroll"
+        >
+          <div class="mx-auto w-full min-w-0 max-w-[120rem] px-(--app-page-gutter) pb-2 wrap-anywhere">
+            <CuratedFrameEmptyState
+              v-if="isFilteredEmpty && !rowsLoadError"
+              variant="filtered"
+              :show-clear-filter="activeTagFilters.length > 0"
+              @clear-filter="clearCuratedFrameTagFilters"
+            />
+            <TabsContent value="timeline" class="mt-0 outline-none">
+              <CuratedFrameTimelineTab
+                :items="listWithUrls"
+                :batch-mode="batchMode"
+                :selected-ids="selectedFrameIds"
+                :near-duplicate-ids="nearDuplicateFrameIdList"
+                @toggle-selection="toggleFrameSelection"
+                @contextmenu="onFrameCardContextMenu"
+                @open="openFrameCardDialog"
+              />
+            </TabsContent>
 
-      <TabsContent value="actors" class="mt-0 outline-none">
-        <CuratedFrameActorsTab
-          :actor-groups="actorGroups"
-          :batch-mode="batchMode"
-          :selected-ids="selectedFrameIds"
-          :near-duplicate-ids="nearDuplicateFrameIdList"
-          :select-group-aria-label="t('curated.batchSelectActorGroup')"
-          :batch-export-max="batchExportMax"
-          @group-selection-change="onActorGroupHeaderSelectionChange"
-          @toggle-selection="toggleFrameSelection"
-          @contextmenu="onFrameCardContextMenu"
-          @open="openFrameCardDialog"
-        />
-      </TabsContent>
+            <TabsContent value="actors" class="mt-0 outline-none">
+              <CuratedFrameActorsTab
+                :actor-groups="actorGroups"
+                :batch-mode="batchMode"
+                :selected-ids="selectedFrameIds"
+                :near-duplicate-ids="nearDuplicateFrameIdList"
+                :select-group-aria-label="t('curated.batchSelectActorGroup')"
+                :batch-export-max="batchExportMax"
+                @group-selection-change="onActorGroupHeaderSelectionChange"
+                @toggle-selection="toggleFrameSelection"
+                @contextmenu="onFrameCardContextMenu"
+                @open="openFrameCardDialog"
+              />
+            </TabsContent>
 
-      <TabsContent value="movies" class="mt-0 outline-none">
-        <CuratedFrameMoviesTab
-          :movie-groups="movieGroups"
-          :batch-mode="batchMode"
-          :selected-ids="selectedFrameIds"
-          :near-duplicate-ids="nearDuplicateFrameIdList"
-          :select-group-aria-label="t('curated.batchSelectMovieGroup')"
-          :batch-export-max="batchExportMax"
-          @group-selection-change="onMovieGroupHeaderSelectionChange"
-          @toggle-selection="toggleFrameSelection"
-          @contextmenu="onFrameCardContextMenu"
-          @open="openFrameCardDialog"
-        />
-      </TabsContent>
-      <Button v-if="rowsLoadError" variant="outline" class="mx-auto" @click="reloadFromDb">
-        {{ t('curated.retryLoad') }}
-      </Button>
-      <div
-        v-if="hasMoreRows"
-        ref="rowsLoadMoreSentinel"
-        class="flex min-h-20 items-center justify-center py-5 text-sm text-muted-foreground"
-        aria-live="polite"
-      >
-        <span v-if="rowsLoadingMore">{{ t("common.loading") }}</span>
-      </div>
-      </div>
+            <TabsContent value="movies" class="mt-0 outline-none">
+              <CuratedFrameMoviesTab
+                :movie-groups="movieGroups"
+                :batch-mode="batchMode"
+                :selected-ids="selectedFrameIds"
+                :near-duplicate-ids="nearDuplicateFrameIdList"
+                :select-group-aria-label="t('curated.batchSelectMovieGroup')"
+                :batch-export-max="batchExportMax"
+                @group-selection-change="onMovieGroupHeaderSelectionChange"
+                @toggle-selection="toggleFrameSelection"
+                @contextmenu="onFrameCardContextMenu"
+                @open="openFrameCardDialog"
+              />
+            </TabsContent>
+            <Button v-if="rowsLoadError" variant="outline" class="mx-auto" @click="reloadFromDb">
+              {{ t('curated.retryLoad') }}
+            </Button>
+            <div
+              v-if="hasMoreRows"
+              ref="rowsLoadMoreSentinel"
+              class="flex min-h-20 items-center justify-center py-5 text-sm text-muted-foreground"
+              aria-live="polite"
+            >
+              <span v-if="rowsLoadingMore">{{ t("common.loading") }}</span>
+            </div>
+          </div>
+        </div>
       </div>
     </Tabs>
 

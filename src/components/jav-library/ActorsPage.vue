@@ -149,9 +149,11 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="flex h-full min-h-0 w-full flex-col gap-4 py-4 lg:py-6"
+    ref="scrollRoot"
+    class="shell-scroll page-scroll-inset h-full min-h-0 overflow-y-auto pb-4 lg:pb-6"
+    @scroll.passive="maybeAutoLoadMore"
   >
-    <header class="mx-auto w-full max-w-[88rem] shrink-0 space-y-1 px-2 sm:px-4 lg:px-6">
+    <header data-page-heading class="sticky top-0 z-10 mx-auto w-full max-w-[88rem] space-y-1 bg-background px-2 py-4 sm:px-4 lg:px-6 lg:pt-6">
       <h1 class="text-xl font-semibold tracking-tight lg:text-2xl">
         {{ t("actors.title") }}
       </h1>
@@ -171,12 +173,7 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <div
-      v-else
-      ref="scrollRoot"
-      class="page-scroll-inset min-h-0 flex-1 overflow-y-auto"
-      @scroll.passive="maybeAutoLoadMore"
-    >
+    <div v-else>
       <div
         v-if="loading && actors.length === 0"
         class="flex items-center justify-center py-20 text-sm text-muted-foreground"

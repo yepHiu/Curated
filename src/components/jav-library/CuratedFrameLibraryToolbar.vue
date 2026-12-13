@@ -29,7 +29,7 @@ const { t } = useI18n()
         <TabsTrigger value="actors" class="rounded-xl px-4 py-2">{{ t("curated.tabActors") }}</TabsTrigger>
         <TabsTrigger value="movies" class="rounded-xl px-4 py-2">{{ t("curated.tabMovies") }}</TabsTrigger>
       </TabsList>
-      <p class="text-xs text-muted-foreground">
+      <p data-page-count class="text-xs text-muted-foreground">
         {{ t("curated.pageSummary", { shown: shownCount, total: totalRows }) }}
       </p>
     </div>

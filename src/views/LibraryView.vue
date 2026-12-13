@@ -761,14 +761,14 @@ const activeStudioForPage = computed(() =>
 )
 // Keep extra banner rows in normal flow so the toolbar never covers them.
 const useLibraryOverlay = computed(() =>
-  libraryMode.value === "library" && !libraryLoadError.value && !route.query.topicId && !activeStudioForPage.value,
+  !libraryLoadError.value && !route.query.topicId && !activeStudioForPage.value,
 )
 </script>
 
 <template>
   <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div
-      :data-library-overlay="useLibraryOverlay ? '' : undefined"
+      :data-page-overlay="useLibraryOverlay ? 'movies' : undefined"
       class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
     >
       <p

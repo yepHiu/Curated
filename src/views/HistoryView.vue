@@ -187,7 +187,7 @@ watch(
 
 <template>
   <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col page-scroll overflow-y-auto">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col shell-scroll page-scroll overflow-y-auto">
       <div
         data-history-content
         class="mx-auto flex w-full max-w-4xl flex-col gap-6 px-3 pt-[var(--app-page-py)] pb-6 sm:px-6 lg:px-8 lg:pt-[var(--app-page-py-lg)]"
@@ -252,7 +252,7 @@ watch(
         class="flex flex-col gap-3"
       >
         <h2
-          class="sticky top-0 z-[1] bg-background/90 px-1 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-sm"
+          class="sticky top-[var(--page-inset,0px)] z-[1] bg-background/90 px-1 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-sm"
         >
           {{ bucket.label }}
         </h2>

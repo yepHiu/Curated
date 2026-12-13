@@ -38,7 +38,7 @@ test("library cards scroll under both rows of desktop controls and their gradien
   const sortBox = (await sort.boundingBox())!
   expect((await firstRow.boundingBox())!.y).toBeGreaterThan(sortBox.y + sortBox.height)
   expect((await region.boundingBox())!.y).toBe(0)
-  const mask = await page.locator("[data-library-results]").evaluate(el => {
+  const mask = await page.locator("[data-page-results]").evaluate(el => {
     const style = getComputedStyle(el, "::before")
     return { image: style.backgroundImage, height: parseFloat(style.height), events: style.pointerEvents }
   })
@@ -61,6 +61,37 @@ test("library cards scroll under both rows of desktop controls and their gradien
   await expect(region).toHaveCSS("padding-top", "0px")
   await expect(search).toHaveCSS("backdrop-filter", "none")
 })
+
+for (const [path, content, control] of [
+  ["/detail/mkb-100", "[data-detail-media-column]", "a"],
+  ["/actors", "[data-actor-grid]", "input"],
+  ["/actors/Mina%20Kaze", "[data-actor-detail-page] [data-slot=card]", "a"],
+] as const) {
+  test(`${path} scrolls under the desktop header and clears it on narrow screens`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 420 })
+    await page.goto(`${MOCK_BASE_URL}/#${path}`, { waitUntil: "domcontentloaded" })
+    const header = page.locator("[data-shell-header]")
+    const action = header.locator(control).first()
+    const region = page.locator(".shell-scroll")
+    const first = page.locator(content).first()
+    await expect(first).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const initial = await action.boundingBox()
+    const height = (await header.boundingBox())!.height
+    expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(height)
+    expect((await region.boundingBox())!.y).toBe(0)
+    await expect(header).toHaveCSS("background-image", /linear-gradient/)
+    await expect(action).toHaveCSS("backdrop-filter", /blur/)
+    await region.evaluate(el => { el.scrollTop = 160 })
+    await expect.poll(() => first.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(height)
+    expect(await action.boundingBox()).toEqual(initial)
+    await action.click({ trial: true })
+
+    await page.setViewportSize({ width: 375, height: 812 })
+    await expect(header).toHaveCSS("background-image", "none")
+    expect((await region.boundingBox())!.y).toBeGreaterThanOrEqual((await header.boundingBox())!.height)
+  })
+}
 
 test("a floating dialog uses an opaque surface with increased contrast", async ({ page }) => {
   await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })

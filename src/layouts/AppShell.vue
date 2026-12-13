@@ -1112,7 +1112,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 <style>
 /* On desktop the same initial inset scrolls away beneath the controls. */
 @media (min-width: 1024px) {
-  [data-shell-workspace]:has([data-home-scroll-region], [data-library-overlay]):not(:has([data-agent-window], .home-library-drawer-leave-active)) {
+  [data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(:has([data-agent-window], .home-library-drawer-leave-active)) {
     [data-shell-header] {
       position: relative;
       z-index: 30;
@@ -1123,7 +1123,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
       padding-bottom: 1px;
     }
 
-    :is([data-shell-header], [data-library-toolbar]) .glass-control {
+    :is([data-shell-header], [data-page-toolbar]) .glass-control {
       -webkit-backdrop-filter: var(--glass-blur);
       backdrop-filter: var(--glass-blur);
     }
@@ -1132,25 +1132,72 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
       margin-top: calc(-1 * var(--app-header-min-height));
     }
 
-    [data-home-scroll-region] {
-      padding-top: var(--app-header-min-height);
-      scroll-padding-top: var(--app-header-min-height);
+    /* Move the frame's top gutter into the scroller without changing the first screen. */
+    [data-router-view-frame]:has(> .shell-scroll, > [data-page-overlay], #settings-scroll-root) {
+      padding-top: 0;
     }
 
-    &:has([data-home-scroll-region]) [data-shell-header] {
+    nav:has(+ #settings-scroll-root) {
+      margin-top: calc(var(--app-header-min-height) + var(--app-page-py-lg));
+    }
+
+    .shell-scroll {
+      --page-inset: var(--app-header-min-height);
+
+      > [data-page-heading] {
+        position: static;
+      }
+    }
+
+    .shell-scroll, [data-page-results] :is(.page-scroll, .page-scroll-inset) {
+      isolation: isolate;
+      padding-top: var(--page-inset);
+      scroll-padding-top: var(--page-inset);
+    }
+
+    .shell-scroll.page-scroll-inset, [data-actor-detail-page] .shell-scroll, #settings-scroll-root {
+      --page-inset: calc(var(--app-header-min-height) + var(--app-page-py-lg));
+    }
+
+    &:has(.shell-scroll) [data-shell-header] {
       background-image: linear-gradient(to bottom, color-mix(in srgb, var(--background) 64%, transparent), transparent);
     }
 
-    [data-library-overlay] {
-      --library-top: calc(var(--app-header-min-height) + var(--spacing) * 2);
-      padding-top: var(--library-top);
+    [data-page-overlay] {
+      --page-toolbar-top: calc(var(--app-header-min-height) + var(--app-page-py-lg));
+      --page-toolbar-gap: calc(var(--spacing) * 3);
+      padding-top: var(--page-toolbar-top);
     }
 
-    [data-library-toolbar] {
+    [data-page-overlay="movies"] {
+      --page-toolbar-top: calc(var(--app-header-min-height) + var(--spacing) * 2);
+    }
+
+    [data-page-overlay="frames"] {
+      --page-toolbar-gap: calc(var(--spacing) * 4);
+
+      /* Keep the scrollbar reachable through the gallery toolbar's side gutters. */
+      [data-page-toolbar] {
+        pointer-events: none;
+        > * { pointer-events: auto; }
+      }
+    }
+
+    :has(> [data-page-toolbar]) {
+      row-gap: var(--page-toolbar-gap);
+    }
+
+    [data-page-toolbar] {
+      flex-shrink: 0;
       position: relative;
       z-index: 20;
 
-      [data-variant="ghost"]:not(:hover) {
+      [data-page-count] {
+        padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+        border-radius: 9999px;
+      }
+
+      :is([data-variant="ghost"]:not(:hover), [data-slot="tabs-list"], [data-slot="input"], [data-page-count], [data-wishlist-plugin-status]) {
         background-color: var(--glass-control);
         -webkit-backdrop-filter: var(--glass-blur);
         backdrop-filter: var(--glass-blur);
@@ -1158,9 +1205,9 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     }
 
     /* Match the toolbar's wrapped height and gap, keeping the first row in place. */
-    [data-library-results] {
-      --library-inset: calc(var(--library-top) + var(--library-toolbar-height) + var(--library-toolbar-gap));
-      margin-top: calc(-1 * var(--library-inset));
+    [data-page-results] {
+      --page-inset: calc(var(--page-toolbar-top) + var(--page-toolbar-height) + var(--page-toolbar-gap));
+      margin-top: calc(-1 * var(--page-inset));
       position: relative;
       isolation: isolate;
 
@@ -1168,7 +1215,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
         content: "";
         position: absolute;
         inset: 0 0 auto;
-        height: var(--library-inset);
+        height: var(--page-inset);
         z-index: 10;
         pointer-events: none;
         background: linear-gradient(
@@ -1177,11 +1224,6 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
           color-mix(in srgb, var(--background) 54%, transparent) 68%,
           transparent
         );
-      }
-
-      [data-movie-scroll-region] {
-        padding-top: var(--library-inset);
-        scroll-padding-top: var(--library-inset);
       }
     }
   }

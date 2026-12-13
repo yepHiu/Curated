@@ -96,7 +96,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="h-full min-w-0 page-scroll-inset overflow-y-auto">
+  <div class="h-full min-w-0 shell-scroll page-scroll-inset overflow-y-auto">
     <div v-if="loading" class="rounded-3xl border border-border/70 bg-card/80 p-8 text-sm text-muted-foreground">
       {{ t('detail.loadingDetail') }}
     </div>

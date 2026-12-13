@@ -72,14 +72,33 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
     const store = "/src/lib/curated-frames/db.ts"
     const { putCuratedFrame } = await import(store)
     const imageBlob = await new Promise<Blob | null>(resolve => document.createElement("canvas").toBlob(resolve))
-    await putCuratedFrame({
-      id: "frame-1", movieId: "movie-1", title: "Sample", code: "ABC".repeat(60),
-      actors: ["Name".repeat(40)], positionSec: 15, capturedAt: new Date().toISOString(), tags: [], imageBlob,
-    })
+    for (let i = 0; i < 24; i++) {
+      await putCuratedFrame({
+        id: `frame-${i}`, movieId: "movie-1", title: "Sample", code: "ABC".repeat(60),
+        actors: ["Name".repeat(40)], positionSec: i * 15, capturedAt: new Date().toISOString(), tags: [], imageBlob,
+      })
+    }
   })
   await page.reload({ waitUntil: "domcontentloaded" })
   const gallery = frame.locator(".curated-frames-scroll")
   const bar = frame.getByRole("toolbar")
+  const toolbar = frame.locator("[data-page-toolbar]")
+  const first = gallery.locator("img").first()
+  await expect(first).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 600 })
+    await expect.poll(() => gallery.evaluate(el => el.getBoundingClientRect().top)).toBe(0)
+    const controls = (await toolbar.boundingBox())!
+    const gradient = await frame.locator("[data-page-results]").evaluate(el => getComputedStyle(el, "::before").height)
+    expect(parseFloat(gradient)).toBeGreaterThan(controls.y + controls.height)
+    await expect(gallery).toHaveCSS("scroll-padding-top", gradient)
+    expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(parseFloat(gradient))
+    await gallery.evaluate(el => { el.scrollTop = 210 })
+    await expect.poll(() => first.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(controls.y)
+    expect(await toolbar.boundingBox()).toEqual(controls)
+    await gallery.evaluate(el => { el.scrollTop = 0 })
+  }
   for (const width of [1440, 375]) {
     await page.setViewportSize({ width, height: 812 })
     const outer = (await frame.boundingBox())!
@@ -91,6 +110,8 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
       // Changing groups exits batch mode.
       await frame.locator("[data-curated-batch-trigger]").click()
       await expect(bar).toBeVisible()
+      if (width === 375) await expect(gallery).toHaveCSS("padding-top", "0px")
+      else await expect.poll(() => gallery.evaluate(el => el.getBoundingClientRect().top)).toBe(0)
       const bounds = (await bar.boundingBox())!
       expect(bounds.x).toBeGreaterThan(outer.x)
       expect(bounds.x + bounds.width).toBeLessThan(outer.x + outer.width)

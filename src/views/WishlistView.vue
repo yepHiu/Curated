@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
+import { usePageToolbar } from "@/composables/use-page-toolbar"
 import { useI18n } from "vue-i18n"
 import { Filter } from "lucide-vue-next"
 import { useLibraryService } from "@/services/library-service"
@@ -13,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+const toolbarStyle = usePageToolbar("toolbar")
 const { t } = useI18n()
 const route = useRoute(), router = useRouter(), service = useLibraryService().wishlist
 const page = ref<WishlistPage>({ items: [], total: 0, pendingCount: 0 })
@@ -67,9 +69,9 @@ onMounted(() => { /* 注册前台刷新和轮询。 */ timer = setTimeout(poll, 
 onBeforeUnmount(() => { /* 卸载后禁止迟到写入或重新排队。 */ alive = false; generation++; clearTimeout(timer); clearTimeout(searchTimer); document.removeEventListener("visibilitychange", visible) })
 </script>
 <template>
-  <section class="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3">
+  <section data-page-overlay="wishlist" class="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3">
     <h1 class="sr-only">{{ t('wishlist.title') }}</h1>
-    <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+    <div ref="toolbar" data-page-toolbar class="flex min-w-0 flex-wrap items-center justify-between gap-3">
       <WishlistPluginStatus />
       <div class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5">
         <Input v-model="draft" class="min-h-11 w-full rounded-full sm:w-64 lg:min-h-8" :placeholder="t('wishlist.search')" :aria-label="t('wishlist.search')" @input="search" />
@@ -102,7 +104,9 @@ onBeforeUnmount(() => { /* 卸载后禁止迟到写入或重新排队。 */ aliv
         <Button variant="outline" class="min-h-11 rounded-full sm:min-h-8" @click="clearFilters">{{ t('bookBrowser.clearFilters') }}</Button>
       </template>
     </MediaEmptyState>
-    <WishlistGrid v-else :key="route.fullPath" class="min-h-0 flex-1" :items="page.items" :scroll-preserve-key="route.fullPath" @open="open" />
+    <div v-else data-page-results class="min-h-0 flex-1" :style="toolbarStyle">
+      <WishlistGrid :key="route.fullPath" :items="page.items" :scroll-preserve-key="route.fullPath" @open="open" />
+    </div>
     <div class="mt-auto flex flex-wrap items-center justify-end gap-2">
       <span class="text-xs text-muted-foreground">{{ t('wishlist.total', { count: page.total }) }}</span>
       <Button v-if="route.query.cursor" variant="outline" class="min-h-11 rounded-full lg:min-h-8" @click="router.replace({ query: { ...route.query, cursor: undefined } })">{{ t('wishlist.firstPage') }}</Button>

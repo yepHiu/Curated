@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageToolbar } from "@/composables/use-page-toolbar"
 import { useI18n } from "vue-i18n"
 import { CheckSquare, ListChecks, X } from "lucide-vue-next"
 import type { PhotoBook } from "@/domain/photo/types"
@@ -49,6 +50,7 @@ const emit = defineEmits<{
   toggleBatchSelect: [photoId: string]
 }>()
 
+const toolbarStyle = usePageToolbar("toolbar")
 const { t } = useI18n()
 
 /** 把网格的查看入口转发给写真库页。 */
@@ -60,6 +62,8 @@ function openViewer(photoId: string, pageIndex: number) {
 <template>
   <div class="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-3">
     <BookLibraryToolbar
+      ref="toolbar"
+      data-page-toolbar
       data-photo-library-toolbar
       kind="photos"
       :count="props.photos.length"
@@ -91,6 +95,8 @@ function openViewer(photoId: string, pageIndex: number) {
     <div
       v-else-if="props.photos.length"
       data-photo-grid-scroll
+      data-page-results
+      :style="toolbarStyle"
       class="min-h-0 flex-1"
     >
       <VirtualPhotoGrid

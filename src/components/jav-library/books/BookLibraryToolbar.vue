@@ -151,7 +151,7 @@ function clearChip(chip: FilterChip) {
 <template>
   <header class="flex min-w-0 w-full flex-wrap items-center justify-end gap-1.5">
     <h1 class="sr-only">{{ t(`nav.${kind}`) }}</h1>
-    <p class="mr-auto min-w-0 text-sm tabular-nums text-muted-foreground">
+    <p data-page-count class="mr-auto min-w-0 text-sm tabular-nums text-muted-foreground">
       {{ countLabel }}
     </p>
     <div

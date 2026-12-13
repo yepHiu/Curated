@@ -279,6 +279,7 @@ async function runBatchDeleteComics() {
   <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div
       data-comics-view-content
+      :data-page-overlay="comicService.loadError.value ? undefined : 'books'"
       class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
     >
       <ComicLibraryPage

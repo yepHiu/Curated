@@ -128,7 +128,7 @@ async function toggleFavorite(payload: { movieId: string; nextValue: boolean }) 
 
     <div class="min-h-0 flex-1 overflow-hidden">
       <VirtualMovieMasonry
-        scroll-class="page-scroll px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
+        scroll-class="shell-scroll page-scroll px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
         :movies="actorMovies"
         :empty-title="t('mediaEmpty.title')"
         :empty-description="t('actors.detailEmptyDesc')"

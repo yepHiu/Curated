@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue"
+import { usePageToolbar } from "@/composables/use-page-toolbar"
 import { useI18n } from "vue-i18n"
 import { CheckSquare, ListChecks, X } from "lucide-vue-next"
 import type { ComicBook, ComicReadStatus } from "@/domain/comic/types"
@@ -57,6 +58,7 @@ const emit = defineEmits<{
   toggleBatchSelect: [comicId: string]
 }>()
 
+const toolbarStyle = usePageToolbar("toolbar")
 const { t } = useI18n()
 /** 批量模式由父级持有；页面只负责把开关投影到工具栏与网格。 */
 const batchModeOn = computed(() => props.batchMode === true)
@@ -70,6 +72,8 @@ function openReader(comicId: string, pageIndex: number) {
 <template>
   <div class="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-3">
     <BookLibraryToolbar
+      ref="toolbar"
+      data-page-toolbar
       data-comic-library-toolbar
       kind="comics"
       :count="props.comics.length"
@@ -129,6 +133,8 @@ function openReader(comicId: string, pageIndex: number) {
     <div
       v-else-if="props.comics.length"
       data-comic-grid-scroll
+      data-page-results
+      :style="toolbarStyle"
       class="min-h-0 flex-1"
     >
       <VirtualComicGrid

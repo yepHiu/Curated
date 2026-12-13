@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
-import { useElementSize } from "@vueuse/core"
+import { computed } from "vue"
+import { usePageToolbar } from "@/composables/use-page-toolbar"
 import { useI18n } from "vue-i18n"
 import { CheckSquare, ListChecks, X } from "lucide-vue-next"
 import type { LibraryMode } from "@/domain/library/types"
@@ -42,8 +42,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const toolbar = ref<HTMLElement | null>(null)
-const { height: toolbarHeight } = useElementSize(toolbar)
+const toolbarStyle = usePageToolbar("toolbar")
 const activeActorTrimmed = computed(() => props.activeActorFilter?.trim() ?? "")
 const activeStudioTrimmed = computed(() => props.activeStudioFilter?.trim() ?? "")
 
@@ -70,7 +69,7 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-(--library-toolbar-gap) [--library-toolbar-gap:--spacing(3)]">
+  <div class="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-3">
     <h1 class="sr-only">{{ t(pageTitleKey) }}</h1>
     <div
       v-if="activeStudioTrimmed"
@@ -91,6 +90,8 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
     </div>
     <div
       v-if="props.mode === 'trash'"
+      ref="toolbar"
+      data-page-toolbar
       class="flex flex-wrap items-center justify-end gap-1.5"
     >
       <template v-if="!batchModeOn">
@@ -129,7 +130,7 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
     <div
       v-else
       ref="toolbar"
-      data-library-toolbar
+      data-page-toolbar
       class="flex min-w-0 w-full items-center justify-end"
     >
       <template v-if="!batchModeOn">
@@ -175,9 +176,9 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
     </div>
     <div
       v-else-if="visibleMovies.length || !loadError"
-      data-library-results
+      data-page-results
       class="min-h-0 flex-1"
-      :style="{ '--library-toolbar-height': `${toolbarHeight}px` }"
+      :style="toolbarStyle"
     >
       <VirtualMovieMasonry
         scroll-class="page-scroll-inset"
