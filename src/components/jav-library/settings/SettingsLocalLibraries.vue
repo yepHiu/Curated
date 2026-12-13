@@ -17,7 +17,7 @@ const service = useLocalLibraryService()
 const libraries = ref<LocalLibrary[]>([])
 const editing = ref<string | null>(null)
 const current = ref<LocalLibrary | null>(null)
-const draft = ref<LocalLibraryInput>({ name: "", profile: "filename", roots: [""], autoScan: false, readNfo: false })
+const draft = ref<LocalLibraryInput>({ name: "", profile: "filename", roots: [""], autoScan: false, readNfo: false, readSidecars: false })
 const busy = ref(false)
 const partial = ref(false)
 const scanning = ref("")
@@ -27,7 +27,7 @@ onBeforeUnmount(() => { disposed = true })
 
 function edit(lib?: LocalLibrary) {
   editing.value = lib?.id ?? ""
-  draft.value = { name: lib?.name ?? "", roots: lib ? [...lib.roots] : [""], profile: lib?.profile ?? "filename", autoScan: !!lib?.autoScan, readNfo: !!lib?.readNfo }
+  draft.value = { name: lib?.name ?? "", roots: lib ? [...lib.roots] : [""], profile: lib?.profile ?? "filename", autoScan: !!lib?.autoScan, readNfo: !!lib?.readNfo, readSidecars: !!lib?.readSidecars }
   error.value = ""
 }
 async function refresh(action?: () => Promise<unknown>) {
@@ -99,6 +99,7 @@ onMounted(() => { void refresh() })
           <label class="flex items-center gap-2"><Switch v-model="draft.readNfo" />{{ t('localLibrary.readNfo') }}</label>
           <p class="text-xs text-muted-foreground">{{ t('localLibrary.nfoHint') }}</p>
         </div>
+        <label class="flex items-center gap-2"><Switch v-model="draft.readSidecars" />{{ t('localLibrary.readSidecars') }}</label>
         <label class="flex items-center gap-2"><Switch v-model="draft.autoScan" />{{ t('localLibrary.watch') }}</label>
         <div class="flex justify-end gap-2">
           <Button type="button" variant="ghost" :disabled="busy" @click="editing = null; error = ''">{{ t('localLibrary.cancel') }}</Button>

@@ -1,5 +1,8 @@
 {
   "localLibrary": {
+    "readSidecars": "读取同名海报和字幕",
+    "subtitles": "本地字幕",
+    "subtitleFailed": "无法加载本地字幕，影片可以继续播放。",
     "partial": "部分目录离线，已更新在线文件。重新接入后请再次扫描。",
     "relink": "重新关联已移动的影片",
     "relinkHint": "请先在同一资料库中添加并扫描新目录，再输入新文件的完整路径。",

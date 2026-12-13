@@ -8,6 +8,7 @@ export interface LocalLibraryInput {
   profile: "filename" | "title-year"
   autoScan: boolean
   readNfo: boolean
+  readSidecars: boolean
 }
 export interface LocalLibrary extends LocalLibraryInput {
   id: string
@@ -21,6 +22,8 @@ export interface LocalMovie {
   year?: number
   externalId?: string
   hasNfo?: boolean
+  hasPoster?: boolean
+  hasSubtitle?: boolean
   positionSec: number
   durationSec: number
   isFavorite: boolean
@@ -48,5 +51,7 @@ export const localLibraryService = {
     httpClient.patch<LocalMovie>(item(movie), changes),
   relink: (movie: LocalMovie, path: string, confirmation?: string) =>
     httpClient.post<{ from: string, to: string, confirmation: string }>(`${item(movie)}/relink`, { path, confirmation }),
+  poster: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/poster`),
+  subtitle: (movie: LocalMovie, signal: AbortSignal) => httpClient.get<{ format: "srt" | "vtt", text: string }>(`${item(movie)}/subtitle`, undefined, signal),
   stream: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/stream?play=${Date.now()}`),
 }

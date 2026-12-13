@@ -234,11 +234,18 @@ def exercise(old, new, root):
         nfo = cinema_video.with_suffix('.nfo')
         nfo_data = b'<movie><title>Alpine</title><year>1998</year><uniqueid type="imdb">tt123</uniqueid></movie>'
         nfo.write_bytes(nfo_data)
+        poster = cinema_video.with_suffix('.png')
+        subprocess.run(['ffmpeg', '-v', 'error', '-i', str(cinema_video), '-frames:v', '1', '-threads', '1', str(poster)], check=True)
+        poster_data = poster.read_bytes()
+        captions = cinema_video.with_suffix('.srt')
+        caption_data = b'1\n00:00:00,000 --> 00:00:12,000\nAlpine subtitles\n'
+        captions.write_bytes(caption_data)
         with server(new, root, origin):
             subprocess.run(['node', Path(__file__).with_name('check-local-libraries.mjs'), origin, media, cinema],
                            check=True, timeout=90)
         require(video.read_bytes() == original_bytes and cinema_video.read_bytes() == original_bytes
-                and nfo.read_bytes() == nfo_data, 'Local original changed')
+                and nfo.read_bytes() == nfo_data and poster.read_bytes() == poster_data
+                and captions.read_bytes() == caption_data, 'Local original changed')
         video.rename(media / 'Renamed (2023).webm')
         with server(new, root, origin):
             if desktop:
