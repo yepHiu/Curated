@@ -86,6 +86,8 @@ export const localLibraryService = {
     httpClient.post<LocalMovie>(`${item(movie)}/wikidata`, { entityId, language }, signal),
   clearWikidata: (movie: LocalMovie) => httpClient.delete<LocalMovie>(`${item(movie)}/wikidata`),
   poster: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/poster`),
-  subtitle: (movie: LocalMovie, signal: AbortSignal) => httpClient.get<{ format: "srt" | "vtt", text: string }>(`${item(movie)}/subtitle`, undefined, signal),
+  subtitles: (movie: LocalMovie, signal: AbortSignal) => httpClient.get<{
+    items: { format: "srt" | "vtt", text: string, language: string }[]
+  }>(`${item(movie)}/subtitles`, undefined, signal),
   stream: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/stream?play=${Date.now()}`),
 }

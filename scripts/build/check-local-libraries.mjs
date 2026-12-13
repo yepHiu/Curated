@@ -1,6 +1,6 @@
 // Run against the disposable, upgraded Server in check-library-upgrade.py.
 import assert from 'node:assert/strict'
-import { copyFile, mkdir, realpath, rename, unlink } from 'node:fs/promises'
+import { copyFile, mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
 
@@ -64,6 +64,8 @@ try {
   await grant.click()
   await button(card, '保存').click()
   const cinemaRow = card.getByText('Cinema', { exact: true }).locator('../..')
+  await writeFile(join(cinema, 'Holiday (2020).zh-CN.srt'), '1\n00:00:00,000 --> 00:00:12,000\n雪山\n')
+  await writeFile(join(cinema, 'Holiday (2020).en.vtt'), 'WEBVTT\n\n00:00:00.000 --> 00:00:12.000\nMountains\n')
   await button(cinemaRow, '扫描').click()
   await expect(cinemaRow).toContainText('1 部影片')
   const browse = page.locator('[data-local-browser]')
@@ -82,6 +84,11 @@ try {
   await expect.poll(() => browse.locator('li img').evaluate(img => img.naturalWidth)).toBe(128)
   await browse.getByRole('button', { name: /Alpine/ }).click()
   await expect.poll(() => browse.locator('video').evaluate(v => v.textTracks[0]?.cues?.[0]?.text)).toBe('Alpine subtitles')
+  await expect.poll(() => browse.locator('video').evaluate(v => Array.from(v.textTracks, track => track.language))).toEqual(['und', 'en', 'zh-CN'])
+  for (const [index, text] of [[1, 'Mountains'], [2, '雪山']]) {
+    await browse.locator('video').evaluate((v, i) => Array.from(v.textTracks).forEach((track, j) => { track.mode = i === j ? 'showing' : 'disabled' }), index)
+    await expect.poll(() => browse.locator('video').evaluate((v, i) => v.textTracks[i].cues?.[0]?.text, index)).toBe(text)
+  }
   const source = browse.locator('[data-local-source]')
   await source.locator('summary').click()
   await source.getByLabel('Wikidata 编号').fill('Q25188')
@@ -124,6 +131,7 @@ try {
   await browse.getByRole('button', { name: /Holiday/ }).click()
   await expect(browse.locator('video')).toBeVisible()
   await expect(source).toHaveCount(0)
+  await expect(browse.locator('video track')).toHaveCount(0)
   await button(browse, '返回列表').click()
   // The original and the replacement deliberately have different file IDs.
   const original = join(await realpath(root), 'Holiday (2020).webm')

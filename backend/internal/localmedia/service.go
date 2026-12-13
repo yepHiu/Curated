@@ -187,6 +187,9 @@ func (s *Service) scan(lib contracts.LocalLibrary) error {
 			return err
 		}
 		online = append(online, path)
+		// Collect subtitle names during the existing walk, once per directory.
+		first := len(entries)
+		subtitles := subtitleIndex{}
 		err = fs.WalkDir(root.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -194,7 +197,18 @@ func (s *Service) scan(lib contracts.LocalLibrary) error {
 			if err = s.ctx.Err(); err != nil {
 				return err
 			}
-			if d.IsDir() || d.Type()&os.ModeSymlink != 0 || !contracts.IsSupportedVideoExtension(filepath.Ext(rel)) {
+			if d.IsDir() || d.Type()&os.ModeSymlink != 0 {
+				return nil
+			}
+			if !contracts.IsSupportedVideoExtension(filepath.Ext(rel)) {
+				if lib.ReadSidecars && isSubtitle(rel) {
+					s.policy.RLock()
+					defer s.policy.RUnlock()
+					if s.changed[lib.ID] != epoch {
+						return storage.ErrLibraryConflict
+					}
+					subtitles.add(filepath.FromSlash(rel), d)
+				}
 				return nil
 			}
 			info, err := d.Info()
@@ -225,12 +239,16 @@ func (s *Service) scan(lib contracts.LocalLibrary) error {
 				}
 				if lib.ReadSidecars {
 					entry.Poster = matchSidecar(root, local, maxPoster, ".jpg", ".jpeg", ".png")
-					entry.Subtitle = matchSidecar(root, local, maxSubtitle, ".vtt", ".srt")
 				}
 			}
 			entries = append(entries, entry)
 			return nil
 		})
+		for i := first; i < len(entries); i++ {
+			if tracks := subtitles.forVideo(entries[i].RelativePath); len(tracks) > 0 {
+				entries[i].Subtitle = filepath.Ext(tracks[0].path)
+			}
+		}
 		root.Close()
 		if err != nil {
 			return err

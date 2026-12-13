@@ -8,26 +8,30 @@ const props = defineProps<{ movie: LocalMovie }>()
 const emit = defineEmits<{ unavailable: [] }>()
 const service = useLocalLibraryService()
 const { t } = useI18n()
-const url = ref("")
+const tracks = ref<{ url: string, language: string, label: string }[]>([])
 
 // Use a same-origin track even when the API is served from a different port.
 watch(() => props.movie, async (movie, _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => {
     controller.abort()
-    if (url.value) URL.revokeObjectURL(url.value)
-    url.value = ""
+    for (const track of tracks.value) URL.revokeObjectURL(track.url)
+    tracks.value = []
   })
   try {
-    const { format, text } = await service.subtitle(movie, controller.signal)
+    const { items } = await service.subtitles(movie, controller.signal)
     if (controller.signal.aborted) return
-    let content = text
-    if (format === "srt") {
-      const cues = plainSubtitleSRT(text)
-      if (!cues.trim()) return emit("unavailable")
-      content = "WEBVTT\n\n" + cues.replace(/^(\d+:\d+:\d+),(\d+ --> \d+:\d+:\d+),(\d+)$/gm, "$1.$2.$3")
+    for (const { format, text, language } of items) {
+      let content = text
+      if (format === "srt") {
+        const cues = plainSubtitleSRT(text)
+        if (!cues.trim()) continue
+        content = "WEBVTT\n\n" + cues.replace(/^(\d+:\d+:\d+),(\d+ --> \d+:\d+:\d+),(\d+)$/gm, "$1.$2.$3")
+      }
+      const url = URL.createObjectURL(new Blob([content], { type: "text/vtt" }))
+      tracks.value.push({ url, language: language || "und", label: `${language || t("localLibrary.subtitles")} · ${format.toUpperCase()}` })
     }
-    url.value = URL.createObjectURL(new Blob([content], { type: "text/vtt" }))
+    if (!tracks.value.length) emit("unavailable")
   } catch {
     if (!controller.signal.aborted) emit("unavailable")
   }
@@ -35,5 +39,5 @@ watch(() => props.movie, async (movie, _, onCleanup) => {
 </script>
 
 <template>
-  <track v-if="url" kind="subtitles" srclang="und" :label="t('localLibrary.subtitles')" :src="url" default @error="emit('unavailable')" />
+  <track v-for="(track, i) in tracks" :key="track.url" kind="subtitles" :srclang="track.language" :label="track.label" :src="track.url" :default="i === 0" @error="emit('unavailable')" />
 </template>

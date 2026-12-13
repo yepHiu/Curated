@@ -187,7 +187,7 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 	write(poster, imageData.Bytes())
 	write(sub, []byte("1\n00:00:00,000 --> 00:00:01,000\nHello\n"))
 	scan(a)
-	for _, suffix := range []string{"/poster", "/subtitle"} {
+	for _, suffix := range []string{"/poster", "/subtitle", "/subtitles"} {
 		request("GET", path+suffix, nil, 404)
 		request("GET", path+suffix, nil, 403)
 	}
@@ -200,8 +200,16 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 	if !bytes.Equal(request("GET", path+"/poster", nil, 200), imageData.Bytes()) || !bytes.Contains(request("GET", path+"/subtitle", nil, 200), []byte("Hello")) {
 		t.Fatal("incorrect sidecar")
 	}
-	for _, suffix := range []string{"/poster", "/subtitle"} {
+	for _, suffix := range []string{"/poster", "/subtitle", "/subtitles"} {
 		request("GET", other+suffix, nil, 404)
+	}
+	fr := filepath.Join(rootA, "Same (2021).fr.vtt")
+	write(fr, []byte("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nBonjour"))
+	if !bytes.Contains(request("GET", path+"/subtitles", nil, 200), []byte(`"language":"fr"`)) {
+		t.Fatal("missing French track")
+	}
+	if err := os.Remove(fr); err != nil {
+		t.Fatal(err)
 	}
 	write(poster, []byte("not an image"))
 	write(sub, make([]byte, 2<<20+1))

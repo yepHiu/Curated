@@ -92,3 +92,9 @@ type LocalRelocatePreview struct {
 	Total        int    `json:"total"`
 	Confirmation string `json:"confirmation"`
 }
+
+type LocalSubtitle struct {
+	Format   string `json:"format"`
+	Language string `json:"language"`
+	Text     string `json:"text"`
+}

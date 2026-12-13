@@ -26,6 +26,7 @@ func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
 		"DELETE " + movie + "/wikidata": h.localWikidata,
 		"GET " + movie + "/sequence":    h.localSequence,
 		"GET " + movie + "/poster":      h.localPoster,
+		"GET " + movie + "/subtitles":   h.localSubtitles,
 		"GET " + movie + "/subtitle":    h.localSubtitle,
 		"POST " + movie + "/relink":     h.relinkLocalMovie,
 		"GET " + base + "/movies":       h.listLocalMovies,
@@ -249,4 +250,13 @@ func (h *Handler) relocateLocalRoots(w http.ResponseWriter, r *http.Request) {
 		h.localMedia.Reload()
 	}
 	writeJSON(w, 200, result)
+}
+
+func (h *Handler) localSubtitles(w http.ResponseWriter, r *http.Request) {
+	items, err := h.localMedia.Subtitles(r.Context(), r.PathValue("libraryId"), r.PathValue("movieId"))
+	if err != nil {
+		localFailure(w, sql.ErrNoRows)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"items": items})
 }
