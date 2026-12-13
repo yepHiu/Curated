@@ -5,8 +5,10 @@ import { Heart, Play } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useLocalLibraryService, type LocalLibrary, type LocalMovie, type LocalView } from "@/services/local-library-service"
+import LocalMovieRelink from "./LocalMovieRelink.vue"
 
 const props = defineProps<{ libraryId: string | null, libraries: Pick<LocalLibrary, "id" | "name">[] }>()
+const emit = defineEmits<{ relinked: [] }>()
 const service = useLocalLibraryService()
 const views: LocalView[] = ["all", "continue", "favorites"]
 const view = ref<LocalView>("all")
@@ -16,6 +18,7 @@ const total = ref(0)
 const offset = ref(0)
 const query = ref("")
 const playing = ref<LocalMovie | null>(null)
+const stream = ref("")
 const player = ref<HTMLVideoElement>()
 const title = ref("")
 const rating = ref<number | string>(0)
@@ -64,8 +67,15 @@ function select(movie: LocalMovie | null) {
   error.value = ""
   title.value = movie?.title ?? ""
   rating.value = movie?.userRating ?? 0
+  // A stable movie ID may point to a different file after a move. Avoid reusing buffered bytes.
+  stream.value = movie ? service.stream(movie) : ""
   playing.value = movie
   lastPosition = movie?.positionSec ?? 0
+}
+function relinked() {
+  select(null)
+  emit("relinked")
+  void search()
 }
 async function save() {
   const movie = playing.value
@@ -111,8 +121,9 @@ onBeforeUnmount(() => saveProgress(true))
     <template v-if="playing">
       <h2 class="break-words text-lg font-semibold">{{ playing.title }}</h2>
       <video ref="player" class="aspect-video max-h-[60vh] w-full rounded-lg bg-muted" controls playsinline autoplay
-        :src="service.stream(playing)" @loadedmetadata="resume" @pause="saveProgress(true)" @ended="saveProgress(true)"
+        :src="stream" @loadedmetadata="resume" @pause="saveProgress(true)" @ended="saveProgress(true)"
         @timeupdate="saveProgress(false)" @error="error = 'unavailable'" />
+      <LocalMovieRelink v-if="error === 'unavailable'" :movie="playing" @linked="relinked" />
       <p v-if="playing.hasNfo" class="break-all text-sm text-muted-foreground">{{ ['NFO', playing.year, playing.externalId].filter(Boolean).join(' · ') }}</p>
       <form class="flex flex-wrap items-end gap-2" @submit.prevent="save">
         <label class="min-w-0 flex-1 basis-44 text-sm">{{ t('localLibrary.movieTitle') }}<Input v-model="title" required /></label>

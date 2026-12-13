@@ -46,5 +46,7 @@ export const localLibraryService = {
   ),
   edit: (movie: LocalMovie, changes: Partial<Pick<LocalMovie, "title" | "isFavorite" | "userRating" | "positionSec" | "durationSec">>) =>
     httpClient.patch<LocalMovie>(item(movie), changes),
-  stream: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/stream`),
+  relink: (movie: LocalMovie, path: string, confirmation?: string) =>
+    httpClient.post<{ from: string, to: string, confirmation: string }>(`${item(movie)}/relink`, { path, confirmation }),
+  stream: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/stream?play=${Date.now()}`),
 }

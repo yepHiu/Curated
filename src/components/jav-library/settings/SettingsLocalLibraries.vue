@@ -19,6 +19,7 @@ const editing = ref<string | null>(null)
 const current = ref<LocalLibrary | null>(null)
 const draft = ref<LocalLibraryInput>({ name: "", profile: "filename", roots: [""], autoScan: false, readNfo: false })
 const busy = ref(false)
+const partial = ref(false)
 const scanning = ref("")
 const error = ref("")
 let disposed = false
@@ -30,6 +31,7 @@ function edit(lib?: LocalLibrary) {
   error.value = ""
 }
 async function refresh(action?: () => Promise<unknown>) {
+  partial.value = false
   busy.value = true
   error.value = ""
   try {
@@ -57,7 +59,8 @@ function scan(id: string) {
       if (disposed) throw new Error("unmounted")
       task = await service.task(id, task.taskId)
     }
-    if (task.status !== "completed") throw new Error(task.status)
+    if (task.status === "partial_failed") partial.value = true
+    else if (task.status !== "completed") throw new Error(task.status)
   }).finally(() => { scanning.value = "" })
 }
 onMounted(() => { void refresh() })
@@ -78,6 +81,7 @@ onMounted(() => { void refresh() })
     </CardHeader>
     <CardContent class="space-y-3 pt-0 text-sm" :aria-busy="busy">
       <p v-if="error" role="alert" class="text-destructive">{{ t(`localLibrary.${error}`) }}</p>
+      <p v-if="partial" role="status" class="text-muted-foreground">{{ t('localLibrary.partial') }}</p>
       <form v-if="editing !== null" class="space-y-3 rounded-2xl border border-border/50 p-4" @submit.prevent="save">
         <label class="grid gap-1.5">{{ t('localLibrary.name') }}<Input v-model="draft.name" required maxlength="80" /></label>
         <div v-for="(_, i) in draft.roots" :key="i" class="flex items-end gap-2">
@@ -119,7 +123,7 @@ onMounted(() => { void refresh() })
           <DialogTitle class="break-words pr-6">{{ current.name }}</DialogTitle>
           <DialogDescription>{{ t('localLibrary.private') }}</DialogDescription>
         </DialogHeader>
-        <LocalLibraryBrowser :library-id="current.id" :libraries="libraries" />
+        <LocalLibraryBrowser :library-id="current.id" :libraries="libraries" @relinked="refresh()" />
       </DialogContent>
     </Dialog>
   </Card>

@@ -1,5 +1,7 @@
 // Run against the disposable, upgraded Server in check-library-upgrade.py.
 import assert from 'node:assert/strict'
+import { copyFile, realpath, rename, unlink } from 'node:fs/promises'
+import { join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
 
 const [url, root, cinema] = process.argv.slice(2)
@@ -79,6 +81,31 @@ try {
   await navigate('Cinema')
   await expect(browse.locator('li')).toContainText('Holiday (2020)')
   await expect(browse.locator('li')).not.toContainText('Alpine')
+  // The original and the replacement deliberately have different file IDs.
+  const original = join(await realpath(root), 'Holiday (2020).webm')
+  const copy = join(await realpath(root), 'New path.webm')
+  await rename(original, `${original}.offline`)
+  await copyFile(`${original}.offline`, copy)
+  const relink = async (path) => {
+    await navigate('管理资料库')
+    const row = card.getByText('Family', { exact: true }).locator('../..')
+    await button(row, '扫描').click()
+    await expect(row).toContainText('2 部影片')
+    await navigate('Family')
+    await browse.getByRole('button', { name: /Winter trip/ }).click()
+    await browse.locator('summary').click()
+    await browse.getByLabel('新文件路径').fill(path)
+    await button(browse, '核对路径').click()
+    await expect(browse.locator('details')).toContainText(path)
+    await button(browse, '确认关联').click()
+    await expect(browse.locator('li')).toHaveCount(1)
+    await expect(browse.locator('li')).toContainText('Winter trip')
+    await expect(button(browse, '收藏')).toHaveAttribute('aria-pressed', 'true')
+  }
+  await relink(copy)
+  await unlink(copy)
+  await rename(`${original}.offline`, original)
+  await relink(original)
   const legacy = await (await page.request.get(`${url}/api/library/movies/fixture`)).json()
   assert.equal(legacy.libraryId, 'legacy-movies')
   assert.equal(legacy.userRating, 3.5)

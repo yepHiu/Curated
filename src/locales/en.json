@@ -1,5 +1,13 @@
 {
   "localLibrary": {
+    "partial": "Some folders are offline. Online files were indexed. Scan again after reconnecting.",
+    "relink": "Relink a moved video",
+    "relinkHint": "Add and scan the new folder in this library first, then enter the full path to the video.",
+    "newPath": "New file path",
+    "mergeHint": "Check that this is the same video. The newly scanned entry will merge into the original, keeping its edits and progress. Files stay untouched.",
+    "previewRelink": "Review paths",
+    "confirmRelink": "Confirm relink",
+    "relinkFailed": "Cannot relink. Check that the original is missing and the scanned replacement has the same size and no edits or watch history.",
     "title": "Local movie libraries",
     "aggregate": "All local libraries",
     "manage": "Manage libraries",
