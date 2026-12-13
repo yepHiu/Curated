@@ -87,13 +87,14 @@ try {
   await source.getByLabel('Wikidata 编号').fill('Q25188')
   if (process.env.CURATED_TEST_WIKIDATA === '1') {
     await button(source, '联网查询并保存').click()
-    await expect(source).toContainText('Q25188')
+    await expect(source).toContainText('Q25188', { timeout: 12000 })
     await expect(browse.locator('h2')).toContainText('Alpine')
     await button(source, '移除关联').click()
     await expect(source).not.toContainText('Q25188')
     await source.getByLabel('Wikidata 编号').fill('Q25188')
     await button(source, '联网查询并保存').click()
-    await expect(source).toContainText('Q25188')
+    await expect(source).toContainText('Q25188', { timeout: 12000 })
+    console.log('PASS: optional Wikidata live lookup, title priority and unlink')
   }
   await button(browse, '返回列表').click()
   await browse.getByRole('searchbox').fill('tt123')
