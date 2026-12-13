@@ -18,9 +18,13 @@ async function check() {
     assert.equal(userData, profile)
     if (old) {
       const launcher = await app.firstWindow()
-      await launcher.locator('#name').fill('Saved catalog')
-      await launcher.locator('#url').fill(url)
-      await launcher.locator('#server-form').evaluate(form => form.requestSubmit())
+      // Submit the fixture in one renderer turn. A focused native window may
+      // otherwise receive unrelated keystrokes between the two fill calls.
+      await launcher.locator('#server-form').evaluate((form, origin) => {
+        form.querySelector('#name').value = 'Saved catalog'
+        form.querySelector('#url').value = origin
+        form.requestSubmit()
+      }, url)
       await launcher.getByRole('button', { name: '连接', exact: true }).click()
     }
     const deadline = Date.now() + 25000
