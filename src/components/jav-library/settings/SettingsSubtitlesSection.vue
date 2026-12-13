@@ -87,7 +87,7 @@ onMounted(async () => {
 })
 </script>
 <template>
-  <Card class="gap-2 rounded-xl border border-border bg-card shadow-sm" data-subtitle-settings-card>
+  <Card class="gap-2" data-subtitle-settings-card>
     <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0">
       <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><Captions class="size-4" /></span>
       <CardTitle class="flex min-w-0 flex-wrap items-center gap-2 text-lg tracking-tight">

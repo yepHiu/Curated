@@ -252,6 +252,7 @@
   --glass-edge: rgb(255 255 255 / 92%);
   --glass-sheen: rgb(255 255 255 / 48%);
   --glass-shadow: rgb(38 48 85 / 13%);
+  --glass-selection: color-mix(in srgb, var(--primary) 19%, var(--glass-control));
   --glass-selected-ink: #97234d;
   --glass-sky: #a2cbff;
   --glass-rose: #ffc5d9;
@@ -326,7 +327,7 @@
   }
 
   .glass-selected {
-    background-color: color-mix(in srgb, var(--primary) 19%, var(--glass-control));
+    background-color: var(--glass-selection);
     color: var(--glass-selected-ink);
   }
 

@@ -27,7 +27,7 @@ function recheck() {
 </script>
 
 <template>
-  <Card v-if="available" class="gap-2 rounded-xl border border-border bg-card shadow-sm" data-server-connections>
+  <Card v-if="available" class="gap-2" data-server-connections>
     <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0">
       <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true">
         <Server class="size-[1.15rem]" />

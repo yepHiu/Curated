@@ -151,7 +151,7 @@ function formatTimestamp(value?: string): string {
 </script>
 
 <template>
-  <Card class="gap-2 rounded-xl border border-border bg-card shadow-sm">
+  <Card class="gap-2">
     <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 pb-0">
       <span
         class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary"

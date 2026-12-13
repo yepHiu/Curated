@@ -342,14 +342,14 @@ async function generateNarrative() {
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-border/70 bg-card/70 p-3 sm:p-4">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-border/70 glass-card p-3 sm:p-4">
           <span class="text-sm font-medium text-muted-foreground">{{ t("insights.rangeControl") }}</span>
-          <fieldset class="grid w-full grid-cols-2 gap-1 rounded-xl border border-border/70 bg-background/70 p-1 sm:w-auto sm:grid-cols-4" data-insights-range-selector>
+          <fieldset class="grid w-full grid-cols-2 gap-1 rounded-3xl border border-border/70 glass-control p-1 sm:w-auto sm:grid-cols-4" data-insights-range-selector>
             <legend class="sr-only">{{ t("insights.rangeLegend") }}</legend>
             <label
               v-for="option in rangeOptions"
               :key="option.value"
-              class="relative flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-3 text-center text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60 has-[:checked]:bg-primary has-[:checked]:text-primary-foreground sm:min-h-9"
+              class="relative flex min-h-11 cursor-pointer items-center justify-center rounded-full px-3 text-center text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60 has-[:checked]:inset-shadow-glass has-[:checked]:bg-primary has-[:checked]:text-primary-foreground sm:min-h-9"
             >
               <input
                 v-model="selectedRange"

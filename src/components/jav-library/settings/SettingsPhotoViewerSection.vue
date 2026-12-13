@@ -47,7 +47,7 @@ function onDirection(value: unknown) {
 <template>
   <Card
     data-photo-viewer
-    class="gap-2 rounded-xl border border-border bg-card shadow-sm"
+    class="gap-2"
     :aria-busy="saving"
   >
     <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0">
