@@ -1110,16 +1110,15 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 <style>
 /* On desktop the same initial inset scrolls away beneath the controls. */
 @media (min-width: 1024px) {
-  [data-shell-workspace]:has([data-home-scroll-region]):not(:has([data-agent-window], .home-library-drawer-leave-active)) {
+  [data-shell-workspace]:has([data-home-scroll-region], [data-library-overlay]):not(:has([data-agent-window], .home-library-drawer-leave-active)) {
     [data-shell-header] {
       position: relative;
       z-index: 30;
       border-bottom: 0;
       padding-bottom: 1px;
-      background-image: linear-gradient(to bottom, color-mix(in srgb, var(--background) 64%, transparent), transparent);
     }
 
-    [data-shell-header] .glass-control {
+    :is([data-shell-header], [data-library-toolbar]) .glass-control {
       -webkit-backdrop-filter: var(--glass-blur);
       backdrop-filter: var(--glass-blur);
     }
@@ -1131,6 +1130,54 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     [data-home-scroll-region] {
       padding-top: var(--app-header-min-height);
       scroll-padding-top: var(--app-header-min-height);
+    }
+
+    &:has([data-home-scroll-region]) [data-shell-header] {
+      background-image: linear-gradient(to bottom, color-mix(in srgb, var(--background) 64%, transparent), transparent);
+    }
+
+    [data-library-overlay] {
+      --library-top: calc(var(--app-header-min-height) + var(--app-page-py-lg));
+      padding-top: var(--library-top);
+    }
+
+    [data-library-toolbar] {
+      position: relative;
+      z-index: 20;
+
+      [data-variant="ghost"]:not(:hover) {
+        background-color: var(--glass-control);
+        -webkit-backdrop-filter: var(--glass-blur);
+        backdrop-filter: var(--glass-blur);
+      }
+    }
+
+    /* Match the toolbar's wrapped height and gap, keeping the first row in place. */
+    [data-library-results] {
+      --library-inset: calc(var(--library-top) + var(--library-toolbar-height) + var(--library-toolbar-gap));
+      margin-top: calc(-1 * var(--library-inset));
+      position: relative;
+      isolation: isolate;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: var(--library-inset);
+        z-index: 10;
+        pointer-events: none;
+        background: linear-gradient(
+          to bottom,
+          color-mix(in srgb, var(--background) 88%, transparent),
+          color-mix(in srgb, var(--background) 54%, transparent) 68%,
+          transparent
+        );
+      }
+
+      [data-movie-scroll-region] {
+        padding-top: var(--library-inset);
+        scroll-padding-top: var(--library-inset);
+      }
     }
   }
 }

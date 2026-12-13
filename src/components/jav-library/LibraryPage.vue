@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref } from "vue"
+import { useElementSize } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
 import { CheckSquare, ListChecks, X } from "lucide-vue-next"
 import type { LibraryMode } from "@/domain/library/types"
@@ -41,6 +42,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const toolbar = ref<HTMLElement | null>(null)
+const { height: toolbarHeight } = useElementSize(toolbar)
 const activeActorTrimmed = computed(() => props.activeActorFilter?.trim() ?? "")
 const activeStudioTrimmed = computed(() => props.activeStudioFilter?.trim() ?? "")
 
@@ -67,7 +70,7 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-3">
+  <div class="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-(--library-toolbar-gap) [--library-toolbar-gap:--spacing(3)]">
     <h1 class="sr-only">{{ t(pageTitleKey) }}</h1>
     <div
       v-if="activeStudioTrimmed"
@@ -125,6 +128,8 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
 
     <div
       v-else
+      ref="toolbar"
+      data-library-toolbar
       class="flex min-w-0 w-full items-center justify-end"
     >
       <template v-if="!batchModeOn">
@@ -168,7 +173,12 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
     <div v-if="loading && !visibleMovies.length && !loadError" role="status" class="py-16 text-center text-sm text-muted-foreground">
       {{ t('common.loading') }}
     </div>
-    <div v-else-if="visibleMovies.length || !loadError" class="min-h-0 flex-1">
+    <div
+      v-else-if="visibleMovies.length || !loadError"
+      data-library-results
+      class="min-h-0 flex-1"
+      :style="{ '--library-toolbar-height': `${toolbarHeight}px` }"
+    >
       <VirtualMovieMasonry
         :movies="props.visibleMovies"
         :batch-mode="batchModeOn"

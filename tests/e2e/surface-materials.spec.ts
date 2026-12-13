@@ -26,6 +26,42 @@ test("home scrolls beneath fixed search controls without decorative highlights",
   await expect(results).toBeHidden()
 })
 
+test("library cards scroll under both rows of desktop controls and their gradient", async ({ page }) => {
+  await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
+  const region = page.locator("[data-movie-scroll-region]")
+  const search = page.locator('[data-shell-header] [role="combobox"]')
+  const sort = page.locator("[data-library-sort-toggle]")
+  const firstRow = region.locator('[data-index="0"] [data-movie-card-id]:visible').first()
+  await expect(firstRow).toBeInViewport()
+  await page.evaluate(() => document.fonts.ready)
+  const searchBox = await search.boundingBox()
+  const sortBox = (await sort.boundingBox())!
+  expect((await firstRow.boundingBox())!.y).toBeGreaterThan(sortBox.y + sortBox.height)
+  expect((await region.boundingBox())!.y).toBe(0)
+  const mask = await page.locator("[data-library-results]").evaluate(el => {
+    const style = getComputedStyle(el, "::before")
+    return { image: style.backgroundImage, height: parseFloat(style.height), events: style.pointerEvents }
+  })
+  expect(mask.image).toContain("linear-gradient")
+  expect(mask.height).toBeGreaterThan(sortBox.y + sortBox.height)
+  expect(mask.events).toBe("none")
+
+  await region.evaluate(el => { el.scrollTop = 200 })
+  await expect.poll(() => firstRow.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(0)
+  expect(await search.boundingBox()).toEqual(searchBox)
+  expect(await sort.boundingBox()).toEqual(sortBox)
+  await expect(sort).toHaveCSS("backdrop-filter", /^blur\([\d.]+px\)$/)
+  await sort.click()
+  await expect(page.locator("[data-library-sort-menu]")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.locator("[data-library-batch-toggle]").click()
+  await expect(region.locator("[data-movie-batch-toggle]:visible").first()).toBeVisible()
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(region).toHaveCSS("padding-top", "0px")
+  await expect(search).toHaveCSS("backdrop-filter", "none")
+})
+
 test("a floating dialog uses an opaque surface with increased contrast", async ({ page }) => {
   await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
   await page.locator("[data-import-trigger]").click()

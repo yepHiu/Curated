@@ -759,11 +759,18 @@ const activeActorForPage = computed(() =>
 const activeStudioForPage = computed(() =>
   libraryMode.value === "trash" ? "" : studioExactFilters.value.length === 1 ? studioExactFilters.value[0]! : "",
 )
+// Keep extra banner rows in normal flow so the toolbar never covers them.
+const useLibraryOverlay = computed(() =>
+  libraryMode.value === "library" && !libraryLoadError.value && !route.query.topicId && !activeStudioForPage.value,
+)
 </script>
 
 <template>
   <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-[var(--app-page-px)] py-[var(--app-page-py)] sm:px-[var(--app-page-px-sm)] lg:px-[var(--app-page-px-lg)] lg:py-[var(--app-page-py-lg)] xl:px-[var(--app-page-px-xl)]">
+    <div
+      :data-library-overlay="useLibraryOverlay ? '' : undefined"
+      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-[var(--app-page-px)] py-[var(--app-page-py)] sm:px-[var(--app-page-px-sm)] lg:px-[var(--app-page-px-lg)] lg:py-[var(--app-page-py-lg)] xl:px-[var(--app-page-px-xl)]"
+    >
       <p
         v-if="libraryLoadError"
         data-library-load-error
