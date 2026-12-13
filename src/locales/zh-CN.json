@@ -1,5 +1,8 @@
 {
   "localLibrary": {
+    "episodes": "选择剧集",
+    "episode": "第 {season} 季 第 {episode} 集",
+    "retrySequence": "重新加载分部或剧集",
     "readSidecars": "读取同名海报和字幕",
     "subtitles": "本地字幕",
     "subtitleFailed": "无法加载本地字幕，影片可以继续播放。",

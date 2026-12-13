@@ -251,7 +251,7 @@ def exercise(old, new, root):
             if desktop:
                 check_desktop('new')
             libs = get('local-libraries')['items']
-            require(len(libs) == 2 and all(lib['total'] == 1 for lib in libs), 'Library missing after restart')
+            require({lib['name']: lib['total'] for lib in libs} == {'Family': 1, 'Cinema': 5}, 'Library missing after restart')
             lib = next(lib for lib in libs if lib['name'] == 'Family')
             movie = get('local-libraries/' + lib['id'] + '/movies')['items'][0]
             require(movie['title'] == 'Winter trip' and movie['isFavorite'], 'Local edits lost on restart')

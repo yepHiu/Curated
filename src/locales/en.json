@@ -1,5 +1,8 @@
 {
   "localLibrary": {
+    "episodes": "Select episode",
+    "episode": "Season {season}, episode {episode}",
+    "retrySequence": "Reload parts or episodes",
     "readSidecars": "Read matching posters and subtitles",
     "subtitles": "Local subtitles",
     "subtitleFailed": "Local subtitles could not be loaded. Playback can continue.",

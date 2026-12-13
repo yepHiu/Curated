@@ -5,6 +5,7 @@ import { Heart, Play } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useLocalLibraryService, type LocalLibrary, type LocalMovie, type LocalView } from "@/services/local-library-service"
+import LocalSequenceSelect from "./LocalSequenceSelect.vue"
 import LocalSubtitleTrack from "./LocalSubtitleTrack.vue"
 import LocalMovieRelink from "./LocalMovieRelink.vue"
 
@@ -75,6 +76,22 @@ function select(movie: LocalMovie | null) {
   playing.value = movie
   lastPosition = movie?.positionSec ?? 0
 }
+async function changeFile(id: string) {
+  const current = playing.value
+  if (busy.value || !current || current.id === id) return
+  busy.value = true
+  try {
+    await changes
+    const next = await service.movie(current.libraryId, id)
+    if (playing.value !== current) return
+    const listed = movies.value.find(row => row.id === next.id)
+    select(listed ? Object.assign(listed, next) : next)
+  } catch {
+    error.value = "failed"
+  } finally {
+    busy.value = false
+  }
+}
 function relinked() {
   select(null)
   emit("relinked")
@@ -129,6 +146,7 @@ onBeforeUnmount(() => saveProgress(true))
         <LocalSubtitleTrack v-if="playing.hasSubtitle" :movie="playing" @unavailable="subtitleFailed = true" />
       </video>
       <p v-if="subtitleFailed" role="status" class="text-sm text-muted-foreground">{{ t('localLibrary.subtitleFailed') }}</p>
+      <LocalSequenceSelect :movie="playing" :disabled="busy || title !== playing.title || Number(rating) !== playing.userRating" @change="changeFile" />
       <LocalMovieRelink v-if="error === 'unavailable'" :movie="playing" @linked="relinked" />
       <p v-if="playing.hasNfo" class="break-all text-sm text-muted-foreground">{{ ['NFO', playing.year, playing.externalId].filter(Boolean).join(' · ') }}</p>
       <form class="flex flex-wrap items-end gap-2" @submit.prevent="save">

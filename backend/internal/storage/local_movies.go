@@ -271,3 +271,24 @@ func (s *SQLiteStore) LocalSidecars(ctx context.Context, library, movie string) 
  JOIN local_sidecar_grants g ON g.library_id=m.library_id WHERE m.library_id=? AND m.id=?`, library, movie).Scan(&root, &rel, &poster, &subtitle)
 	return
 }
+
+// Use the composite path index and a literal prefix, even for titles containing % or _.
+func (s *SQLiteStore) LocalSequencePaths(ctx context.Context, library, root, prefix string) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id,relative_path FROM local_movies WHERE library_id=? AND root=? AND relative_path>=? AND relative_path<? ORDER BY relative_path LIMIT 2001`, library, root, prefix, prefix+"\U0010ffff")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	paths := make(map[string]string)
+	for rows.Next() {
+		var id, rel string
+		if err := rows.Scan(&id, &rel); err != nil {
+			return nil, err
+		}
+		paths[id] = rel
+	}
+	if len(paths) > 2000 {
+		return nil, nil
+	}
+	return paths, rows.Err()
+}

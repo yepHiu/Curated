@@ -52,3 +52,12 @@ type LocalRelinkPreview struct {
 	To           string `json:"to"`
 	Confirmation string `json:"confirmation"`
 }
+
+// Sequence entries are navigation hints. Each movie keeps its playback state.
+type LocalSequenceItem struct {
+	ID        string `json:"id"`
+	FileName  string `json:"fileName"`
+	PartIndex int    `json:"partIndex,omitempty"`
+	Season    int    `json:"season,omitempty"`
+	Episode   int    `json:"episode,omitempty"`
+}

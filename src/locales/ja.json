@@ -1,5 +1,8 @@
 {
   "localLibrary": {
+    "episodes": "エピソードを選択",
+    "episode": "シーズン {season} 第 {episode} 話",
+    "retrySequence": "分割動画またはエピソードを再読み込み",
     "readSidecars": "同名のポスターと字幕を読み込む",
     "subtitles": "ローカル字幕",
     "subtitleFailed": "ローカル字幕を読み込めません。動画は引き続き再生できます。",

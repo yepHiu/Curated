@@ -29,6 +29,13 @@ export interface LocalMovie {
   isFavorite: boolean
   userRating: number
 }
+interface LocalSequenceItem {
+  id: string
+  fileName: string
+  partIndex?: number
+  season?: number
+  episode?: number
+}
 export type LocalView = "all" | "favorites" | "continue"
 const base = "/local-libraries"
 const library = (id: string) => `${base}/${encodeURIComponent(id)}`
@@ -51,6 +58,8 @@ export const localLibraryService = {
     httpClient.patch<LocalMovie>(item(movie), changes),
   relink: (movie: LocalMovie, path: string, confirmation?: string) =>
     httpClient.post<{ from: string, to: string, confirmation: string }>(`${item(movie)}/relink`, { path, confirmation }),
+  movie: (libraryId: string, id: string) => httpClient.get<LocalMovie>(`${library(libraryId)}/movies/${encodeURIComponent(id)}`),
+  sequence: (movie: LocalMovie, signal: AbortSignal) => httpClient.get<{ items: LocalSequenceItem[] }>(`${item(movie)}/sequence`, undefined, signal),
   poster: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/poster`),
   subtitle: (movie: LocalMovie, signal: AbortSignal) => httpClient.get<{ format: "srt" | "vtt", text: string }>(`${item(movie)}/subtitle`, undefined, signal),
   stream: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/stream?play=${Date.now()}`),

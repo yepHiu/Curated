@@ -20,6 +20,7 @@ func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
 		"GET " + base: h.listLocalLibraries, "POST " + base: h.saveLocalLibrary,
 		"PUT " + library: h.saveLocalLibrary, "DELETE " + library: h.deleteLocalLibrary,
 		"POST " + library + "/scan": h.scanLocalLibrary, "GET " + library + "/tasks/{taskId}": h.localTask,
+		"GET " + movie + "/sequence": h.localSequence,
 		"GET " + movie + "/poster":   h.localPoster,
 		"GET " + movie + "/subtitle": h.localSubtitle,
 		"POST " + movie + "/relink":  h.relinkLocalMovie,
@@ -189,4 +190,13 @@ func (h *Handler) localSubtitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]string{"format": format, "text": string(data)})
+}
+
+func (h *Handler) localSequence(w http.ResponseWriter, r *http.Request) {
+	items, err := h.localMedia.Sequence(r.Context(), r.PathValue("libraryId"), r.PathValue("movieId"))
+	if err != nil {
+		localFailure(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"items": items})
 }
