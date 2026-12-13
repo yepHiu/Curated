@@ -17,6 +17,9 @@ type localRowQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+const untouchedLocalMovie = `NOT EXISTS(SELECT 1 FROM local_wikidata WHERE movie_id=t.id)
+ AND t.user_title='' AND t.favorite=0 AND t.rating=0 AND t.position_sec=0 AND t.duration_sec=0`
+
 func relinkPair(ctx context.Context, q localRowQuery, library, movie, root, rel string) (LocalRelinkPair, error) {
 	var p LocalRelinkPair
 	err := q.QueryRowContext(ctx, `SELECT m.root,m.relative_path,COALESCE(a.file_key,''),t.id,t.root,t.relative_path,b.file_key,l.revision
@@ -25,8 +28,7 @@ func relinkPair(ctx context.Context, q localRowQuery, library, movie, root, rel 
  JOIN local_movies t ON t.library_id=m.library_id AND t.id<>m.id
  JOIN local_file_identity b ON b.movie_id=t.id
  WHERE m.library_id=? AND m.id=? AND t.root=? AND t.relative_path=?
- AND NOT EXISTS(SELECT 1 FROM local_wikidata WHERE movie_id=t.id)
- AND t.user_title='' AND t.favorite=0 AND t.rating=0 AND t.position_sec=0 AND t.duration_sec=0`, library, movie, root, rel).Scan(&p.SourceRoot, &p.SourceRel, &p.SourceKey, &p.TargetID, &p.TargetRoot, &p.TargetRel, &p.TargetKey, &p.Revision)
+ AND `+untouchedLocalMovie, library, movie, root, rel).Scan(&p.SourceRoot, &p.SourceRel, &p.SourceKey, &p.TargetID, &p.TargetRoot, &p.TargetRel, &p.TargetKey, &p.Revision)
 	if err == sql.ErrNoRows {
 		return p, ErrLibraryConflict
 	}

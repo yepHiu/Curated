@@ -13,7 +13,7 @@
     "readSidecars": "Read matching posters and subtitles",
     "subtitles": "Local subtitles",
     "subtitleFailed": "Local subtitles could not be loaded. Playback can continue.",
-    "partial": "Some folders are offline. Online files were indexed. Scan again after reconnecting.",
+    "partial": "Skipped offline folders or replaced files with personal data. Restore the originals or rename replacements, then scan again.",
     "relink": "Relink a moved video",
     "relinkHint": "Add and scan the new folder in this library first, then enter the full path to the video.",
     "newPath": "New file path",

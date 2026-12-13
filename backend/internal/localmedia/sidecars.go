@@ -55,7 +55,7 @@ func readSibling(root *os.Root, path string, limit int64) ([]byte, error) {
 func (s *Service) Sidecar(ctx context.Context, library, movie string, subtitle bool) ([]byte, string, error) {
 	s.policy.RLock()
 	defer s.policy.RUnlock()
-	path, rel, poster, sub, err := s.store.LocalSidecars(ctx, library, movie)
+	path, rel, key, poster, sub, err := s.store.LocalSidecars(ctx, library, movie)
 	if err != nil || !filepath.IsLocal(rel) {
 		return nil, "", fs.ErrNotExist
 	}
@@ -71,6 +71,10 @@ func (s *Service) Sidecar(ctx context.Context, library, movie string, subtitle b
 		return nil, "", err
 	}
 	defer root.Close()
+	info, err := root.Lstat(rel)
+	if err != nil || !info.Mode().IsRegular() || (key != "" && fileIdentity(root, rel, info) != key) {
+		return nil, "", fs.ErrNotExist
+	}
 	data, err := readSibling(root, strings.TrimSuffix(rel, filepath.Ext(rel))+ext, limit)
 	if err != nil {
 		return nil, "", err

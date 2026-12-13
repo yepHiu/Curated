@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +11,10 @@ import (
 	"curated-backend/internal/contracts"
 	"github.com/google/uuid"
 )
+
+// ErrLocalReplacement reports a committed partial scan. The original binding
+// remains intact until the original file returns or the owner relinks it.
+var ErrLocalReplacement = errors.New("skipped replaced media with user data")
 
 type LocalNFO struct {
 	Title, ExternalID string
@@ -38,10 +43,14 @@ func (s *SQLiteStore) IndexLocalMovies(ctx context.Context, library contracts.Lo
 	if revision != library.Revision {
 		return ErrLibraryConflict
 	}
-	if err := reconcileLocalFiles(ctx, tx, library, entries); err != nil {
+	result := reconcileLocalFiles(ctx, tx, library, entries)
+	if result != nil && !errors.Is(result, ErrLocalReplacement) {
+		return result
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return result
 }
 
 type localPath struct{ root, rel string }
@@ -116,11 +125,31 @@ func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, lib contracts.LocalLib
 		return err
 	}
 	defer stmt.Close()
+	var skipped error
 	for _, e := range entries {
 		if !filepath.IsLocal(e.RelativePath) || !contracts.IsSupportedVideoExtension(filepath.Ext(e.RelativePath)) {
 			return ErrLibraryInvalid
 		}
 		binding := previous[localPath{e.Root, e.RelativePath}]
+		if binding.key != "" && binding.key != e.FileKey {
+			if e.FileKey == "" {
+				skipped = ErrLocalReplacement
+				continue
+			}
+			// A partial copy can change repeatedly during watch scans. Retire
+			// only untouched scan results and invalidate their old URLs.
+			result, err := tx.ExecContext(ctx, `DELETE FROM local_movies AS t WHERE id=? AND library_id=? AND `+untouchedLocalMovie, binding.id, library)
+			if err != nil {
+				return err
+			}
+			if n, err := result.RowsAffected(); err != nil {
+				return err
+			} else if n == 0 {
+				skipped = ErrLocalReplacement
+				continue
+			}
+			binding = localBinding{}
+		}
 		if binding.id == "" {
 			binding.id = uuid.NewString()
 		}
@@ -161,7 +190,7 @@ func reconcileLocalFiles(ctx context.Context, tx *sql.Tx, lib contracts.LocalLib
 			return err
 		}
 	}
-	return nil
+	return skipped
 }
 
 const localMovieFields = `id,library_id,title,year,favorite,rating,position_sec,duration_sec,external_id,has_nfo,
@@ -259,15 +288,19 @@ func (s *SQLiteStore) EditLocalMovie(ctx context.Context, id, movie string, p co
 }
 
 func (s *SQLiteStore) LocalMediaPath(ctx context.Context, id, movie string) (string, string, error) {
-	var root, rel string
-	err := s.db.QueryRowContext(ctx, `SELECT root,relative_path FROM local_movies WHERE library_id=? AND id=?`, id, movie).Scan(&root, &rel)
+	root, rel, _, err := s.LocalMediaBinding(ctx, id, movie)
 	return root, rel, err
 }
+func (s *SQLiteStore) LocalMediaBinding(ctx context.Context, id, movie string) (root, rel, key string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT root,relative_path,COALESCE(f.file_key,'') FROM local_movies m LEFT JOIN local_file_identity f ON f.movie_id=m.id WHERE m.library_id=? AND m.id=?`, id, movie).Scan(&root, &rel, &key)
+	return
+}
 
-func (s *SQLiteStore) LocalSidecars(ctx context.Context, library, movie string) (root, rel, poster, subtitle string, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT m.root,m.relative_path,c.poster,c.subtitle FROM local_movies m
+func (s *SQLiteStore) LocalSidecars(ctx context.Context, library, movie string) (root, rel, key, poster, subtitle string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT m.root,m.relative_path,COALESCE(f.file_key,''),c.poster,c.subtitle FROM local_movies m
+ LEFT JOIN local_file_identity f ON f.movie_id=m.id
  JOIN local_sidecars c ON c.movie_id=m.id AND c.library_id=m.library_id
- JOIN local_sidecar_grants g ON g.library_id=m.library_id WHERE m.library_id=? AND m.id=?`, library, movie).Scan(&root, &rel, &poster, &subtitle)
+ JOIN local_sidecar_grants g ON g.library_id=m.library_id WHERE m.library_id=? AND m.id=?`, library, movie).Scan(&root, &rel, &key, &poster, &subtitle)
 	return
 }
 

@@ -143,7 +143,7 @@ func (s *Service) start(lib contracts.LocalLibrary, watch bool) (contracts.TaskD
 		pending := s.pending[lib.ID]
 		delete(s.pending, lib.ID)
 		if errors.Is(err, errPartialScan) {
-			s.tasks.PartialFail(task.TaskID, contracts.ErrorCodeNotFound, "Some directories are offline. Online files were indexed.", nil)
+			s.tasks.PartialFail(task.TaskID, contracts.ErrorCodeNotFound, "Skipped offline directories or replaced files with user data.", nil)
 		} else if err != nil {
 			s.tasks.Fail(task.TaskID, contracts.ErrorCodeInternal, "Local scan failed. Check directories and retry.")
 		} else {
@@ -241,7 +241,9 @@ func (s *Service) scan(lib contracts.LocalLibrary) error {
 	}
 	partial := len(online) != len(lib.Roots)
 	lib.Roots = online
-	if err := s.store.IndexLocalMovies(s.ctx, lib, entries); err != nil {
+	if err := s.store.IndexLocalMovies(s.ctx, lib, entries); errors.Is(err, storage.ErrLocalReplacement) {
+		return errPartialScan
+	} else if err != nil {
 		return err
 	}
 	if partial {
@@ -260,7 +262,7 @@ func openRoot(path string) (*os.Root, error) {
 	return os.OpenRoot(path)
 }
 func (s *Service) Open(ctx context.Context, id, movie string) (*os.File, error) {
-	path, rel, err := s.store.LocalMediaPath(ctx, id, movie)
+	path, rel, key, err := s.store.LocalMediaBinding(ctx, id, movie)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +283,7 @@ func (s *Service) Open(ctx context.Context, id, movie string) (*os.File, error) 
 		return nil, err
 	}
 	actual, err := f.Stat()
-	if err != nil || !os.SameFile(info, actual) {
+	if err != nil || !os.SameFile(info, actual) || (key != "" && fileIdentity(root, rel, actual) != key) {
 		f.Close()
 		return nil, fs.ErrNotExist
 	}
