@@ -50,8 +50,8 @@ Desktop 连接页 Debug 复用右下角入口与 Dialog/Tabs，限高内部滚�
 
 ## Liquid Glass（2026-12-13）
 
-- `src/style.css` 提供环境底色。普通页面让壳层透出底色。用 `glass-panel` 做文字浮层、`glass-media` 做媒体上的暗底白字控件、`glass-control` / `glass-selected` 做操作与选中态、`glass-card` 做内容容器。见 UI 规范 §2.1。
-- 禁止在每张媒体卡片上新增背景模糊。保留无滤镜、减少透明度、增强对比度、减少动效降级，保留原生透明窗口与实色诊断面。高光不影响尺寸、焦点环、命中与菜单锚点。
+- `src/style.css` 提供中性底色。用 `glass-panel` 做文字浮层、`glass-media` 做媒体上的暗底白字控件、`glass-control` / `glass-selected` 做操作与选中态、`glass-card` 做内容容器。见 UI 规范 §2.1。
+- 避免装饰性高光、模拟折射和彩色光斑。局部背景模糊仅用于浮层和悬浮控件，禁止给每张媒体卡片新增模糊。保留键盘焦点环、原生透明窗口与实色诊断面。无滤镜、减少透明度或增强对比度时使用实色材质。
 
 ## 深色与 `dark:`（MUST 理解）
 
