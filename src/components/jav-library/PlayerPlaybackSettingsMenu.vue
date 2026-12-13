@@ -78,7 +78,7 @@ function selectPlaybackMode(value: PlaybackModeOption) {
 
     <DropdownMenuContent
       align="end"
-      class="w-64 rounded-2xl border-white/18 bg-neutral-950/95 text-white shadow-[0_24px_70px_rgba(0,0,0,0.62)] backdrop-blur-xl backdrop-saturate-150"
+      class="w-64 rounded-2xl dark border-white/18 text-white"
       @click.stop
     >
       <DropdownMenuLabel class="text-xs font-semibold uppercase tracking-[0.08em] text-white/70">

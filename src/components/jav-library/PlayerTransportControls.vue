@@ -136,20 +136,20 @@ onScopeDispose(releaseVolumePointerDrag)
     <div class="flex min-w-0 items-center justify-between gap-2">
       <div class="flex shrink-0 items-center gap-2">
         <span class="player-queue-control contents"><slot name="previous" /></span>
-        <Button variant="secondary" size="icon" data-player-seek class="shrink-0 rounded-full bg-white/10 text-white hover:bg-white/20" :disabled="disabled" :aria-label="labels.seekBack" @click="emit('seekBack')">
+        <Button variant="secondary" size="icon" data-player-seek class="shrink-0 rounded-full glass-media text-white hover:bg-black/70" :disabled="disabled" :aria-label="labels.seekBack" @click="emit('seekBack')">
           <Rewind />
         </Button>
         <Button size="icon-lg" class="rounded-full" :disabled="disabled" :aria-label="playing ? labels.pause : labels.play" @click="emit('toggle')">
           <Pause v-if="playing" />
           <Play v-else />
         </Button>
-        <Button variant="secondary" size="icon" data-player-seek class="shrink-0 rounded-full bg-white/10 text-white hover:bg-white/20" :disabled="disabled" :aria-label="labels.seekForward" @click="emit('seekForward')">
+        <Button variant="secondary" size="icon" data-player-seek class="shrink-0 rounded-full glass-media text-white hover:bg-black/70" :disabled="disabled" :aria-label="labels.seekForward" @click="emit('seekForward')">
           <FastForward />
         </Button>
         <span class="player-queue-control contents"><slot name="next" /></span>
       </div>
       <div class="player-actions flex min-w-0 items-center justify-end gap-2">
-        <div ref="volumeGroup" class="player-volume flex h-9 w-48 shrink-0 items-center gap-2 rounded-full bg-white/8 px-2 text-white/80 backdrop-blur" role="group" :aria-label="labels.volume" @pointerdown.capture="beginVolumePointerDrag">
+        <div ref="volumeGroup" class="player-volume flex h-9 w-48 shrink-0 items-center gap-2 rounded-full glass-media px-2 text-white" role="group" :aria-label="labels.volume" @pointerdown.capture="beginVolumePointerDrag">
           <Button type="button" variant="ghost" size="icon" class="size-9 shrink-0 rounded-full text-white hover:bg-white/15" :disabled="disabled" :aria-pressed="muted" :aria-label="muted ? labels.unmute : labels.mute" @click="emit('mute')">
             <VolumeX v-if="muted" aria-hidden="true" />
             <Volume2 v-else aria-hidden="true" />
@@ -175,7 +175,7 @@ onScopeDispose(releaseVolumePointerDrag)
   :deep([data-player-secondary]) { display: none; }
 }
 @container player-transport (max-width: 760px) {
-  .player-volume { width: 2.25rem; padding: 0; background: transparent; }
+  .player-volume { width: 2.25rem; padding: 0; }
   .player-volume-slider, .player-volume-percent { display: none; }
 }
 @container player-transport (max-width: 640px) {

@@ -132,7 +132,7 @@ function onScroll() {
 <template>
   <aside
     data-player-playlist-panel
-    class="absolute inset-y-0 right-0 z-40 flex h-full w-[min(28rem,92vw)] flex-col border-l border-border bg-background text-foreground shadow-[-16px_0_40px_rgba(0,0,0,0.35)] sm:w-[min(28rem,46%)]"
+    class="absolute inset-y-0 right-0 z-40 flex h-full w-[min(28rem,92vw)] flex-col rounded-l-3xl border-l border-border glass-panel text-foreground sm:w-[min(28rem,46%)]"
     @click.stop
   >
     <PlayerPlaylistRevealTab

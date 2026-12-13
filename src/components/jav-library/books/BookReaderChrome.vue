@@ -72,7 +72,7 @@ function updateDirection(value: ReaderDirection) {
     data-book-reader-chrome
     :data-reader-chrome="kind === 'comics' ? '' : undefined"
     :data-photo-viewer-chrome="kind === 'photos' ? '' : undefined"
-    class="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-xl border border-border/70 bg-background/90 p-2 shadow-lg shadow-black/10 backdrop-blur"
+    class="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-3xl border border-border/70 glass-panel p-2"
   >
     <div
       data-reader-progress
@@ -92,7 +92,7 @@ function updateDirection(value: ReaderDirection) {
         type="button"
         variant="ghost"
         size="icon"
-        class="rounded-lg"
+        class="rounded-full"
         :aria-label="previousLabel"
         :title="previousLabel"
         @click="emit('previous')"
@@ -108,7 +108,7 @@ function updateDirection(value: ReaderDirection) {
         type="button"
         variant="ghost"
         size="icon"
-        class="rounded-lg"
+        class="rounded-full"
         :aria-label="nextLabel"
         :title="nextLabel"
         @click="emit('next')"

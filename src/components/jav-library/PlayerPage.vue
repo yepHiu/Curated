@@ -3224,7 +3224,7 @@ const videoPreloadMode = computed(() =>
         >
           <div
             v-if="clipCapturePhase !== 'idle' && clipCapturePhase !== 'armed'"
-            class="absolute bottom-32 left-1/2 z-[19] w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 rounded-xl border border-border bg-background/95 px-4 py-3 text-foreground shadow-lg"
+            class="absolute bottom-32 left-1/2 z-[19] w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 rounded-2xl border border-border glass-panel px-4 py-3 text-foreground"
             @click.stop
             @pointerdown.stop
           >
@@ -3309,7 +3309,7 @@ const videoPreloadMode = computed(() =>
             v-if="showCenteredBusyOverlay"
             class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-6"
           >
-            <div class="flex min-w-[12rem] max-w-sm flex-col items-center gap-3 rounded-[1.5rem] border border-white/12 bg-black/48 px-6 py-5 text-center text-white shadow-[0_18px_50px_rgba(0,0,0,0.38)] backdrop-blur-md">
+            <div class="flex min-w-[12rem] max-w-sm flex-col items-center gap-3 rounded-[1.5rem] border border-white/12 glass-media px-6 py-5 text-center text-white">
               <Loader2 class="size-8 animate-spin text-white/85" aria-hidden="true" />
               <span class="text-sm font-medium tracking-[0.01em] text-white/88">{{ playbackBusyLabel }}</span>
 
@@ -3548,7 +3548,7 @@ const videoPreloadMode = computed(() =>
       @contextmenu.prevent
     >
       <div
-        class="bg-popover text-popover-foreground fixed min-w-[12rem] rounded-md border p-1 shadow-md outline-none"
+        class="glass-panel text-popover-foreground fixed min-w-[12rem] rounded-2xl border p-1 outline-none"
         :style="{ left: `${playerContextMenu.x}px`, top: `${playerContextMenu.y}px` }"
         @click.stop
       >

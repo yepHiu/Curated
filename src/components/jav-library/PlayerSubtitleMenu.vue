@@ -60,7 +60,7 @@ function commitNumeric(field: NumericField) {
       align="end"
       :side-offset="8"
       :collision-padding="12"
-      class="max-h-[min(75dvh,var(--reka-popover-content-available-height))] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border-border/60 bg-popover p-4 text-popover-foreground shadow-lg"
+      class="max-h-[min(75dvh,var(--reka-popover-content-available-height))] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border-border/60 p-4 text-popover-foreground"
       :aria-labelledby="`${id}-title`"
       @click.stop
     >
