@@ -1,5 +1,9 @@
 {
   "localLibrary": {
+    "series": "Series",
+    "seriesCount": "{n} series",
+    "seriesInfo": "{seasons} seasons · {n}/{total} episodes watched",
+    "seasonInfo": "Season {season} · {n}/{total} watched",
     "relocate": "Relocate folders",
     "moveHint": "Enter new paths for offline folders. Leave unchanged folders blank. Only the index changes. Permissions and playback are kept. Rescan afterwards.",
     "moveCount": "Checked paths and sizes of {n} files. Equal sizes can hide different content. Verify the files before confirming.",

@@ -34,7 +34,19 @@ export interface LocalMovie {
   isFavorite: boolean
   userRating: number
 }
+export interface LocalSeries {
+  id: string
+  libraryId: string
+  title: string
+  total: number
+  seasons: number
+  completed: number
+  resumeId?: string
+}
 interface LocalSequenceItem {
+  title: string
+  positionSec: number
+  durationSec: number
   id: string
   fileName: string
   partIndex?: number
@@ -44,7 +56,7 @@ interface LocalSequenceItem {
 export type LocalView = "all" | "favorites" | "continue"
 const base = "/local-libraries"
 const library = (id: string) => `${base}/${encodeURIComponent(id)}`
-const item = (movie: LocalMovie) => `${library(movie.libraryId)}/movies/${encodeURIComponent(movie.id)}`
+const item = (movie: Pick<LocalMovie, "id" | "libraryId">) => `${library(movie.libraryId)}/movies/${encodeURIComponent(movie.id)}`
 
 // Only the Server host can configure and read these indexes. Mock and remote
 // renderers do not mount the management UI or substitute a shared catalog.
@@ -56,6 +68,9 @@ export const localLibraryService = {
   remove: (id: string) => httpClient.delete(library(id)),
   scan: (id: string) => httpClient.post<TaskDTO>(`${library(id)}/scan`),
   task: (id: string, task: string) => httpClient.get<TaskDTO>(`${library(id)}/tasks/${encodeURIComponent(task)}`),
+  series: (id: string | null, q: string, offset: number) => httpClient.get<{ items: LocalSeries[], total: number }>(
+    `${id === null ? base : library(id)}/movies`, { q, offset, limit: 20, view: "series" },
+  ),
   movies: (id: string | null, q: string, offset: number, view: LocalView) => httpClient.get<{ items: LocalMovie[], total: number }>(
     `${id === null ? base : library(id)}/movies`, { q, offset, limit: 20, view },
   ),
@@ -66,7 +81,7 @@ export const localLibraryService = {
   relink: (movie: LocalMovie, path: string, confirmation?: string) =>
     httpClient.post<{ from: string, to: string, confirmation: string }>(`${item(movie)}/relink`, { path, confirmation }),
   movie: (libraryId: string, id: string) => httpClient.get<LocalMovie>(`${library(libraryId)}/movies/${encodeURIComponent(id)}`),
-  sequence: (movie: LocalMovie, signal: AbortSignal) => httpClient.get<{ items: LocalSequenceItem[] }>(`${item(movie)}/sequence`, undefined, signal),
+  sequence: (movie: LocalMovie | LocalSeries, signal: AbortSignal) => httpClient.get<{ items: LocalSequenceItem[] }>(`${item(movie)}/sequence`, undefined, signal),
   wikidata: (movie: LocalMovie, entityId: string, language: string, signal: AbortSignal) =>
     httpClient.post<LocalMovie>(`${item(movie)}/wikidata`, { entityId, language }, signal),
   clearWikidata: (movie: LocalMovie) => httpClient.delete<LocalMovie>(`${item(movie)}/wikidata`),

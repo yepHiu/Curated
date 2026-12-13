@@ -1,6 +1,6 @@
 // Run against the disposable, upgraded Server in check-library-upgrade.py.
 import assert from 'node:assert/strict'
-import { copyFile, realpath, rename, unlink } from 'node:fs/promises'
+import { copyFile, mkdir, realpath, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
 
@@ -174,7 +174,9 @@ try {
   await rename(moved, previous)
   await move(previous)
   for (const name of ['Forest.CD1', 'Forest.CD2', 'Trip.S01E01', 'Trip.S02E03']) {
-    await copyFile(original, join(cinema, `${name}.webm`))
+    const folder = name.startsWith('Trip') ? join(cinema, 'Trip', `Season ${name.slice(6, 8)}`) : cinema
+    await mkdir(folder, { recursive: true })
+    await copyFile(original, join(folder, `${name}.webm`))
   }
   await button(cinemaRow, '扫描').click()
   await expect(cinemaRow).toContainText('5 部影片')
@@ -194,10 +196,25 @@ try {
   await switchTo('选择分部', 'Forest.CD1')
   await expect.poll(() => player.evaluate(v => v.currentTime)).toBeGreaterThanOrEqual(7)
   await button(browse, '返回列表').click()
+  await button(browse, '剧集').click()
+  await expect(browse.locator('li')).toHaveCount(1)
+  await browse.locator('summary').click()
+  await expect(browse.locator('details')).toContainText('2 季')
   await browse.getByRole('button', { name: /Trip.S01E01/ }).click()
+  await expect.poll(() => player.evaluate(v => v.readyState)).toBeGreaterThan(1)
+  await player.evaluate(v => { v.currentTime = v.duration - 0.2; return v.play() })
+  await expect.poll(() => player.evaluate(v => v.ended)).toBe(true)
   await switchTo('选择剧集', 'Trip.S02E03')
   await page.setViewportSize({ width: 320, height: 812 })
   await expect.poll(() => browse.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await player.evaluate(v => { v.pause(); v.currentTime = 4 })
+  await button(browse, '返回列表').click()
+  await expect(browse.locator('summary')).toContainText('已看完 1/2')
+  await browse.locator('summary').click()
+  await expect.poll(() => browse.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await button(browse.locator('details'), '继续观看').click()
+  await expect(browse.locator('h2')).toContainText('Trip.S02E03')
+  await expect.poll(() => player.evaluate(v => v.currentTime)).toBeGreaterThanOrEqual(4)
   const legacy = await (await page.request.get(`${url}/api/library/movies/fixture`)).json()
   assert.equal(legacy.libraryId, 'legacy-movies')
   assert.equal(legacy.userRating, 3.5)

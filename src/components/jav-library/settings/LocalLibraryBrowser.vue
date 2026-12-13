@@ -4,8 +4,9 @@ import { useI18n } from "vue-i18n"
 import { Heart, Play } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { useLocalLibraryService, type LocalLibrary, type LocalMovie, type LocalView } from "@/services/local-library-service"
+import { useLocalLibraryService, type LocalLibrary, type LocalMovie, type LocalSeries, type LocalView } from "@/services/local-library-service"
 import LocalMovieWikidata from "./LocalMovieWikidata.vue"
+import LocalSeriesDetails from "./LocalSeriesDetails.vue"
 import LocalSequenceSelect from "./LocalSequenceSelect.vue"
 import LocalSubtitleTrack from "./LocalSubtitleTrack.vue"
 import LocalMovieRelink from "./LocalMovieRelink.vue"
@@ -13,8 +14,10 @@ import LocalMovieRelink from "./LocalMovieRelink.vue"
 const props = defineProps<{ libraryId: string | null, libraries: Pick<LocalLibrary, "id" | "name">[] }>()
 const emit = defineEmits<{ relinked: [] }>()
 const service = useLocalLibraryService()
-const views: LocalView[] = ["all", "continue", "favorites"]
-const view = ref<LocalView>("all")
+type View = LocalView | "series"
+const series = ref<LocalSeries[]>([])
+const views: View[] = ["all", "series", "continue", "favorites"]
+const view = ref<View>("all")
 const { t } = useI18n()
 const movies = ref<LocalMovie[]>([])
 const total = ref(0)
@@ -36,10 +39,18 @@ async function search(start = 0, nextView = view.value) {
   error.value = ""
   try {
     await changes
-    const result = await service.movies(props.libraryId, query.value.trim(), start, nextView)
+    if (nextView === "series") {
+      const result = await service.series(props.libraryId, query.value.trim(), start)
+      series.value = result.items
+      movies.value = []
+      total.value = result.total
+    } else {
+      const result = await service.movies(props.libraryId, query.value.trim(), start, nextView)
+      movies.value = result.items
+      series.value = []
+      total.value = result.total
+    }
     view.value = nextView
-    movies.value = result.items
-    total.value = result.total
     offset.value = start
   } catch {
     error.value = "failed"
@@ -60,7 +71,7 @@ function saveProgress(force: boolean) {
   const video = player.value
   const movie = playing.value
   if (!video || !movie || !Number.isFinite(video.duration) || !video.readyState) return
-  const position = video.ended ? 0 : video.currentTime
+  const position = video.ended ? video.duration : video.currentTime
   if (position === lastPosition || (!force && Math.abs(position - lastPosition) < 5)) return
   movie.durationSec = video.duration
   movie.positionSec = lastPosition = position
@@ -77,13 +88,18 @@ function select(movie: LocalMovie | null) {
   playing.value = movie
   lastPosition = movie?.positionSec ?? 0
 }
-async function changeFile(id: string) {
+function back() {
+  select(null)
+  if (view.value === "series") void search(offset.value)
+}
+async function changeFile(id: string, source?: string) {
   const current = playing.value
-  if (busy.value || !current || current.id === id) return
+  const libraryId = current?.libraryId ?? source
+  if (busy.value || !libraryId || current?.id === id) return
   busy.value = true
   try {
     await changes
-    const next = await service.movie(current.libraryId, id)
+    const next = await service.movie(libraryId, id)
     if (playing.value !== current) return
     const listed = movies.value.find(row => row.id === next.id)
     select(listed ? Object.assign(listed, next) : next)
@@ -116,7 +132,8 @@ async function save() {
     const patch = { ...(title.value.trim() !== movie.title ? { title: title.value.trim() } : {}), userRating: Number(rating.value) }
     await service.edit(movie, patch)
     Object.assign(movie, patch)
-    select(null)
+    busy.value = false
+    back()
   } catch {
     error.value = "failed"
   } finally {
@@ -166,7 +183,7 @@ onBeforeUnmount(() => saveProgress(true))
         <label class="w-24 text-sm">{{ t('localLibrary.rating') }}<Input v-model="rating" type="number" min="0" max="5" step="0.5" required /></label>
         <Button type="submit" :disabled="busy || !title.trim()">{{ t('localLibrary.save') }}</Button>
       </form>
-      <Button variant="outline" :disabled="busy" @click="select(null)">{{ t('localLibrary.back') }}</Button>
+      <Button variant="outline" :disabled="busy" @click="back">{{ t('localLibrary.back') }}</Button>
     </template>
     <template v-else>
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -181,10 +198,15 @@ onBeforeUnmount(() => saveProgress(true))
           <Button type="submit" class="h-11 sm:h-10" :disabled="busy">{{ t('localLibrary.submit') }}</Button>
         </form>
       </div>
-      <p v-if="busy && !movies.length" role="status">{{ t('localLibrary.loading') }}</p>
+      <p v-if="busy && !total" role="status">{{ t('localLibrary.loading') }}</p>
       <Button v-else-if="error" variant="outline" :disabled="busy" @click="search(offset)">{{ t('localLibrary.retry') }}</Button>
-      <p v-else-if="!movies.length" class="py-8 text-center text-sm text-muted-foreground" role="status">{{ t('localLibrary.noResults') }}</p>
-      <ul class="divide-y divide-border">
+      <p v-else-if="!total" class="py-8 text-center text-sm text-muted-foreground" role="status">{{ t('localLibrary.noResults') }}</p>
+      <ul v-if="view === 'series'" class="divide-y divide-border">
+        <li v-for="row in series" :key="row.id" class="py-2">
+          <LocalSeriesDetails :series="row" :disabled="busy" :source="!libraryId ? libraries.find(lib => lib.id === row.libraryId)?.name : undefined" @play="changeFile($event, row.libraryId)" />
+        </li>
+      </ul>
+      <ul v-else class="divide-y divide-border">
         <li v-for="movie in movies" :key="movie.id" class="flex min-w-0 items-center gap-2 py-1">
           <Button variant="ghost" class="h-auto min-h-11 min-w-0 flex-1 justify-start gap-3" :disabled="busy" @click="select(movie)">
             <img v-if="movie.hasPoster" class="h-16 w-11 shrink-0 rounded-md object-cover" loading="lazy" alt=""
@@ -206,8 +228,8 @@ onBeforeUnmount(() => saveProgress(true))
       </ul>
       <div class="flex items-center justify-between text-sm">
         <Button variant="outline" size="sm" :disabled="busy || !offset" @click="search(offset - 20)">{{ t('localLibrary.previous') }}</Button>
-        {{ t('localLibrary.count', { n: total }) }}
-        <Button variant="outline" size="sm" :disabled="busy || offset + movies.length >= total" @click="search(offset + 20)">{{ t('localLibrary.next') }}</Button>
+        {{ t(view === 'series' ? 'localLibrary.seriesCount' : 'localLibrary.count', { n: total }) }}
+        <Button variant="outline" size="sm" :disabled="busy || offset + movies.length + series.length >= total" @click="search(offset + 20)">{{ t('localLibrary.next') }}</Button>
       </div>
     </template>
   </div>
