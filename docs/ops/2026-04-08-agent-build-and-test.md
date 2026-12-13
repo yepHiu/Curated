@@ -311,7 +311,7 @@ Before local Mac packaging, create/activate a Python virtual environment and ins
 
 ## 单服务多库升级回归（开发分支）
 
-从仓库根目录运行。使用已安装锁定依赖的 Node 24、pnpm 11、Go、Python 3、Chromium 和支持 libvpx 的 FFmpeg。全程使用自动清理的临时合成库。用 `release-20261202` 的固定提交构建旧程序，当前工作区构建新版。`--browser` 验证双库侧栏、聚合过滤、NFO 与海报字幕授权和撤销、双向人工重绑、分片续播、跨季选集、构建能力提示、重启后监听改名及多库恢复。CI 的 `runtime-e2e` 对默认构建和 `no_scraper` 开发构建分别执行。后者排除专用适配器，仍包含其他联网能力。Web 素材检查核对独立文件摘要及声明，权属和再分发许可需另审。
+从仓库根目录运行。使用已安装锁定依赖的 Node 24、pnpm 11、Go、Python 3、Chromium 和支持 libvpx 的 FFmpeg。全程使用自动清理的临时合成库。用 `release-20261202` 的固定提交构建旧程序，当前工作区构建新版。`--browser` 验证双库侧栏、聚合过滤、NFO 与海报字幕授权和撤销、双向人工重绑、根目录迁移及移回、多语言字幕切换、分片续播、分季详情和看完统计、构建能力提示、重启后监听改名及多库恢复。CI 的 `runtime-e2e` 对默认构建和 `no_scraper` 开发构建分别执行。后者排除专用适配器，仍包含其他联网能力。Web 素材检查核对独立文件摘要及声明，权属和再分发许可需另审。
 
 ```bash
 export CI=true
@@ -332,7 +332,24 @@ python3 scripts/build/check-library-upgrade.py "$fixture/old" "$fixture/no-scrap
 
 默认用例只检查 Wikidata 授权、表单与关闭状态。需要实测外部来源时，在上述默认版浏览器命令前加 `CURATED_TEST_WIKIDATA=1`。会向 Wikidata 请求公开条目 `Q25188` 并在临时库验证 NFO 优先级、移除关联与再次授权。网络异常不应混入离线回归。`no_scraper` 仍可独立授权此来源。CI 单独保存 `web-asset-inventory.json`，列出源文件、构建路径、摘要和许可声明。直接内嵌的媒体 data URI 需要复核。
 
-跨卷测试在 `backend/` 运行 `CURATED_TEST_RELINK_VOLUME=/Volumes/Test go test -race ./internal/localmedia -run '^TestRelinkOfflineRoot$' -count=2`，将 `/Volumes/Test` 换成已挂载测试卷。确认系统临时目录与测试卷设备号不同。测试在目标卷创建并清理临时子目录，原目录通过改名模拟断开。未设置变量时两端均使用系统临时目录。
+跨卷测试在 `backend/` 运行 `CURATED_TEST_RELINK_VOLUME=/Volumes/Test go test -race ./internal/localmedia -run '^(TestRelinkOfflineRoot|TestLocalRelocateRoots)$' -count=2`，将 `/Volumes/Test` 换成已挂载测试卷。确认系统临时目录与测试卷设备号不同。测试在目标卷创建并清理临时子目录，原目录通过改名模拟断开。未设置变量时两端均使用系统临时目录。
+
+系统已安装 `mpv` 时可在默认浏览器回归命令前加 `CURATED_TEST_MPV=1`，让临时 Server 通过 `--no-config --vo=null --ao=null --frames=2` 实测从 6 秒附近开始解码。不要对真实用户目录运行。CI 的 `windows-local-libraries` 在 Windows 临时目录执行目录联接和文件身份检查，另需实机验证换盘与 NAS。
+
+**专用适配器开发验证**。沿用上方临时目录，在仓库根目录构建。`external_metadata` 与 `no_scraper` 同时启用时以禁用为准。以下用例不依赖第三方元数据站点。
+
+```bash
+go -C backend build -tags external_metadata -o "$fixture/external-server" ./cmd/curated
+go -C backend build -o "$fixture/curated-metadata" ./cmd/curated-metadata
+go -C backend build -ldflags='-s -w' -o "$fixture/curated-metadata-next" ./cmd/curated-metadata
+go -C backend test -race ./internal/metadataext
+python3 scripts/build/metadata-extension.py check "$fixture/curated-metadata" "$fixture/external-server" --upgrade "$fixture/curated-metadata-next"
+python3 scripts/build/check-library-notices.py --report "$fixture/library-notices.json"
+```
+
+安装可信的本机开发构建时，运行 `python3 scripts/build/metadata-extension.py install <本机文件> <已核对的SHA256> <专用安装目录>`。脚本以摘要区分版本，输出 `CURATED_METADATA_EXTENSION` 绝对路径与 `CURATED_METADATA_EXTENSION_SHA256`。在 `external_metadata` Server 的启动环境显式设置这两项后重启。切换两项到新版本可升级，保留旧目录可切回。移除两项并重启可停用。缺失、摘要错误或握手失败时查看 Server 警告，`GET /api/settings` 应显示 `specialistMetadataUnavailable`。同时检查旧设置与任务。该构建未对外发布，扩展具有同一系统用户的权限，摘要无法确认发行方身份。启用前要核查来源和兼容库已有联网与自动任务设置。本机只读库不调用此扩展。
+
+`library-notices.json` 按构建列出 Go 模块，另列 pnpm 生产依赖、声明及缺失根目录声明文件的清单。与 `web-asset-inventory.json` 一起用于发行复核。包内其他目录、原生二进制、品牌授权与实际分发范围仍需单独核查。
 
 macOS arm64 可继续执行以下客户端用例。脚本校验官方旧版 ZIP 摘要。新版采用仓库编译的 Electron 客户端。两个客户端共用本次测试生成的临时 profile。不要传入用户自己的数据目录。`--desktop` 包含 `--browser`。这里验证开发构建，正式签名、安装和原生播放器仍按发布流程验收。
 

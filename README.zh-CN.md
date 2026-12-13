@@ -51,7 +51,7 @@ pnpm dev
 
 ## 文档与许可
 
-[使用手册](docs/guide.md) · [数据库升级](docs/guide.md#library-upgrade) · [本地库播放、文件重绑与元数据（开发中）](docs/guide.md#local-movie-libraries) · [资料库刷新](docs/guide.md#library-refresh-and-daily-recommendations) · [HTTP API](API.md) · [桌面开发与热更新](docs/guide.md#desktop-test-runs-with-prebuilt-pages) · [构建与测试](docs/ops/2026-04-08-agent-build-and-test.md)
+[使用手册](docs/guide.md) · [数据库升级](docs/guide.md#library-upgrade) · [本地库、目录迁移与剧集播放（开发中）](docs/guide.md#local-movie-libraries) · [资料库刷新](docs/guide.md#library-refresh-and-daily-recommendations) · [HTTP API](API.md) · [桌面开发与热更新](docs/guide.md#desktop-test-runs-with-prebuilt-pages) · [构建与测试](docs/ops/2026-04-08-agent-build-and-test.md)
 
 Copyright © 2026 yepHiu 和 Curated 贡献者。Curated 采用 [GPL-3.0-only](LICENSE)，第三方组件沿用各自的许可证。
 

@@ -128,8 +128,8 @@
     <table><thead><tr><th>能力</th><th>已实现</th><th>仍待完成</th></tr></thead><tbody>
       <tr><td>升级保护</td><td>配置和身份副本、SQLite 预演、业务表摘要、拒绝降级、真实双版本 Web 与 Mac 客户端回归</td><td>Windows 实装、正式客户端、物理故障及安装失败恢复、远端 CI</td></tr>
       <tr><td>资料库归属</td><td>0074 保留原 ID，目录及影片归入同一个兼容库</td><td>旧库拆分和跨库授权</td></tr>
-      <tr><td>本机影片库</td><td>0075–0079 独立索引、同卷唯一文件重绑、跨卷人工关联。/api/local-libraries 本机直连，聚合检索、分片与季集选择、逐片续播。NFO、海报字幕和手动 Wikidata 查询可分别授权及撤销。原媒体只读</td><td>Windows 卷别名与 NAS、跨目录剧集及原生播放</td></tr>
-      <tr><td>专用来源与分发</td><td>no_scraper 开发构建排除 Metatube SDK 与专用适配器。Web 隐藏不可用的专用操作。CI 生成 Web 字体、图片和声明清单</td><td>独立发行、品牌与素材再分发许可核验</td></tr>
+      <tr><td>本机影片库</td><td>0075–0079 独立索引、同卷唯一文件重绑、跨卷人工关联、同路径替换保护、离线根目录批量迁移。/api/local-libraries 本机直连，支持跨季目录浏览、逐集续播、多轨字幕和外部播放器。NFO、海报字幕和手动 Wikidata 查询可分别授权及撤销。原媒体只读</td><td>Windows 卷别名与 NAS、内嵌原生播放器及外部进度回传</td></tr>
+      <tr><td>专用来源与分发</td><td>no_scraper 开发构建排除 Metatube SDK 与专用适配器。external_metadata 开发构建通过标准输入输出调用单独安装的适配器，启动时显式指定路径与摘要。Web 隐藏不可用的操作。CI 配置生成 Web 素材及依赖声明清单</td><td>独立发行、品牌与素材再分发许可核验</td></tr>
     </tbody></table>
   </section>
   <section>

@@ -24,7 +24,7 @@
  <text x="740" y="217" class="bold a">本机直连 · /api/local-libraries</text><text x="740" y="242" class="label">库 ID 校验 · 根目录互斥 · 按库授权 NFO、海报字幕与手动 Wikidata</text>
  <rect x="40" y="294" width="320" height="143" rx="10" class="live"/>
  <use href="#folder" x="66" y="320" color="var(--a)"/>
- <text x="123" y="342" class="h left a">原有影片库</text><text x="200" y="383">保留原编号与分片关系</text><text x="200" y="412" class="label">所有旧目录 → legacy-movies</text>
+ <text x="123" y="342" class="h left a">原有影片库</text><text x="200" y="383">原编号与分片 · 可选独立适配器</text><text x="200" y="412" class="label">所有旧目录 → legacy-movies</text>
  <rect x="400" y="294" width="320" height="143" rx="10" class="live"/>
  <use href="#folder" x="426" y="320" color="var(--a)"/>
  <text x="483" y="342" class="h left a">电影库</text><text x="560" y="383">解析「片名 (年份)」</text><text x="560" y="412" class="label">title-year · 可选同名 NFO</text>
@@ -33,9 +33,9 @@
  <text x="843" y="342" class="h left a">家庭录像库</text><text x="920" y="383">保留原始文件名</text><text x="920" y="412" class="label">filename · 本地只读</text>
  <path class="line" d="M560 437V471m-6 -9 6 9 6 -9 M920 437V471m-6 -9 6 9 6 -9 M740 544V579m-6 -9 6 9 6 -9"/>
  <path class="line" d="M200 437V579m-6 -9 6 9 6 -9"/>
- <text x="185" y="502" class="label" style="text-anchor:end">现有策略</text>
+ <text x="185" y="502" class="label" style="text-anchor:end">兼容库策略</text>
  <rect x="400" y="473" width="680" height="71" rx="9" class="live"/>
- <text x="740" y="502" class="bold a">按库索引 · 单库与本机聚合浏览</text><text x="740" y="528" class="label">离线扫描 · 自动与人工重绑 · 本地海报字幕 · 分片与季集续播</text>
+ <text x="740" y="502" class="bold a">按库索引 · 单库与本机聚合浏览</text><text x="740" y="528" class="label">离线扫描 · 目录迁移 · 多字幕 · 跨季续播 · 外部播放器</text>
  <rect x="40" y="581" width="1040" height="82" rx="10" class="box"/>
  <use href="#disk" x="72" y="604"/>
  <text x="135" y="615" class="left bold a">SQLite · 0074–0079</text><text class="left label" x="135" y="641">同库备份 · 分表隔离</text>

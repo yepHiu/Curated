@@ -39,7 +39,7 @@ Mac 正式包内置固定版本 libmpv、arm64 dylib 依赖闭包、对应源码
 
 ## 多资料库重构 — 2026-12-13
 
-本仓库重新评估通用影视库与既有专用功能的分发边界。REQ-0068（P0）与 REQ-0069 已开始实施。0074 建立兼容影片库。0075–0079 支持本机直连的只读多库、同卷重绑、跨卷人工关联、海报字幕及同目录分片和季集。NFO、海报字幕及手动 Wikidata 查询分别授权，默认关闭。Web API 模式在设置中建库，侧栏可单库或汇总浏览。`no_scraper` 仅用于构建隔离验证，双构建升级命令见 `docs/ops/2026-04-08-agent-build-and-test.md#library-upgrade-checks`。仅能回滚不算成功，老用户无损升级、完整需求验收和 CI 全通过前不得合并。计划见 `docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md`。
+本仓库重新评估通用影视库与既有专用功能的分发边界。REQ-0068（P0）与 REQ-0069 已开始实施。0074 建立兼容影片库。0075–0079 支持本机直连的只读多库、同卷重绑、跨卷人工关联、整库目录迁移、海报多字幕、分片、跨季浏览及本机外部播放。NFO、海报字幕及手动 Wikidata 查询分别授权，默认关闭。Web API 模式在设置中建库，侧栏可单库或汇总浏览。`no_scraper` 永久禁用专用适配器，`external_metadata` 可通过启动环境显式启用独立适配器。开发构建与升级命令见 `docs/ops/2026-04-08-agent-build-and-test.md#library-upgrade-checks`。仅能回滚不算成功，老用户无损升级、完整需求验收和 CI 全通过前不得合并。计划见 `docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md`。
 
 ## 多分片影片与 FC2 展示需求 — 2026-10-04
 

@@ -1859,15 +1859,18 @@ Body 示例：
 | `GET` 根路径 | `{items}`，每库含 `id,name,roots,profile,autoScan,readNfo,readSidecars,allowWikidata,revision,total`。只返回本地库 |
 | `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,roots,profile,autoScan,readNfo,readSidecars,allowWikidata}`。`roots` 为 1–64 个绝对目录，新增目录必须在线，`profile` 为 `filename` 或 `title-year`。`autoScan` 控制目录监听，`readNfo` 授权同名 NFO，`readSidecars` 授权同名海报与字幕，`allowWikidata` 授权手动查询。四项默认 false，PUT 省略授权字段会撤销相应授权。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
 | `DELETE /{libraryId}` | 仅删除空库，成功 204，无媒体文件操作 |
-| `POST /{libraryId}/scan` | 202 和 `TaskDTO`，类型 `scan.local`。同库运行中返回同一个任务。`metadata.libraryId` 标记归属。部分根目录不存在时保留其索引，提交其余扫描结果并报告 `partial_failed`。全部不存在时失败 |
+| `POST /{libraryId}/scan` | 202 和 `TaskDTO`，类型 `scan.local`。同库运行中返回同一个任务。`metadata.libraryId` 标记归属。部分根目录不存在，或原路径的文件身份变化且已有个人记录时，保留其索引，提交其余扫描结果并报告 `partial_failed`。无个人记录的被替换文件可重新分配 ID。全部不存在时失败 |
 | `GET /{libraryId}/tasks/{taskId}` | 仅本次运行的独立任务。完成前轮询，重启后可重扫 |
-| `GET /movies`、`GET /{libraryId}/movies` | 分别查询全部本机库或指定库，不含兼容库。未知库 404。`q` 匹配片名、外部编号或 Wikidata 标题及 Q 编号子串。`view` 可选 `all`（默认）、`favorites`、`continue`（`0 < positionSec < durationSec`），其余值返回 400。`limit` 为 1–200，默认 50，`offset` 默认 0。返回 `{items,total}`，按片名、年份、库 ID、作品 ID 排序 |
+| `GET /movies`、`GET /{libraryId}/movies` | 分别查询全部本机库或指定库，不含兼容库。未知库 404。`q` 匹配片名、外部编号或 Wikidata 标题及 Q 编号子串。`view` 可选 `all`（默认）、`favorites`、`continue`（`0 < positionSec < durationSec`）和 `series`，其余值返回 400。`limit` 为 1–200，默认 50，`offset` 默认 0。返回 `{items,total}`，一般按片名、年份、库 ID、作品 ID 排序。`series` 按剧名搜索，返回 `{id,libraryId,title,seasons,total,completed,resumeId?}` 列表，`id` 为首集 ID，`resumeId` 为季集顺序中首个未播完且已有进度的 ID。按剧名、库 ID、首集 ID 排序 |
 | `GET`、`PATCH /{libraryId}/movies/{movieId}` | 详情包含 `id,libraryId,title,year?,externalId?,hasNfo?,hasPoster?,hasSubtitle?,allowWikidata?,wikidataId?,wikidataTitle?,wikidataDescription?,isFavorite,userRating,positionSec,durationSec`。可提交片名、收藏、0–5 评分及非负秒数。空片名还原自动识别标题 |
-| `GET /{libraryId}/movies/{movieId}/stream` | 按归属和根目录读取原文件，支持 HTTP Range。无转码。离线、越界或不可用返回 404 |
+| `GET /{libraryId}/movies/{movieId}/stream` | 按归属和根目录读取原文件，支持 HTTP Range。无转码。离线、越界或已知身份不符返回 404 |
+| `POST /{libraryId}/relocate` | 提交 `{"roots":{"/old":"/new"}}`，返回 `{total,confirmation}`。核对后提交同一映射和 `confirmation`。只迁移已配置且不存在的原根，目标必须在线且路径无重叠。相对路径、文件长度、目标身份、库修订及索引清单须通过复核。目标缺失、预览过期或路径冲突时拒绝提交。成功 200，所有选中根在同一事务更新，媒体文件无移动 |
+| `POST /{libraryId}/movies/{movieId}/native-play` | 严格请求体 `{"confirm":true}`。按服务端已保存的秒数启动本机配置的外部播放器，已看完则从头开始。拒绝客户端指定路径或命令。已发出启动请求返回 204，功能关闭 409，原文件不可用 404。外部播放器不回传观看进度 |
 | `POST /{libraryId}/movies/{movieId}/relink` | 首次提交 `{path}`，传入同库已扫描的目标绝对路径，返回 `{from,to,confirmation}`。核对后再提交 `{path,confirmation}` 确认合并，成功返回相同结构。原文件仍存在、目标已编辑或已播放、身份不符、已知大小不同、预览过期均返回 409。目标无个人数据时保留原作品 ID，移除目标索引，不修改原文件 |
 | `GET /{libraryId}/movies/{movieId}/poster` | 经授权后返回 `image/jpeg` 或 `image/png`，最多 10 MiB。无授权、文件缺失或格式不符返回 404 |
 | `GET /{libraryId}/movies/{movieId}/subtitle` | 经授权后返回 `{format,text}`，格式 `vtt` 或 `srt`，UTF-8 原文最多 2 MiB。无授权或不可用返回 404 |
-| `GET /{libraryId}/movies/{movieId}/sequence` | `{items}` 为同目录的 `{id,fileName,partIndex?,season?,episode?}`，按分部或季集数字排序。季号省略时为 0。同一前缀超过 2,000 个候选、编号重复或没有同组文件时返回空列表 |
+| `GET /{libraryId}/movies/{movieId}/subtitles` | `{items}` 内每轨含 `{language,format,text}`。无语言标记时 `language` 为空。最多 8 轨，每轨 2 MiB，原文合计 8 MiB。同语言先 `vtt` 后 `srt`。单轨接口返回首个可用结果。未授权或没有可用字幕返回 404 |
+| `GET /{libraryId}/movies/{movieId}/sequence` | `{items}` 内每项为 `{id,fileName,title,positionSec,durationSec,partIndex?,season?,episode?}`，按数字排序。分片须同目录。剧集可同目录或位于同根同父目录下的 `Season 01`、`S02` 等季目录，剧名与季号须匹配。季号省略时为 0。超过 2,000 个同组文件、重复序号、孤立分片或无法识别时返回空列表 |
 | `POST /{libraryId}/movies/{movieId}/wikidata` | `{entityId,language}` 指定公开 Q 编号和 `zh-CN`、`ja` 或 `en`。手动查询并保存标题与简介，返回更新后的详情。未授权 403，同库忙或授权变化 409，外部查询失败 502 |
 | `DELETE /{libraryId}/movies/{movieId}/wikidata` | 只清除该影片关联的 Wikidata 资料，返回更新后的详情。无外部请求 |
 
