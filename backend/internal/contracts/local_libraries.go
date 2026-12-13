@@ -70,3 +70,13 @@ type LocalWikidataRequest struct {
 	EntityID string `json:"entityId"`
 	Language string `json:"language"`
 }
+
+// Roots maps each disconnected source directory to its new absolute path.
+type LocalRelocateRequest struct {
+	Roots        map[string]string `json:"roots"`
+	Confirmation string            `json:"confirmation,omitempty"`
+}
+type LocalRelocatePreview struct {
+	Total        int    `json:"total"`
+	Confirmation string `json:"confirmation"`
+}

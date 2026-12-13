@@ -20,7 +20,8 @@ func (h *Handler) registerLocalLibraries(mux *http.ServeMux) {
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"GET " + base: h.listLocalLibraries, "POST " + base: h.saveLocalLibrary,
 		"PUT " + library: h.saveLocalLibrary, "DELETE " + library: h.deleteLocalLibrary,
-		"POST " + library + "/scan": h.scanLocalLibrary, "GET " + library + "/tasks/{taskId}": h.localTask,
+		"POST " + library + "/relocate": h.relocateLocalRoots,
+		"POST " + library + "/scan":     h.scanLocalLibrary, "GET " + library + "/tasks/{taskId}": h.localTask,
 		"POST " + movie + "/wikidata":   h.localWikidata,
 		"DELETE " + movie + "/wikidata": h.localWikidata,
 		"GET " + movie + "/sequence":    h.localSequence,
@@ -222,4 +223,21 @@ func (h *Handler) localWikidata(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.localMovie(w, r)
+}
+
+func (h *Handler) relocateLocalRoots(w http.ResponseWriter, r *http.Request) {
+	var req contracts.LocalRelocateRequest
+	if err := decodeStrictJSON64K(w, r, &req); err != nil {
+		localFailure(w, storage.ErrLibraryInvalid)
+		return
+	}
+	result, err := h.localMedia.Relocate(r.Context(), r.PathValue("libraryId"), req)
+	if err != nil {
+		localFailure(w, err)
+		return
+	}
+	if req.Confirmation != "" {
+		h.localMedia.Reload()
+	}
+	writeJSON(w, 200, result)
 }
