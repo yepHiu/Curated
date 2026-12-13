@@ -28,7 +28,13 @@ func TestRelinkOfflineRoot(t *testing.T) {
 	s := New(nil, db)
 	old, err := filepath.EvalSymlinks(t.TempDir())
 	must(err)
-	newRoot, err := filepath.EvalSymlinks(t.TempDir())
+	target := t.TempDir()
+	if volume := os.Getenv("CURATED_TEST_RELINK_VOLUME"); volume != "" {
+		target, err = os.MkdirTemp(volume, "curated-relink-*")
+		must(err)
+		defer os.RemoveAll(target)
+	}
+	newRoot, err := filepath.EvalSymlinks(target)
 	must(err)
 	original := filepath.Join(old, "Trip.mp4")
 	copyPath := filepath.Join(newRoot, "Moved.mp4")
