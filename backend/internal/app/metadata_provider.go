@@ -1,4 +1,4 @@
-//go:build !no_scraper
+//go:build !no_scraper && !external_metadata
 
 package app
 
