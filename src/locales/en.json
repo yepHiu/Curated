@@ -1,5 +1,12 @@
 {
   "localLibrary": {
+    "allowWikidata": "Allow manual Wikidata lookups",
+    "onlineHint": "Manual lookups send the public ID you enter and language to Wikidata and save the title and description. Turning this off clears this library’s Wikidata fields. Scans stay offline.",
+    "lookup": "Link a Wikidata item",
+    "entity": "Wikidata ID",
+    "fetch": "Look up online and save",
+    "unlink": "Unlink item",
+    "lookupFailed": "Check the item ID, permission and connection, then retry.",
     "episodes": "Select episode",
     "episode": "Season {season}, episode {episode}",
     "retrySequence": "Reload parts or episodes",

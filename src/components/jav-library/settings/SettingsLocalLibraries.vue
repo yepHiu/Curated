@@ -17,7 +17,7 @@ const service = useLocalLibraryService()
 const libraries = ref<LocalLibrary[]>([])
 const editing = ref<string | null>(null)
 const current = ref<LocalLibrary | null>(null)
-const draft = ref<LocalLibraryInput>({ name: "", profile: "filename", roots: [""], autoScan: false, readNfo: false, readSidecars: false })
+const draft = ref<LocalLibraryInput>({ name: "", profile: "filename", roots: [""], autoScan: false, readNfo: false, readSidecars: false, allowWikidata: false })
 const busy = ref(false)
 const partial = ref(false)
 const scanning = ref("")
@@ -27,7 +27,7 @@ onBeforeUnmount(() => { disposed = true })
 
 function edit(lib?: LocalLibrary) {
   editing.value = lib?.id ?? ""
-  draft.value = { name: lib?.name ?? "", roots: lib ? [...lib.roots] : [""], profile: lib?.profile ?? "filename", autoScan: !!lib?.autoScan, readNfo: !!lib?.readNfo, readSidecars: !!lib?.readSidecars }
+  draft.value = { name: lib?.name ?? "", roots: lib ? [...lib.roots] : [""], profile: lib?.profile ?? "filename", autoScan: !!lib?.autoScan, readNfo: !!lib?.readNfo, readSidecars: !!lib?.readSidecars, allowWikidata: !!lib?.allowWikidata }
   error.value = ""
 }
 async function refresh(action?: () => Promise<unknown>) {
@@ -100,6 +100,10 @@ onMounted(() => { void refresh() })
           <p class="text-xs text-muted-foreground">{{ t('localLibrary.nfoHint') }}</p>
         </div>
         <label class="flex items-center gap-2"><Switch v-model="draft.readSidecars" />{{ t('localLibrary.readSidecars') }}</label>
+        <div class="space-y-1.5">
+          <label class="flex items-center gap-2"><Switch v-model="draft.allowWikidata" />{{ t('localLibrary.allowWikidata') }}</label>
+          <p class="text-xs text-muted-foreground">{{ t('localLibrary.onlineHint') }}</p>
+        </div>
         <label class="flex items-center gap-2"><Switch v-model="draft.autoScan" />{{ t('localLibrary.watch') }}</label>
         <div class="flex justify-end gap-2">
           <Button type="button" variant="ghost" :disabled="busy" @click="editing = null; error = ''">{{ t('localLibrary.cancel') }}</Button>
@@ -110,7 +114,7 @@ onMounted(() => { void refresh() })
       <div v-for="lib in libraries" :key="lib.id" class="flex flex-wrap items-center gap-2 rounded-2xl border border-border/50 p-4">
         <div class="min-w-0 flex-1 basis-44">
           <p class="truncate font-semibold">{{ lib.name }}</p>
-          <p class="text-xs text-muted-foreground">{{ t(`localLibrary.${lib.profile}`) }}<span v-if="lib.readNfo"> · NFO</span> · {{ t('localLibrary.count', { n: lib.total }) }}</p>
+          <p class="text-xs text-muted-foreground">{{ t(`localLibrary.${lib.profile}`) }}<span v-if="lib.readNfo"> · NFO</span><span v-if="lib.allowWikidata"> · Wikidata</span> · {{ t('localLibrary.count', { n: lib.total }) }}</p>
         </div>
         <Button variant="ghost" size="sm" :disabled="busy || editing !== null" @click="edit(lib)">{{ t('localLibrary.edit') }}</Button>
         <Button v-if="!lib.total" variant="ghost" size="sm" :disabled="busy || editing !== null" @click="refresh(() => service.remove(lib.id))">{{ t('localLibrary.deleteEmpty') }}</Button>

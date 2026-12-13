@@ -1,5 +1,12 @@
 {
   "localLibrary": {
+    "allowWikidata": "Wikidata の手動検索を許可",
+    "onlineHint": "手動検索では入力した公開 ID と言語を Wikidata に送信し、タイトルと説明を保存します。無効にするとこのライブラリの Wikidata 情報を削除します。スキャンはオフラインです。",
+    "lookup": "Wikidata 項目とリンク",
+    "entity": "Wikidata ID",
+    "fetch": "オンラインで検索して保存",
+    "unlink": "リンクを解除",
+    "lookupFailed": "ID、検索の許可、接続を確認して再試行してください。",
     "episodes": "エピソードを選択",
     "episode": "シーズン {season} 第 {episode} 話",
     "retrySequence": "分割動画またはエピソードを再読み込み",

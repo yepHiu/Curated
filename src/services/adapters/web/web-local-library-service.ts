@@ -9,6 +9,7 @@ export interface LocalLibraryInput {
   autoScan: boolean
   readNfo: boolean
   readSidecars: boolean
+  allowWikidata: boolean
 }
 export interface LocalLibrary extends LocalLibraryInput {
   id: string
@@ -22,6 +23,10 @@ export interface LocalMovie {
   year?: number
   externalId?: string
   hasNfo?: boolean
+  allowWikidata?: boolean
+  wikidataId?: string
+  wikidataTitle?: string
+  wikidataDescription?: string
   hasPoster?: boolean
   hasSubtitle?: boolean
   positionSec: number
@@ -60,6 +65,9 @@ export const localLibraryService = {
     httpClient.post<{ from: string, to: string, confirmation: string }>(`${item(movie)}/relink`, { path, confirmation }),
   movie: (libraryId: string, id: string) => httpClient.get<LocalMovie>(`${library(libraryId)}/movies/${encodeURIComponent(id)}`),
   sequence: (movie: LocalMovie, signal: AbortSignal) => httpClient.get<{ items: LocalSequenceItem[] }>(`${item(movie)}/sequence`, undefined, signal),
+  wikidata: (movie: LocalMovie, entityId: string, language: string, signal: AbortSignal) =>
+    httpClient.post<LocalMovie>(`${item(movie)}/wikidata`, { entityId, language }, signal),
+  clearWikidata: (movie: LocalMovie) => httpClient.delete<LocalMovie>(`${item(movie)}/wikidata`),
   poster: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/poster`),
   subtitle: (movie: LocalMovie, signal: AbortSignal) => httpClient.get<{ format: "srt" | "vtt", text: string }>(`${item(movie)}/subtitle`, undefined, signal),
   stream: (movie: LocalMovie) => resolveMediaUrl(`/api${item(movie)}/stream?play=${Date.now()}`),

@@ -5,6 +5,7 @@ import { Heart, Play } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useLocalLibraryService, type LocalLibrary, type LocalMovie, type LocalView } from "@/services/local-library-service"
+import LocalMovieWikidata from "./LocalMovieWikidata.vue"
 import LocalSequenceSelect from "./LocalSequenceSelect.vue"
 import LocalSubtitleTrack from "./LocalSubtitleTrack.vue"
 import LocalMovieRelink from "./LocalMovieRelink.vue"
@@ -92,6 +93,16 @@ async function changeFile(id: string) {
     busy.value = false
   }
 }
+function sourceUpdated(result: LocalMovie) {
+  const movie = playing.value
+  if (!movie || movie.id !== result.id) return
+  // Never overwrite an unsaved draft or concurrent playback updates.
+  if (title.value === movie.title) title.value = result.title
+  movie.title = result.title
+  movie.wikidataId = result.wikidataId
+  movie.wikidataTitle = result.wikidataTitle
+  movie.wikidataDescription = result.wikidataDescription
+}
 function relinked() {
   select(null)
   emit("relinked")
@@ -149,6 +160,7 @@ onBeforeUnmount(() => saveProgress(true))
       <LocalSequenceSelect :movie="playing" :disabled="busy || title !== playing.title || Number(rating) !== playing.userRating" @change="changeFile" />
       <LocalMovieRelink v-if="error === 'unavailable'" :movie="playing" @linked="relinked" />
       <p v-if="playing.hasNfo" class="break-all text-sm text-muted-foreground">{{ ['NFO', playing.year, playing.externalId].filter(Boolean).join(' · ') }}</p>
+      <LocalMovieWikidata v-if="playing.allowWikidata" :key="playing.id" :movie="playing" :disabled="busy || title !== playing.title" @updated="sourceUpdated" />
       <form class="flex flex-wrap items-end gap-2" @submit.prevent="save">
         <label class="min-w-0 flex-1 basis-44 text-sm">{{ t('localLibrary.movieTitle') }}<Input v-model="title" required /></label>
         <label class="w-24 text-sm">{{ t('localLibrary.rating') }}<Input v-model="rating" type="number" min="0" max="5" step="0.5" required /></label>

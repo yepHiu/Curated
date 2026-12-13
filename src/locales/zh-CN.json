@@ -1,5 +1,12 @@
 {
   "localLibrary": {
+    "allowWikidata": "允许手动查询 Wikidata",
+    "onlineHint": "手动查询会向 Wikidata 发送输入的公开编号和语言，保存片名和简介。关闭后清除该库的 Wikidata 资料。扫描不会联网。",
+    "lookup": "关联 Wikidata 条目",
+    "entity": "Wikidata 编号",
+    "fetch": "联网查询并保存",
+    "unlink": "移除关联",
+    "lookupFailed": "操作失败，请检查编号、联网授权和连接后重试。",
     "episodes": "选择剧集",
     "episode": "第 {season} 季 第 {episode} 集",
     "retrySequence": "重新加载分部或剧集",
