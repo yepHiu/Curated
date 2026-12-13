@@ -179,7 +179,8 @@ describe("AppSidebar", () => {
 
     const brandLink = wrapper.get("[data-sidebar-brand-link]")
     expect(brandLink.classes()).toContain("justify-center")
-    expect(brandLink.classes()).toContain("gap-0")
+    expect(brandLink.find("img").exists()).toBe(true)
+    expect(brandLink.text()).toBe("")
   })
 
   it("hides the comic entry when the comic library is disabled", async () => {

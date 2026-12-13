@@ -84,12 +84,14 @@ test("sidebar centers the visible brand and leaves room for keyboard focus", asy
   await page.evaluate(() => document.fonts.ready)
   for (const compact of [false, true]) {
     if (compact) await page.locator('[data-sidebar-toggle="desktop"]').click()
-    await expect.poll(() => brand.evaluate(link => {
-      const panel = link.closest("[data-shell-sidebar]")!.getBoundingClientRect()
-      const icon = link.querySelector("img")!.getBoundingClientRect()
-      const text = link.querySelector("span")!.getBoundingClientRect()
-      return Math.abs((icon.left + text.right - panel.left - panel.right) / 2)
-    })).toBeLessThan(1)
+    await expect(brand.locator("span")).toHaveCount(compact ? 0 : 1)
+    for (const part of await brand.locator("img, span").all()) {
+      await expect.poll(() => part.evaluate(el => {
+        const panel = el.closest("[data-shell-sidebar]")!.getBoundingClientRect()
+        const rect = el.getBoundingClientRect()
+        return Math.abs((rect.left + rect.right - panel.left - panel.right) / 2)
+      })).toBeLessThan(1)
+    }
     await brand.focus()
     await page.keyboard.press("Tab")
     await active.focus()

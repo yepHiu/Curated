@@ -238,17 +238,12 @@ const getNavigationTarget = (page: AppPage) => {
       <RouterLink
         :to="brandHomeTarget"
         data-sidebar-brand-link
-        class="font-curated inline-flex min-w-0 max-w-full items-center justify-center p-1 font-semibold tracking-wide text-primary"
-        :class="props.compact ? 'gap-0 text-base' : 'gap-2 text-lg'"
+        class="font-curated inline-flex min-w-0 max-w-full flex-col items-center justify-center gap-1.5 p-1 text-lg leading-6 font-semibold tracking-wide text-primary"
         :title="`${brandName} · ${t('nav.home')}`"
         :aria-label="`${brandName} · ${t('nav.home')}`"
       >
-        <img :src="curatedMark" class="size-7 shrink-0 object-contain" alt="" aria-hidden="true" />
-        <span
-          class="truncate transition-[opacity,max-width] duration-200 motion-reduce:transition-none"
-          :class="props.compact ? 'max-w-0 opacity-0' : 'max-w-full opacity-100'"
-          :aria-hidden="props.compact"
-        >
+        <img :src="curatedMark" class="size-7 shrink-0 scale-150 object-contain" alt="" aria-hidden="true" />
+        <span v-if="!props.compact" class="max-w-full truncate">
           {{ brandName }}
         </span>
       </RouterLink>
