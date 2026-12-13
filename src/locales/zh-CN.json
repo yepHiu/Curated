@@ -1,5 +1,12 @@
 {
   "localLibrary": {
+    "relocate": "迁移目录",
+    "moveHint": "原目录离线后填写新位置，未迁移的目录留空。仅更新索引，保留授权和观看记录。完成后请重新扫描。",
+    "moveCount": "已核对 {n} 个文件的相对路径和大小。大小相同也可能内容不同，请确认文件无误。",
+    "newRoot": "新目录的绝对路径",
+    "moveFailed": "迁移未完成。请检查旧目录已离线、新目录未被占用，且原文件路径和大小均匹配，再重新预览。",
+    "confirmMove": "确认迁移",
+    "previewMove": "预览迁移",
     "allowWikidata": "允许手动查询 Wikidata",
     "onlineHint": "手动查询会向 Wikidata 发送输入的公开编号和语言，保存片名和简介。关闭后清除该库的 Wikidata 资料。扫描不会联网。",
     "lookup": "关联 Wikidata 条目",

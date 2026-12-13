@@ -150,10 +150,32 @@ try {
   await unlink(copy)
   await rename(`${original}.offline`, original)
   await relink(original)
+  await navigate('管理资料库')
+  const familyRow = card.getByText('Family', { exact: true }).locator('../..')
+  const move = async path => {
+    await button(familyRow, '迁移目录').click()
+    await dialog.getByPlaceholder('新目录的绝对路径').fill(path)
+    await button(dialog, '预览迁移').click()
+    await expect(dialog.getByRole('status')).toContainText('1 个文件')
+    await expect(dialog).toContainText(path)
+    await button(dialog, '确认迁移').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(button(familyRow, '浏览')).toBeEnabled()
+  }
+  const previous = await realpath(root)
+  const moved = `${previous}-moved`
+  await rename(previous, moved)
+  await move(moved)
+  await button(familyRow, '浏览').click()
+  await dialog.getByRole('button', { name: /Winter trip/ }).click()
+  await expect.poll(() => video.evaluate(v => v.currentTime)).toBeGreaterThanOrEqual(6)
+  await video.evaluate(v => v.pause())
+  await page.keyboard.press('Escape')
+  await rename(moved, previous)
+  await move(previous)
   for (const name of ['Forest.CD1', 'Forest.CD2', 'Trip.S01E01', 'Trip.S02E03']) {
     await copyFile(original, join(cinema, `${name}.webm`))
   }
-  await navigate('管理资料库')
   await button(cinemaRow, '扫描').click()
   await expect(cinemaRow).toContainText('5 部影片')
   await navigate('Cinema')

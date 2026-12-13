@@ -1,5 +1,12 @@
 {
   "localLibrary": {
+    "relocate": "Relocate folders",
+    "moveHint": "Enter new paths for offline folders. Leave unchanged folders blank. Only the index changes. Permissions and playback are kept. Rescan afterwards.",
+    "moveCount": "Checked paths and sizes of {n} files. Equal sizes can hide different content. Verify the files before confirming.",
+    "newRoot": "Absolute path to new folder",
+    "moveFailed": "Check that the old folders are offline, the new folders are unused and file paths and sizes match. Preview again.",
+    "confirmMove": "Confirm relocation",
+    "previewMove": "Preview relocation",
     "allowWikidata": "Allow manual Wikidata lookups",
     "onlineHint": "Manual lookups send the public ID you enter and language to Wikidata and save the title and description. Turning this off clears this library’s Wikidata fields. Scans stay offline.",
     "lookup": "Link a Wikidata item",

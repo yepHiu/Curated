@@ -10,12 +10,14 @@ import { HttpClientError } from "@/api/http-client"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { localLibraryRevision, useLocalLibraryService, type LocalLibrary, type LocalLibraryInput } from "@/services/local-library-service"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
+import LocalRootRelocate from "./LocalRootRelocate.vue"
 import LocalLibraryBrowser from "./LocalLibraryBrowser.vue"
 
 const { t } = useI18n()
 const service = useLocalLibraryService()
 const libraries = ref<LocalLibrary[]>([])
 const editing = ref<string | null>(null)
+const moving = ref<LocalLibrary | null>(null)
 const current = ref<LocalLibrary | null>(null)
 const draft = ref<LocalLibraryInput>({ name: "", profile: "filename", roots: [""], autoScan: false, readNfo: false, readSidecars: false, allowWikidata: false })
 const busy = ref(false)
@@ -117,11 +119,13 @@ onMounted(() => { void refresh() })
           <p class="text-xs text-muted-foreground">{{ t(`localLibrary.${lib.profile}`) }}<span v-if="lib.readNfo"> · NFO</span><span v-if="lib.allowWikidata"> · Wikidata</span> · {{ t('localLibrary.count', { n: lib.total }) }}</p>
         </div>
         <Button variant="ghost" size="sm" :disabled="busy || editing !== null" @click="edit(lib)">{{ t('localLibrary.edit') }}</Button>
+        <Button v-if="lib.total" variant="ghost" size="sm" :disabled="busy || editing !== null" @click="moving = lib">{{ t('localLibrary.relocate') }}</Button>
         <Button v-if="!lib.total" variant="ghost" size="sm" :disabled="busy || editing !== null" @click="refresh(() => service.remove(lib.id))">{{ t('localLibrary.deleteEmpty') }}</Button>
         <Button variant="outline" size="sm" :disabled="busy || editing !== null" @click="scan(lib.id)">{{ t(scanning === lib.id ? 'localLibrary.scanning' : 'localLibrary.scan') }}</Button>
         <Button size="sm" :disabled="busy || editing !== null" @click="current = lib">{{ t('localLibrary.open') }}</Button>
       </div>
     </CardContent>
+    <LocalRootRelocate v-if="moving" :library="moving" @close="moving = null" @moved="moving = null; localLibraryRevision++; refresh()" />
     <Dialog v-if="current" :open="true" @update:open="open => { if (!open) current = null }">
       <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>

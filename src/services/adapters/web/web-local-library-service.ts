@@ -61,6 +61,8 @@ export const localLibraryService = {
   ),
   edit: (movie: LocalMovie, changes: Partial<Pick<LocalMovie, "title" | "isFavorite" | "userRating" | "positionSec" | "durationSec">>) =>
     httpClient.patch<LocalMovie>(item(movie), changes),
+  relocate: (id: string, roots: Record<string, string>, confirmation?: string) =>
+    httpClient.post<{ total: number, confirmation: string }>(`${library(id)}/relocate`, { roots, confirmation }),
   relink: (movie: LocalMovie, path: string, confirmation?: string) =>
     httpClient.post<{ from: string, to: string, confirmation: string }>(`${item(movie)}/relink`, { path, confirmation }),
   movie: (libraryId: string, id: string) => httpClient.get<LocalMovie>(`${library(libraryId)}/movies/${encodeURIComponent(id)}`),
