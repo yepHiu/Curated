@@ -7,9 +7,11 @@ alwaysApply: true
 
 ## 2026-12-13 多资料库（分支，未合并）
 
-Server 持锁启动时在有待执行迁移的历史库旁保留 SQLite 快照，在快照中预演并回滚，再用单一事务执行正式迁移、回填和外键检查。0074 建立兼容影片库 `legacy-movies` 与目录、作品归属表，旧写入由触发器补充归属。影片列表、详情、目录和扫描任务提供可选 `libraryId`，Web 保留该字段。0075 在同库新增 local_movie_libraries、local_movie_roots 和 local_movies 作为独立索引。仅本机直连可通过 `/api/local-libraries` 管理、扫描、监听、搜索、收藏评分和续播。Web API 设置页与侧栏共享当前窗口的库列表，Mock 和远程连接不进入。旧任务、上传、AI 与 MCP 继续使用兼容库。新库无联网或媒体写回，按库和路径判重。
+Server 持锁启动时在有待执行迁移的历史库旁保留 SQLite 快照，在快照中预演并回滚，再用单一事务执行正式迁移、回填和外键检查。0074 建立兼容影片库 `legacy-movies` 与目录、作品归属表，旧写入由触发器补充归属。影片列表、详情、目录和扫描任务提供可选 `libraryId`，Web 保留该字段。0075 在同库新增 local_movie_libraries、local_movie_roots 和 local_movies 作为独立索引。仅本机直连可通过 `/api/local-libraries` 管理、扫描、监听、搜索、收藏评分和续播。Web API 设置页与侧栏共享当前窗口的库列表，Mock 和远程连接不进入。旧任务、上传、AI 与 MCP 继续使用兼容库。新库扫描与监听离线，不写回媒体。缺失根目录保留索引，在线根仍可扫描。
 
-0076 记录同库文件身份，唯一匹配时保留 UUID 和偏好。0077 按库授权同名 NFO，`readNfo` 默认关闭，撤销清除派生字段。`GET /api/local-libraries/movies` 汇总本机库，`GET /api/local-libraries/{libraryId}/movies` 限定单库。支持 `q` 搜片名或外部编号、`view=all|favorites|continue`。`no_scraper` 为开发构建，排除 Metatube SDK 与专用适配器。默认构建不变。
+0076 记录同库文件身份，唯一匹配时保留 UUID 和偏好。0077 按库授权同名 NFO，`readNfo` 默认关闭，撤销清除派生字段。`GET /api/local-libraries/movies` 汇总本机库，`GET /api/local-libraries/{libraryId}/movies` 限定单库。支持 `q` 搜片名或外部编号、`view=all|favorites|continue`。单片 `POST .../relink` 预览再确认，限同库已扫描且无用户数据的目标。`GET .../sequence` 提供同目录分片与季集导航。
+
+0078 `readSidecars` 授权同名海报字幕，按作品 GET `poster`、`subtitle`。0079 `allowWikidata` 仅授权显式 POST `wikidata` 发送手输 Q 编号和语言，DELETE 解除单片关联。默认均关闭，完整 PUT 省略授权会撤销并删除派生资料。`no_scraper` 开发构建排除 Metatube SDK 与专用适配器，`GET /api/settings` 的 `specialistMetadataUnavailable` 提示 Web 隐藏相关操作。仍有独立的手动 Wikidata 授权。默认构建保留专用功能。
 
 升级快照另存配置及身份文件，追加式建库前后用业务表摘要核对，恢复预检拦截原地降级。无新增配置字段。REQ-0068 P0、REQ-0069 见 `docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md`。老用户无损升级未完成全量验收，不可合入 master。
 

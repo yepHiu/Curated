@@ -51,7 +51,7 @@ Open the address printed in the terminal, usually `http://localhost:5173`. To pr
 
 ## Documentation and license
 
-[Handbook](docs/guide.md) · [Database upgrades](docs/guide.md#library-upgrade) · [Local libraries and NFO files (development)](docs/guide.md#local-movie-libraries) · [Library refresh](docs/guide.md#library-refresh-and-daily-recommendations) · [HTTP API](API.md) · [Desktop development and hot reload](docs/guide.md#desktop-test-runs-with-prebuilt-pages) · [Build and test guide](docs/ops/2026-04-08-agent-build-and-test.md)
+[Handbook](docs/guide.md) · [Database upgrades](docs/guide.md#library-upgrade) · [Local playback, relinking and metadata (development)](docs/guide.md#local-movie-libraries) · [Library refresh](docs/guide.md#library-refresh-and-daily-recommendations) · [HTTP API](API.md) · [Desktop development and hot reload](docs/guide.md#desktop-test-runs-with-prebuilt-pages) · [Build and test guide](docs/ops/2026-04-08-agent-build-and-test.md)
 
 Copyright © 2026 yepHiu and Curated contributors. Curated is licensed under [GPL-3.0-only](LICENSE). Third-party components retain their respective licenses.
 

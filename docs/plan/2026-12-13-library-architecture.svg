@@ -21,7 +21,7 @@
  <text x="219" y="226" class="left a bold">/api/library</text><text x="219" y="248" class="left label">保持原访问策略</text>
  <path class="line" d="M736 158V188m-6 -9 6 9 6 -9 M560 257V292m-6 -9 6 9 6 -9 M920 257V292m-6 -9 6 9 6 -9"/>
  <rect x="400" y="190" width="680" height="67" rx="9" class="live"/>
- <text x="740" y="217" class="bold a">本机直连 · /api/local-libraries</text><text x="740" y="242" class="label">库 ID 校验 · 根目录互斥 · 规则与监听独立配置</text>
+ <text x="740" y="217" class="bold a">本机直连 · /api/local-libraries</text><text x="740" y="242" class="label">库 ID 校验 · 根目录互斥 · 按库授权 NFO、海报字幕与手动 Wikidata</text>
  <rect x="40" y="294" width="320" height="143" rx="10" class="live"/>
  <use href="#folder" x="66" y="320" color="var(--a)"/>
  <text x="123" y="342" class="h left a">原有影片库</text><text x="200" y="383">保留原编号与分片关系</text><text x="200" y="412" class="label">所有旧目录 → legacy-movies</text>
@@ -35,12 +35,12 @@
  <path class="line" d="M200 437V579m-6 -9 6 9 6 -9"/>
  <text x="185" y="502" class="label" style="text-anchor:end">现有策略</text>
  <rect x="400" y="473" width="680" height="71" rx="9" class="live"/>
- <text x="740" y="502" class="bold a">按库索引 · 单库与本机聚合浏览</text><text x="740" y="528" class="label">扫描或监听 → 同库唯一文件重绑 → 搜索、收藏、评分与续播</text>
+ <text x="740" y="502" class="bold a">按库索引 · 单库与本机聚合浏览</text><text x="740" y="528" class="label">离线扫描 · 自动与人工重绑 · 本地海报字幕 · 分片与季集续播</text>
  <rect x="40" y="581" width="1040" height="82" rx="10" class="box"/>
  <use href="#disk" x="72" y="604"/>
- <text x="135" y="615" class="left bold a">SQLite · 0074–0077</text><text class="left label" x="135" y="641">同库备份 · 分表隔离</text>
+ <text x="135" y="615" class="left bold a">SQLite · 0074–0079</text><text class="left label" x="135" y="641">同库备份 · 分表隔离</text>
  <text x="539" y="615" class="bold">兼容库 · 原有数据表</text><text class="label" x="539" y="641">沿用作品、分片 ID 与逐片进度</text>
- <text x="895" y="615" class="bold">本地库 · 独立索引</text><text class="label" x="895" y="641">作品 UUID · 文件身份 · NFO 授权</text>
+ <text x="895" y="615" class="bold">本地库 · 独立索引</text><text class="label" x="895" y="641">作品 UUID · 文件身份 · 来源授权</text>
  <path d="M40 696H1080" stroke="var(--rule)"/>
  <text x="40" y="735" class="left bold a">P0 · 数据库升级路径</text><text x="1080" y="735" style="text-anchor:end" class="label">若预演失败则不执行正式迁移，若事务失败则回滚整批变更</text>
  <g class="line"><path d="M180 780H248m-9 -6 9 6 -9 6 M397 780H465m-9 -6 9 6 -9 6 M617 780H685m-9 -6 9 6 -9 6 M837 780H905m-9 -6 9 6 -9 6"/></g>

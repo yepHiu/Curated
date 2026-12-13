@@ -311,7 +311,7 @@ Before local Mac packaging, create/activate a Python virtual environment and ins
 
 ## 单服务多库升级回归（开发分支）
 
-从仓库根目录运行。使用已安装锁定依赖的 Node 24、pnpm 11、Go、Python 3、Chromium 和支持 libvpx 的 FFmpeg。全程使用自动清理的临时合成库。用 `release-20261202` 的固定提交构建旧程序，当前工作区构建新版。`--browser` 验证双库侧栏、聚合过滤、NFO 搜索与撤销、播放、重启后监听改名及多库恢复。CI 的 `runtime-e2e` 对默认构建和 `no_scraper` 开发构建分别执行。后者排除专用适配器，仍包含其他联网能力。Web 素材检查核对独立文件摘要及声明，权属和再分发许可需另审。
+从仓库根目录运行。使用已安装锁定依赖的 Node 24、pnpm 11、Go、Python 3、Chromium 和支持 libvpx 的 FFmpeg。全程使用自动清理的临时合成库。用 `release-20261202` 的固定提交构建旧程序，当前工作区构建新版。`--browser` 验证双库侧栏、聚合过滤、NFO 与海报字幕授权和撤销、双向人工重绑、分片续播、跨季选集、构建能力提示、重启后监听改名及多库恢复。CI 的 `runtime-e2e` 对默认构建和 `no_scraper` 开发构建分别执行。后者排除专用适配器，仍包含其他联网能力。Web 素材检查核对独立文件摘要及声明，权属和再分发许可需另审。
 
 ```bash
 export CI=true
@@ -325,10 +325,14 @@ go -C backend list -tags no_scraper -deps ./cmd/curated > "$fixture/deps.txt"
 if grep -E '^(github.com/metatube-community/|curated-backend/internal/scraper/(metatube|fc2)(/|$))' "$fixture/deps.txt"; then exit 1; fi
 pnpm exec playwright install chromium
 VITE_USE_WEB_API=true pnpm build
-python3 scripts/build/check-library-assets.py
+python3 scripts/build/check-library-assets.py --report "$fixture/web-asset-inventory.json"
 python3 scripts/build/check-library-upgrade.py "$fixture/old" "$fixture/current" --browser
 python3 scripts/build/check-library-upgrade.py "$fixture/old" "$fixture/no-scraper" --browser
 ```
+
+默认用例只检查 Wikidata 授权、表单与关闭状态。需要实测外部来源时，在上述默认版浏览器命令前加 `CURATED_TEST_WIKIDATA=1`。会向 Wikidata 请求公开条目 `Q25188` 并在临时库验证 NFO 优先级、移除关联与再次授权。网络异常不应混入离线回归。`no_scraper` 仍可独立授权此来源。CI 单独保存 `web-asset-inventory.json`，列出源文件、构建路径、摘要和许可声明。直接内嵌的媒体 data URI 需要复核。
+
+跨卷测试在 `backend/` 运行 `CURATED_TEST_RELINK_VOLUME=/Volumes/Test go test -race ./internal/localmedia -run '^TestRelinkOfflineRoot$' -count=2`，将 `/Volumes/Test` 换成已挂载测试卷。确认系统临时目录与测试卷设备号不同。测试在目标卷创建并清理临时子目录，原目录通过改名模拟断开。未设置变量时两端均使用系统临时目录。
 
 macOS arm64 可继续执行以下客户端用例。脚本校验官方旧版 ZIP 摘要。新版采用仓库编译的 Electron 客户端。两个客户端共用本次测试生成的临时 profile。不要传入用户自己的数据目录。`--desktop` 包含 `--browser`。这里验证开发构建，正式签名、安装和原生播放器仍按发布流程验收。
 

@@ -1781,6 +1781,7 @@ Body：
 | `curatedFrameExportFormat` | `jpg`、`webp`、`png` |
 | `metadataMovieProvider` | 单一影片元数据 provider |
 | `metadataMovieProviders` | 当前可用 provider 列表 |
+| `specialistMetadataUnavailable` | 可选。`true` 表示构建未包含兼容库专用来源。PATCH 修改专用 provider、来源链、策略、模式或自动演员抓取时整次请求返回 501。目录监听独立可用。字段缺失沿用旧行为 |
 | `metadataMovieProviderChain` | 链式 provider 顺序 |
 | `metadataMovieScrapeMode` | `auto`、`specified`、`chain` |
 | `metadataMovieStrategy` | `auto-global`、`auto-cn-friendly`、`custom-chain`、`specified` |
@@ -1851,20 +1852,26 @@ Body 示例：
 
 #### 本机影片库（开发分支）
 
-所有路径共用前缀 `/api/local-libraries`，经过已有身份验证和直接本机连接检查。远程和转发请求返回 `403 SERVER_SETTINGS_READ_ONLY`。跨库作品与任务返回 404。参数无效返回 400，目录重叠、重名、并发冲突、尝试移除已索引目录或删除非空库返回 409。服务不提供新库的远程分享、文件写入或联网识别入口。
+所有路径共用前缀 `/api/local-libraries`，经过已有身份验证和直接本机连接检查。远程和转发请求返回 `403 SERVER_SETTINGS_READ_ONLY`。跨库作品与任务返回 404。参数无效返回 400，目录重叠、重名、并发冲突、尝试移除已索引目录或删除非空库返回 409。新库禁止远程分享及原文件写入。扫描与监听均离线，只有明确授权的手动 Wikidata 请求访问网络。
 
 | 方法与相对路径 | 约定 |
 | --- | --- |
-| `GET` 根路径 | `{items}`，每库含 `id,name,roots,profile,autoScan,readNfo,revision,total`。只返回本地库 |
-| `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,roots,profile,autoScan,readNfo}`。`roots` 为 1–64 个可用绝对目录，`profile` 为 `filename` 或 `title-year`。`autoScan` 控制目录监听，`readNfo` 授权扫描读取同名 NFO。两者默认 false，PUT 省略 `readNfo` 会撤销已有授权。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
+| `GET` 根路径 | `{items}`，每库含 `id,name,roots,profile,autoScan,readNfo,readSidecars,allowWikidata,revision,total`。只返回本地库 |
+| `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,roots,profile,autoScan,readNfo,readSidecars,allowWikidata}`。`roots` 为 1–64 个绝对目录，新增目录必须在线，`profile` 为 `filename` 或 `title-year`。`autoScan` 控制目录监听，`readNfo` 授权同名 NFO，`readSidecars` 授权同名海报与字幕，`allowWikidata` 授权手动查询。四项默认 false，PUT 省略授权字段会撤销相应授权。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
 | `DELETE /{libraryId}` | 仅删除空库，成功 204，无媒体文件操作 |
-| `POST /{libraryId}/scan` | 202 和 `TaskDTO`，类型 `scan.local`。同库运行中返回同一个任务。`metadata.libraryId` 标记归属 |
+| `POST /{libraryId}/scan` | 202 和 `TaskDTO`，类型 `scan.local`。同库运行中返回同一个任务。`metadata.libraryId` 标记归属。部分根目录不存在时保留其索引，提交其余扫描结果并报告 `partial_failed`。全部不存在时失败 |
 | `GET /{libraryId}/tasks/{taskId}` | 仅本次运行的独立任务。完成前轮询，重启后可重扫 |
-| `GET /movies`、`GET /{libraryId}/movies` | 分别查询全部本机库或指定库，不含兼容库。未知库 404。`q` 匹配片名或外部编号子串。`view` 可选 `all`（默认）、`favorites`、`continue`（`0 < positionSec < durationSec`），其余值返回 400。`limit` 为 1–200，默认 50，`offset` 默认 0。返回 `{items,total}`，按片名、年份、库 ID、作品 ID 排序 |
-| `GET`、`PATCH /{libraryId}/movies/{movieId}` | 详情包含 `id,libraryId,title,year?,externalId?,hasNfo?,isFavorite,userRating,positionSec,durationSec`。可提交片名、收藏、0–5 评分及非负秒数。空片名还原自动识别标题 |
+| `GET /movies`、`GET /{libraryId}/movies` | 分别查询全部本机库或指定库，不含兼容库。未知库 404。`q` 匹配片名、外部编号或 Wikidata 标题及 Q 编号子串。`view` 可选 `all`（默认）、`favorites`、`continue`（`0 < positionSec < durationSec`），其余值返回 400。`limit` 为 1–200，默认 50，`offset` 默认 0。返回 `{items,total}`，按片名、年份、库 ID、作品 ID 排序 |
+| `GET`、`PATCH /{libraryId}/movies/{movieId}` | 详情包含 `id,libraryId,title,year?,externalId?,hasNfo?,hasPoster?,hasSubtitle?,allowWikidata?,wikidataId?,wikidataTitle?,wikidataDescription?,isFavorite,userRating,positionSec,durationSec`。可提交片名、收藏、0–5 评分及非负秒数。空片名还原自动识别标题 |
 | `GET /{libraryId}/movies/{movieId}/stream` | 按归属和根目录读取原文件，支持 HTTP Range。无转码。离线、越界或不可用返回 404 |
+| `POST /{libraryId}/movies/{movieId}/relink` | 首次提交 `{path}`，传入同库已扫描的目标绝对路径，返回 `{from,to,confirmation}`。核对后再提交 `{path,confirmation}` 确认合并，成功返回相同结构。原文件仍存在、目标已编辑或已播放、身份不符、已知大小不同、预览过期均返回 409。目标无个人数据时保留原作品 ID，移除目标索引，不修改原文件 |
+| `GET /{libraryId}/movies/{movieId}/poster` | 经授权后返回 `image/jpeg` 或 `image/png`，最多 10 MiB。无授权、文件缺失或格式不符返回 404 |
+| `GET /{libraryId}/movies/{movieId}/subtitle` | 经授权后返回 `{format,text}`，格式 `vtt` 或 `srt`，UTF-8 原文最多 2 MiB。无授权或不可用返回 404 |
+| `GET /{libraryId}/movies/{movieId}/sequence` | `{items}` 为同目录的 `{id,fileName,partIndex?,season?,episode?}`，按分部或季集数字排序。季号省略时为 0。同一前缀超过 2,000 个候选、编号重复或没有同组文件时返回空列表 |
+| `POST /{libraryId}/movies/{movieId}/wikidata` | `{entityId,language}` 指定公开 Q 编号和 `zh-CN`、`ja` 或 `en`。手动查询并保存标题与简介，返回更新后的详情。未授权 403，同库忙或授权变化 409，外部查询失败 502 |
+| `DELETE /{libraryId}/movies/{movieId}/wikidata` | 只清除该影片关联的 Wikidata 资料，返回更新后的详情。无外部请求 |
 
-开启 `readNfo` 后扫描读取[同名 NFO](docs/guide.md#local-movie-libraries)，`externalId` 形如 `imdb:tt0123`。手改标题优先。撤销会在保存事务中移除该库的 NFO 派生字段，保留手改标题与观看记录。撤销时根目录集合不变则允许设备离线。列表和详情都携带 `libraryId`，详情、修改、播放仍须使用该库的路径。
+开启 `readNfo` 后扫描读取[同名 NFO](docs/guide.md#local-movie-libraries)，`externalId` 形如 `imdb:tt0123`。片名依次采用手改标题、NFO、Wikidata 和文件名。撤销来源会在保存事务中移除相应的派生字段，保留手改标题与观看记录。撤销时根目录集合不变则允许设备离线。列表和详情都携带 `libraryId`，详情、修改、播放仍须使用该库的路径。
 
 #### `POST /api/library/paths`
 
@@ -3314,6 +3321,7 @@ interface SettingsDTO {
   lanAccessUrls: string[]
   curatedFrameExportFormat: "jpg" | "webp" | "png"
   metadataMovieProvider: string
+  specialistMetadataUnavailable?: boolean
   metadataMovieProviders: string[]
   metadataMovieProviderChain: string[]
   metadataMovieScrapeMode?: "auto" | "specified" | "chain"
