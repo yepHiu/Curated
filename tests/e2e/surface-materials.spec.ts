@@ -1,0 +1,42 @@
+import { expect, test } from "@playwright/test"
+
+const MOCK_BASE_URL = "http://127.0.0.1:4173"
+
+test("home scrolls beneath fixed search controls without decorative highlights", async ({ page }) => {
+  await page.goto(`${MOCK_BASE_URL}/#/`, { waitUntil: "domcontentloaded" })
+  const search = page.locator('[data-shell-header] [role="combobox"]')
+  const hero = page.locator("[data-home-hero-stage]")
+  const region = page.locator("[data-home-scroll-region]")
+  await expect(hero).toBeVisible()
+  await expect(page.locator("[data-slot=card]").first()).toHaveCSS("backdrop-filter", "none")
+  await expect(page.locator("body")).toHaveCSS("background-image", "none")
+  const initial = await search.boundingBox()
+  expect(initial).not.toBeNull()
+  await region.evaluate(el => { el.scrollTop = 200 })
+  await expect.poll(() => hero.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(0)
+  await search.hover()
+  await expect(search).toHaveCSS("background-image", "none")
+  await expect(search).toHaveCSS("backdrop-filter", /^blur\([\d.]+px\)$/)
+  expect(await search.boundingBox()).toEqual(initial)
+  await search.fill("mkb")
+  const results = page.locator("#library-search-suggest-list")
+  await expect(results).toBeVisible()
+  await expect(results).toHaveCSS("background-image", "none")
+  await page.keyboard.press("Escape")
+  await expect(results).toBeHidden()
+})
+
+test("a floating dialog uses an opaque surface with increased contrast", async ({ page }) => {
+  await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
+  await page.locator("[data-import-trigger]").click()
+  const dialog = page.locator('[data-slot="dialog-content"]')
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveCSS("background-image", "none")
+  await expect(dialog).toHaveCSS("backdrop-filter", /^blur\([\d.]+px\)$/)
+  await page.emulateMedia({ contrast: "more" })
+  await expect(dialog).toHaveCSS("backdrop-filter", "none")
+  await expect(dialog).toHaveCSS("background-color", /^rgb\(/)
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await expect(page.locator("[data-import-trigger]")).toBeFocused()
+})

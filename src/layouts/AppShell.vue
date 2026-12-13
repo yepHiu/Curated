@@ -1110,6 +1110,33 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 </template>
 
 <style>
+/* On desktop the same initial inset scrolls away beneath the controls. */
+@media (min-width: 1024px) {
+  [data-shell-workspace]:has([data-home-scroll-region]):not(:has([data-agent-window], .home-library-drawer-leave-active)) {
+    [data-shell-header] {
+      position: relative;
+      z-index: 30;
+      border-bottom: 0;
+      padding-bottom: 1px;
+      background-image: linear-gradient(to bottom, color-mix(in srgb, var(--background) 64%, transparent), transparent);
+    }
+
+    [data-shell-header] .glass-control {
+      -webkit-backdrop-filter: var(--glass-blur);
+      backdrop-filter: var(--glass-blur);
+    }
+
+    [data-agent-workspace] {
+      margin-top: calc(-1 * var(--app-header-min-height));
+    }
+
+    [data-home-scroll-region] {
+      padding-top: var(--app-header-min-height);
+      scroll-padding-top: var(--app-header-min-height);
+    }
+  }
+}
+
 .home-library-drawer-enter-active,
 .home-library-drawer-leave-active {
   position: absolute;
