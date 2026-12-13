@@ -803,12 +803,12 @@ defineExpose({
     class="relative isolate flex h-full min-h-0 w-full flex-col gap-6"
   >
     <Button v-if="rowsLoadError && isLibraryEmpty" variant="outline" class="mx-auto" @click="reloadFromDb">{{ t('curated.retryLoad') }}</Button>
-    <CuratedFrameEmptyState
+    <div
       v-if="isLibraryEmpty && !rowsLoadError"
-      class="mx-auto w-full max-w-[120rem] px-3 sm:px-6"
-      variant="library"
-      :show-clear-filter="false"
-    />
+      class="mx-auto w-full max-w-[120rem] px-3 pt-4 sm:px-6 sm:pt-6"
+    >
+      <CuratedFrameEmptyState variant="library" :show-clear-filter="false" />
+    </div>
 
     <Tabs
       v-else-if="!isLibraryEmpty"
