@@ -183,6 +183,19 @@ jobs:
           fi
           go test -tags no_scraper ./internal/app -run 'TestNoScraperBuild|TestIntegration_RunScan'
 
+      - name: Verify the external metadata host and reversible installation
+        shell: bash
+        run: |
+          go list -tags external_metadata -deps ./cmd/curated > "$RUNNER_TEMP/external-deps.txt"
+          if grep -E '^(github.com/metatube-community/|curated-backend/internal/scraper/(metatube|fc2)(/|$))' "$RUNNER_TEMP/external-deps.txt"; then
+            echo "::error::The external metadata host links specialist adapters"
+            exit 1
+          fi
+          go build -tags external_metadata -o "$RUNNER_TEMP/external-server" ./cmd/curated
+          go build -o "$RUNNER_TEMP/curated-metadata" ./cmd/curated-metadata
+          go build -ldflags='-s -w' -o "$RUNNER_TEMP/curated-metadata-next" ./cmd/curated-metadata
+          python3 ../scripts/build/metadata-extension.py check "$RUNNER_TEMP/curated-metadata" "$RUNNER_TEMP/external-server" --upgrade "$RUNNER_TEMP/curated-metadata-next"
+
   runtime-e2e:
     name: Runtime browser e2e
     runs-on: ubuntu-latest
