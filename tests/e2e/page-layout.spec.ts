@@ -73,3 +73,30 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
     }
   }
 })
+
+test("sidebar centers the visible brand and leaves room for keyboard focus", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
+  const sidebar = page.locator("[data-shell-sidebar]")
+  const brand = sidebar.locator("[data-sidebar-brand-link]")
+  const active = sidebar.locator("[data-sidebar-nav-link].glass-selected")
+  await expect(active).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const compact of [false, true]) {
+    if (compact) await page.locator('[data-sidebar-toggle="desktop"]').click()
+    await expect.poll(() => brand.evaluate(link => {
+      const panel = link.closest("[data-shell-sidebar]")!.getBoundingClientRect()
+      const icon = link.querySelector("img")!.getBoundingClientRect()
+      const text = link.querySelector("span")!.getBoundingClientRect()
+      return Math.abs((icon.left + text.right - panel.left - panel.right) / 2)
+    })).toBeLessThan(1)
+    await brand.focus()
+    await page.keyboard.press("Tab")
+    await active.focus()
+    await expect(active).toHaveCSS("box-shadow", /2px/)
+    const scroll = (await sidebar.locator(".app-sidebar-scroll").boundingBox())!
+    const link = (await active.boundingBox())!
+    expect(link.x - scroll.x).toBeGreaterThanOrEqual(2)
+    expect(scroll.x + scroll.width - link.x - link.width).toBeGreaterThanOrEqual(2)
+  }
+})

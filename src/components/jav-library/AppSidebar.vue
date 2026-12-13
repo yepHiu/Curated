@@ -234,41 +234,29 @@ const getNavigationTarget = (page: AppPage) => {
     class="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden text-sidebar-foreground motion-reduce:transition-none"
     :class="props.compact ? 'px-1 pb-3' : 'px-3 pb-3'"
   >
-    <div
-      data-sidebar-header
-      class="flex min-h-[calc(var(--app-header-min-height)-1rem)] shrink-0 items-center"
-      :class="props.compact ? 'justify-center' : 'justify-between gap-2 px-2'"
-    >
-      <div
-        class="flex min-w-0 items-center"
-        :class="props.compact ? 'w-full justify-center' : 'w-full min-w-0 justify-start gap-2'"
+    <div data-sidebar-header class="flex shrink-0 items-center justify-center py-5">
+      <RouterLink
+        :to="brandHomeTarget"
+        data-sidebar-brand-link
+        class="font-curated inline-flex min-w-0 max-w-full items-center justify-center p-1 font-semibold tracking-wide text-primary"
+        :class="props.compact ? 'gap-0 text-base' : 'gap-2 text-lg'"
+        :title="`${brandName} · ${t('nav.home')}`"
+        :aria-label="`${brandName} · ${t('nav.home')}`"
       >
-        <RouterLink
-          :to="brandHomeTarget"
-          data-sidebar-brand-link
-          class="font-curated inline-flex items-center px-1 py-1 font-semibold tracking-wide text-primary"
-          :class="
-            props.compact
-              ? 'w-full max-w-full justify-center gap-0 text-base'
-              : 'min-w-0 w-fit max-w-full flex-1 gap-2 text-lg'
-          "
-          :title="`${brandName} · ${t('nav.home')}`"
-          :aria-label="`${brandName} · ${t('nav.home')}`"
+        <img :src="curatedMark" class="size-7 shrink-0 object-contain" alt="" aria-hidden="true" />
+        <span
+          class="truncate transition-[opacity,max-width] duration-200 motion-reduce:transition-none"
+          :class="props.compact ? 'max-w-0 opacity-0' : 'max-w-full opacity-100'"
+          :aria-hidden="props.compact"
         >
-          <img :src="curatedMark" class="size-7 shrink-0 object-contain" alt="" aria-hidden="true" />
-          <span
-            class="truncate transition-[opacity,max-width] duration-200 motion-reduce:transition-none"
-            :class="props.compact ? 'max-w-0 opacity-0' : 'max-w-full opacity-100'"
-            :aria-hidden="props.compact"
-          >
-            {{ brandName }}
-          </span>
-        </RouterLink>
-      </div>
+          {{ brandName }}
+        </span>
+      </RouterLink>
     </div>
 
-    <div class="app-sidebar-scroll min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-      <div class="flex flex-col pt-1.5" :class="props.compact ? 'gap-3 pb-1' : 'gap-5'">
+    <!-- Give the focus ring room inside the scrollport without moving the links. -->
+    <div class="app-sidebar-scroll -mx-1 min-h-0 min-w-0 flex-1 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain px-1">
+      <div class="flex flex-col pt-1.5 pb-1" :class="props.compact ? 'gap-3' : 'gap-5'">
         <template v-for="section in sidebarSections" :key="section.key">
           <section
             class="flex flex-col gap-2"
