@@ -7,10 +7,11 @@ import { ArrowRight, CornerDownLeft, Film, Layers, Search, Tag, UserRound, X } f
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { armHomeDetailReturnRestore } from "@/composables/use-home-scroll-preserve"
 import { useLibraryService } from "@/services/library-service"
 import { buildLibrarySearchIndex, searchLibraryIndex } from "@/lib/library-search-suggestions"
 import { getLibrarySearchQuery, resolveLibraryMode } from "@/lib/library-query"
-import { moviesInBrowseCategory } from "@/lib/movie-category"
+import { isFC2MovieCode, moviesInBrowseCategory } from "@/lib/movie-category"
 import { seriesFromSearch } from "@/lib/movie-search"
 import { buildDetailRouteFromBrowse } from "@/lib/navigation-intent"
 
@@ -59,9 +60,10 @@ onKeyStroke(["k", "K"], event => {
 function choose(position: number) {
   const item = results.value[position]
   if (!needle.value) return
-  const name = home.value ? item?.category ?? "library" : mode.value
+  const name = home.value ? item?.category ?? (isFC2MovieCode(needle.value) ? "fc2" : "library") : mode.value
   open.value = false
   if (item?.kind === "movie") {
+    if (home.value) armHomeDetailReturnRestore()
     void router.push(home.value
       ? { name: "detail", params: { id: item.movieId }, query: { back: "home", browse: name } }
       : buildDetailRouteFromBrowse(item.movieId, route.query, name))
@@ -70,7 +72,8 @@ function choose(position: number) {
   const query = !item ? { q: needle.value }
     : item.kind === "series" ? { q: `series:${item.label}` }
     : { [item.kind]: item.label }
-  void router.push({ name, query })
+  const { sort, tab } = route.query
+  void router.push({ name, query: { sort, tab, ...query } })
 }
 
 function handleKey(event: KeyboardEvent) {
