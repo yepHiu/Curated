@@ -905,6 +905,7 @@
     "savedViewUpdated": "ビューの条件を更新しました",
     "savedViewDeleted": "ビューを削除しました",
     "savedViewOperationFailed": "保存済みビューの操作に失敗しました",
+    "savedViewSummarySeries": "{value} シリーズ",
     "savedViewSummarySearch": "検索：{value}",
     "savedViewSummaryActor": "出演者：{value}",
     "savedViewSummaryTag": "タグ：{value}",

@@ -70,6 +70,18 @@ describe("listPlayerPlaylistMovies", () => {
     movie("c", { actors: ["Mina"], addedAt: "2026-08-01T00:00:00Z", isFavorite: true }),
   ]
 
+  it("limits a series queue to matching codes even when titles overlap", () => {
+    const queue = listPlayerPlaylistMovies({
+      source: "browse",
+      movies: [movie("1", { code: "SONE-123" }), movie("2", { code: "sone456" }),
+        movie("3", { code: "SONEX-123", title: "SONE" })],
+      trashedMovies: [],
+      query: { browse: "library", q: "series:SONE" },
+      hasPlayedMovie: () => false,
+    })
+    expect(queue.map(item => item.id)).toEqual(["2", "1"])
+  })
+
   it("builds the actor page queue in cache order", () => {
     expect(
       listPlayerPlaylistMovies({

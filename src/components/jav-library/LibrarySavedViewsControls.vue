@@ -62,7 +62,7 @@ import {
   aggregateUserTagCounts,
   withCurrentNamedCounts,
 } from "@/lib/library-stats"
-import { summarizeSavedViewFilters } from "@/lib/saved-view-summary"
+import { summarizeMovieQuery, summarizeSavedViewFilters } from "@/lib/saved-view-summary"
 import {
   buildSavedViewFiltersV1,
   buildSavedViewRouteTarget,
@@ -251,6 +251,7 @@ async function updateAdvancedFilters(
       | "actor"
       | "studio"
       | "sort"
+      | "q"
       | "tab",
       string | undefined
     >
@@ -401,6 +402,14 @@ function clearAdvancedFilters() {
 
 const activeFilterChips = computed(() => {
   const chips: { key: string; label: string; clear: () => void }[] = []
+  const query = currentFilters.value.q
+  if (query) {
+    chips.push({
+      key: "q",
+      label: summarizeMovieQuery(query, t),
+      clear: () => void updateAdvancedFilters({ q: undefined }),
+    })
+  }
   if (playState.value !== "all") {
     chips.push({
       key: "playState",

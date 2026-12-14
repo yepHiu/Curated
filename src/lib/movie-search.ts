@@ -12,3 +12,24 @@ export function movieSearchHaystack(movie: Movie): string {
   const withLoose = loose ? `${base} ${loose}` : base
   return withLoose.trim().toLowerCase()
 }
+
+/** 系列取流水号前的字母。FC2 的 PPV 和非 PPV 番号属于同一系列。 */
+export function movieCodeSeries(code: string): string {
+  const loose = normalizeLooseCode(code)
+  if (loose.startsWith("fc2")) return "FC2"
+  return loose.match(/^[a-z]+(?=\d)/)?.[0]?.toUpperCase() ?? ""
+}
+
+/** 使用现有 q 字段，让书签、详情返回与播放队列保留精确系列。 */
+export function seriesFromSearch(query: string): string {
+  return query.trim().match(/^series:([a-z]+|fc2)$/i)?.[1]?.toUpperCase() ?? ""
+}
+
+export function movieSearchPredicate(query: string): (movie: Movie) => boolean {
+  const series = seriesFromSearch(query)
+  if (series) return movie => movieCodeSeries(movie.code) === series
+  const needle = query.trim().toLowerCase()
+  const loose = normalizeLooseCode(needle)
+  return movie => movieSearchHaystack(movie).includes(needle) ||
+    Boolean(loose && loose !== needle && normalizeLooseCode(movie.code).includes(loose))
+}

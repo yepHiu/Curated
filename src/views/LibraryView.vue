@@ -36,7 +36,7 @@ import { buildLibraryBrowseScrollKey } from "@/lib/library-scroll-key"
 import { buildDetailRouteFromBrowse, buildPlayerRouteFromBrowseIntent } from "@/lib/navigation-intent"
 import { isMovieRecentlyAdded } from "@/lib/library-stats"
 import { moviesInBrowseCategory } from "@/lib/movie-category"
-import { movieSearchHaystack } from "@/lib/movie-search"
+import { movieSearchPredicate, seriesFromSearch } from "@/lib/movie-search"
 import { filterMoviesBySavedView } from "@/lib/library-saved-view-filter"
 import { getProgress, playbackProgressRevision } from "@/lib/playback-progress-storage"
 import { hasPlayedMovie, playedMovieCount } from "@/lib/played-movies-storage"
@@ -617,7 +617,7 @@ const actorCanonicalByLower = computed(() => {
     return new Map<string, string>()
   }
   const q = searchQuery.value.trim()
-  if (!q) {
+  if (!q || seriesFromSearch(q)) {
     return new Map<string, string>()
   }
   const m = new Map<string, string>()
@@ -640,7 +640,7 @@ const actorResolvedFromSearch = computed(() => {
     return ""
   }
   const q = searchQuery.value.trim()
-  if (!q) {
+  if (!q || seriesFromSearch(q)) {
     return ""
   }
   return actorCanonicalByLower.value.get(q.toLowerCase()) ?? ""
@@ -675,7 +675,7 @@ const queryFilteredMovies = computed(() => {
   const actorViaQ = actorResolvedFromSearch.value
   const useQAsActorOnly = Boolean(actorViaQ)
   if (queryLower && !useQAsActorOnly) {
-    list = list.filter((movie) => movieSearchHaystack(movie).includes(queryLower))
+    list = list.filter(movieSearchPredicate(queryLower))
   }
 
   if (actorViaQ && actorExactFilters.value.length === 0) {

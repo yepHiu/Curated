@@ -11,7 +11,7 @@ import {
 } from "@/lib/library-query"
 import { filterMoviesBySavedView } from "@/lib/library-saved-view-filter"
 import { isMovieRecentlyAdded } from "@/lib/library-stats"
-import { movieSearchHaystack } from "@/lib/movie-search"
+import { movieSearchPredicate, seriesFromSearch } from "@/lib/movie-search"
 import { compareAddedAtDesc, compareMoviesByLibrarySort } from "@/lib/movie-sort"
 import { getProgress, type PlaybackProgressEntry } from "@/lib/playback-progress-storage"
 
@@ -70,7 +70,7 @@ function resolveActorNameFromSearch(movies: readonly Movie[], query: LocationQue
     return ""
   }
   const needle = getLibrarySearchQuery(query).trim().toLowerCase()
-  if (!needle) {
+  if (!needle || seriesFromSearch(needle)) {
     return ""
   }
   for (const movie of movies) {
@@ -120,7 +120,7 @@ export function listLibraryQueueMovies(input: {
     const queryLower = getLibrarySearchQuery(input.query).trim().toLowerCase()
     const actorViaQ = resolveActorNameFromSearch(raw, input.query)
     if (queryLower && !actorViaQ) {
-      list = list.filter((movie) => movieSearchHaystack(movie).includes(queryLower))
+      list = list.filter(movieSearchPredicate(queryLower))
     }
     if (actorViaQ && getLibraryActorExactFilters(input.query).length === 0) {
       list = list.filter((movie) => movie.actors.includes(actorViaQ))

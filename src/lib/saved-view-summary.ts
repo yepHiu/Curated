@@ -1,4 +1,5 @@
 import type { SavedViewFiltersV1 } from "@/api/types"
+import { seriesFromSearch } from "@/lib/movie-search"
 import { parseLibraryTagFilterText } from "@/lib/library-query"
 
 export type SavedViewSummaryTranslate = (
@@ -6,13 +7,20 @@ export type SavedViewSummaryTranslate = (
   values?: Record<string, unknown>,
 ) => string
 
+export function summarizeMovieQuery(query: string, t: SavedViewSummaryTranslate): string {
+  const series = seriesFromSearch(query)
+  return series
+    ? t("library.savedViewSummarySeries", { value: series })
+    : t("library.savedViewSummarySearch", { value: query })
+}
+
 /** Human-readable Saved View filter summary, matching the library bookmark menu. */
 export function summarizeSavedViewFilters(
   filters: SavedViewFiltersV1,
   t: SavedViewSummaryTranslate,
 ): string {
   const entries: string[] = []
-  if (filters.q) entries.push(t("library.savedViewSummarySearch", { value: filters.q }))
+  if (filters.q) entries.push(summarizeMovieQuery(filters.q, t))
   const actors = parseLibraryTagFilterText(filters.actor)
   if (actors.length > 0) {
     entries.push(t("library.savedViewSummaryActor", { value: actors.join(" · ") }))

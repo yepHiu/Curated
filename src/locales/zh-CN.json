@@ -905,6 +905,7 @@
     "savedViewUpdated": "视图筛选已更新",
     "savedViewDeleted": "视图已删除",
     "savedViewOperationFailed": "保存的视图操作失败",
+    "savedViewSummarySeries": "{value} 系列",
     "savedViewSummarySearch": "搜索：{value}",
     "savedViewSummaryActor": "演员：{value}",
     "savedViewSummaryTag": "标签：{value}",

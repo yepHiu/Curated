@@ -905,6 +905,7 @@
     "savedViewUpdated": "Saved view filters updated",
     "savedViewDeleted": "Saved view deleted",
     "savedViewOperationFailed": "Saved view operation failed",
+    "savedViewSummarySeries": "{value} series",
     "savedViewSummarySearch": "Search: {value}",
     "savedViewSummaryActor": "Actor: {value}",
     "savedViewSummaryTag": "Tag: {value}",
