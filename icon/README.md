@@ -24,7 +24,7 @@ Server 与透明标志的前端副本在 `src/icon/`。Desktop 独立使用 `pub
 - `dist/Curated-icon.png`、`backend/frontend-dist/Curated-icon.png`（若本地构建目录存在）
 - `backend/internal/assets/curated.ico`
 
-应用图标统一使用当前 322 × 322 的居中源图。粉色图案的上下留白均为 79 px，左右留白为 78 / 79 px；奇偶像素带来的半像素中心差允许保留，避免重复重采样使边缘模糊。PNG 副本应与源图字节一致，ICO 从源图生成 16、20、24、32、40、48、64、128、256 px 共 9 个尺寸。
+通用应用图标使用当前 322 × 322 的居中源图。粉色图案的上下留白均为 79 px，左右留白为 78 / 79 px；奇偶像素带来的半像素中心差允许保留，避免重复重采样使边缘模糊。PNG 副本应与源图字节一致，ICO 从源图生成 16、20、24、32、40、48、64、128、256 px 共 9 个尺寸。
 
 ### Desktop 图标生成
 
@@ -34,9 +34,23 @@ Server 与透明标志的前端副本在 `src/icon/`。Desktop 独立使用 `pub
 python scripts/dev/generate-desktop-icon.py
 ```
 
-生成 `icon/curated-desktop-appicon.png`、`public/Curated-desktop-icon.png`、`icon/curated-desktop.ico`（上述 9 个尺寸）及 `public/Curated-desktop-icon-macos.png`。
+生成 `icon/curated-desktop-appicon.png`、`public/Curated-desktop-icon.png` 和 `icon/curated-desktop.ico`（上述 9 个尺寸）。
 
-macOS Dock 与安装包 ICNS 使用后者：322 × 322 白底图原尺寸居中放进 384 × 384 透明画布，四边各留 31 px，主体占约 84%，不做重采样。完全退出并重新启动 Desktop 后生效；已安装版本的快捷方式与包图标在更新安装包后生效。
+### macOS Dock 与 Finder
+
+用 Apple [Icon Composer](https://developer.apple.com/icon-composer/) 打开 `icon/curated.icon`。底色为 `#F5F6F8`，前景只放透明的 `curated-mark.png`。322 px 画布按 1024 / 322 等比居中，保留原图案比例。系统负责连续圆角和外观效果，前景关闭玻璃高光以保持细线清晰。
+
+调整标志或 `.icon` 后，在 Mac 上确认当前 Xcode 包含 Icon Composer，然后在仓库根目录运行以下命令。
+
+```sh
+sh scripts/release/macos/generate-dock-icon.sh
+```
+
+脚本同步标志到 `icon/curated.icon/Assets`，导出默认外观的 `public/Curated-desktop-icon-macos.png`。824 px 底板居中放在 1024 px 透明画布上。开发版完全退出并重新启动后使用此图。
+
+打包时 `actool` 从 `.icon` 编译 `Assets.car` 和 `curated.icns`。未配备 Icon Composer 的旧工具链从上述 PNG 生成多尺寸 ICNS。安装版由 Finder 和 Dock 共同使用应用包图标，更新安装包后生效。菜单栏托盘仍使用通用 Desktop 图标。
+
+### Windows 打包与通用品牌资源
 
 Windows Desktop 打包将白底 ICO 放到安装目录的 `curated.ico`（安装器 / 卸载 / 快捷方式）和 `resources/app/curated-desktop.ico`（Electron 窗口 / 托盘）。Server 仍打包 `backend/internal/assets/curated.ico`。旧一体包的 Electron 壳同样使用白底；其中 Go Server 的内嵌托盘图标仍是深色。
 

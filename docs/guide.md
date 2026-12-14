@@ -435,7 +435,7 @@ On macOS, use the button next to the red, yellow and green window controls to co
 
 Server uses a dark `#141826` icon background; Desktop uses soft cool off-white `#F5F6F8`. Both keep the same central pink artwork. Desktop windows, trays and Windows installer shortcuts use the off-white assets; the Server tray, installer and Web favicon keep the dark assets. Regenerate Desktop assets with `python scripts/dev/generate-desktop-icon.py` (Pillow required).
 
-The macOS Dock and packaged ICNS use `public/Curated-desktop-icon-macos.png`, with the off-white artwork centered at about 84% of a transparent canvas to match typical Mac icon proportions. Fully quit and reopen Desktop after changing these assets; installed shortcuts and bundle icons require rebuilding and updating the package. See [the icon guide](../icon/README.md) and [the implementation record](plan/2026-04-13-desktop-icon-sync-plan.md).
+Finder and the Dock share the macOS bundle icon compiled from `icon/curated.icon`. After changing the mark or icon, run `sh scripts/release/macos/generate-dock-icon.sh` on a Mac with Icon Composer in the selected Xcode. This refreshes the foreground and exports a 1024 px PNG for Electron development and older build tools. Fully quit and reopen the development app to see the change. Installed apps need an updated bundle. See [the icon guide](../icon/README.md) and [the implementation record](plan/2026-04-13-desktop-icon-sync-plan.md).
 
 ```powershell
 pnpm dev:electron
