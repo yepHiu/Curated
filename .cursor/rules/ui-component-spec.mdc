@@ -52,7 +52,8 @@ Desktop 连接页 Debug 复用右下角入口与 Dialog/Tabs，限高内部滚�
 
 - 沿用 `src/style.css` 的主题底色 `--background` 和侧栏底色 `--sidebar`。用 `glass-panel` 做文字浮层、`glass-media` 做媒体上的暗底白字控件、`glass-control` / `glass-selected` 做操作与选中态、`glass-card` 做内容容器。见 UI 规范 §2.1。
 - 避免装饰性高光、模拟折射和彩色光斑。局部背景模糊仅用于浮层和悬浮控件，禁止给每张媒体卡片新增模糊。保留键盘焦点环、原生透明窗口与实色诊断面。无滤镜、减少透明度或增强对比度时使用实色材质。
-- 桌面内容滚动复用 `AppShell` 的顶部渐变与控件层。单滚动区使用 `shell-scroll`，带第二排固定操作的列表参照 `LibraryPage` 和 `usePageToolbar`，按实测高度留白。宽度不足 1024px、助手分栏和首页抽屉切换期间沿用常规布局。
+- 影片、FC2、收藏由 `LibraryPage` 将工具 `Teleport defer` 至 `AppShell` 顶栏，列表不再预留第二排。空间不足使用有可访问名称的图标按钮。首页与这些列表共用 `LibrarySpotlight`，确认结果才导航，回收站和其他媒体沿用各自操作。
+- 桌面内容滚动复用 `AppShell` 的顶部渐变与控件层。单滚动区使用 `shell-scroll`，带第二排固定操作的列表参照 `CuratedFramesLibrary` 和 `usePageToolbar`，按实测高度留白。宽度不足 1024px、助手分栏和首页抽屉切换期间沿用常规布局。
 
 ## 深色与 `dark:`（MUST 理解）
 
