@@ -431,7 +431,7 @@ Curated is the umbrella brand; Curated Server and Curated Desktop are the servic
 
 ### Electron
 
-On macOS, native window buttons sit in a 40px strip above the sidebar brand, with the sidebar background continuing behind them. There is no divider below the brand. In wide windows the content toolbar keeps its original top position and height; narrow windows reserve space for the window buttons. Drag the empty header area to move the window; search and toolbar controls remain interactive. Collapsed navigation reserves space for the system buttons. See [window chrome notes](plan/2026-09-26-macos-integrated-titlebar.md).
+On macOS, use the button next to the red, yellow and green window controls to collapse or expand the sidebar. The button stays in place as the sidebar below it shrinks to a column of icons. Drag the empty space in the top bar to move the window. Below 1024px, use the menu button to open the navigation drawer. See [window chrome notes](plan/2026-09-26-macos-integrated-titlebar.md).
 
 Server uses a dark `#141826` icon background; Desktop uses soft cool off-white `#F5F6F8`. Both keep the same central pink artwork. Desktop windows, trays and Windows installer shortcuts use the off-white assets; the Server tray, installer and Web favicon keep the dark assets. Regenerate Desktop assets with `python scripts/dev/generate-desktop-icon.py` (Pillow required).
 
