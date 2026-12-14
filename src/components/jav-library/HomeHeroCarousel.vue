@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import type { Movie } from "@/domain/movie/types"
 import MediaStill from "@/components/jav-library/MediaStill.vue"
@@ -29,6 +29,7 @@ const activeIndex = ref(0)
 const activeTrackIndex = ref(0)
 const trackTransitionEnabled = ref(true)
 const trackTransitionMs = ref(props.autoplayTransitionMs)
+const autoplayCycle = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
 let snapTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -96,6 +97,8 @@ function stopAutoplay() {
 function startAutoplay() {
   stopAutoplay()
   if (total.value <= 1) return
+  // Recreate the fill even when the current indicator is selected again.
+  autoplayCycle.value++
   timer = setInterval(() => {
     setActiveMovieIndex(normalizeIndex(activeIndex.value + 1), false, "autoplay")
   }, props.autoplayMs)
@@ -206,9 +209,7 @@ watch(total, (nextTotal) => {
   startAutoplay()
 }, { immediate: true })
 
-onMounted(() => {
-  startAutoplay()
-})
+watch(() => props.autoplayMs, startAutoplay)
 
 onBeforeUnmount(() => {
   stopAutoplay()
@@ -351,18 +352,46 @@ onBeforeUnmount(() => {
               type="button"
               data-hero-progress-item
               :data-hero-progress-item-active="index === activeIndex ? 'true' : undefined"
-              class="h-1.5 rounded-full transition-colors duration-200"
+              class="h-1.5 overflow-hidden rounded-full transition-colors duration-200"
               :class="
                 index === activeIndex
-                  ? 'bg-primary'
+                  ? 'bg-primary/35'
                   : 'bg-foreground/12 hover:bg-foreground/24'
               "
+              :aria-current="index === activeIndex ? 'true' : undefined"
               :aria-label="`${t('home.heroProgressLabel')} ${index + 1}`"
               @click="selectIndex(index)"
-            />
+            >
+              <span
+                v-if="index === activeIndex"
+                :key="autoplayCycle"
+                data-hero-progress-fill
+                aria-hidden="true"
+                class="block h-full rounded-full bg-primary"
+                :class="{ 'hero-countdown': total > 1 }"
+                :style="{ animationDuration: `${autoplayMs}ms` }"
+              />
+            </button>
           </div>
         </div>
       </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+.hero-countdown {
+  animation: hero-fill linear both;
+}
+
+@keyframes hero-fill {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-countdown {
+    animation-timing-function: steps(6);
+  }
+}
+</style>
