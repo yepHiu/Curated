@@ -282,7 +282,7 @@ const getNavigationTarget = (page: AppPage) => {
                 class="flex min-w-0 items-center overflow-hidden"
                 :class="props.compact ? 'justify-center' : 'gap-2 truncate'"
               >
-                <component :is="item.icon" class="size-5 shrink-0 text-sidebar-foreground" data-icon="inline-start" />
+                <component :is="item.icon" class="size-5 shrink-0" data-icon="inline-start" />
                 <span
                   class="truncate transition-[opacity,max-width] duration-200 motion-reduce:transition-none"
                   :class="props.compact ? 'max-w-0 opacity-0' : 'max-w-[10rem] opacity-100'"
@@ -383,7 +383,7 @@ const getNavigationTarget = (page: AppPage) => {
         class="flex min-w-0 items-center overflow-hidden"
         :class="props.compact ? 'justify-center' : 'gap-2 truncate'"
       >
-        <Settings2 class="size-5 shrink-0 text-sidebar-foreground" data-icon="inline-start" />
+        <Settings2 class="size-5 shrink-0" data-icon="inline-start" />
         <span
           class="truncate transition-[opacity,max-width] duration-200 motion-reduce:transition-none"
           :class="props.compact ? 'max-w-0 opacity-0' : 'max-w-[10rem] opacity-100'"

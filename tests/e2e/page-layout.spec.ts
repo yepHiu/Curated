@@ -126,7 +126,7 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
 })
 
 for (const theme of ["dark", "light"]) {
-  test(`only the selected sidebar label uses the primary color in ${theme} mode`, async ({ page }) => {
+  test(`selected sidebar icon and label use the primary color in ${theme} mode`, async ({ page }) => {
     await page.addInitScript(mode => localStorage.setItem("curated-ui-theme", mode), theme)
     await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
     const sidebar = page.locator("[data-shell-sidebar]")
@@ -140,10 +140,14 @@ for (const theme of ["dark", "light"]) {
       sample.remove()
       return { backgroundColor, color }
     })
-    const normal = await sidebar.locator("[data-sidebar-nav-link]").first().evaluate(el => getComputedStyle(el).color)
     await expect(active).toHaveCSS("background-color", colors.backgroundColor)
     await expect(active.locator("span > span")).toHaveCSS("color", colors.color)
-    await expect(active.locator("svg")).toHaveCSS("color", normal)
+    await expect(active.locator("svg")).toHaveCSS("color", colors.color)
+
+    await page.locator('[data-sidebar-toggle="desktop"]').click()
+    await expect(sidebar.locator('[data-sidebar-compact="true"]')).toBeVisible()
+    await expect(active.locator("svg")).toHaveCSS("color", colors.color)
+    await expect(active).toHaveCSS("background-color", colors.backgroundColor)
   })
 }
 
