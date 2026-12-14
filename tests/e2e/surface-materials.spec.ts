@@ -53,7 +53,7 @@ test("library cards scroll under a single desktop header and its gradient", asyn
   await expect.poll(() => firstRow.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(0)
   expect(await search.boundingBox()).toEqual(searchBox)
   expect(await sort.boundingBox()).toEqual(sortBox)
-  await expect(sort).toHaveCSS("backdrop-filter", /^blur\([\d.]+px\)$/)
+  await expect(page.locator("[data-shell-actions]")).toHaveCSS("backdrop-filter", /^blur\([\d.]+px\)$/)
   await sort.click()
   await expect(page.locator("[data-library-sort-menu]")).toBeVisible()
   await page.keyboard.press("Escape")

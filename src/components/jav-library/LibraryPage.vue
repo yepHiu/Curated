@@ -131,15 +131,15 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
       <LibrarySavedViewsControls v-if="!batchModeOn">
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           data-library-batch-toggle
           :aria-label="t('library.batchManage')"
           :title="t('library.batchManage')"
-          class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-9"
+          size="icon"
+          class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
           @click="emit('enterBatchMode')"
         >
-          <ListChecks data-icon="inline-start" aria-hidden="true" />
-          <span data-tool-label>{{ t("library.batchManage") }}</span>
+          <ListChecks class="size-5" aria-hidden="true" />
         </Button>
       </LibrarySavedViewsControls>
       <div v-else data-library-batch-actions class="flex min-w-0 items-center gap-1.5">

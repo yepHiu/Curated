@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 
 const base = "http://127.0.0.1:4173/#"
 
@@ -53,27 +53,57 @@ test("spotlight opens actor and tag filters, with a plain search fallback", asyn
   await expect(page).toHaveURL(/library\?q=mkb/)
 })
 
+async function expectRightAlignedMovieTools(page: Page) {
+  const tools = page.locator("[data-shell-header] [data-library-saved-view-actions] > button")
+  await expect.poll(() => tools.evaluateAll(buttons => {
+    const group = document.querySelector("[data-shell-actions]")
+    if (!group || buttons.length !== 4) return false
+    const bounds = group.getBoundingClientRect()
+    const media = group.querySelector("[data-import-trigger]")?.getBoundingClientRect()
+    const theme = group.querySelector("[data-theme-toggle]")?.getBoundingClientRect()
+    if (innerWidth - bounds.right > 28 || !media || !theme || media.top !== theme.top) return false
+    const first = buttons[0]!.getBoundingClientRect()
+    let right = first.left
+    return buttons.every(button => {
+      const rect = button.getBoundingClientRect()
+      const gap = rect.left - right
+      right = rect.right
+      const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      return gap >= 0 && gap <= 8 && rect.top === first.top && rect.right <= innerWidth &&
+        rect.width === rect.height && group.contains(button) && button.contains(target) &&
+        getComputedStyle(button).borderWidth === "0px" &&
+        button.hasAttribute("aria-label") && /^\d*$/.test(button.textContent?.trim() ?? "") &&
+        (innerWidth >= 1024 || rect.width >= 44)
+    })
+  })).toBe(true)
+}
+
+test("macOS keeps the movie tools in the right group as the sidebar toggles", async ({ page }) => {
+  await page.addInitScript(() => { window.javLibrary = { windowChrome: "macos" } })
+  await page.goto(`${base}/library?tag=Drama&sort=code`, { waitUntil: "domcontentloaded" })
+  for (const expanded of [true, false]) {
+    const toggle = page.locator('[data-sidebar-toggle="desktop"]')
+    await expect(toggle).toHaveAttribute("aria-expanded", String(expanded))
+    await expectRightAlignedMovieTools(page)
+    await page.locator("[data-library-filter-chip]").click({ trial: true })
+    if (expanded) await toggle.click()
+  }
+})
+
 test("only movie lists own the four header tools across route and viewport changes", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   const header = page.locator("[data-shell-header]")
-  const tools = header.locator("[data-library-saved-view-actions] > button")
   for (const path of ["library?tag=Drama&year=2025", "fc2", "favorites"]) {
     await page.goto(`${base}/${path}`, { waitUntil: "domcontentloaded" })
     await expect(page).toHaveURL(`${base}/${path}`)
-    await expect(tools).toHaveCount(4)
-    for (const width of [1280, 1024, 768, 640, 375, 320]) {
+    for (const width of [1440, 1280, 1024, 768, 640, 375, 320]) {
       await page.setViewportSize({ width, height: 800 })
-      await expect.poll(() => tools.evaluateAll(buttons => buttons.length === 4 && buttons.every(button => {
-        const rect = button.getBoundingClientRect()
-        const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-        return rect.left >= 0 && rect.right <= innerWidth && button.contains(target) &&
-          (innerWidth >= 1024 || (rect.height >= 44 && rect.width >= 44))
-      }))).toBe(true)
+      await expectRightAlignedMovieTools(page)
     }
   }
   for (const path of ["actors", "trash", ""]) {
     await page.goto(`${base}/${path}`, { waitUntil: "domcontentloaded" })
-    await expect(header.locator("[data-shell-movie-tools]")).toHaveCount(0)
+    await expect(header.locator("[data-shell-movie-tools], [data-shell-movie-actions]")).toHaveCount(0)
   }
 })
 

@@ -628,49 +628,44 @@ function filterSummary(filters: SavedViewFiltersV1): string {
 
 <template>
   <div
-    data-library-saved-view-controls
-    class="flex w-full min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto"
+    v-if="mode !== 'trash' && activeFilterChips.length > 0"
+    data-library-filter-chips
+    class="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto"
   >
-    <div
-      v-if="mode !== 'trash' && activeFilterChips.length > 0"
-      data-library-filter-chips
-      class="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto"
+    <Badge
+      v-for="chip in activeFilterChips"
+      :key="chip.key"
+      as-child
+      variant="secondary"
     >
-      <Badge
-        v-for="chip in activeFilterChips"
-        :key="chip.key"
-        as-child
-        variant="secondary"
+      <button
+        type="button"
+        class="min-h-11 max-w-[10rem] lg:min-h-8"
+        :title="chip.label"
+        :data-library-filter-chip="chip.key"
+        :aria-label="t('library.savedViewClearChipAria', { label: chip.label })"
+        @click="chip.clear"
       >
-        <button
-          type="button"
-          class="min-h-11 max-w-[10rem] lg:min-h-8"
-          :title="chip.label"
-          :data-library-filter-chip="chip.key"
-          :aria-label="t('library.savedViewClearChipAria', { label: chip.label })"
-          @click="chip.clear"
-        >
-          <span class="min-w-0 truncate">{{ chip.label }}</span>
-          <X data-icon="inline-end" aria-hidden="true" />
-        </button>
-      </Badge>
-    </div>
-    <div
-      data-library-saved-view-actions
-      class="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5"
-    >
+        <span class="min-w-0 truncate">{{ chip.label }}</span>
+        <X data-icon="inline-end" aria-hidden="true" />
+      </button>
+    </Badge>
+  </div>
+
+  <Teleport defer to="[data-shell-movie-actions]">
+    <div data-library-saved-view-actions class="flex shrink-0 items-center gap-2">
     <Popover v-if="mode !== 'trash'" v-model:open="filterOpen">
       <PopoverTrigger as-child>
         <Button
           type="button"
-          variant="outline"
-          class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-9"
+          variant="ghost"
+          size="icon"
+          class="relative size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
           :aria-label="t('library.savedViewFilters')"
           :title="t('library.savedViewFilters')"
         >
-          <Filter data-icon="inline-start" aria-hidden="true" />
-          <span data-tool-label>{{ t("library.savedViewFilters") }}</span>
-          <Badge v-if="advancedFilterCount > 0" variant="secondary">
+          <Filter class="size-5" aria-hidden="true" />
+          <Badge v-if="advancedFilterCount > 0" class="absolute top-0 right-0 h-4 min-w-4 px-1 py-0 text-[10px] tabular-nums">
             {{ advancedFilterCount }}
           </Badge>
         </Button>
@@ -939,14 +934,14 @@ function filterSummary(filters: SavedViewFiltersV1): string {
         <Button
           type="button"
           data-library-sort-toggle
-          class="min-h-11 max-w-[10rem] shrink-0 rounded-full px-3 lg:min-h-9"
-          :variant="sortActive ? 'secondary' : 'outline'"
+          size="icon"
+          variant="ghost"
+          class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-pressed:text-primary lg:size-9"
           :aria-label="t('library.savedViewSort')"
           :title="sortButtonLabel"
           :aria-pressed="sortActive"
         >
-          <ArrowUpDown data-icon="inline-start" aria-hidden="true" />
-          <span data-tool-label class="min-w-0 truncate">{{ sortButtonLabel }}</span>
+          <ArrowUpDown class="size-5" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -979,15 +974,15 @@ function filterSummary(filters: SavedViewFiltersV1): string {
       <DropdownMenuTrigger as-child>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           data-library-saved-views-toggle
           ref="savedViewsTriggerRef"
-          class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-9"
+          size="icon"
+          class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
           :aria-label="t('library.savedViews')"
           :title="t('library.savedViews')"
         >
-          <Bookmark data-icon="inline-start" aria-hidden="true" />
-          <span data-tool-label>{{ t("library.savedViews") }}</span>
+          <Bookmark class="size-5" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -1085,7 +1080,7 @@ function filterSummary(filters: SavedViewFiltersV1): string {
     </DropdownMenu>
       <slot />
     </div>
-  </div>
+  </Teleport>
 
   <Dialog v-model:open="createDialogOpen">
     <DialogContent

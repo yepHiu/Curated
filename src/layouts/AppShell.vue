@@ -159,8 +159,8 @@ const isPhotosRoute = computed(() => route.name === "photos")
 const isBookReaderRoute = computed(
   () => route.name === "comic-reader" || route.name === "photo-viewer",
 )
-const showSpotlight = computed(() => isHomeRoute.value ||
-  (isLibraryRoute.value && resolveLibraryMode(route) !== "trash"))
+const showMovieTools = computed(() => isLibraryRoute.value && resolveLibraryMode(route) !== "trash")
+const showSpotlight = computed(() => isHomeRoute.value || showMovieTools.value)
 const isBookLibraryRoute = computed(() => isComicsRoute.value || isPhotosRoute.value)
 const isPrimaryBrowseRoute = computed(
   () =>
@@ -415,9 +415,9 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
             </div>
 
             <div
-              v-if="isLibraryRoute && showSpotlight"
+              v-if="showMovieTools"
               data-shell-movie-tools
-              class="flex min-w-0 flex-1 items-center justify-center max-md:order-last max-md:basis-full"
+              class="flex min-w-0 flex-1 items-center justify-end"
             />
             <div v-else class="flex flex-1 justify-center px-0 lg:px-3">
               <div
@@ -495,8 +495,13 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
             <div
               class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-transparent sm:border-l sm:pl-3 lg:pl-4"
+              :class="{ 'ml-auto max-w-full': showMovieTools }"
             >
-              <div class="glass-control -m-[3px] flex flex-wrap items-center justify-end gap-2 rounded-3xl p-[3px]">
+              <div
+                data-shell-actions
+                class="glass-control -m-[3px] flex flex-wrap items-center justify-end gap-2 rounded-3xl p-[3px]"
+              >
+                <div v-if="showMovieTools" data-shell-movie-actions class="contents" />
                 <ImportMenu />
                 <Button
                   v-if="agentEnabled"
@@ -605,11 +610,6 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 [data-shell-movie-tools] {
   container: movie-tools / inline-size;
 
-  [data-library-saved-view-controls], [data-library-saved-view-actions] {
-    flex-wrap: nowrap;
-    justify-content: center;
-  }
-
   [data-library-filter-chips] {
     justify-content: safe end;
     scrollbar-width: none;
@@ -626,7 +626,24 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
   }
 }
 
+@media (width < 64rem) {
+  [data-shell-movie-tools]:has([data-library-filter-chips]) { min-width: 5rem; }
+  [data-shell-movie-tools]:has([data-library-batch-actions]) { min-width: 6rem; }
+}
+
+@media (width < 26rem) {
+  [data-shell-actions]:has([data-library-saved-view-actions]) {
+    gap: 4px;
+    grid-template-columns: repeat(4, 1fr);
+    [data-library-saved-view-actions] { grid-column: 1 / -1; gap: inherit; }
+
+    /* Wrap as two groups when the optional eighth action no longer fits. */
+    &:has([data-agent-entry]) { display: grid; }
+  }
+}
+
 @media (width < 23rem) {
+  [data-shell-actions]:has([data-library-saved-view-actions]) { display: grid; }
   [data-shell-header]:has([data-library-search-trigger]) {
     column-gap: 4px;
     > div, > div > .glass-control { column-gap: 4px; }
@@ -644,14 +661,11 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
 /* Account for the back link, translations, optional Agent and the sidebar width. */
 @container movie-tools (width < 38rem) {
-  [data-library-saved-view-actions] > button, [data-library-batch-actions] > button {
+  [data-library-batch-actions] > button {
     width: 44px;
     height: 44px;
     padding-inline: 0;
-    position: relative;
-
     [data-tool-label] { display: none; }
-    [data-slot="badge"] { position: absolute; top: -4px; right: -4px; padding-inline: 4px; }
   }
 }
 

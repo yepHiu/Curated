@@ -88,7 +88,10 @@ describe("LibraryPage", () => {
     expect(wrapper.get("h1").classes()).toContain("sr-only")
     expect(wrapper.find("[data-library-filter-tabs]").exists()).toBe(false)
     expect(wrapper.find("[data-library-tab-trigger]").exists()).toBe(false)
-    expect(header.querySelector("[data-library-batch-toggle]")?.classList.contains("min-h-11")).toBe(true)
+    const batch = header.querySelector("[data-library-batch-toggle]")
+    expect(batch?.getAttribute("aria-label")).toBe("library.batchManage")
+    expect(batch?.getAttribute("title")).toBe("library.batchManage")
+    expect(batch?.textContent).toBe("")
   })
 
   it("keeps batch actions in the header and removes them when leaving the list", async () => {

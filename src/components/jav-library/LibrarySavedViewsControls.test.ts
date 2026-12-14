@@ -97,6 +97,7 @@ function mountControls(slots?: { default?: string }) {
     ...(slots ? { slots } : {}),
     global: {
       stubs: {
+        teleport: true,
         Badge: SlotStub,
         Button: ButtonStub,
         Dialog: SlotStub,
@@ -310,7 +311,8 @@ describe("LibrarySavedViewsControls", () => {
   it("renders a separate sort control that highlights the active sort without chips", async () => {
     const idle = mountControls()
     const idleToggle = idle.get("[data-library-sort-toggle]")
-    expect(idleToggle.text()).toContain("library.savedViewSort")
+    expect(idleToggle.text()).toBe("")
+    expect(idleToggle.attributes("title")).toBe("library.savedViewSort")
     expect(idleToggle.attributes("aria-pressed")).toBe("false")
     expect(idle.find("[data-library-filter-chip=sort]").exists()).toBe(false)
     expect(idle.find("[data-library-sort-select]").exists()).toBe(false)
@@ -327,37 +329,24 @@ describe("LibrarySavedViewsControls", () => {
     routeMock.query = { ...routeMock.query, sort: "code" }
     const active = mountControls()
     const activeToggle = active.get("[data-library-sort-toggle]")
-    expect(activeToggle.text()).toContain("library.savedViewSortValue.code")
+    expect(activeToggle.text()).toBe("")
+    expect(activeToggle.attributes("title")).toBe("library.savedViewSortValue.code")
     expect(activeToggle.attributes("aria-pressed")).toBe("true")
     expect(active.find("[data-library-filter-chip=sort]").exists()).toBe(false)
   })
 
-  it("allows filter, saved views, and trailing actions to wrap in a narrow workspace", () => {
+  it("keeps the icon actions together outside the scrollable filter chips", () => {
     const wrapper = mountControls({
       default: '<button data-trailing-action type="button">batch</button>',
     })
-    const controls = wrapper.get("[data-library-saved-view-controls]")
     const row = wrapper.get("[data-library-saved-view-actions]")
-    expect(controls.classes()).toEqual(
-      expect.arrayContaining(["flex", "flex-wrap", "items-center"]),
-    )
-    expect(row.classes()).toEqual(
-      expect.arrayContaining(["flex", "flex-wrap", "items-center"]),
-    )
     expect(row.find("[data-trailing-action]").exists()).toBe(true)
-    expect(row.text()).toContain("library.savedViewFilters")
-    expect(row.text()).toContain("library.savedViews")
-    expect(wrapper.get("[data-library-saved-views-toggle]").text()).not.toMatch(/\d/)
-    expect(wrapper.get("[data-library-filter-chips]").find("[data-trailing-action]").exists()).toBe(false)
-  })
-
-  it("places active filter chips to the left of the filter button on the same row", () => {
-    const wrapper = mountControls()
-    const html = wrapper.get("[data-library-saved-view-controls]").html()
-    const chipsAt = html.indexOf("data-library-filter-chips")
-    const filterAt = html.indexOf("library.savedViewFilters")
-    expect(chipsAt).toBeGreaterThan(-1)
-    expect(filterAt).toBeGreaterThan(chipsAt)
+    for (const key of ["savedViewFilters", "savedViewSort", "savedViews"]) {
+      const button = row.get(`button[aria-label="library.${key}"]`)
+      expect(button.attributes("title")).toBe(`library.${key}`)
+      expect(button.text()).toBe(key === "savedViewFilters" ? "2" : "")
+    }
+    expect(row.find("[data-library-filter-chips]").exists()).toBe(false)
     expect(wrapper.get("[data-library-filter-chips]").classes()).toEqual(
       expect.arrayContaining(["flex-nowrap", "overflow-x-auto"]),
     )
