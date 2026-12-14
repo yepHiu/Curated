@@ -104,66 +104,72 @@ function handleKey(event: KeyboardEvent) {
       </Button>
     </DialogTrigger>
     <DialogContent
-      class="top-[min(16dvh,8rem)] flex max-h-[78dvh] min-w-0 translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+      class="top-[min(16dvh,8rem)] flex max-h-[78dvh] min-w-0 origin-top translate-y-0 flex-col gap-3 border-0 bg-transparent p-0 shadow-none backdrop-filter-none transition-none sm:max-w-[44rem]"
       :show-close-button="false" :aria-describedby="undefined" data-library-spotlight
     >
       <DialogTitle class="sr-only">{{ t('shell.searchLibrary') }}</DialogTitle>
-      <div class="flex shrink-0 items-center gap-3 py-2 pr-2 pl-5 focus-within:text-primary sm:py-3">
-        <Search aria-hidden="true" class="size-5 shrink-0" />
+      <div
+        data-spotlight-bar
+        class="glass-panel flex shrink-0 items-center gap-3 rounded-full border border-input py-1.5 pr-2 pl-5 focus-within:border-ring/60 sm:py-3 sm:pr-3 sm:pl-6"
+      >
+        <Search aria-hidden="true" class="size-5 shrink-0 text-muted-foreground sm:size-6" />
         <Input
           v-model="draft" autocomplete="off" role="combobox" aria-autocomplete="list"
-          class="min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 md:text-lg"
+          class="min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 sm:text-xl md:text-xl"
           :placeholder="t('shell.searchLibraryPlaceholder')" :aria-label="t('shell.searchLibraryPlaceholder')"
           aria-controls="library-search-suggest-list" :aria-expanded="!!needle"
           :aria-activedescendant="needle ? `library-match-${active}` : undefined"
           @focus="($event.target as HTMLInputElement).select()" @keydown="handleKey"
         />
         <DialogClose as-child>
-          <Button variant="ghost" size="icon" class="size-11 text-muted-foreground" :aria-label="t('common.close')">
+          <Button variant="ghost" size="icon" class="size-11 rounded-full text-muted-foreground" :aria-label="t('common.close')">
             <X aria-hidden="true" />
           </Button>
         </DialogClose>
       </div>
-      <div v-if="library.loadError.value" role="alert" class="flex items-center justify-between gap-2 border-t p-3 text-sm">
-        {{ library.loadError.value }}
-        <Button variant="outline" @click="library.reloadMoviesFromApi()">{{ t('common.reload') }}</Button>
-      </div>
-      <p v-else-if="!library.moviesLoaded.value" role="status" class="border-t p-4 text-sm text-muted-foreground">{{ t('common.loading') }}</p>
       <div
-        v-show="needle" id="library-search-suggest-list" ref="list" role="listbox" :aria-label="t('shell.searchSuggestPanel')"
-        class="min-h-0 overflow-y-auto overscroll-contain border-t p-2"
+        v-show="needle || library.loadError.value || !library.moviesLoaded.value"
+        ref="list" data-spotlight-results
+        class="glass-panel min-h-0 overflow-y-auto overscroll-contain rounded-3xl border p-2 sm:rounded-[1.75rem]"
       >
-        <template v-for="(item, i) in results" :key="i">
-          <div v-if="results[i - 1]?.kind !== item.kind" role="presentation" class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-            {{ t(headings[item.kind]) }}
-          </div>
+        <div v-if="library.loadError.value" role="alert" class="flex items-center justify-between gap-2 p-3 text-sm">
+          {{ library.loadError.value }}
+          <Button variant="outline" @click="library.reloadMoviesFromApi()">{{ t('common.reload') }}</Button>
+        </div>
+        <p v-else-if="!library.moviesLoaded.value" role="status" class="p-3 text-sm text-muted-foreground">{{ t('common.loading') }}</p>
+        <div v-show="needle" id="library-search-suggest-list" role="listbox" :aria-label="t('shell.searchSuggestPanel')">
+          <template v-for="(item, i) in results" :key="i">
+            <div v-if="results[i - 1]?.kind !== item.kind" role="presentation" class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+              {{ t(headings[item.kind]) }}
+            </div>
+            <button
+              :id="`library-match-${i}`" type="button" role="option" tabindex="-1" :aria-selected="i === active" :data-search-kind="item.kind"
+              class="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm aria-selected:bg-primary/12"
+              @pointermove="active = i" @mousedown.prevent @click="choose(i)"
+            >
+              <component :is="icons[item.kind]" class="size-4 shrink-0" :class="i === active ? 'text-primary' : 'text-muted-foreground'" aria-hidden="true" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{{ item.label || (item.kind === 'movie' ? item.title : '') }}</span>
+                <span v-if="item.kind === 'movie' && item.label" class="block truncate text-xs text-muted-foreground">{{ item.title }}</span>
+              </span>
+              <span v-if="home && item.category === 'fc2' && item.kind !== 'movie' && item.kind !== 'series'" class="text-xs text-muted-foreground">FC2</span>
+              <span v-if="item.kind !== 'movie'" class="text-xs text-muted-foreground">{{ t('shell.searchCount', { count: item.count }) }}</span>
+              <CornerDownLeft class="size-4 shrink-0 text-primary" :class="{ invisible: i !== active }" aria-hidden="true" />
+            </button>
+          </template>
+          <p v-if="!results.length && library.moviesLoaded.value && !library.loadError.value" role="status" class="p-3 text-sm text-muted-foreground">
+            {{ t('shell.searchSuggestEmpty') }}
+          </p>
           <button
-            :id="`library-match-${i}`" type="button" role="option" tabindex="-1" :aria-selected="i === active" :data-search-kind="item.kind"
-            class="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm aria-selected:bg-primary/12"
-            @pointermove="active = i" @mousedown.prevent @click="choose(i)"
+            :id="`library-match-${results.length}`" role="option" type="button" tabindex="-1" :aria-selected="active === results.length"
+            class="mt-1 flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 text-left text-sm aria-selected:bg-primary/12"
+            @pointermove="active = results.length" @mousedown.prevent @click="choose(results.length)"
           >
-            <component :is="icons[item.kind]" class="size-4 shrink-0" :class="i === active ? 'text-primary' : 'text-muted-foreground'" aria-hidden="true" />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate font-medium">{{ item.label || (item.kind === 'movie' ? item.title : '') }}</span>
-              <span v-if="item.kind === 'movie' && item.label" class="block truncate text-xs text-muted-foreground">{{ item.title }}</span>
-            </span>
-            <span v-if="home && item.category === 'fc2' && item.kind !== 'movie' && item.kind !== 'series'" class="text-xs text-muted-foreground">FC2</span>
-            <span v-if="item.kind !== 'movie'" class="text-xs text-muted-foreground">{{ t('shell.searchCount', { count: item.count }) }}</span>
-            <CornerDownLeft class="size-4 shrink-0 text-primary" :class="{ invisible: i !== active }" aria-hidden="true" />
+            <Search class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span class="flex-1 truncate">{{ t('shell.searchAll', { value: needle }) }}</span>
+            <ArrowRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </button>
-        </template>
-        <p v-if="!results.length && library.moviesLoaded.value && !library.loadError.value" role="status" class="p-3 text-sm text-muted-foreground">
-          {{ t('shell.searchSuggestEmpty') }}
-        </p>
-        <button
-          :id="`library-match-${results.length}`" role="option" type="button" tabindex="-1" :aria-selected="active === results.length"
-          class="mt-1 flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 text-left text-sm aria-selected:bg-primary/12"
-          @pointermove="active = results.length" @mousedown.prevent @click="choose(results.length)"
-        >
-          <Search class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span class="flex-1 truncate">{{ t('shell.searchAll', { value: needle }) }}</span>
-          <ArrowRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        </button>
+        </div>
       </div>
     </DialogContent>
   </Dialog>

@@ -76,3 +76,35 @@ test("only movie lists own the four header tools across route and viewport chang
     await expect(header.locator("[data-shell-movie-tools]")).toHaveCount(0)
   }
 })
+
+test("spotlight keeps the capsule fixed above a separate scrolling results panel", async ({ page }) => {
+  await page.goto(`${base}/library`, { waitUntil: "domcontentloaded" })
+  await page.locator("[data-library-search-trigger]").click()
+  const dialog = page.locator("[data-library-spotlight]")
+  const bar = dialog.locator("[data-spotlight-bar]")
+  const panel = dialog.locator("[data-spotlight-results]")
+  const input = bar.getByRole("combobox")
+  await expect(input).toBeFocused()
+  await expect(dialog).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(dialog).toHaveCSS("backdrop-filter", "none")
+  await expect(dialog).toHaveCSS("border-top-width", "0px")
+  await dialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 560 })
+    await expect(panel).toBeHidden()
+    const initial = (await bar.boundingBox())!
+    expect(await bar.evaluate(el => parseFloat(getComputedStyle(el).borderRadius))).toBeGreaterThanOrEqual(initial.height / 2)
+    await input.fill("mi")
+    await expect(panel).toBeVisible()
+    const results = (await panel.boundingBox())!
+    expect(results.x).toBe(initial.x)
+    expect(results.width).toBe(initial.width)
+    expect(results.y - initial.y - initial.height).toBe(12)
+    await input.press("ArrowUp")
+    await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    expect(await bar.boundingBox()).toEqual(initial)
+    await input.fill("")
+    await expect(panel).toBeHidden()
+    expect(await bar.boundingBox()).toEqual(initial)
+  }
+})
