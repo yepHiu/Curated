@@ -53,8 +53,7 @@ def stage_app(root: Path, app: Path, version: str, stamp: str) -> None:
         'type': 'module', 'main': 'electron-dist/main.js',
     }, indent=2) + '\n')
     (payload / 'public').mkdir()
-    for name in ('Curated-desktop-icon.png', 'Curated-desktop-icon-macos.png'):
-        shutil.copy2(root / 'public' / name, payload / 'public' / name)
+    shutil.copy2(root / 'public/Curated-desktop-icon.png', payload / 'public')
     shutil.copy2(root / 'LICENSE', resources / 'LICENSE-Curated.txt')
     for name in ('LICENSE', 'LICENSES.chromium.html'):
         shutil.copy2(root / 'node_modules/electron/dist' / name, resources / f'Electron-{name}')
@@ -73,6 +72,34 @@ def stage_app(root: Path, app: Path, version: str, stamp: str) -> None:
                 LSMinimumSystemVersion=native['minimumMacOS'])
     with info_path.open('wb') as stream:
         plistlib.dump(info, stream)
+
+
+def compile_app_icon(root: Path, app: Path, work: Path) -> None:
+    resources = app / 'Contents/Resources'
+    developer = Path(subprocess.check_output(['xcode-select', '-p'], text=True).strip())
+    if (developer.parent / 'Applications/Icon Composer.app').is_dir():
+        info_path = app / 'Contents/Info.plist'
+        info = plistlib.loads(info_path.read_bytes())
+        partial = work / 'icon-info.plist'
+        _run(['xcrun', 'actool', '--compile', str(resources), '--app-icon', 'curated',
+              '--platform', 'macosx', '--minimum-deployment-target', info['LSMinimumSystemVersion'],
+              '--output-partial-info-plist', str(partial), str(root / 'icon/curated.icon')], cwd=root)
+        # The catalog supplies layered appearances, the ICNS also serves the DMG.
+        if not all((resources / name).is_file() for name in ('Assets.car', 'curated.icns')):
+            raise RuntimeError('Incomplete macOS app icon compilation')
+        info.update(plistlib.loads(partial.read_bytes()))
+        info_path.write_bytes(plistlib.dumps(info))
+        return
+
+    # Older Xcode and Command Line Tools builds use the default Composer export.
+    iconset = work / 'curated.iconset'
+    iconset.mkdir()
+    for size in (16, 32, 128, 256, 512):
+        for scale in (1, 2):
+            name = f'icon_{size}x{size}' + ('@2x' if scale == 2 else '') + '.png'
+            _run(['sips', '-z', str(size * scale), str(size * scale),
+                  str(root / 'public/Curated-desktop-icon-macos.png'), '--out', str(iconset / name)], cwd=root)
+    _run(['iconutil', '-c', 'icns', str(iconset), '-o', str(resources / 'curated.icns')], cwd=root)
 
 
 def dmg_settings(root: Path, app: Path) -> dict:
@@ -169,14 +196,7 @@ def package_macos_desktop(root: Path, output: Path) -> Path:
         arch = subprocess.check_output(['lipo', '-archs', str(binary)], text=True).strip()
         if arch != 'arm64':
             raise ValueError(f'Expected arm64 Electron, got {arch}')
-        iconset = work / 'curated.iconset'
-        iconset.mkdir()
-        for size in (16, 32, 128, 256, 512):
-            for scale in (1, 2):
-                name = f'icon_{size}x{size}' + ('@2x' if scale == 2 else '') + '.png'
-                _run(['sips', '-z', str(size * scale), str(size * scale),
-                      str(root / 'public/Curated-desktop-icon-macos.png'), '--out', str(iconset / name)], cwd=root)
-        _run(['iconutil', '-c', 'icns', str(iconset), '-o', str(app / 'Contents/Resources/curated.icns')], cwd=root)
+        compile_app_icon(root, app, work)
         # Ad-hoc signing supports arm64 execution; this is not Developer ID signing/notarization.
         _run(['codesign', '--force', '--deep', '--sign', '-', str(app)], cwd=root)
         _run(['codesign', '--verify', '--deep', '--strict', str(app)], cwd=root)

@@ -2,11 +2,12 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.release.release_lib.macos_desktop import stage_app, mac_artifact_names, package_macos_desktop
+from scripts.release.release_lib.macos_desktop import compile_app_icon, stage_app, mac_artifact_names, package_macos_desktop
 from scripts.release import cd_release as cd
 
 
@@ -47,7 +48,7 @@ class MacDesktopTests(unittest.TestCase):
         stage_app(self.root, app, '0.1.0', '20260927.000000')
         payload = app / 'Contents/Resources/app'
         self.assertEqual((payload / 'public/Curated-desktop-icon.png').read_bytes(), b'white desktop icon')
-        self.assertEqual((payload / 'public/Curated-desktop-icon-macos.png').read_bytes(), b'white desktop dock icon')
+        self.assertFalse((payload / 'public/Curated-desktop-icon-macos.png').exists())
         self.assertFalse((payload / 'public/Curated-icon.png').exists())
         metadata = json.loads((payload / 'electron-dist/desktop-release.json').read_text())
         self.assertEqual(metadata['distribution'], 'desktop')
@@ -70,6 +71,39 @@ class MacDesktopTests(unittest.TestCase):
         self.assertEqual(info['LSMinimumSystemVersion'], '15.0')
         with self.assertRaises(FileExistsError):
             stage_app(self.root, app, '0.1.0', '20260927.000000')
+
+    def test_mac_icon_uses_the_shared_mark_and_full_resolution_dock_export(self):
+        root = Path(__file__).resolve().parents[3]
+        self.assertEqual((root / 'icon/curated.icon/Assets/curated-mark.png').read_bytes(),
+                         (root / 'icon/curated-mark.png').read_bytes())
+        png = (root / 'public/Curated-desktop-icon-macos.png').read_bytes()
+        self.assertEqual(struct.unpack('>II', png[16:24]), (1024, 1024))
+        self.assertEqual(png[25], 6)  # RGBA
+
+    @patch('scripts.release.release_lib.macos_desktop._run')
+    @patch('subprocess.check_output')
+    def test_composer_preserves_bundle_metadata_and_sets_native_icon_name(self, output, run):
+        output.return_value = str(self.root / 'Developer')
+        (self.root / 'Applications/Icon Composer.app').mkdir(parents=True)
+        app = self.root / 'Test.app'
+        info = self.write('Test.app/Contents/Info.plist', plistlib.dumps({'LSMinimumSystemVersion': '15.0'}))
+        self.write('Test.app/Contents/Resources/curated.icns')
+        self.write('Test.app/Contents/Resources/Assets.car')
+        self.write('icon-info.plist', plistlib.dumps({'CFBundleIconName': 'curated', 'CFBundleIconFile': 'curated'}))
+        compile_app_icon(self.root, app, self.root)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][:2], ['xcrun', 'actool'])
+        metadata = plistlib.loads(info.read_bytes())
+        self.assertEqual(metadata['CFBundleIconName'], 'curated')
+        self.assertEqual(metadata['LSMinimumSystemVersion'], '15.0')
+
+    @patch('scripts.release.release_lib.macos_desktop._run')
+    @patch('subprocess.check_output')
+    def test_older_toolchain_builds_icns_from_default_export(self, output, run):
+        output.return_value = str(self.root / 'CommandLineTools')
+        compile_app_icon(self.root, self.root / 'Test.app', self.root)
+        self.assertIn(str(self.root / 'public/Curated-desktop-icon-macos.png'), run.call_args_list[0].args[0])
+        self.assertEqual(run.call_args.args[0][0], 'iconutil')
 
     def test_rejects_intel_or_non_macos_hosts(self):
         for system, machine in [('Darwin', 'x86_64'), ('Linux', 'arm64')]:
@@ -124,7 +158,6 @@ class MacDesktopTests(unittest.TestCase):
 
 class DMGLayoutTests(unittest.TestCase):
     def test_real_items_and_retina_artwork_fit_fixed_window(self):
-        import struct
         from scripts.release.release_lib.macos_desktop import dmg_settings
         root = Path(__file__).resolve().parents[3]
         app = root / '.workspace/fixture/Curated Desktop.app'

@@ -111,10 +111,11 @@ if (!singleInstanceLock) {
         Menu.setApplicationMenu(null)
       }
       appIconPath = resolveAppIconPath(app.getAppPath())
-      if (process.platform === "darwin" && appIconPath) {
-        // Dock artwork needs transparent margins to match other macOS app icons.
+      // Let Finder and the Dock share the bundle's native icon and appearance.
+      // Only development runtimes with Electron's own icon need a PNG override.
+      if (process.platform === "darwin") {
         const dockIconPath = path.join(app.getAppPath(), "public", "Curated-desktop-icon-macos.png")
-        app.dock?.setIcon(existsSync(dockIconPath) ? dockIconPath : appIconPath)
+        if (existsSync(dockIconPath)) app.dock?.setIcon(dockIconPath)
       }
       preferencesStore = new DesktopPreferencesStore(app.getPath("userData"))
       runningPreferences = preferencesStore.read()
