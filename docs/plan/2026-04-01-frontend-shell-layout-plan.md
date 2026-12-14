@@ -58,3 +58,10 @@ The selected direction is **Option A: Split Shell** from
 - Do not redesign page-level movie cards, settings cards, dialogs, or player HUD.
 - Do not change route/search behavior, drawer behavior, or backend status behavior.
 - Do not introduce new color tokens; keep existing semantic Tailwind/shadcn-vue tokens.
+
+## 2026-12-15 影片顶栏与聚焦搜索
+
+- 壳层负责顶栏位置，影片、FC2、收藏列表负责排序、筛选、书签和批量操作的状态。沿用 `LibrarySavedViewsControls`，首屏直接展示海报，回收站保留原有独立操作。窄屏允许工具在顶栏内另起一行，触控区至少 44px。
+- 首页和影片浏览页在侧栏按钮旁放置圆形搜索入口。复用 Dialog、Input 和玻璃表面，输入期间保留当前页面，方向键选择、回车打开、Esc 取消。其他媒体和演员列表保留专用搜索。
+- 从 `useLibraryService()` 的影片缓存匹配番号系列、影片、演员、元数据和用户标签。首页覆盖两个影片类别，分类浏览沿用当前范围。完整番号优先展示具体影片，系列按前缀精确进入列表，已应用的查询可清除并可保存到书签。
+- 处理初始输入、加载、无匹配、读取失败和窄屏，不改变解锁、播放或数据接口。验证列表与播放队列一致性、对话框焦点、路由切换和滚动遮罩。
