@@ -27,7 +27,7 @@ test("home scrolls beneath fixed search controls without decorative highlights",
   await expect(results).toBeHidden()
 })
 
-test("library cards scroll under both rows of desktop controls and their gradient", async ({ page }) => {
+test("library cards scroll under a single desktop header and its gradient", async ({ page }) => {
   await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
   const region = page.locator("[data-movie-scroll-region]")
   const search = page.locator('[data-shell-header] [data-library-search-trigger]')
@@ -37,6 +37,8 @@ test("library cards scroll under both rows of desktop controls and their gradien
   await page.evaluate(() => document.fonts.ready)
   const searchBox = await search.boundingBox()
   const sortBox = (await sort.boundingBox())!
+  expect(Math.abs(searchBox!.y - sortBox.y)).toBeLessThan(2)
+  await expect(page.locator("[data-router-view-frame] [data-page-toolbar]")).toHaveCount(0)
   expect((await firstRow.boundingBox())!.y).toBeGreaterThan(sortBox.y + sortBox.height)
   expect((await region.boundingBox())!.y).toBe(0)
   const mask = await page.locator("[data-page-results]").evaluate(el => {

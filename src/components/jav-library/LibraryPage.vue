@@ -127,49 +127,46 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
       </template>
     </div>
 
-    <div
-      v-else
-      ref="toolbar"
-      data-page-toolbar
-      class="flex min-w-0 w-full items-center justify-end"
-    >
-      <template v-if="!batchModeOn">
-        <LibrarySavedViewsControls>
-          <Button
-            type="button"
-            variant="outline"
-            data-library-batch-toggle
-            class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
-            @click="emit('enterBatchMode')"
-          >
-            <ListChecks data-icon="inline-start" aria-hidden="true" />
-            {{ t("library.batchManage") }}
-          </Button>
-        </LibrarySavedViewsControls>
-      </template>
-      <template v-else>
-        <div class="flex w-full min-w-0 flex-nowrap items-center justify-end gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
-            @click="emit('selectAllVisibleInBatch')"
-          >
-            <CheckSquare data-icon="inline-start" aria-hidden="true" />
-            {{ t("library.batchSelectVisible") }}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
-            @click="emit('exitBatchMode')"
-          >
-            <X data-icon="inline-start" aria-hidden="true" />
-            {{ t("library.batchExitToolbar") }}
-          </Button>
-        </div>
-      </template>
-    </div>
+    <Teleport v-else defer to="[data-shell-movie-tools]">
+      <LibrarySavedViewsControls v-if="!batchModeOn">
+        <Button
+          type="button"
+          variant="outline"
+          data-library-batch-toggle
+          :aria-label="t('library.batchManage')"
+          :title="t('library.batchManage')"
+          class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-9"
+          @click="emit('enterBatchMode')"
+        >
+          <ListChecks data-icon="inline-start" aria-hidden="true" />
+          <span data-tool-label>{{ t("library.batchManage") }}</span>
+        </Button>
+      </LibrarySavedViewsControls>
+      <div v-else data-library-batch-actions class="flex min-w-0 items-center gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          :aria-label="t('library.batchSelectVisible')"
+          :title="t('library.batchSelectVisible')"
+          class="min-h-11 rounded-full px-3 lg:min-h-9"
+          @click="emit('selectAllVisibleInBatch')"
+        >
+          <CheckSquare data-icon="inline-start" aria-hidden="true" />
+          <span data-tool-label>{{ t("library.batchSelectVisible") }}</span>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          :aria-label="t('library.batchExitToolbar')"
+          :title="t('library.batchExitToolbar')"
+          class="min-h-11 rounded-full px-3 lg:min-h-9"
+          @click="emit('exitBatchMode')"
+        >
+          <X data-icon="inline-start" aria-hidden="true" />
+          <span data-tool-label>{{ t("library.batchExitToolbar") }}</span>
+        </Button>
+      </div>
+    </Teleport>
 
     <div v-if="loading && !visibleMovies.length && !loadError" role="status" class="py-16 text-center text-sm text-muted-foreground">
       {{ t('common.loading') }}

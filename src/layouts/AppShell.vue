@@ -404,14 +404,19 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               </Button>
               <LibrarySpotlight v-if="showSpotlight" />
               <Button v-if="showHeaderBack" as-child variant="secondary" class="rounded-full">
-                <RouterLink :to="headerBackTarget">
+                <RouterLink :to="headerBackTarget" :title="headerBackLabel" :aria-label="headerBackLabel" data-header-back>
                   <LayoutDashboard data-icon="inline-start" />
-                  {{ headerBackLabel }}
+                  <span data-tool-label>{{ headerBackLabel }}</span>
                 </RouterLink>
               </Button>
             </div>
 
-            <div class="flex flex-1 justify-center px-0 lg:px-3">
+            <div
+              v-if="isLibraryRoute && showSpotlight"
+              data-shell-movie-tools
+              class="flex min-w-0 flex-1 items-center justify-center max-md:order-last max-md:basis-full"
+            />
+            <div v-else class="flex flex-1 justify-center px-0 lg:px-3">
               <div
                 v-if="isBookLibraryRoute"
                 class="relative w-full max-w-xl"
@@ -594,6 +599,59 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 </template>
 
 <style>
+[data-shell-movie-tools] {
+  container: movie-tools / inline-size;
+
+  [data-library-saved-view-controls], [data-library-saved-view-actions] {
+    flex-wrap: nowrap;
+    justify-content: center;
+  }
+
+  [data-library-filter-chips] {
+    justify-content: safe end;
+    scrollbar-width: none;
+
+    [data-library-filter-chip] { max-width: min(10rem, 100%); }
+  }
+}
+
+@media (width < 80rem) {
+  [data-shell-header]:has([data-shell-movie-tools]) [data-header-back] {
+    width: 44px;
+    padding-inline: 0;
+    [data-tool-label] { display: none; }
+  }
+}
+
+@media (width < 23rem) {
+  [data-shell-header]:has([data-library-search-trigger]) {
+    column-gap: 4px;
+    > div, > div > .glass-control { column-gap: 4px; }
+  }
+}
+
+@media (width < 48rem) {
+  [data-shell-header]:has([data-library-search-trigger]) [data-import-trigger] {
+    width: 44px;
+    padding-inline: 0;
+    [data-tool-label] { display: none; }
+  }
+  [data-shell-header]:has([data-shell-movie-tools]) [data-header-back] { height: 44px; }
+}
+
+/* Account for the back link, translations, optional Agent and the sidebar width. */
+@container movie-tools (width < 38rem) {
+  [data-library-saved-view-actions] > button, [data-library-batch-actions] > button {
+    width: 44px;
+    height: 44px;
+    padding-inline: 0;
+    position: relative;
+
+    [data-tool-label] { display: none; }
+    [data-slot="badge"] { position: absolute; top: -4px; right: -4px; padding-inline: 4px; }
+  }
+}
+
 /* On desktop the same initial inset scrolls away beneath the controls. */
 @media (min-width: 1024px) {
   [data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(:has([data-agent-window], .home-library-drawer-leave-active)) {
@@ -655,6 +713,10 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
     [data-page-overlay="movies"] {
       --page-toolbar-top: calc(var(--app-header-min-height) + var(--spacing) * 2);
+
+      &:not(:has([data-page-toolbar])) {
+        --page-toolbar-gap: 0px;
+      }
     }
 
     [data-page-overlay="frames"] {

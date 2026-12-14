@@ -41,7 +41,7 @@ function finishImport() { busy.value = false; open.value = false }
     <Dialog :open="open" @update:open="updateOpen">
       <DialogTrigger as-child>
         <Button data-import-trigger type="button" variant="ghost" class="min-h-11 rounded-full lg:min-h-9" :aria-label="t('import.mediaTrigger')">
-          <FilePlus2 data-icon="inline-start" />{{ t("import.mediaTrigger") }}
+          <FilePlus2 data-icon="inline-start" /><span data-tool-label>{{ t("import.mediaTrigger") }}</span>
         </Button>
       </DialogTrigger>
       <DialogContent class="max-h-[calc(100dvh-2rem)] min-w-0 overflow-y-auto rounded-3xl sm:max-w-2xl" :show-close-button="!busy"

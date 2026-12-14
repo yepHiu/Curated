@@ -644,7 +644,8 @@ function filterSummary(filters: SavedViewFiltersV1): string {
       >
         <button
           type="button"
-          class="min-h-11 max-w-[10rem] sm:min-h-8"
+          class="min-h-11 max-w-[10rem] lg:min-h-8"
+          :title="chip.label"
           :data-library-filter-chip="chip.key"
           :aria-label="t('library.savedViewClearChipAria', { label: chip.label })"
           @click="chip.clear"
@@ -663,11 +664,12 @@ function filterSummary(filters: SavedViewFiltersV1): string {
         <Button
           type="button"
           variant="outline"
-          class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
+          class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-9"
           :aria-label="t('library.savedViewFilters')"
+          :title="t('library.savedViewFilters')"
         >
           <Filter data-icon="inline-start" aria-hidden="true" />
-          {{ t("library.savedViewFilters") }}
+          <span data-tool-label>{{ t("library.savedViewFilters") }}</span>
           <Badge v-if="advancedFilterCount > 0" variant="secondary">
             {{ advancedFilterCount }}
           </Badge>
@@ -937,13 +939,14 @@ function filterSummary(filters: SavedViewFiltersV1): string {
         <Button
           type="button"
           data-library-sort-toggle
-          class="min-h-11 max-w-[13rem] shrink-0 rounded-full px-3 sm:min-h-8"
+          class="min-h-11 max-w-[10rem] shrink-0 rounded-full px-3 lg:min-h-9"
           :variant="sortActive ? 'secondary' : 'outline'"
           :aria-label="t('library.savedViewSort')"
+          :title="sortButtonLabel"
           :aria-pressed="sortActive"
         >
           <ArrowUpDown data-icon="inline-start" aria-hidden="true" />
-          <span class="min-w-0 truncate">{{ sortButtonLabel }}</span>
+          <span data-tool-label class="min-w-0 truncate">{{ sortButtonLabel }}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -979,11 +982,12 @@ function filterSummary(filters: SavedViewFiltersV1): string {
           variant="outline"
           data-library-saved-views-toggle
           ref="savedViewsTriggerRef"
-          class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
+          class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-9"
           :aria-label="t('library.savedViews')"
+          :title="t('library.savedViews')"
         >
           <Bookmark data-icon="inline-start" aria-hidden="true" />
-          {{ t("library.savedViews") }}
+          <span data-tool-label>{{ t("library.savedViews") }}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

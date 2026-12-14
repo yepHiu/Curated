@@ -52,3 +52,27 @@ test("spotlight opens actor and tag filters, with a plain search fallback", asyn
   await input.press("Enter")
   await expect(page).toHaveURL(/library\?q=mkb/)
 })
+
+test("only movie lists own the four header tools across route and viewport changes", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const header = page.locator("[data-shell-header]")
+  const tools = header.locator("[data-library-saved-view-actions] > button")
+  for (const path of ["library?tag=Drama&year=2025", "fc2", "favorites"]) {
+    await page.goto(`${base}/${path}`, { waitUntil: "domcontentloaded" })
+    await expect(page).toHaveURL(`${base}/${path}`)
+    await expect(tools).toHaveCount(4)
+    for (const width of [1280, 1024, 768, 640, 375, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect.poll(() => tools.evaluateAll(buttons => buttons.length === 4 && buttons.every(button => {
+        const rect = button.getBoundingClientRect()
+        const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+        return rect.left >= 0 && rect.right <= innerWidth && button.contains(target) &&
+          (innerWidth >= 1024 || (rect.height >= 44 && rect.width >= 44))
+      }))).toBe(true)
+    }
+  }
+  for (const path of ["actors", "trash", ""]) {
+    await page.goto(`${base}/${path}`, { waitUntil: "domcontentloaded" })
+    await expect(header.locator("[data-shell-movie-tools]")).toHaveCount(0)
+  }
+})

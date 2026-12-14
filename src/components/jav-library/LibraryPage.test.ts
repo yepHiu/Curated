@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import LibraryPage from "./LibraryPage.vue"
 
@@ -46,6 +46,14 @@ vi.mock("@/components/jav-library/VirtualMovieMasonry.vue", () => ({
 }))
 
 describe("LibraryPage", () => {
+  let header: HTMLElement
+  beforeEach(() => {
+    header = document.createElement("div")
+    header.setAttribute("data-shell-movie-tools", "")
+    document.body.append(header)
+  })
+  afterEach(() => header.remove())
+
   it("passes actor profile card into masonry header in normal library mode", () => {
     const wrapper = mount(LibraryPage, {
       props: {
@@ -57,13 +65,13 @@ describe("LibraryPage", () => {
     })
 
     const html = wrapper.html()
-    const toolbarIndex = html.indexOf("data-saved-view-controls")
     const headerIndex = html.indexOf("data-virtual-masonry-header")
     const actorCardIndex = html.indexOf("data-actor-profile-card")
     const gridIndex = html.indexOf("data-virtual-masonry-grid")
 
-    expect(toolbarIndex).toBeGreaterThanOrEqual(0)
-    expect(headerIndex).toBeGreaterThan(toolbarIndex)
+    expect(wrapper.find("[data-page-toolbar]").exists()).toBe(false)
+    expect(header.querySelector("[data-saved-view-controls]")).not.toBeNull()
+    expect(headerIndex).toBeGreaterThanOrEqual(0)
     expect(actorCardIndex).toBeGreaterThan(headerIndex)
     expect(gridIndex).toBeGreaterThan(actorCardIndex)
     expect(wrapper.find("[data-virtual-masonry-header] [data-actor-profile-card]").exists()).toBe(true)
@@ -80,23 +88,18 @@ describe("LibraryPage", () => {
     expect(wrapper.get("h1").classes()).toContain("sr-only")
     expect(wrapper.find("[data-library-filter-tabs]").exists()).toBe(false)
     expect(wrapper.find("[data-library-tab-trigger]").exists()).toBe(false)
-    expect(wrapper.get("[data-library-batch-toggle]").classes()).toContain("min-h-11")
-    expect(wrapper.get("[data-library-batch-toggle]").classes()).not.toContain("min-h-12")
-    expect(wrapper.get("[data-saved-view-controls]").element.parentElement?.className).toContain(
-      "justify-end",
-    )
+    expect(header.querySelector("[data-library-batch-toggle]")?.classList.contains("min-h-11")).toBe(true)
   })
 
-  it("places batch manage in the same saved-view action cluster as filters", () => {
-    const wrapper = mount(LibraryPage, {
-      props: {
-        mode: "library",
-        visibleMovies: [],
-      },
-    })
-
-    expect(
-      wrapper.get("[data-saved-view-controls]").find("[data-library-batch-toggle]").exists(),
-    ).toBe(true)
+  it("keeps batch actions in the header and removes them when leaving the list", async () => {
+    const wrapper = mount(LibraryPage, { props: { mode: "fc2", visibleMovies: [] } })
+    header.querySelector<HTMLButtonElement>("[data-saved-view-controls] [data-library-batch-toggle]")!.click()
+    expect(wrapper.emitted("enterBatchMode")).toHaveLength(1)
+    await wrapper.setProps({ batchMode: true })
+    expect(header.querySelectorAll("[data-library-batch-actions] button")).toHaveLength(2)
+    await wrapper.setProps({ mode: "trash" })
+    expect(header.children).toHaveLength(0)
+    expect(wrapper.find("[data-page-toolbar]").exists()).toBe(true)
+    wrapper.unmount()
   })
 })
