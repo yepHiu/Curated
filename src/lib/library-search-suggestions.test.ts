@@ -45,6 +45,18 @@ describe("library spotlight", () => {
     expect(searchLibraryIndex(index, "cawd1", 1)).toHaveLength(1)
     expect(searchLibraryIndex(index, "cawd13")).toEqual([])
   })
+  it("accepts FC2 serials with and without the PPV marker", () => {
+    for (const query of ["FC2-999", "fc2ppv999", "PPV-99", "999"]) {
+      expect(searchLibraryIndex(index, query)[0]).toMatchObject({ kind: "movie", movieId: "3" })
+    }
+  })
+  it("does not fill a series search with unrelated fuzzy title matches", () => {
+    const titles = buildLibrarySearchIndex([
+      m({ id: "1", title: "MKB-100", code: "MKB-100" }),
+      m({ id: "2", title: "Midnight Kiss Broadcast", code: "AAA-001" }),
+    ])
+    expect(searchLibraryIndex(titles, "MKB")).toMatchObject([{ kind: "series" }])
+  })
   it("counts a person or tag once per movie, preserving first spelling and category", () => {
     expect(searchLibraryIndex(index, "mka")[0]).toMatchObject({ kind: "actor", label: "Mina Kaze", count: 2 })
     expect(searchLibraryIndex(index, "Drama")).toMatchObject([

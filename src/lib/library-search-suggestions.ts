@@ -1,6 +1,6 @@
 import type { Movie } from "@/domain/movie/types"
 import { isFC2MovieCode } from "@/lib/movie-category"
-import { movieCodeSeries, normalizeLooseCode } from "@/lib/movie-search"
+import { codeSearchKey, movieCodeSeries, normalizeLooseCode } from "@/lib/movie-search"
 
 type Category = "library" | "fc2"
 type Facet = "series" | "actor" | "tag"
@@ -32,7 +32,7 @@ export function buildLibrarySearchIndex(movies: readonly Movie[]): SearchItem[] 
     collect("tag", [...movie.tags, ...movie.userTags])
     items.push({
       category, kind: "movie", movieId: movie.id, label: movie.code.trim(),
-      key: normalizeLooseCode(movie.code), title: movie.title, titleKey: normalizeLooseCode(movie.title),
+      key: codeSearchKey(movie.code), title: movie.title, titleKey: normalizeLooseCode(movie.title),
     })
   }
   return [...facets.values(), ...items]
@@ -57,13 +57,22 @@ export function searchLibraryIndex(index: readonly SearchItem[], query: string, 
   const needle = normalizeLooseCode(query)
   if (!needle || limit <= 0) return []
   const groups = new Map<SearchItem["kind"], { item: SearchItem; score: number }[]>()
+  const codeNeedle = codeSearchKey(query)
   for (const item of index) {
-    let score = relevance(item.key, needle)
+    let score: number
     if (item.kind === "movie") {
-      // While typing just the prefix, one series row replaces a wall of individual codes.
-      if (score === 1 && movieCodeSeries(item.label).toLowerCase().startsWith(needle)) score = Infinity
-      if (score === 3) score = Infinity // Avoid accidental matches between serial digits.
-      score = Math.min(score, relevance(item.titleKey, needle))
+      // Group bare prefixes. Only contiguous serial digits qualify as a code match.
+      const prefix = item.key.startsWith(codeNeedle)
+      if (prefix && movieCodeSeries(item.label).toLowerCase().startsWith(codeNeedle)) continue
+      const partial = item.key.includes(codeNeedle) ||
+        (item.category === "fc2" && normalizeLooseCode(item.label).includes(needle))
+      const codeScore = item.key === codeNeedle ? -1 : prefix ? 1 : partial ? 2 : Infinity
+      const titleScore = relevance(item.titleKey, needle)
+      // A series such as MKB should not pull in unrelated titles like Midnight Kiss Broadcast.
+      const exactSeries = groups.get("series")?.[0]?.score === 0
+      score = Math.min(codeScore, exactSeries && titleScore === 3 ? Infinity : titleScore)
+    } else {
+      score = relevance(item.key, needle)
     }
     if (!Number.isFinite(score)) continue
     const group = groups.get(item.kind) ?? []
