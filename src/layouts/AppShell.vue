@@ -86,6 +86,7 @@ provide(openLibraryFromHomeKey, () => {
 })
 
 const isDev = import.meta.env.DEV
+const isMacWindow = window.javLibrary?.windowChrome === "macos"
 const debugOpen = ref(false)
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
@@ -381,8 +382,10 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 type="button"
                 variant="ghost"
                 size="icon"
-                class="hidden shrink-0 rounded-full glass-control text-foreground hover:text-foreground lg:inline-flex"
+                class="hidden shrink-0 rounded-full hover:text-foreground lg:inline-flex"
+                :class="isMacWindow ? 'text-muted-foreground' : 'glass-control text-foreground'"
                 data-sidebar-toggle="desktop"
+                :aria-expanded="!desktopSidebarCollapsed"
                 :title="desktopSidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')"
                 :aria-label="desktopSidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')"
                 @click="desktopSidebarCollapsed = !desktopSidebarCollapsed"

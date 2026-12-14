@@ -468,8 +468,8 @@
   }
 }
 
-/* Native macOS controls sit above the sidebar brand; the workspace keeps its
-   original toolbar height. Narrow windows reserve space when the sidebar is absent. */
+/* macOS main window uses hiddenInset with trafficLightPosition (24, 20).
+   Center the toggle on the native buttons, independently of the animated grid. */
 .desktop-fallback-titlebar {
   display: none;
 }
@@ -478,22 +478,46 @@ html[data-window-chrome="macos"] {
   --app-window-controls-height: 40px;
 }
 
-html[data-window-chrome="macos"] [data-shell-sidebar] {
-  position: relative;
-  padding-top: var(--app-window-controls-height);
-}
+@media (width >= 1024px) {
+  html[data-window-chrome="macos"] [data-shell-layout] {
+    --app-window-controls-height: 54px;
+    --app-window-toggle-left: 94px;
+    --app-window-toggle-size: 36px;
+    position: relative;
+  }
 
-html[data-window-chrome="macos"] [data-shell-sidebar]::before {
-  content: "";
-  display: block;
-  height: var(--app-window-controls-height);
-  flex-shrink: 0;
-  -webkit-app-region: drag;
-}
+  html[data-window-chrome="macos"] [data-shell-layout]::before {
+    content: "";
+    position: absolute;
+    grid-column: 1 / 2;
+    inset: 0 0 auto;
+    height: var(--app-window-controls-height);
+    -webkit-app-region: drag;
+  }
 
-html[data-window-chrome="macos"] [data-shell-sidebar]::before {
-  position: absolute;
-  inset: 0 0 auto;
+  html[data-window-chrome="macos"] [data-shell-sidebar] {
+    margin-top: var(--app-window-controls-height);
+  }
+
+  html[data-window-chrome="macos"] [data-sidebar-toggle="desktop"] {
+    position: fixed;
+    left: var(--app-window-toggle-left);
+    top: calc((var(--app-window-controls-height) - var(--app-window-toggle-size)) / 2);
+    width: var(--app-window-toggle-size);
+    height: var(--app-window-toggle-size);
+    -webkit-app-region: no-drag;
+  }
+
+  html[data-window-chrome="macos"] [data-shell-header] {
+    /* 100vw - 100% is the current sidebar width, including mid-transition. */
+    padding-left: calc(var(--app-header-px-lg) + max(0px,
+      var(--app-window-toggle-left) + var(--app-window-toggle-size) - (100vw - 100%)));
+  }
+
+  /* Align the other controls without moving the content below the toolbar. */
+  html[data-window-chrome="macos"] [data-shell-header] > div {
+    margin-bottom: calc(var(--app-header-min-height) - var(--app-window-controls-height) - 1px);
+  }
 }
 
 html[data-window-chrome="macos"] :is([data-shell-header], [data-shell-sidebar] [data-sidebar-header]) {

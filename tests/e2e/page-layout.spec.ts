@@ -151,6 +151,36 @@ for (const theme of ["dark", "light"]) {
   })
 }
 
+test("macOS keeps the sidebar toggle beside the native window buttons", async ({ page }) => {
+  await page.addInitScript(() => { window.javLibrary = { windowChrome: "macos" } })
+  await page.setViewportSize({ width: 1024, height: 700 })
+  await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
+  const sidebar = page.locator("[data-shell-sidebar]")
+  const toggle = page.locator('[data-sidebar-toggle="desktop"]')
+  const back = page.locator("[data-shell-header] a")
+  await expect(toggle).toBeVisible()
+  const bounds = (await toggle.boundingBox())!
+  // Electron places the first native button at (24, 20), with its center at y=27.
+  expect(bounds.x).toBeGreaterThan(80)
+  expect(bounds.y + bounds.height / 2).toBe(27)
+  await expect(toggle).toHaveCSS("-webkit-app-region", "no-drag")
+  const fullWidth = (await sidebar.boundingBox())!.width
+  for (const expanded of [false, true]) {
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", String(expanded))
+    if (expanded) await expect(sidebar).toHaveCSS("width", `${fullWidth}px`)
+    else await expect.poll(() => sidebar.evaluate(el => el.offsetWidth)).toBeLessThan(80)
+    expect((await sidebar.boundingBox())!.y).toBeGreaterThan(bounds.y + bounds.height)
+    expect(await toggle.boundingBox()).toEqual(bounds)
+    expect((await back.boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width)
+  }
+  await page.setViewportSize({ width: 960, height: 700 })
+  await expect(toggle).toHaveCount(0)
+  const menu = page.locator("[data-mobile-menu-trigger]")
+  await menu.click()
+  await expect(page.locator("[data-shell-mobile-drawer] [data-sidebar-brand-link]")).toBeInViewport()
+})
+
 test("sidebar centers the visible brand and leaves room for keyboard focus", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
