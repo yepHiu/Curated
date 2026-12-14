@@ -672,6 +672,8 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 /* On desktop the same initial inset scrolls away beneath the controls. */
 @media (min-width: 1024px) {
   [data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(:has([data-agent-window], .home-library-drawer-leave-active)) {
+    --page-content-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--app-page-py-lg)));
+
     [data-shell-header] {
       position: relative;
       z-index: 30;
@@ -697,7 +699,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     }
 
     nav:has(+ #settings-scroll-root) {
-      margin-top: calc(var(--app-header-min-height) + var(--app-page-py-lg));
+      margin-top: var(--page-content-top);
     }
 
     .shell-scroll {
@@ -715,7 +717,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     }
 
     .shell-scroll.page-scroll-inset, [data-actor-detail-page] .shell-scroll, #settings-scroll-root {
-      --page-inset: calc(var(--app-header-min-height) + var(--app-page-py-lg));
+      --page-inset: var(--page-content-top);
     }
 
     &:has(.shell-scroll) [data-shell-header] {
@@ -723,13 +725,13 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     }
 
     [data-page-overlay] {
-      --page-toolbar-top: calc(var(--app-header-min-height) + var(--app-page-py-lg));
+      --page-toolbar-top: var(--page-content-top);
       --page-toolbar-gap: calc(var(--spacing) * 3);
       padding-top: var(--page-toolbar-top);
     }
 
     [data-page-overlay="movies"] {
-      --page-toolbar-top: calc(var(--app-header-min-height) + var(--spacing) * 2);
+      --page-toolbar-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--spacing) * 2));
 
       &:not(:has([data-page-toolbar])) {
         --page-toolbar-gap: 0px;

@@ -481,6 +481,8 @@ html[data-window-chrome="macos"] {
 @media (width >= 1024px) {
   html[data-window-chrome="macos"] [data-shell-layout] {
     --app-window-controls-height: 54px;
+    --app-header-min-height: var(--app-window-controls-height);
+    --app-page-top-gap: 0px;
     --app-window-toggle-left: 94px;
     --app-window-toggle-size: 36px;
     position: relative;
@@ -509,14 +511,15 @@ html[data-window-chrome="macos"] {
   }
 
   html[data-window-chrome="macos"] [data-shell-header] {
+    /* Balance the 1px bottom border (or padding in the floating header). */
+    padding-top: 1px;
     /* 100vw - 100% is the current sidebar width, including mid-transition. */
     padding-left: calc(var(--app-header-px-lg) + max(0px,
       var(--app-window-toggle-left) + var(--app-window-toggle-size) - (100vw - 100%)));
   }
 
-  /* Align the other controls without moving the content below the toolbar. */
-  html[data-window-chrome="macos"] [data-shell-header] > div {
-    margin-bottom: calc(var(--app-header-min-height) - var(--app-window-controls-height) - 1px);
+  html[data-window-chrome="macos"] :is([data-home-hero-shell], [data-homepage-empty-state], [data-history-content]) {
+    padding-top: var(--app-page-top-gap);
   }
 }
 

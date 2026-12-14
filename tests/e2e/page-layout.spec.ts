@@ -151,6 +151,36 @@ for (const theme of ["dark", "light"]) {
   })
 }
 
+for (const deviceScaleFactor of [1, 2]) {
+  test.describe(`macOS layout at ${deviceScaleFactor}x`, () => {
+    test.use({ deviceScaleFactor, reducedMotion: "reduce" })
+
+    test("home, movie cards and the trash toolbar start at the sidebar edge", async ({ page }) => {
+      await page.addInitScript(() => { window.javLibrary = { windowChrome: "macos" } })
+      const sidebar = page.locator("[data-shell-sidebar]")
+      const header = page.locator("[data-shell-header]")
+      const toggle = page.locator('[data-sidebar-toggle="desktop"]')
+      for (const [path, selector] of [
+        ["/", "[data-home-hero-stage]"],
+        ["/library", '[data-movie-scroll-region] [data-index="0"] [data-movie-card-id]:visible'],
+        ["/trash", "[data-page-toolbar]"],
+      ] as const) {
+        await page.goto(`${MOCK_BASE_URL}/#${path}`, { waitUntil: "domcontentloaded" })
+        const first = page.locator(selector).first()
+        await expect(first).toBeInViewport()
+        for (const expanded of [true, false]) {
+          await expect(toggle).toHaveAttribute("aria-expanded", String(expanded))
+          const top = (await sidebar.boundingBox())!.y
+          expect(top).toBe(54)
+          expect((await header.boundingBox())!.height).toBe(top)
+          await expect.poll(() => first.evaluate(el => el.getBoundingClientRect().top)).toBe(top)
+          await toggle.click()
+        }
+      }
+    })
+  })
+}
+
 test("macOS keeps the sidebar toggle beside the native window buttons", async ({ page }) => {
   await page.addInitScript(() => { window.javLibrary = { windowChrome: "macos" } })
   await page.setViewportSize({ width: 1024, height: 700 })
@@ -176,6 +206,7 @@ test("macOS keeps the sidebar toggle beside the native window buttons", async ({
   }
   await page.setViewportSize({ width: 960, height: 700 })
   await expect(toggle).toHaveCount(0)
+  expect((await page.locator("[data-shell-header]").boundingBox())!.y).toBe(40)
   const menu = page.locator("[data-mobile-menu-trigger]")
   await menu.click()
   await expect(page.locator("[data-shell-mobile-drawer] [data-sidebar-brand-link]")).toBeInViewport()
