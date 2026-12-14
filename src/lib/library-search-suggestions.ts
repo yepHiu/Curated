@@ -1,163 +1,81 @@
 import type { Movie } from "@/domain/movie/types"
-import { normalizeLooseCode } from "@/lib/movie-search"
+import { isFC2MovieCode } from "@/lib/movie-category"
+import { movieCodeSeries, normalizeLooseCode } from "@/lib/movie-search"
 
-export type ActorSearchSuggestion = { kind: "actor"; canonical: string }
-export type TagSearchSuggestion = { kind: "tag"; canonical: string }
-export type CodeSearchSuggestion = { kind: "code"; code: string; movieId: string }
+type Category = "library" | "fc2"
+type Facet = "series" | "actor" | "tag"
+type SearchItem = { category: Category; label: string; key: string } & (
+  | { kind: Facet; count: number }
+  | { kind: "movie"; movieId: string; title: string; titleKey: string }
+)
 
-export type LibrarySearchSuggestion =
-  | ActorSearchSuggestion
-  | TagSearchSuggestion
-  | CodeSearchSuggestion
-
-export interface LibrarySearchSuggestionGroups {
-  actors: ActorSearchSuggestion[]
-  tags: TagSearchSuggestion[]
-  codes: CodeSearchSuggestion[]
-}
-
-export const DEFAULT_SUGGESTION_LIMITS = {
-  actor: 10,
-  tag: 10,
-  code: 10,
-} as const
-
-function scoreTextMatch(label: string, needleLower: string): number {
-  const l = label.toLowerCase()
-  if (l.startsWith(needleLower)) {
-    return 0
-  }
-  if (l.includes(needleLower)) {
-    return 1
-  }
-  return 2
-}
-
-function sortStringsByRelevance(candidates: string[], needleLower: string): string[] {
-  return [...candidates].sort((a, b) => {
-    const da = scoreTextMatch(a, needleLower)
-    const db = scoreTextMatch(b, needleLower)
-    if (da !== db) {
-      return da - db
-    }
-    return a.localeCompare(b)
-  })
-}
-
-function rankCodeMatch(code: string, needleLower: string, needleLoose: string): number {
-  const low = code.toLowerCase()
-  const nl = normalizeLooseCode(code)
-  if (low.startsWith(needleLower)) {
-    return 0
-  }
-  if (needleLoose && nl.startsWith(needleLoose)) {
-    return 1
-  }
-  if (low.includes(needleLower)) {
-    return 2
-  }
-  if (needleLoose && nl.includes(needleLoose)) {
-    return 3
-  }
-  return 4
-}
-
-function sortCodesByRelevance(
-  entries: [string, string][],
-  needleLower: string,
-  needleLoose: string,
-): [string, string][] {
-  return [...entries].sort(([a], [b]) => {
-    const ra = rankCodeMatch(a, needleLower, needleLoose)
-    const rb = rankCodeMatch(b, needleLower, needleLoose)
-    if (ra !== rb) {
-      return ra - rb
-    }
-    return a.localeCompare(b)
-  })
-}
-
-/** 从已缓存影片聚合演员 / 标签 / 番号联想（trim 为空则返回空分组） */
-export function buildLibrarySearchSuggestions(
-  needle: string,
-  movies: readonly Movie[],
-  limits: Partial<Record<keyof typeof DEFAULT_SUGGESTION_LIMITS, number>> = {},
-): LibrarySearchSuggestionGroups {
-  const n = needle.trim()
-  if (!n) {
-    return { actors: [], tags: [], codes: [] }
-  }
-
-  const needleLower = n.toLowerCase()
-  const needleLoose = normalizeLooseCode(n)
-
-  const capActor = limits.actor ?? DEFAULT_SUGGESTION_LIMITS.actor
-  const capTag = limits.tag ?? DEFAULT_SUGGESTION_LIMITS.tag
-  const capCode = limits.code ?? DEFAULT_SUGGESTION_LIMITS.code
-
-  const actorByLower = new Map<string, string>()
-  const tagSet = new Set<string>()
-  const codeToMovieId = new Map<string, string>()
-
-  for (const m of movies) {
-    for (const raw of m.actors) {
-      const name = raw.trim()
-      if (!name) {
-        continue
-      }
-      const k = name.toLowerCase()
-      if (!actorByLower.has(k)) {
-        actorByLower.set(k, name)
+/** 按分类聚合，首页同名标签可分别进入普通影片和 FC2。 */
+export function buildLibrarySearchIndex(movies: readonly Movie[]): SearchItem[] {
+  const facets = new Map<string, SearchItem & { kind: Facet }>()
+  const items: SearchItem[] = []
+  for (const movie of movies) {
+    const category = isFC2MovieCode(movie.code) ? "fc2" : "library"
+    function collect(kind: Facet, labels: string[]) {
+      const seen = new Set<string>()
+      for (const raw of labels) {
+        const label = raw.trim()
+        const id = `${category}:${kind}:${label.toLowerCase()}`
+        if (!label || seen.has(id)) continue
+        seen.add(id)
+        const existing = facets.get(id)
+        if (existing) existing.count++
+        else facets.set(id, { kind, category, label, key: normalizeLooseCode(label), count: 1 })
       }
     }
-    for (const t of m.tags) {
-      const x = t.trim()
-      if (x) {
-        tagSet.add(x)
-      }
-    }
-    for (const t of m.userTags) {
-      const x = t.trim()
-      if (x) {
-        tagSet.add(x)
-      }
-    }
-    const code = m.code?.trim()
-    if (code && !codeToMovieId.has(code)) {
-      codeToMovieId.set(code, m.id)
-    }
+    collect("series", [movieCodeSeries(movie.code)])
+    collect("actor", movie.actors)
+    collect("tag", [...movie.tags, ...movie.userTags])
+    items.push({
+      category, kind: "movie", movieId: movie.id, label: movie.code.trim(),
+      key: normalizeLooseCode(movie.code), title: movie.title, titleKey: normalizeLooseCode(movie.title),
+    })
   }
-
-  const actorMatches = [...actorByLower.values()].filter((name) =>
-    name.toLowerCase().includes(needleLower),
-  )
-  const actors = sortStringsByRelevance(actorMatches, needleLower)
-    .slice(0, capActor)
-    .map((canonical) => ({ kind: "actor" as const, canonical }))
-
-  const tagMatches = [...tagSet].filter((tag) => tag.toLowerCase().includes(needleLower))
-  const tags = sortStringsByRelevance(tagMatches, needleLower)
-    .slice(0, capTag)
-    .map((canonical) => ({ kind: "tag" as const, canonical }))
-
-  const codeEntries = [...codeToMovieId.entries()].filter(([code]) => {
-    const low = code.toLowerCase()
-    if (low.includes(needleLower)) {
-      return true
-    }
-    if (!needleLoose) {
-      return false
-    }
-    return normalizeLooseCode(code).includes(needleLoose)
-  })
-
-  const codes = sortCodesByRelevance(codeEntries, needleLower, needleLoose)
-    .slice(0, capCode)
-    .map(([code, movieId]) => ({ kind: "code" as const, code, movieId }))
-
-  return { actors, tags, codes }
+  return [...facets.values(), ...items]
 }
 
-export function librarySearchSuggestionsHasAny(groups: LibrarySearchSuggestionGroups): boolean {
-  return groups.actors.length > 0 || groups.tags.length > 0 || groups.codes.length > 0
+// Exact, prefix and substring hits precede ordered non-contiguous characters.
+function relevance(text: string, needle: string): number {
+  if (text === needle) return 0
+  if (text.startsWith(needle)) return 1
+  if (text.includes(needle)) return 2
+  if (needle.length < 2) return Infinity
+  let offset = 0
+  for (const char of needle) {
+    const i = text.indexOf(char, offset)
+    if (i < 0) return Infinity
+    offset = i + char.length
+  }
+  return 3
+}
+
+export function searchLibraryIndex(index: readonly SearchItem[], query: string, limit = 6) {
+  const needle = normalizeLooseCode(query)
+  if (!needle || limit <= 0) return []
+  const groups = new Map<SearchItem["kind"], { item: SearchItem; score: number }[]>()
+  for (const item of index) {
+    let score = relevance(item.key, needle)
+    if (item.kind === "movie") {
+      // While typing just the prefix, one series row replaces a wall of individual codes.
+      if (score === 1 && movieCodeSeries(item.label).toLowerCase().startsWith(needle)) score = Infinity
+      if (score === 3) score = Infinity // Avoid accidental matches between serial digits.
+      score = Math.min(score, relevance(item.titleKey, needle))
+    }
+    if (!Number.isFinite(score)) continue
+    const group = groups.get(item.kind) ?? []
+    const at = group.findIndex(row => row.score > score ||
+      (row.score === score && row.item.label.localeCompare(item.label) > 0))
+    if (at >= 0) group.splice(at, 0, { item, score })
+    else if (group.length < limit) group.push({ item, score })
+    if (group.length > limit) group.pop()
+    groups.set(item.kind, group)
+  }
+  const priority = ["series", "movie", "actor", "tag"]
+  return [...groups.entries()]
+    .sort(([a, left], [b, right]) => left[0]!.score - right[0]!.score || priority.indexOf(a) - priority.indexOf(b))
+    .flatMap(([, rows]) => rows.map(row => row.item))
 }

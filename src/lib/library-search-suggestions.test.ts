@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { Movie } from "@/domain/movie/types"
 import {
-  buildLibrarySearchSuggestions,
-  librarySearchSuggestionsHasAny,
+  buildLibrarySearchIndex,
+  searchLibraryIndex,
 } from "@/lib/library-search-suggestions"
 
 function m(partial: Partial<Movie> & Pick<Movie, "id" | "title" | "code">): Movie {
@@ -25,63 +25,31 @@ function m(partial: Partial<Movie> & Pick<Movie, "id" | "title" | "code">): Movi
   }
 }
 
-describe("buildLibrarySearchSuggestions", () => {
-  it("returns empty groups for blank needle", () => {
-    const movies = [m({ id: "1", title: "T", code: "ABC-1", actors: ["A"] })]
-    expect(buildLibrarySearchSuggestions("", movies)).toEqual({
-      actors: [],
-      tags: [],
-      codes: [],
-    })
-    expect(buildLibrarySearchSuggestions("   ", movies)).toEqual({
-      actors: [],
-      tags: [],
-      codes: [],
-    })
+describe("library spotlight", () => {
+  const index = buildLibrarySearchIndex([
+    m({ id: "1", title: "Midnight Rain", code: "CAWD-123", actors: ["Mina Kaze"], tags: ["Drama"], userTags: ["Drama", "Rain"] }),
+    m({ id: "2", title: "Rain", code: "cawd_124", actors: ["mina kaze"] }),
+    m({ id: "3", title: "Summer", code: "FC2-PPV-999", tags: ["Drama"] }),
+    m({ id: "4", title: "CAWD", code: "SONE-123" }),
+  ])
+  it("prioritizes a single counted series before individual titles", () => {
+    expect(searchLibraryIndex(index, "  ")).toEqual([])
+    expect(searchLibraryIndex(index, "caw")[0]).toMatchObject({ kind: "series", label: "CAWD", count: 2 })
+    expect(searchLibraryIndex(index, "CAWD").map(item => item.label)).toEqual(["CAWD", "SONE-123"])
+    expect(searchLibraryIndex(index, "fc2")[0]).toMatchObject({ kind: "series", category: "fc2" })
   })
-
-  it("suggests actor, tag, and code with caps", () => {
-    const movies: Movie[] = [
-      m({
-        id: "1",
-        title: "One",
-        code: "ZZZ-9",
-        actors: ["Mina Kaze", "Rin"],
-        tags: ["Drama"],
-        userTags: ["Fav"],
-      }),
-      m({
-        id: "2",
-        title: "Two",
-        code: "MKB-100",
-        actors: ["Mina Test"],
-        tags: ["DramaX"],
-      }),
-    ]
-    const g = buildLibrarySearchSuggestions("mina", movies, {
-      actor: 5,
-      tag: 5,
-      code: 5,
-    } satisfies Partial<Record<"actor" | "tag" | "code", number>>)
-    expect(g.actors.map((x) => x.canonical)).toContain("Mina Kaze")
-    expect(g.actors.map((x) => x.canonical)).toContain("Mina Test")
-    expect(g.codes).toEqual([])
+  it("finds concrete movies by code, partial title or ordered characters", () => {
+    for (const query of ["cawd123", "CAWD 123", "night", "mdnt"]) {
+      expect(searchLibraryIndex(index, query)[0]).toMatchObject({ kind: "movie", movieId: "1" })
+    }
+    expect(searchLibraryIndex(index, "cawd1", 1)).toHaveLength(1)
+    expect(searchLibraryIndex(index, "cawd13")).toEqual([])
   })
-
-  it("matches code by loose normalization", () => {
-    const movies = [m({ id: "x", title: "T", code: "MKB-100" })]
-    const g = buildLibrarySearchSuggestions("mkb100", movies)
-    expect(g.codes.some((c) => c.code === "MKB-100")).toBe(true)
-    expect(librarySearchSuggestionsHasAny(g)).toBe(true)
-  })
-
-  it("dedupes actors case-insensitively keeping first canonical spelling", () => {
-    const movies: Movie[] = [
-      m({ id: "1", title: "A", code: "A-1", actors: ["Mina Kaze"] }),
-      m({ id: "2", title: "B", code: "B-1", actors: ["mina kaze"] }),
-    ]
-    const g = buildLibrarySearchSuggestions("mina", movies)
-    expect(g.actors.filter((a) => a.kind === "actor")).toHaveLength(1)
-    expect(g.actors[0].canonical).toBe("Mina Kaze")
+  it("counts a person or tag once per movie, preserving first spelling and category", () => {
+    expect(searchLibraryIndex(index, "mka")[0]).toMatchObject({ kind: "actor", label: "Mina Kaze", count: 2 })
+    expect(searchLibraryIndex(index, "Drama")).toMatchObject([
+      { kind: "tag", count: 1, category: "library" }, { kind: "tag", count: 1, category: "fc2" },
+    ])
+    expect(searchLibraryIndex(index, "Rain")).toContainEqual(expect.objectContaining({ kind: "tag", label: "Rain" }))
   })
 })

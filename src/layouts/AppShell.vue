@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, defineAsyncComponent, nextTick, onBeforeUnmount, provide, ref, watch } from "vue"
+import { computed, onMounted, defineAsyncComponent, onBeforeUnmount, provide, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { onClickOutside, onKeyStroke, useFullscreen, useMediaQuery, watchDebounced } from "@vueuse/core"
+import { onKeyStroke, useFullscreen, useMediaQuery, watchDebounced } from "@vueuse/core"
 import { MessagesSquare, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-vue-next"
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
-import { moviesInBrowseCategory } from "@/lib/movie-category"
+import LibrarySpotlight from "@/components/jav-library/LibrarySpotlight.vue"
 import AppSidebar from "@/components/jav-library/AppSidebar.vue"
 import ImportMenu from "@/components/jav-library/ImportMenu.vue"
 import DevEnvironmentBadge from "@/components/dev/DevEnvironmentBadge.vue"
@@ -17,12 +17,6 @@ import { startTaskCenterTracking, stopTaskCenterTracking } from "@/composables/u
 import ScanProgressDock from "@/components/jav-library/ScanProgressDock.vue"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Separator } from "@/components/ui/separator"
-import {
-  buildLibrarySearchSuggestions,
-  librarySearchSuggestionsHasAny,
-} from "@/lib/library-search-suggestions"
 import { resolveNavigationBackLink } from "@/lib/navigation-intent"
 import { patchBookLibraryQuery } from "@/lib/book-library-query"
 import {
@@ -32,14 +26,10 @@ import {
 } from "@/lib/actors-route-query"
 import {
   getCuratedFrameSearchQuery,
-  getLibraryActorExactFilters,
   getLibrarySearchQuery,
-  getLibraryStudioExactFilters,
-  getLibraryTagExactFilters,
   getSelectedMovieQuery,
   isLibraryBrowseRoute,
   mergeCuratedFramesQuery,
-  mergeLibraryQuery,
   resolveLibraryMode,
 } from "@/lib/library-query"
 import { useLibraryWatchToasts } from "@/composables/use-library-watch-toasts"
@@ -168,28 +158,9 @@ const isPhotosRoute = computed(() => route.name === "photos")
 const isBookReaderRoute = computed(
   () => route.name === "comic-reader" || route.name === "photo-viewer",
 )
-/** 回收站不显示资料库顶栏搜索；首页也显示搜索框 */
-const showLibraryBrowseSearch = computed(
-  () =>
-    (isLibraryRoute.value && resolveLibraryMode(route) !== "trash") ||
-    isComicsRoute.value ||
-    isPhotosRoute.value ||
-    isHomeRoute.value,
-)
-const showLibrarySearchSuggestions = computed(
-  () => showLibraryBrowseSearch.value && !isComicsRoute.value && !isPhotosRoute.value,
-)
-const libraryBrowseSearchPlaceholder = computed(() =>
-  isComicsRoute.value
-    ? t("comics.searchPlaceholder")
-    : isPhotosRoute.value
-      ? t("photos.searchPlaceholder")
-      : t("shell.searchLibraryPlaceholder"),
-)
-/** 资料库搜索建议导航目标：首页时跳资料库，否则留在当前路由 */
-const librarySearchTargetRoute = computed(() =>
-  isHomeRoute.value ? "library" : (route.name ?? "library"),
-)
+const showSpotlight = computed(() => isHomeRoute.value ||
+  (isLibraryRoute.value && resolveLibraryMode(route) !== "trash"))
+const isBookLibraryRoute = computed(() => isComicsRoute.value || isPhotosRoute.value)
 const isPrimaryBrowseRoute = computed(
   () =>
     isHomeRoute.value ||
@@ -246,442 +217,26 @@ const headerBackLabel = computed(() => {
   return t(headerBackIntent.value.labelKey)
 })
 
-/** 输入即时更新；同步到 URL 防抖，避免每键一次 router.replace 导致整库重算/重绘 */
-const searchDraft = ref("")
-
-const librarySearchRootRef = ref<HTMLElement | null>(null)
-const librarySuggestionsOpen = ref(false)
-const debouncedSuggestNeedle = ref("")
-
-watchDebounced(
-  searchDraft,
-  (v) => {
-    debouncedSuggestNeedle.value = v
-  },
-  { debounce: 150 },
-)
-
-const librarySuggestGroups = computed(/* 壳层搜索与页面展示沿用当前浏览类别。 */ () =>
-  buildLibrarySearchSuggestions(debouncedSuggestNeedle.value, moviesInBrowseCategory(libraryService.movies.value, resolveLibraryMode(route))),
-)
-
-/** 下拉列表渲染行：分组标题 + 可选条目（含扁平下标供键盘高亮） */
-type LibrarySuggestRow =
-  | { rowType: "header"; title: "actors" | "tags" | "codes" }
-  | {
-      rowType: "item"
-      kind: "actor" | "tag" | "code"
-      flatIndex: number
-      label: string
-      canonical?: string
-      code?: string
-    }
-
-const librarySuggestRows = computed((): LibrarySuggestRow[] => {
-  const g = librarySuggestGroups.value
-  if (!librarySearchSuggestionsHasAny(g)) {
-    return []
-  }
-  const rows: LibrarySuggestRow[] = []
-  let flatIndex = 0
-  if (g.actors.length) {
-    rows.push({ rowType: "header", title: "actors" })
-    for (const s of g.actors) {
-      rows.push({
-        rowType: "item",
-        kind: "actor",
-        flatIndex: flatIndex++,
-        label: s.canonical,
-        canonical: s.canonical,
-      })
-    }
-  }
-  if (g.tags.length) {
-    rows.push({ rowType: "header", title: "tags" })
-    for (const s of g.tags) {
-      rows.push({
-        rowType: "item",
-        kind: "tag",
-        flatIndex: flatIndex++,
-        label: s.canonical,
-        canonical: s.canonical,
-      })
-    }
-  }
-  if (g.codes.length) {
-    rows.push({ rowType: "header", title: "codes" })
-    for (const s of g.codes) {
-      rows.push({
-        rowType: "item",
-        kind: "code",
-        flatIndex: flatIndex++,
-        label: s.code,
-        code: s.code,
-      })
-    }
-  }
-  return rows
-})
-
-const librarySuggestItemCount = computed(
-  () => librarySuggestRows.value.filter((r) => r.rowType === "item").length,
-)
-
-const librarySuggestHighlightIndex = ref(-1)
-
-watch(debouncedSuggestNeedle, () => {
-  librarySuggestHighlightIndex.value = -1
-})
-
-watch(librarySuggestionsOpen, (open) => {
-  if (!open) {
-    librarySuggestHighlightIndex.value = -1
-  }
-})
-
-watch(librarySuggestItemCount, (n) => {
-  if (n === 0) {
-    librarySuggestHighlightIndex.value = -1
-    return
-  }
-  if (librarySuggestHighlightIndex.value >= n) {
-    librarySuggestHighlightIndex.value = n - 1
-  }
-})
-
-watch(librarySuggestHighlightIndex, async (idx) => {
-  if (idx < 0 || !librarySearchRootRef.value) {
-    return
-  }
-  await nextTick()
-  librarySearchRootRef.value
-    .querySelector<HTMLElement>(`[data-suggest-idx="${idx}"]`)
-    ?.scrollIntoView({ block: "nearest" })
-})
-
-function suggestTitleKey(section: "actors" | "tags" | "codes") {
-  if (section === "actors") {
-    return "shell.searchSuggestActors"
-  }
-  if (section === "tags") {
-    return "shell.searchSuggestTags"
-  }
-  return "shell.searchSuggestCodes"
-}
-
-watch(searchDraft, (v) => {
-  if (!v.trim()) {
-    librarySuggestionsOpen.value = false
-  }
-})
-
-watch(showLibrarySearchSuggestions, (show) => {
-  if (!show) {
-    librarySuggestionsOpen.value = false
-  }
-})
-
-onClickOutside(librarySearchRootRef, () => {
-  librarySuggestionsOpen.value = false
-})
-
-function onLibrarySearchFocus() {
-  if (!showLibrarySearchSuggestions.value) {
-    return
-  }
-  debouncedSuggestNeedle.value = searchDraft.value
-  if (searchDraft.value.trim()) {
-    librarySuggestionsOpen.value = true
-  }
-}
-
-function onLibrarySearchInput() {
-  if (!showLibrarySearchSuggestions.value) {
-    return
-  }
-  if (searchDraft.value.trim()) {
-    librarySuggestionsOpen.value = true
-  }
-}
-
-function applyLibrarySuggestActor(canonical: string) {
-  librarySuggestionsOpen.value = false
-  void router.replace({
-    name: librarySearchTargetRoute.value,
-    query: mergeLibraryQuery(route.query, {
-      actor: canonical,
-      q: undefined,
-      tag: undefined,
-      studio: undefined,
-    }),
-  })
-}
-
-function applyLibrarySuggestTag(canonical: string) {
-  librarySuggestionsOpen.value = false
-  void router.replace({
-    name: librarySearchTargetRoute.value,
-    query: mergeLibraryQuery(route.query, {
-      tag: canonical,
-      q: undefined,
-      actor: undefined,
-      studio: undefined,
-    }),
-  })
-}
-
-function applyLibrarySuggestCode(code: string) {
-  librarySuggestionsOpen.value = false
-  void router.replace({
-    name: librarySearchTargetRoute.value,
-    query: mergeLibraryQuery(route.query, {
-      q: code,
-      tag: undefined,
-      actor: undefined,
-      studio: undefined,
-    }),
-  })
-}
-
-function applyLibrarySuggestRow(row: Extract<LibrarySuggestRow, { rowType: "item" }>) {
-  if (row.kind === "actor" && row.canonical) {
-    applyLibrarySuggestActor(row.canonical)
-  } else if (row.kind === "tag" && row.canonical) {
-    applyLibrarySuggestTag(row.canonical)
-  } else if (row.kind === "code" && row.code) {
-    applyLibrarySuggestCode(row.code)
-  }
-}
-
-function onLibrarySearchKeydown(e: KeyboardEvent) {
-  if (!showLibrarySearchSuggestions.value || !librarySuggestionsOpen.value || !searchDraft.value.trim()) {
-    return
-  }
-  const n = librarySuggestItemCount.value
-  if (n === 0) {
-    return
-  }
-
-  if (e.key === "ArrowDown") {
-    e.preventDefault()
-    if (librarySuggestHighlightIndex.value < 0) {
-      librarySuggestHighlightIndex.value = 0
-    } else {
-      librarySuggestHighlightIndex.value = Math.min(librarySuggestHighlightIndex.value + 1, n - 1)
-    }
-    return
-  }
-
-  if (e.key === "ArrowUp") {
-    e.preventDefault()
-    if (librarySuggestHighlightIndex.value <= 0) {
-      librarySuggestHighlightIndex.value = -1
-    } else {
-      librarySuggestHighlightIndex.value -= 1
-    }
-    return
-  }
-
-  if (e.key === "Enter") {
-    const idx = librarySuggestHighlightIndex.value
-    if (idx < 0) {
-      // 首页无高亮建议时，回车跳转资料库全文搜索
-      if (isHomeRoute.value && searchDraft.value.trim()) {
-        e.preventDefault()
-        librarySuggestionsOpen.value = false
-        void router.push({
-          name: "library",
-          query: mergeLibraryQuery(route.query, {
-            q: searchDraft.value.trim(),
-            tag: undefined,
-            actor: undefined,
-            studio: undefined,
-          }),
-        })
-      }
-      return
-    }
-    const row = librarySuggestRows.value.find(
-      (r): r is Extract<LibrarySuggestRow, { rowType: "item" }> =>
-        r.rowType === "item" && r.flatIndex === idx,
-    )
-    if (row) {
-      e.preventDefault()
-      applyLibrarySuggestRow(row)
-    }
-  }
-}
-
 onKeyStroke("Escape", (e) => {
-  if (librarySuggestionsOpen.value && showLibraryBrowseSearch.value) {
-    e.preventDefault()
-    librarySuggestionsOpen.value = false
-    return
-  }
   if (mobileSidebarOpen.value && !isLgUp.value) {
     e.preventDefault()
     mobileSidebarOpen.value = false
   }
 })
 
-watch(
-  [
-    () => route.name,
-    () => route.query.q,
-    () => route.query.tag,
-    () => route.query.actor,
-    () => route.query.studio,
-  ],
-  () => {
-    if (isComicsRoute.value || isPhotosRoute.value) {
-      const next = getLibrarySearchQuery(route.query)
-      if (next !== searchDraft.value) {
-        searchDraft.value = next
-      }
-      return
-    }
-    if (!isLibraryRoute.value) {
-      return
-    }
-    if (!showLibraryBrowseSearch.value) {
-      searchDraft.value = ""
-      return
-    }
-    const qPart = getLibrarySearchQuery(route.query)
-    const tagFilters = getLibraryTagExactFilters(route.query)
-    const tagPart = tagFilters.length === 1 ? tagFilters[0]! : ""
-    const actorFilters = getLibraryActorExactFilters(route.query)
-    const actorPart = actorFilters.length === 1 ? actorFilters[0]! : ""
-    const studioFilters = getLibraryStudioExactFilters(route.query)
-    const studioPart = studioFilters.length === 1 ? studioFilters[0]! : ""
-    const next = qPart || tagPart || actorPart || studioPart
-    if (next !== searchDraft.value) {
-      searchDraft.value = next
-    }
-  },
-  { immediate: true },
-)
+const bookSearch = ref("")
+watch([() => route.name, () => route.query.q], () => {
+  bookSearch.value = isBookLibraryRoute.value ? getLibrarySearchQuery(route.query) : ""
+}, { immediate: true })
 
-watchDebounced(
-  searchDraft,
-  (value) => {
-    if (!showLibraryBrowseSearch.value) {
-      return
-    }
-    // 首页不自动同步搜索到 URL，由 Enter 或搜索建议点击主动导航
-    if (isHomeRoute.value) {
-      return
-    }
-    const normalized = value.trim()
-    const currentQ = getLibrarySearchQuery(route.query).trim()
-    if (isComicsRoute.value || isPhotosRoute.value) {
-      if (normalized === currentQ) {
-        return
-      }
-      void router.replace({
-        name: librarySearchTargetRoute.value,
-        query: patchBookLibraryQuery(route.query, { q: normalized }),
-      })
-      return
-    }
-    const currentTagFilters = getLibraryTagExactFilters(route.query)
-    const currentTag = currentTagFilters.length === 1 ? currentTagFilters[0]! : ""
-    const hasTagFilter = currentTagFilters.length > 0
-    const currentActorFilters = getLibraryActorExactFilters(route.query)
-    const currentActor = currentActorFilters.length === 1 ? currentActorFilters[0]! : ""
-    const hasActorFilter = currentActorFilters.length > 0
-    const currentStudioFilters = getLibraryStudioExactFilters(route.query)
-    const currentStudio = currentStudioFilters.length === 1 ? currentStudioFilters[0]! : ""
-    const hasStudioFilter = currentStudioFilters.length > 0
-    const syncedToTextSearch =
-      normalized === currentQ && (currentQ !== "" || (!hasTagFilter && !hasActorFilter && !hasStudioFilter))
-    const syncedToTagFilter =
-      currentTagFilters.length === 1 &&
-      normalized === currentTag &&
-      currentQ === "" &&
-      !hasActorFilter &&
-      !hasStudioFilter
-    const syncedToMultiTagFilter =
-      currentTagFilters.length > 1 &&
-      normalized === "" &&
-      currentQ === "" &&
-      !hasActorFilter &&
-      !hasStudioFilter
-    const syncedToActorFilter =
-      currentActorFilters.length === 1 &&
-      normalized === currentActor &&
-      currentQ === "" &&
-      !hasTagFilter &&
-      !hasStudioFilter
-    const syncedToMultiActorFilter =
-      currentActorFilters.length > 1 &&
-      normalized === "" &&
-      currentQ === "" &&
-      !hasTagFilter &&
-      !hasStudioFilter
-    const syncedToStudioFilter =
-      currentStudioFilters.length === 1 &&
-      normalized === currentStudio &&
-      currentQ === "" &&
-      !hasTagFilter &&
-      !hasActorFilter
-    const syncedToMultiStudioFilter =
-      currentStudioFilters.length > 1 &&
-      normalized === "" &&
-      currentQ === "" &&
-      !hasTagFilter &&
-      !hasActorFilter
-    if (
-      syncedToTextSearch ||
-      syncedToTagFilter ||
-      syncedToMultiTagFilter ||
-      syncedToActorFilter ||
-      syncedToMultiActorFilter ||
-      syncedToStudioFilter ||
-      syncedToMultiStudioFilter
-    ) {
-      return
-    }
-    void router.replace({
-      name: librarySearchTargetRoute.value,
-      query: mergeLibraryQuery(route.query, {
-        q: normalized || undefined,
-        tag: undefined,
-        actor: undefined,
-        studio: undefined,
-      }),
-    })
-  },
-  { debounce: 280 },
-)
-
-function clearLibrarySearch() {
-  searchDraft.value = ""
-  librarySuggestionsOpen.value = false
-  if (!showLibraryBrowseSearch.value) {
-    return
-  }
-  // 首页清除搜索仅清空输入框，留在首页
-  if (isHomeRoute.value) {
-    return
-  }
-  if (isComicsRoute.value || isPhotosRoute.value) {
-    void router.replace({
-      name: route.name ?? "comics",
-      query: patchBookLibraryQuery(route.query, { q: "" }),
-    })
-    return
-  }
+function updateBookSearch(value: string) {
+  if (!isBookLibraryRoute.value || value.trim() === getLibrarySearchQuery(route.query).trim()) return
   void router.replace({
-    name: route.name ?? "library",
-    query: mergeLibraryQuery(route.query, {
-      q: undefined,
-      tag: undefined,
-      actor: undefined,
-      studio: undefined,
-    }),
+    name: route.name ?? "comics",
+    query: patchBookLibraryQuery(route.query, { q: value.trim() }),
   })
 }
+watchDebounced(bookSearch, updateBookSearch, { debounce: 280 })
 
 /** 萃取帧库专用顶栏搜索（`cfq`） */
 const searchDraftFrames = ref("")
@@ -847,6 +402,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               >
                 <Menu class="size-5" />
               </Button>
+              <LibrarySpotlight v-if="showSpotlight" />
               <Button v-if="showHeaderBack" as-child variant="secondary" class="rounded-full">
                 <RouterLink :to="headerBackTarget">
                   <LayoutDashboard data-icon="inline-start" />
@@ -857,100 +413,28 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
             <div class="flex flex-1 justify-center px-0 lg:px-3">
               <div
-                v-if="showLibraryBrowseSearch"
-                ref="librarySearchRootRef"
+                v-if="isBookLibraryRoute"
                 class="relative w-full max-w-xl"
               >
                 <Search class="pointer-events-none absolute top-1/2 left-3 z-[1] -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  v-model="searchDraft"
+                  v-model="bookSearch"
                   class="glass-control h-11 rounded-full border-border bg-(--glass-control) pl-10 hover:border-primary/60 focus-visible:bg-card lg:h-10"
-                  :class="searchDraft.trim() ? 'pr-12' : ''"
-                  :placeholder="libraryBrowseSearchPlaceholder"
+                  :class="bookSearch.trim() ? 'pr-12' : ''"
+                  :placeholder="isComicsRoute ? t('comics.searchPlaceholder') : t('photos.searchPlaceholder')"
                   autocomplete="off"
-                  role="combobox"
-                  :aria-expanded="
-                    showLibrarySearchSuggestions && librarySuggestionsOpen && !!searchDraft.trim()
-                  "
-                  :aria-activedescendant="
-                    librarySuggestHighlightIndex >= 0
-                      ? `library-search-suggest-${librarySuggestHighlightIndex}`
-                      : undefined
-                  "
-                  aria-autocomplete="list"
-                  aria-controls="library-search-suggest-list"
-                  @focus="onLibrarySearchFocus"
-                  @input="onLibrarySearchInput"
-                  @keydown="onLibrarySearchKeydown"
                 />
                 <Button
-                  v-if="searchDraft.trim()"
+                  v-if="bookSearch.trim()"
                   type="button"
                   variant="ghost"
                   size="icon"
                   class="absolute top-1/2 right-0 z-[1] size-11 -translate-y-1/2 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground lg:right-1.5 lg:size-8"
                   :aria-label="t('shell.clearSearch')"
-                  @click="clearLibrarySearch"
+                  @click="bookSearch = ''; updateBookSearch('')"
                 >
                   <X class="size-4" />
                 </Button>
-                <div
-                  v-show="showLibrarySearchSuggestions && librarySuggestionsOpen && searchDraft.trim()"
-                  id="library-search-suggest-list"
-                  class="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-2xl border border-border/80 glass-panel text-popover-foreground"
-                  role="listbox"
-                  :aria-label="t('shell.searchSuggestPanel')"
-                >
-                  <ScrollArea class="max-h-72">
-                    <div class="p-1.5">
-                      <template
-                        v-if="librarySearchSuggestionsHasAny(librarySuggestGroups)"
-                      >
-                        <template
-                          v-for="(row, ri) in librarySuggestRows"
-                          :key="
-                            row.rowType === 'header'
-                              ? `h-${row.title}-${ri}`
-                              : `i-${row.flatIndex}`
-                          "
-                        >
-                          <Separator
-                            v-if="row.rowType === 'header' && ri > 0"
-                            class="my-1.5"
-                          />
-                          <p
-                            v-if="row.rowType === 'header'"
-                            class="px-2 pb-1 text-xs font-medium text-muted-foreground"
-                          >
-                            {{ t(suggestTitleKey(row.title)) }}
-                          </p>
-                          <button
-                            v-else
-                            :id="`library-search-suggest-${row.flatIndex}`"
-                            type="button"
-                            :data-suggest-idx="row.flatIndex"
-                            class="flex w-full rounded-xl px-2 py-2 text-left text-sm transition-colors hover:bg-muted"
-                            :class="
-                              librarySuggestHighlightIndex === row.flatIndex ? 'bg-muted' : ''
-                            "
-                            role="option"
-                            :aria-selected="librarySuggestHighlightIndex === row.flatIndex"
-                            @mousedown.prevent
-                            @click="applyLibrarySuggestRow(row)"
-                          >
-                            {{ row.label }}
-                          </button>
-                        </template>
-                      </template>
-                      <p
-                        v-else
-                        class="px-2 py-3 text-sm text-muted-foreground"
-                      >
-                        {{ t("shell.searchSuggestEmpty") }}
-                      </p>
-                    </div>
-                  </ScrollArea>
-                </div>
               </div>
               <div
                 v-else-if="isCuratedFramesRoute"

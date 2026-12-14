@@ -4,7 +4,7 @@ const MOCK_BASE_URL = "http://127.0.0.1:4173"
 
 test("home scrolls beneath fixed search controls without decorative highlights", async ({ page }) => {
   await page.goto(`${MOCK_BASE_URL}/#/`, { waitUntil: "domcontentloaded" })
-  const search = page.locator('[data-shell-header] [role="combobox"]')
+  const search = page.locator('[data-shell-header] [data-library-search-trigger]')
   const hero = page.locator("[data-home-hero-stage]")
   const region = page.locator("[data-home-scroll-region]")
   await expect(hero).toBeVisible()
@@ -18,7 +18,8 @@ test("home scrolls beneath fixed search controls without decorative highlights",
   await expect(search).toHaveCSS("background-image", "none")
   await expect(search).toHaveCSS("backdrop-filter", /^blur\([\d.]+px\)$/)
   expect(await search.boundingBox()).toEqual(initial)
-  await search.fill("mkb")
+  await search.click()
+  await page.getByRole("combobox").fill("mkb")
   const results = page.locator("#library-search-suggest-list")
   await expect(results).toBeVisible()
   await expect(results).toHaveCSS("background-image", "none")
@@ -29,7 +30,7 @@ test("home scrolls beneath fixed search controls without decorative highlights",
 test("library cards scroll under both rows of desktop controls and their gradient", async ({ page }) => {
   await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
   const region = page.locator("[data-movie-scroll-region]")
-  const search = page.locator('[data-shell-header] [role="combobox"]')
+  const search = page.locator('[data-shell-header] [data-library-search-trigger]')
   const sort = page.locator("[data-library-sort-toggle]")
   const firstRow = region.locator('[data-index="0"] [data-movie-card-id]:visible').first()
   await expect(firstRow).toBeInViewport()
