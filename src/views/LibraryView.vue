@@ -768,6 +768,7 @@ const useLibraryOverlay = computed(() =>
 <template>
   <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div
+      data-movie-scroll-frame
       :data-page-overlay="useLibraryOverlay ? 'movies' : undefined"
       class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
     >

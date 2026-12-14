@@ -543,6 +543,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               v-show="!(agentEnabled && agentWindowOpen && !isLgUp)"
               class="relative flex-1"
               data-router-view-frame
+              :data-movie-scroll-frame="route.name === 'detail' ? '' : undefined"
               :class="routerViewFrameClass"
             >
               <RouterView v-slot="{ Component }">

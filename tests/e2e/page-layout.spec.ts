@@ -155,8 +155,33 @@ for (const deviceScaleFactor of [1, 2]) {
   test.describe(`macOS layout at ${deviceScaleFactor}x`, () => {
     test.use({ deviceScaleFactor, reducedMotion: "reduce" })
 
-    test("home, movie cards and the trash toolbar start at the sidebar edge", async ({ page }) => {
+    test.beforeEach(async ({ page }) => {
       await page.addInitScript(() => { window.javLibrary = { windowChrome: "macos" } })
+    })
+
+    test("movie lists and details scroll to the bottom edge", async ({ page }) => {
+      await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
+      const list = page.locator("[data-movie-scroll-region]")
+      const bottom = (el: Element) => el.getBoundingClientRect().bottom
+      for (const width of [960, 1280]) {
+        await page.setViewportSize({ width, height: 800 })
+        await expect.poll(() => list.evaluate(bottom)).toBe(800)
+      }
+
+      await page.locator("[data-library-batch-toggle]").click()
+      const bar = page.locator("[data-router-view-frame]").getByRole("toolbar")
+      await expect(bar).toBeVisible()
+      await expect.poll(() => list.evaluate(bottom)).toBe((await bar.boundingBox())!.y)
+
+      await page.goto(`${MOCK_BASE_URL}/#/detail/mkb-100`, { waitUntil: "domcontentloaded" })
+      await expect(page.locator("[data-detail-media-column]")).toBeVisible()
+      for (const width of [1280, 960]) {
+        await page.setViewportSize({ width, height: 800 })
+        await expect.poll(() => page.locator(".shell-scroll").evaluate(bottom)).toBe(800)
+      }
+    })
+
+    test("home, movie cards and the trash toolbar start at the sidebar edge", async ({ page }) => {
       const sidebar = page.locator("[data-shell-sidebar]")
       const header = page.locator("[data-shell-header]")
       const toggle = page.locator('[data-sidebar-toggle="desktop"]')

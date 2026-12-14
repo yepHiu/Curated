@@ -523,6 +523,10 @@ html[data-window-chrome="macos"] {
   }
 }
 
+html[data-window-chrome="macos"] [data-movie-scroll-frame] {
+  padding-bottom: 0;
+}
+
 html[data-window-chrome="macos"] :is([data-shell-header], [data-shell-sidebar] [data-sidebar-header]) {
   -webkit-app-region: drag;
   user-select: none;
