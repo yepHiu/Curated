@@ -125,6 +125,28 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
   }
 })
 
+for (const theme of ["dark", "light"]) {
+  test(`only the selected sidebar label uses the primary color in ${theme} mode`, async ({ page }) => {
+    await page.addInitScript(mode => localStorage.setItem("curated-ui-theme", mode), theme)
+    await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
+    const sidebar = page.locator("[data-shell-sidebar]")
+    const active = sidebar.locator('[data-sidebar-nav-link][aria-current="page"]')
+    const colors = await sidebar.evaluate(panel => {
+      const sample = document.createElement("span")
+      sample.style.backgroundColor = "var(--sidebar-accent)"
+      sample.style.color = "var(--primary)"
+      panel.append(sample)
+      const { backgroundColor, color } = getComputedStyle(sample)
+      sample.remove()
+      return { backgroundColor, color }
+    })
+    const normal = await sidebar.locator("[data-sidebar-nav-link]").first().evaluate(el => getComputedStyle(el).color)
+    await expect(active).toHaveCSS("background-color", colors.backgroundColor)
+    await expect(active.locator("span > span")).toHaveCSS("color", colors.color)
+    await expect(active.locator("svg")).toHaveCSS("color", normal)
+  })
+}
+
 test("sidebar centers the visible brand and leaves room for keyboard focus", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
