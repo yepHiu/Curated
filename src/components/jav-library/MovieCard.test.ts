@@ -80,7 +80,7 @@ describe("MovieCard", () => {
     expect(second.find(".bg-gradient-to-t").exists()).toBe(true)
   })
 
-  it("reserves visible space for the tag overflow badge on narrow cards", () => {
+  it("reserves visible space for the tag overflow badge on narrow cards", async () => {
     const wrapper = mount(MovieCard, {
       props: {
         movie: makeMovie({
@@ -101,6 +101,12 @@ describe("MovieCard", () => {
     expect(overflow.text()).toBe("+1")
     expect(overflow.classes()).toContain("shrink-0")
     expect(wrapper.get("[data-movie-favorite-toggle]").classes()).toContain("size-11")
+
+    await wrapper.setProps({ maxTags: 2 })
+    expect(wrapper.findAll("[data-movie-card-tag]").map((tag) => tag.text())).toEqual([
+      "favorite", "performer",
+    ])
+    expect(wrapper.get("[data-movie-tag-overflow]").text()).toBe("+2")
   })
 
   it("opens the code search separately from the card action", async () => {

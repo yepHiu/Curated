@@ -115,6 +115,27 @@ for (const returnAction of ["header", "escape", "history"] as const) {
   })
 }
 
+test("movie library keeps two equal columns across phone widths", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await hideDevPerformanceBar(page)
+  await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
+
+  const cards = page.locator('[data-movie-scroll-region] [data-index="0"] [data-movie-card-id]')
+  await expect(cards.first()).toBeVisible()
+  for (const width of [375, 320, 390, 430]) {
+    await page.setViewportSize({ width, height: 812 })
+    const [first, second, third] = await cards.evaluateAll((nodes) =>
+      nodes.slice(0, 3).map((node) => node.getBoundingClientRect().toJSON()),
+    )
+    expect(second.top, `first row at ${width}px`).toBe(first.top)
+    expect(second.width).toBeCloseTo(first.width, 0)
+    expect(second.left).toBeGreaterThan(first.right)
+    expect(second.right).toBeLessThanOrEqual(width)
+    expect(third.left).toBe(first.left)
+    expect(third.top).toBeGreaterThan(first.bottom)
+  }
+})
+
 test("375px library controls remain touchable without clipping or horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await hideDevPerformanceBar(page)

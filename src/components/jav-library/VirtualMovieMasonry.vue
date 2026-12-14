@@ -67,7 +67,8 @@ const batchSelectedSet = computed(() => new Set(props.batchSelectedIds ?? []))
  * 避免固定 12 张/块在 8 列下变成 8+4 后下一块另起网格造成「阶梯断行」。
  */
 const ROWS_PER_CHUNK = 4
-/** 卡片略放大后虚拟行高略增 */
+const PHONE_COLUMNS = 2
+const PHONE_GAP_PX = 12
 /** 虚拟滚动缓冲区：上下各多渲染的块数，防止快速滚动白屏（与文档「上下各缓冲 5」对齐） */
 const BUFFER_CHUNKS = 8
 /** 虚拟滚动缓冲区像素：额外像素缓冲，与块数缓冲叠加使用 */
@@ -78,13 +79,16 @@ const scrollEl = ref<HTMLElement | null>(null)
 const containerWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1200)
 const containerHeight = ref(typeof window !== "undefined" ? window.innerHeight : 900)
 const retinaDesktopCompact = useMediaQuery(RETINA_DESKTOP_DENSITY_QUERY)
+const phoneLayout = useMediaQuery("(width < 40rem)")
 const movieGridDensity = computed(() => resolveMovieGridDensity(retinaDesktopCompact.value))
-const movieGridChunkStyle = computed(() =>
-  buildMovieGridChunkStyle({
+const movieGridChunkStyle = computed(() => {
+  const style = buildMovieGridChunkStyle({
     minTrackWidth: movieGridDensity.value.minTrackWidth,
-    gap: movieGridDensity.value.gap,
-  }),
-)
+    gap: phoneLayout.value ? `${PHONE_GAP_PX}px` : movieGridDensity.value.gap,
+  })
+  if (phoneLayout.value) style.gridTemplateColumns = `repeat(${PHONE_COLUMNS}, minmax(0, 1fr))`
+  return style
+})
 const movieCardFrameStyle = computed(() => ({
   maxWidth: movieGridDensity.value.cardMaxWidth,
 }))
@@ -158,9 +162,10 @@ function onChunkGridRef(el: unknown) {
   })
 }
 
-const effectiveColumnCount = computed(() =>
-  measuredGridColumns.value > 0 ? measuredGridColumns.value : columnCountFallback.value,
-)
+const effectiveColumnCount = computed(() => {
+  if (phoneLayout.value) return PHONE_COLUMNS
+  return measuredGridColumns.value || columnCountFallback.value
+})
 
 const chunkCapacity = computed(() => Math.max(1, effectiveColumnCount.value * ROWS_PER_CHUNK))
 
@@ -169,7 +174,7 @@ const estimatedChunkHeight = computed(() =>
     containerWidth: containerWidth.value,
     columnCount: effectiveColumnCount.value,
     rowsPerChunk: ROWS_PER_CHUNK,
-    gapPx: movieGridDensity.value.gapPxEstimate,
+    gapPx: phoneLayout.value ? PHONE_GAP_PX : movieGridDensity.value.gapPxEstimate,
   }),
 )
 
@@ -273,7 +278,7 @@ function posterLoadPolicyForChunk(index: number) {
         >
           <!-- 块间距必须留在被 DynamicScrollerItem 测量的 grid 内容里；外层 item-class padding 不参与高度测量，会让第 4/5 行跨块粘连。 -->
           <div
-            class="grid w-full overflow-x-hidden"
+            class="grid w-full overflow-x-hidden max-sm:[--movie-card-padding:0.5rem]"
             :ref="(el) => onChunkGridRef(el)"
             :style="movieGridChunkStyle"
           >
@@ -285,6 +290,7 @@ function posterLoadPolicyForChunk(index: number) {
               <div class="w-full min-w-0" :style="movieCardFrameStyle">
               <MovieCard
                 :movie="movie"
+                :max-tags="phoneLayout ? 2 : undefined"
                 :batch-mode="props.batchMode"
                 :batch-checked="batchSelectedSet.has(movie.id)"
                 :poster-loading="posterLoadPolicyForChunk(index).loading"

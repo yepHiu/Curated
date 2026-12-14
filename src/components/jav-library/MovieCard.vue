@@ -52,6 +52,7 @@ import { buildVersionedImageUrl, getMovieImageVersion } from "@/lib/image-versio
 const props = withDefaults(
   defineProps<{
     movie: Movie
+    maxTags?: number
     showFavorite?: boolean
     batchMode?: boolean
     batchChecked?: boolean
@@ -59,6 +60,7 @@ const props = withDefaults(
     posterFetchPriority?: "high" | "low" | "auto"
   }>(),
   {
+    maxTags: 3,
     batchMode: false,
     batchChecked: false,
     posterLoading: "eager",
@@ -76,18 +78,16 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const MAX_CARD_TAGS = 3
-
 type CardTagEntry = { text: string; source: "user" | "metadata" }
 
 /**
- * 先铺用户标签（去重），未满 3 个再用 NFO/元数据标签补足（跳过已与已展示重复的标签）。
+ * 先铺用户标签（去重），剩余位置再用 NFO/元数据标签补足。
  * 槽位用尽后未展示的标签计入 overflow（含多出来的用户标签与元数据标签）。
  */
 const cardTagsDisplay = computed(() => {
   const user = props.movie.userTags
   const meta = props.movie.tags
-  let slots = MAX_CARD_TAGS
+  let slots = props.maxTags
   const occupied = new Set<string>()
   const tags: CardTagEntry[] = []
   let overflow = 0
