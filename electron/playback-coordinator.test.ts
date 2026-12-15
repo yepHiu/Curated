@@ -70,6 +70,43 @@ function fixture() {
     lock: (status = 200) => { unlocked = false; authStatus = status } }
 }
 describe("production native coordinator", () => {
+  it("loads only the current part's marker times across pages and rejects stale sessions", async () => {
+    const f = fixture()
+    const fetcher = f.context.fetch
+    const offsets: string[] = []
+    f.context.fetch = async (url, init) => {
+      const page = new URL(url)
+      if (page.pathname !== "/api/curated-frames") return fetcher(url, init)
+      offsets.push(page.search)
+      const row = { id: "saved", movieId: "a", fileId: "p2", positionSec: 8.25, title: "ignored" }
+      return Response.json({ total: 4, items: offsets.length === 1
+        ? [{ ...row, fileId: "p1" }, { ...row, fileId: undefined }, { ...row, movieId: "b" }] : [row] })
+    }
+    try {
+      const session = await f.coordinator.open(f.context, { movieId: "a", fileId: "p2", autoplay: false })
+      expect(await f.coordinator.frameMarkers(session.sessionId)).toEqual([{ id: "saved", positionSec: 8.25 }])
+      await f.coordinator.command(session.sessionId, { action: "part", fileId: "p1" })
+      expect(await f.coordinator.frameMarkers(session.sessionId)).toEqual([])
+      expect(offsets).toEqual(["?movieId=a&limit=200&offset=0", "?movieId=a&limit=200&offset=3"])
+    } finally { await f.coordinator.stop() }
+  })
+
+  it("keeps playing on a marker lookup failure but stops if the server is locked", async () => {
+    const f = fixture()
+    const fetcher = f.context.fetch
+    let status = 500
+    f.context.fetch = async (url, init) => new URL(url).pathname === "/api/curated-frames"
+      ? new Response(null, { status }) : fetcher(url, init)
+    try {
+      const session = await f.coordinator.open(f.context, { movieId: "a", autoplay: true })
+      expect(await f.coordinator.frameMarkers(session.sessionId)).toEqual([])
+      expect(f.coordinator.snapshot().state.status).toBe("playing")
+      status = 423
+      expect(await f.coordinator.frameMarkers(session.sessionId)).toEqual([])
+      expect(f.coordinator.snapshot()).toMatchObject({ windowOpen: false, state: { error: "SERVER_LOCKED" } })
+    } finally { await f.coordinator.stop() }
+  })
+
   // 公开状态检查和受保护请求之间撤销会话，必须走锁定收尾。
   it.each(["detail", "descriptor", "subtitle-list"])("handles HTTP 423 during startup %s", async phase => {
     const f = fixture()

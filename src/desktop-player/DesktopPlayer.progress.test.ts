@@ -20,7 +20,7 @@ describe("native player buffered progress", () => {
     let receive!: (value: DesktopPlaybackSnapshot) => void
     const unsubscribe = vi.fn()
     window.curatedPlayer = {
-      snapshot: vi.fn(async () => snapshot), command: vi.fn(async () => {}),
+      snapshot: vi.fn(async () => snapshot), command: vi.fn(async () => {}), frameMarkers: vi.fn(async () => []),
       subscribe: callback => { receive = callback; return unsubscribe },
       copyDiagnostics: vi.fn(), saveDiagnostics: vi.fn(), capture: vi.fn(), prepareCapture: vi.fn(),
       commitCapture: vi.fn(), discardCapture: vi.fn(), cancelClip: vi.fn(), retryClip: vi.fn(),

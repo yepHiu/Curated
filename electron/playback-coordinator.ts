@@ -348,6 +348,35 @@ export class NativePlaybackCoordinator extends EventEmitter {
       if (input.action === "pause") await this.save(active)
     })
   }
+  /** 按会话读取一次刻度，分页不占用播放命令队列，也不随时钟快照重复传输。 */
+  async frameMarkers(sessionId: string) {
+    const active = this.active
+    if (!active || !sessionId || sessionId !== this.snapshotState.sessionId) return []
+    const markers: { id: string; positionSec: number }[] = []
+    const route = `/api/curated-frames?movieId=${encodeURIComponent(active.movie.id)}&limit=200`
+    try {
+      for (let offset = 0; ; ) {
+        const page = await this.api<{ total: number; items: { id: string; movieId: string; fileId?: string; positionSec: number }[] }>(
+          active.context, `${route}&offset=${offset}`)
+        if (active !== this.active) return []
+        for (const row of page.items) {
+          if (row.movieId !== active.movie.id || typeof row.id !== "string" || !row.id || !Number.isFinite(row.positionSec)) continue
+          if (row.fileId === active.fileId || (!row.fileId && active.movie.files.length === 1)) {
+            markers.push({ id: row.id, positionSec: row.positionSec })
+          }
+        }
+        offset += page.items.length
+        if (!page.items.length || !Number.isFinite(page.total) || offset >= page.total) break
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === "SERVER_LOCKED") {
+        await this.run(async () => { if (active === this.active) await this.finish("SERVER_LOCKED") })
+        return []
+      }
+      // 历史标记加载失败时保留已读页，不打断播放或后续截图。
+    }
+    return active === this.active ? markers : []
+  }
   /** 采集和重试均绑定原会话/分部；重试上传原图和同一 ID，避免重复入库。 */
   capture(sessionId: string, retryId?: string, mode: "save" | "prepare" | "gif" = "save"): Promise<DesktopPlaybackCapture> {
     if (this.capturing) return Promise.reject(new Error("CAPTURE_BUSY"))

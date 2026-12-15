@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import CaptureReceipt from "@/components/jav-library/CaptureReceipt.vue"
 import FrameImageViewer from "@/components/jav-library/FrameImageViewer.vue"
 import PlayerTransportControls from "@/components/jav-library/PlayerTransportControls.vue"
+import PlayerProgressFrameMarkers from "@/components/jav-library/PlayerProgressFrameMarkers.vue"
 import PlayerSubtitleMenu from "@/components/jav-library/PlayerSubtitleMenu.vue"
 import { useNativeSubtitles } from "./use-native-subtitles"
 import PlayerPlaybackSettingsMenu from "@/components/jav-library/PlayerPlaybackSettingsMenu.vue"
@@ -263,6 +264,9 @@ onBeforeUnmount(() => {
             <div v-if="bufferedAheadStyle" class="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-1.5 -translate-y-1/2 overflow-hidden rounded-full" aria-hidden="true">
               <div data-slot="native-player-buffered-ahead" class="absolute inset-y-0 rounded-full bg-white/26" :style="bufferedAheadStyle" />
             </div>
+            <PlayerProgressFrameMarkers v-if="active && state && state.durationSec > 0 && capture.frameMarkers.value.length"
+              :markers="capture.frameMarkers.value" :duration-sec="state.durationSec"
+              :class="{ '[&_button]:pointer-events-none': !chromeShown || busy }" @seek="command({ action: 'seek', value: $event })" />
           </div>
         </template>
         <PlayerTransportControls in-glass-panel follow-volume-pointer :playing="playing" :disabled="!active || busy" :volume-values="[nativeVolume.percent.value]" :volume-percent="nativeVolume.percent.value" :muted="nativeVolume.percent.value === 0" :labels="labels" @toggle="toggle" @seek-back="seek(-10)" @seek-forward="seek(10)" @mute="mute" @volume="nativeVolume.update">
@@ -284,4 +288,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .mac-player-drag { -webkit-app-region: drag; }
+/* 暂停截图时刻度与滑块重合，从滑块上方露出刻度，保留滑块的拖动优先级。 */
+footer :deep([data-frame-marker] > span:first-child) {
+  height: 18px;
+  translate: 0 -4px;
+}
 </style>

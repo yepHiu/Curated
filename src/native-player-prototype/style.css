@@ -4,6 +4,7 @@
 @source "../components/jav-library/PlayerGlassHeader.vue";
 @source "../components/jav-library/PlayerControlPanel.vue";
 @source "../components/jav-library/PlayerTransportControls.vue";
+@source "../components/jav-library/PlayerProgressFrameMarkers.vue";
 @source "../components/jav-library/PlayerPlaybackSettingsMenu.vue";
 @source "../components/jav-library/PlayerSubtitleMenu.vue";
 @source "../components/jav-library/settings/SettingsHint.vue";

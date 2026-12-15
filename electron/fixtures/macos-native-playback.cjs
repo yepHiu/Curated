@@ -2,6 +2,7 @@
 const { app, BrowserWindow } = require("electron")
 const assert = require("node:assert/strict")
 const { createServer } = require("node:http")
+const { once } = require("node:events")
 const { readFileSync, writeFileSync, readdirSync } = require("node:fs")
 const path = require("node:path")
 const { pathToFileURL } = require("node:url")
@@ -12,7 +13,7 @@ const root = process.cwd()
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 async function until(check, timeout = 8000) {
   const end = Date.now() + timeout
-  while (!check()) { if (Date.now() >= end) throw new Error("QA_CONDITION_TIMEOUT"); await delay(30) }
+  while (!await check()) { if (Date.now() >= end) throw new Error(`QA_CONDITION_TIMEOUT: ${check}`); await delay(30) }
 }
 let playback, server
 const limit = setTimeout(() => { console.error("MAC_QA_TIMEOUT"); app.exit(2) }, 45000)
@@ -40,6 +41,10 @@ app.whenReady().then(async () => {
     req.on("end", () => requests.push({ path: req.url, body }))
     res.setHeader("Content-Type", "application/json")
     if (url.pathname === "/api/auth/status") return res.end(JSON.stringify({ unlocked: true }))
+    if (url.pathname === "/api/curated-frames" && req.method === "GET") {
+      assert.equal(url.searchParams.get("movieId"), "qa")
+      return res.end(JSON.stringify({ total: 1, items: [{ id: "history", movieId: "qa", fileId: "p1", positionSec: 8 }] }))
+    }
     if (url.pathname.endsWith("/playback-session")) return res.end(JSON.stringify({ mode: "direct", fileId: "p1", resumePositionSec: 2, durationSec: 30 }))
     if (url.pathname === "/api/library/movies/qa") return res.end(JSON.stringify({ code: "MAC-QA", title: "macOS 原生播放 · 合成测试",
       files: [{ id: "p1", fileName: "fixture.mp4" }, { id: "p2", fileName: "fixture-part-2.mp4" }] }))
@@ -61,7 +66,16 @@ app.whenReady().then(async () => {
   const command = value => player.webContents.executeJavaScript(`(async()=>{const s=await window.curatedPlayer.snapshot(); await window.curatedPlayer.command(s.sessionId,${JSON.stringify(value)})})()`)
   await command({ action: "pause" })
   await until(() => playback.snapshot().state.status === "paused")
-  await command({ action: "seek", value: 8 })
+  const countMarkers = () => player.webContents.executeJavaScript('document.querySelectorAll("[data-frame-marker]").length')
+  await until(async () => await countMarkers() === 1)
+  const marker = await player.webContents.executeJavaScript(`(() => {
+    const button = document.querySelector('[data-frame-marker-sec="8"]')
+    const tick = button.firstElementChild.getBoundingClientRect()
+    const hit = document.elementFromPoint(tick.x + tick.width / 2, tick.y + tick.height / 2)
+    hit.click()
+    return { label: button.ariaLabel, visible: tick.width > 0 && tick.height > 0, clickable: button.contains(hit) }
+  })()`)
+  assert.deepEqual(marker, { label: "跳转到萃取帧 00:08", visible: true, clickable: true })
   await until(() => Math.abs(playback.snapshot().state.positionSec - 8) < 0.1)
   await command({ action: "speed", value: 1.5 })
   await command({ action: "volume", value: 35 })
@@ -71,12 +85,21 @@ app.whenReady().then(async () => {
   assert.ok(Math.abs(capture.positionSec - 8) < 0.1)
   assert.ok(capture.preview.startsWith("data:image/png;base64,"))
   writeFileSync(path.join(directory, "captured-frame.png"), Buffer.from(capture.preview.split(",")[1], "base64"))
-  await command({ action: "fullscreen" })
-  await until(() => playback.snapshot().fullscreen)
-  await delay(300)
-  await command({ action: "fullscreen" })
-  await until(() => !playback.snapshot().fullscreen)
-  await delay(300)
+  await command({ action: "seek", value: 16 })
+  await until(() => Math.abs(playback.snapshot().state.positionSec - 16) < 0.1)
+  await player.webContents.executeJavaScript('document.querySelector("[data-player-capture]").click()')
+  await until(async () => await countMarkers() === 2)
+  assert.ok(await player.webContents.executeJavaScript(`(() => {
+    const tick = document.querySelector('[data-frame-marker]:last-of-type').firstElementChild.getBoundingClientRect()
+    const thumb = document.querySelector('footer [data-slot="slider-thumb"]').getBoundingClientRect()
+    return tick.top < thumb.top && document.elementFromPoint(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2).role === 'slider'
+  })()`), "paused capture marker should peek above the draggable thumb")
+  // Cocoa 的全屏状态可能先于转场结束变化，等窗口事件后再缩放、最小化。
+  await Promise.all([once(player, "enter-full-screen"), command({ action: "fullscreen" })])
+  assert.ok(playback.snapshot().fullscreen)
+  assert.equal(await countMarkers(), 2)
+  await Promise.all([once(player, "leave-full-screen"), command({ action: "fullscreen" })])
+  assert.ok(!playback.snapshot().fullscreen)
   player.setSize(800, 600)
   await delay(150)
   assert.equal(player.getBounds().width, 800)
@@ -86,6 +109,7 @@ app.whenReady().then(async () => {
   await until(() => !player.isMinimized() && player.isVisible())
   await command({ action: "part", fileId: "p2" })
   await until(() => playback.snapshot().state.fileId === "p2" && playback.snapshot().state.status === "playing")
+  await until(async () => await countMarkers() === 0)
   await until(() => playback.snapshot().state.diagnostics?.videoOutput === "libmpv")
   const state = playback.snapshot().state
   assert.ok(rangeRequests >= 2)

@@ -58,6 +58,7 @@ export interface DesktopPlaybackClip {
 }
 export interface DesktopPlayerBridge extends Pick<DesktopPlaybackBridge, "snapshot" | "command" | "subscribe"> {
   readonly windowChrome?: "macos" | "native"
+  frameMarkers(sessionId: string): Promise<{ id: string; positionSec: number }[]>
   copyDiagnostics(sessionId: string): Promise<void>
   saveDiagnostics(sessionId: string): Promise<"saved" | "cancelled">
   capture(sessionId: string, retryId?: string): Promise<DesktopPlaybackCapture>
