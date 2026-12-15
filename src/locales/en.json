@@ -1456,7 +1456,7 @@
     "autoScrapeHint": "When on, watch library roots for new files, debounce, then auto-scan and queue scrapes. Off ignores watch-driven work (manual or scheduled full scans unchanged).",
     "autoLibraryWatchSyncing": "Syncing to backend…",
     "autoActorProfileScrape": "Auto-scrape actor profiles",
-    "autoActorProfileScrapeHint": "When enabled, Curated automatically queues profile scrapes for actors that still have neither avatar nor summary. Successful movie scrapes enqueue those actors immediately, and a background sweep backfills existing library actors in small batches. Lazy actor-page scraping stays available.",
+    "autoActorProfileScrapeHint": "After a successful movie scrape, Curated looks up missing actor photos. It also checks existing actors in batches in the background and keeps their current bios and other profile details.",
     "autoActorProfileScrapeSyncing": "Syncing actor scrape setting…",
     "backupPickFile": "Choose file",
     "backupFileRequired": "Choose a .curated-backup file.",

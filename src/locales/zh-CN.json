@@ -1444,7 +1444,7 @@
     "autoScrapeHint": "开启后监听库根目录下的新文件，防抖后自动扫描并排队刮削；关闭则忽略监听触发（手动或定时全库扫描不受影响）。",
     "autoLibraryWatchSyncing": "正在同步到后端…",
     "autoActorProfileScrape": "自动刮削演员资料",
-    "autoActorProfileScrapeHint": "开启后，会自动为仍然缺少头像和简介的演员排队资料刮削：影片元数据刮削成功后立即补刮，并在后台分批补齐资料库里已有的空资料演员。现有演员页里的按需自动刮削仍然保留。",
+    "autoActorProfileScrapeHint": "影片刮削成功后，自动为没有头像的演员查找头像。资料库中已有的演员也会在后台分批处理，已有简介和其他资料会保留。",
     "autoActorProfileScrapeSyncing": "正在同步演员刮削设置…",
     "backupPickFile": "选择文件",
     "backupFileRequired": "请选择一个 .curated-backup 备份文件。",

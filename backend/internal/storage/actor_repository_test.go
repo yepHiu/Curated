@@ -265,3 +265,25 @@ func TestListActorsNeedingProfileScrape(t *testing.T) {
 		t.Fatalf("limited = %#v, want [Missing Popular]", limited)
 	}
 }
+
+// TestFillMissingActorProfileDoesNotOverwriteNewAvatar simulates a manual refresh during a provider lookup.
+func TestFillMissingActorProfileDoesNotOverwriteNewAvatar(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := newMigratedTestStore(t)
+	seedActorLibraryMovie(t, store, "AV-001", []string{"Actor"})
+	if name, err := store.ActorNeedingProfileScrape(ctx, "ＡＣＴＯＲ"); err != nil || name != "Actor" {
+		t.Fatalf("canonical name = %q, err = %v", name, err)
+	}
+	manual := scraper.ActorProfile{DisplayName: "Actor", AvatarURL: "manual.jpg", Summary: "original"}
+	if err := store.UpdateActorProfile(ctx, manual); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := store.FillMissingActorProfile(ctx, scraper.ActorProfile{DisplayName: "Actor", AvatarURL: "late.jpg"})
+	if err != nil || updated {
+		t.Fatalf("late result applied = %t, err = %v", updated, err)
+	}
+	if profile, err := store.GetActorProfile(ctx, "Actor"); err != nil || profile.AvatarURL != manual.AvatarURL || profile.Summary != manual.Summary {
+		t.Fatalf("profile = %+v, err = %v", profile, err)
+	}
+}

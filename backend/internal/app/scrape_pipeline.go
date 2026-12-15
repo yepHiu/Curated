@@ -270,7 +270,8 @@ func (a *App) StartMovieMetadataRefresh(ctx context.Context, movieID string) (co
 	return a.startAsyncMovieMetadataScrape(ctx, detail)
 }
 
-func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, actorName string) {
+// runActorScrapeBody preserves existing fields during automatic backfill and refreshes them on manual requests.
+func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, actorName string, automatic bool) {
 	actorScrapeStarted := time.Now()
 	profile, err := a.scraper.ScrapeActor(ctx, actorName)
 	if err != nil {
@@ -287,7 +288,13 @@ func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, ac
 		a.logger.Error("failed to persist actor scrape progress", zap.Error(err), zap.String("taskId", task.TaskID))
 	}
 
-	if err := a.store.UpdateActorProfile(ctx, profile); err != nil {
+	saved := true
+	if automatic {
+		saved, err = a.store.FillMissingActorProfile(ctx, profile)
+	} else {
+		err = a.store.UpdateActorProfile(ctx, profile)
+	}
+	if err != nil {
 		task = a.tasks.Fail(task.TaskID, contracts.ErrorCodeScraperRun, err.Error())
 		task.ErrorCategory = classifyNetworkError(err)
 		if saveErr := a.store.SaveTask(ctx, task); saveErr != nil {
@@ -295,8 +302,9 @@ func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, ac
 		}
 		return
 	}
-	if avatarURL := strings.TrimSpace(profile.AvatarURL); avatarURL != "" {
-		go a.downloadActorAvatar(actorName, avatarURL, profile.Homepage)
+	if avatarURL := strings.TrimSpace(profile.AvatarURL); saved && avatarURL != "" {
+		// Drain the cache write before the store closes, independently of the provider slot.
+		a.scrapeWg.Go(func() { a.downloadActorAvatar(actorName, avatarURL, profile.Homepage) })
 	}
 
 	task = a.tasks.Complete(task.TaskID, fmt.Sprintf("Actor profile saved: %s", actorName))
@@ -311,10 +319,12 @@ func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, ac
 	)
 }
 
+// normalizeActorScrapePendingKey matches the normalized_name used by the sweep query.
 func normalizeActorScrapePendingKey(actorName string) string {
-	return strings.ToLower(strings.TrimSpace(actorName))
+	return storage.NormalizeActorIdentity(actorName)
 }
 
+// claimAutoActorProfileScrape reserves an actor for one automatic task at a time.
 func (a *App) claimAutoActorProfileScrape(actorName string, respectCooldown bool) bool {
 	key := normalizeActorScrapePendingKey(actorName)
 	if key == "" {
@@ -337,17 +347,20 @@ func (a *App) claimAutoActorProfileScrape(actorName string, respectCooldown bool
 		}
 	}
 	a.autoActorProfileScrapePending[key] = struct{}{}
-	a.autoActorProfileScrapeAttempted[key] = time.Now()
 	return true
 }
 
-func (a *App) releaseAutoActorProfileScrape(actorName string) {
+// releaseAutoActorProfileScrape starts the cooldown only if a provider lookup took place.
+func (a *App) releaseAutoActorProfileScrape(actorName string, attempted bool) {
 	key := normalizeActorScrapePendingKey(actorName)
 	if key == "" {
 		return
 	}
 	a.autoActorProfileScrapePendingMu.Lock()
 	delete(a.autoActorProfileScrapePending, key)
+	if attempted {
+		a.autoActorProfileScrapeAttempted[key] = time.Now()
+	}
 	a.autoActorProfileScrapePendingMu.Unlock()
 }
 
@@ -360,24 +373,46 @@ func (a *App) createActorProfileScrapeTask(ctx context.Context, actorName string
 	return task, nil
 }
 
-func (a *App) enqueueActorProfileScrapeTask(task contracts.TaskDTO, actorName string, onDone func()) {
+// enqueueActorProfileScrapeTask shares the global concurrency limit with movie scrapes.
+func (a *App) enqueueActorProfileScrapeTask(task contracts.TaskDTO, actorName string, automatic bool) {
 	a.scrapeWg.Add(1)
 	go func(t contracts.TaskDTO, name string) {
+		// Allow automatic batches to wait for a slot without consuming the provider timeout.
 		defer a.scrapeWg.Done()
-		if onDone != nil {
-			defer onDone()
+		timeout := time.Duration(a.cfg.Scraper.TaskTimeoutSeconds) * time.Second
+		scrapeCtx := a.appCtx
+		attempted := false
+		if automatic {
+			// Read attempted at exit so cancellation leaves the actor eligible on re-enable.
+			defer func() { a.releaseAutoActorProfileScrape(name, attempted) }()
+		} else {
+			var cancel context.CancelFunc
+			scrapeCtx, cancel = context.WithTimeout(scrapeCtx, timeout)
+			defer cancel()
 		}
-		scrapeCtx, cancel := context.WithTimeout(a.appCtx, time.Duration(a.cfg.Scraper.TaskTimeoutSeconds)*time.Second)
-		defer cancel()
 		if err := a.acquireScrapeSlot(scrapeCtx); err != nil {
 			a.persistFailedScrapeTask(t.TaskID, err.Error())
 			return
 		}
 		defer a.releaseScrapeSlot()
-		a.runActorScrapeBody(scrapeCtx, t, name)
+		if automatic {
+			if !a.AutoActorProfileScrape() {
+				t = a.tasks.Cancel(t.TaskID, "Automatic actor scraping disabled")
+				if err := a.store.SaveTask(scrapeCtx, t); err != nil {
+					a.logger.Warn("failed to persist cancelled actor scrape", zap.Error(err), zap.String("taskId", t.TaskID))
+				}
+				return
+			}
+			var cancel context.CancelFunc
+			scrapeCtx, cancel = context.WithTimeout(scrapeCtx, timeout)
+			defer cancel()
+		}
+		attempted = true
+		a.runActorScrapeBody(scrapeCtx, t, name, automatic)
 	}(task, actorName)
 }
 
+// enqueueAutoActorProfileScrapes resolves aliases before deduplicating the missing-avatar candidates.
 func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []string, trigger string, respectCooldown bool) {
 	if !a.AutoActorProfileScrape() {
 		return
@@ -388,7 +423,11 @@ func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []s
 	}
 	seen := make(map[string]struct{}, len(actorNames))
 	for _, rawName := range actorNames {
-		name := strings.TrimSpace(rawName)
+		name, err := a.store.ActorNeedingProfileScrape(ctx, rawName)
+		if err != nil {
+			a.logger.Warn("failed to check actor scrape eligibility", zap.Error(err), zap.String("actorName", rawName))
+			continue
+		}
 		key := normalizeActorScrapePendingKey(name)
 		if key == "" {
 			continue
@@ -398,14 +437,6 @@ func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []s
 		}
 		seen[key] = struct{}{}
 
-		needsScrape, err := a.store.ActorProfileNeedsScrape(ctx, name)
-		if err != nil {
-			a.logger.Warn("failed to check actor scrape eligibility", zap.Error(err), zap.String("actorName", name))
-			continue
-		}
-		if !needsScrape {
-			continue
-		}
 		if !a.claimAutoActorProfileScrape(name, respectCooldown) {
 			continue
 		}
@@ -415,13 +446,11 @@ func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []s
 			"trigger":   trigger,
 		})
 		if err != nil {
-			a.releaseAutoActorProfileScrape(name)
+			a.releaseAutoActorProfileScrape(name, false)
 			a.logger.Warn("failed to enqueue auto actor profile scrape", zap.Error(err), zap.String("actorName", name))
 			continue
 		}
-		a.enqueueActorProfileScrapeTask(task, name, func() {
-			a.releaseAutoActorProfileScrape(name)
-		})
+		a.enqueueActorProfileScrapeTask(task, name, true)
 	}
 }
 
@@ -444,7 +473,7 @@ func (a *App) StartActorProfileScrape(ctx context.Context, actorName string) (co
 	if err != nil {
 		return contracts.TaskDTO{}, err
 	}
-	a.enqueueActorProfileScrapeTask(task, actorName, nil)
+	a.enqueueActorProfileScrapeTask(task, actorName, false)
 	return task, nil
 }
 
