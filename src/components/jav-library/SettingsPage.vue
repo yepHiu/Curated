@@ -1962,10 +1962,10 @@ async function runFullScan() {
       >
         <TabsTrigger
           :value="settingsOverviewNavItem.slug"
-          class="h-auto w-full cursor-pointer flex-initial justify-start rounded-full border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-(--glass-selection) data-[state=active]:font-medium data-[state=active]:text-(--glass-selected-ink) data-[state=active]:shadow-none"
+          class="h-auto w-full cursor-pointer flex-initial justify-start rounded-full border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-(--glass-selection) data-[state=active]:font-medium data-[state=active]:text-primary data-[state=active]:shadow-none"
         >{{ t(settingsOverviewNavItem.labelKey) }}</TabsTrigger>
         <template v-for="group in settingsNavGroups" :key="group.labelKey">
-          <div role="presentation" aria-hidden="true" class="w-full px-3 pb-1 pt-3 text-xs font-semibold text-muted-foreground">
+          <div role="presentation" aria-hidden="true" class="w-full px-3 pb-1 pt-3 text-xs font-semibold text-primary">
             <span>{{ t(group.labelKey) }}</span>
             <div class="mt-2 h-px w-full bg-border/60" />
           </div>
@@ -1974,7 +1974,7 @@ async function runFullScan() {
             :key="`desk-${item.slug}`"
             :value="item.slug"
             :aria-label="`${t(group.labelKey)}，${t(item.labelKey)}${item.beta ? ' Beta' : ''}`"
-            class="h-auto w-full cursor-pointer flex-initial justify-start rounded-full border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-(--glass-selection) data-[state=active]:font-medium data-[state=active]:text-(--glass-selected-ink) data-[state=active]:shadow-none"
+            class="h-auto w-full cursor-pointer flex-initial justify-start rounded-full border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-(--glass-selection) data-[state=active]:font-medium data-[state=active]:text-primary data-[state=active]:shadow-none"
           >
             {{ t(item.labelKey) }}
             <span v-if="item.beta" class="ml-auto rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">Beta</span>
