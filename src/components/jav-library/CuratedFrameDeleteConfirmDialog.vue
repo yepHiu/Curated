@@ -31,7 +31,7 @@ const { t } = useI18n()
     <DialogContent class="rounded-3xl border-border/70 sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{{ t("curated.deleteCard") }}</DialogTitle>
-        <DialogDescription class="text-pretty">
+        <DialogDescription class="text-pretty wrap-anywhere">
           {{ t("curated.deleteConfirm", { label }) }}
         </DialogDescription>
       </DialogHeader>
@@ -40,14 +40,14 @@ const { t } = useI18n()
       </p>
       <DialogFooter class="gap-3">
         <DialogClose as-child>
-          <Button type="button" variant="outline" class="rounded-2xl" :disabled="busy">
+          <Button type="button" variant="outline" class="min-h-11 lg:min-h-9" :disabled="busy">
             {{ t("curated.cancel") }}
           </Button>
         </DialogClose>
         <Button
           type="button"
           variant="destructive"
-          class="rounded-2xl"
+          class="min-h-11 lg:min-h-9"
           :disabled="busy"
           @click="emit('confirm')"
         >

@@ -283,6 +283,35 @@ test("curated frame header supports keyboard grouping and multi-tag filters in m
   await expect(header.locator("[data-library-batch-toggle]")).toBeVisible()
 })
 
+test("curated frame actions stay reachable on a narrow screen and at the gallery edge", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await openFrameGallery(page)
+  const frame = page.locator(".curated-frames-scroll img").first()
+  await frame.click()
+  const dialog = page.getByRole("dialog")
+  const close = dialog.locator('[data-slot="dialog-close"]')
+  await expect(close).toHaveCSS("width", "44px")
+  const exports = dialog.locator('[role="group"][aria-label] button')
+  await expect(exports).toHaveCount(3)
+  await exports.last().scrollIntoViewIfNeeded()
+  for (const button of await exports.all()) {
+    await expect(button).toBeInViewport({ ratio: 1 })
+    expect(await button.locator("span").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await close.click()
+  await expect(dialog).toBeHidden()
+  const gallery = page.locator(".curated-frames-scroll")
+  await gallery.evaluate(el => { el.scrollTop = el.scrollHeight })
+  const last = gallery.locator('img[loading="lazy"]').last()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await last.click({ button: "right", position: { x: 110, y: 55 } })
+  const menu = page.getByRole("menu")
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  await expect(menu.getByRole("menuitem").first()).toBeDisabled()
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+})
+
 test("curated frame groups and batch controls stay inside the gallery gutters", async ({ page }) => {
   await openFrameGallery(page)
   const frame = page.locator("[data-router-view-frame]")

@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, Download, Film, PlayCircle, Plus, Sparkles, 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import FrameImageViewer from "@/components/jav-library/FrameImageViewer.vue"
 import CuratedFrameDeleteConfirmDialog from "@/components/jav-library/CuratedFrameDeleteConfirmDialog.vue"
 import type { CuratedFrameRecord } from "@/domain/curated-frame/types"
@@ -673,6 +673,7 @@ defineExpose({ open: openDialog, dismissDeleted })
     <Dialog :open="dialogOpen" @update:open="handleDialogOpenChange">
       <!-- 覆盖 DialogContent 默认 sm:max-w-lg，否则整窗约 512px 宽，左侧预览会被压成一条 -->
       <DialogContent
+        :show-close-button="false"
         class="h-[min(94dvh,960px)] max-h-[min(94dvh,960px)] w-[min(98vw,92rem)] max-w-[min(98vw,92rem)] gap-0 overflow-hidden border-border/70 p-0 sm:max-w-[min(98vw,92rem)]"
       >
         <DialogDescription class="sr-only">{{ t("curated.title") }}</DialogDescription>
@@ -729,7 +730,7 @@ defineExpose({ open: openDialog, dismissDeleted })
               type="button"
               variant="ghost"
               size="icon"
-              class="absolute top-1/2 left-3 size-10 -translate-y-1/2 rounded-xl bg-black/45 text-white shadow-lg ring-1 ring-white/15 transition hover:bg-black/65 hover:text-white focus-visible:ring-white/60 disabled:opacity-25 dark:hover:bg-black/65 sm:left-4 sm:size-11 sm:rounded-2xl"
+              class="absolute top-1/2 left-3 size-11 -translate-y-1/2 glass-media text-white hover:bg-black/70 hover:text-white focus-visible:ring-white/60 disabled:opacity-25 sm:left-4"
               :disabled="!canNavigateDialogPrevious"
               :aria-label="t('curated.previousFrame')"
               @click="navigateDialogFrame('previous')"
@@ -740,7 +741,7 @@ defineExpose({ open: openDialog, dismissDeleted })
               type="button"
               variant="ghost"
               size="icon"
-              class="absolute top-1/2 right-3 size-10 -translate-y-1/2 rounded-xl bg-black/45 text-white shadow-lg ring-1 ring-white/15 transition hover:bg-black/65 hover:text-white focus-visible:ring-white/60 disabled:opacity-25 dark:hover:bg-black/65 sm:right-4 sm:size-11 sm:rounded-2xl"
+              class="absolute top-1/2 right-3 size-11 -translate-y-1/2 glass-media text-white hover:bg-black/70 hover:text-white focus-visible:ring-white/60 disabled:opacity-25 sm:right-4"
               :disabled="!canNavigateDialogNext"
               :aria-label="t('curated.nextFrame')"
               @click="navigateDialogFrame('next')"
@@ -752,7 +753,7 @@ defineExpose({ open: openDialog, dismissDeleted })
               type="button"
               variant="ghost"
               size="sm"
-              class="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/65 text-white shadow-lg ring-1 ring-white/15 hover:bg-black/80 hover:text-white"
+              class="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 min-h-11 glass-media text-white hover:bg-black/70 hover:text-white lg:min-h-9"
               :aria-pressed="dialogMotionPlaying"
               @click.stop="dialogMotionPlaying = !dialogMotionPlaying"
             >
@@ -761,9 +762,9 @@ defineExpose({ open: openDialog, dismissDeleted })
             </Button>
           </div>
           <div
-            class="flex min-h-0 flex-col gap-5 overflow-y-auto border-t border-border/70 p-5 sm:p-6 md:max-h-full md:border-t-0 md:border-l"
+            class="flex min-h-0 min-w-0 flex-col gap-5 overflow-y-auto wrap-anywhere border-t border-border/70 p-5 sm:p-6 md:max-h-full md:border-t-0 md:border-l"
           >
-            <DialogHeader class="space-y-1.5 text-left">
+            <DialogHeader class="space-y-1.5 text-left md:pr-10">
               <DialogTitle class="line-clamp-3 text-lg font-semibold leading-snug sm:text-xl">
                 {{ selected?.title }}
               </DialogTitle>
@@ -790,7 +791,7 @@ defineExpose({ open: openDialog, dismissDeleted })
 
             <p
               v-if="selected && isNearDuplicateFrame(selected.id)"
-              class="rounded-2xl border border-amber-300/70 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100"
+              class="rounded-2xl border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-foreground"
             >
               {{ t("curated.duplicateReviewDialogHint", { threshold: curatedFrameNearDuplicateThresholdSec }) }}
             </p>
@@ -801,14 +802,14 @@ defineExpose({ open: openDialog, dismissDeleted })
                 <Badge
                   v-for="tag in dialogTags"
                   :key="`frame-${tag}`"
-                  variant="outline"
+                  variant="secondary"
                   as-child
-                  class="group rounded-full border-primary/35 bg-primary/5 pl-2 pr-1 text-foreground"
+                  class="rounded-full border-border/60 bg-secondary/70 pl-2 pr-1 hover:bg-secondary/90"
                 >
                   <span class="inline-flex max-w-full items-center gap-0.5 rounded-[inherit] py-0.5 pl-1">
                     <button
                       type="button"
-                      class="min-w-0 max-w-[12rem] cursor-pointer truncate rounded-md px-1.5 py-0.5 text-left text-xs font-medium transition hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      class="min-w-0 max-w-[12rem] cursor-pointer truncate rounded-full px-1.5 py-0.5 text-left text-xs font-medium transition hover:underline max-lg:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                       :aria-label="t('curated.ariaFilterInLibrary', { tag })"
                       @click="browseCuratedFramesByTag(tag)"
                     >
@@ -816,7 +817,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                     </button>
                     <button
                       type="button"
-                      class="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-destructive/15 hover:text-destructive"
+                      class="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground lg:size-6 transition hover:bg-destructive/15 hover:text-destructive"
                       :aria-label="t('curated.ariaRemoveTag', { tag })"
                       @click.stop="removeUserTag(tag)"
                     >
@@ -829,7 +830,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                   <Button
                     type="button"
                     variant="secondary"
-                    class="h-[29px] min-h-[29px] shrink-0 rounded-2xl px-3 py-0 text-xs has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-3.5"
+                    class="h-11 shrink-0 lg:h-[29px] px-3 py-0 text-xs has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-3.5"
                     @click="onUserTagAddButtonClick"
                   >
                     <Plus data-icon="inline-start" />
@@ -841,7 +842,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                     class="relative max-w-full min-w-[min(100%,12rem)] flex-1 sm:flex-initial"
                   >
                     <div
-                      class="flex h-9 w-full items-center gap-0.5 rounded-2xl border border-border/80 bg-background/80 pl-3 pr-0.5 shadow-sm"
+                      class="flex h-11 w-full items-center gap-0.5 rounded-full border border-input bg-muted/40 pl-3 pr-0.5 shadow-sm focus-within:ring-2 focus-within:ring-ring lg:h-9"
                     >
                       <input
                         ref="newUserTagInputRef"
@@ -864,7 +865,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                         type="button"
                         variant="ghost"
                         size="icon"
-                        class="size-8 shrink-0 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+                        class="size-11 shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground lg:size-8"
                         :aria-label="t('curated.ariaCancelTagInput')"
                         @click="cancelUserTagInput"
                       >
@@ -885,7 +886,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                           type="button"
                           role="option"
                           :data-tag-suggest-idx="si"
-                          class="w-full truncate px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                          class="min-h-11 w-full truncate px-3 py-2 lg:min-h-9 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
                           :class="highlightIndex === si ? 'bg-muted' : ''"
                           :aria-selected="highlightIndex === si"
                           @mousedown.prevent="pickUserTagSuggestion(s)"
@@ -918,7 +919,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                   type="button"
                   variant="outline"
                   size="sm"
-                  class="h-8 rounded-xl px-3"
+                  class="min-h-11 px-3 lg:min-h-8"
                   @click="saveDialogTagsNow"
                 >
                   {{ t("curated.tagSaveRetry") }}
@@ -930,7 +931,7 @@ defineExpose({ open: openDialog, dismissDeleted })
 
             <div class="mt-auto flex shrink-0 flex-col gap-2 border-t border-border/60 pt-5">
               <div
-                class="grid grid-cols-3 gap-2"
+                class="flex flex-wrap gap-2"
                 role="group"
                 :aria-label="t('curated.exportActionsAria')"
               >
@@ -938,7 +939,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                   type="button"
                   variant="secondary"
                   size="sm"
-                  class="h-10 min-w-0 justify-center gap-1 rounded-xl px-2 text-xs"
+                  class="min-h-11 flex-auto gap-1 px-2 text-xs lg:min-h-9"
                   :disabled="!useWebApi || exportBusy || dialogTagSaveStatus === 'saving'"
                   :title="!useWebApi ? t('curated.exportRequiresApi') : undefined"
                   @click="exportSingleFromDialog"
@@ -950,7 +951,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                   type="button"
                   variant="secondary"
                   size="sm"
-                  class="h-10 min-w-0 justify-center gap-1 rounded-xl px-2 text-xs"
+                  class="min-h-11 flex-auto gap-1 px-2 text-xs lg:min-h-9"
                   :disabled="exportBusy || dialogTagSaveStatus === 'saving'"
                   @click="exportSingleFromDialogWatermarked"
                 >
@@ -961,7 +962,7 @@ defineExpose({ open: openDialog, dismissDeleted })
                   type="button"
                   variant="secondary"
                   size="sm"
-                  class="h-10 min-w-0 justify-center gap-1 rounded-xl px-2 text-xs"
+                  class="min-h-11 flex-auto gap-1 px-2 text-xs lg:min-h-9"
                   :disabled="!selected?.motion || selected.motion.status !== 'ready' || !selected.motion.artifactUrl || exportBusy || dialogTagSaveStatus === 'saving'"
                   :title="!selected?.motion || selected.motion.status !== 'ready' || !selected.motion.artifactUrl ? t('curated.exportGifUnavailable') : undefined"
                   @click="exportSingleGifFromDialog"
@@ -973,7 +974,7 @@ defineExpose({ open: openDialog, dismissDeleted })
               <Button
                 type="button"
                 size="sm"
-                class="h-10 w-full justify-center gap-1.5 rounded-xl"
+                class="min-h-11 w-full gap-1.5 lg:min-h-10"
                 :disabled="dialogTagSaveStatus === 'saving'"
                 @click="playFromFrame"
               >
@@ -982,9 +983,9 @@ defineExpose({ open: openDialog, dismissDeleted })
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                class="h-10 w-full justify-center gap-1.5 rounded-xl border-destructive/50 text-destructive hover:bg-destructive/10"
+                class="min-h-11 w-full gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive lg:min-h-10"
                 @click="openDeleteConfirmFromDialog"
               >
                 <Trash2 class="size-4 shrink-0" aria-hidden="true" />
@@ -993,6 +994,17 @@ defineExpose({ open: openDialog, dismissDeleted })
             </div>
           </div>
         </div>
+        <DialogClose as-child>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            class="absolute top-3 right-3 z-10 size-11 text-foreground lg:size-9"
+            :aria-label="t('common.close')"
+          >
+            <X class="size-5" aria-hidden="true" />
+          </Button>
+        </DialogClose>
       </DialogContent>
     </Dialog>
 

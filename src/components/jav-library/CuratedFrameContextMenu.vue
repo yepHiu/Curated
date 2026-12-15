@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onClickOutside, useEventListener } from "@vueuse/core"
+import { onClickOutside, useElementSize, useEventListener } from "@vueuse/core"
 import { Download, Sparkles, Trash2 } from "lucide-vue-next"
 import { computed, nextTick, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
@@ -24,8 +24,10 @@ const { t } = useI18n()
 
 const menuRef = ref<HTMLElement | null>(null)
 
+const { width, height } = useElementSize(menuRef, { width: 0, height: 0 }, { box: "border-box" })
+
 const itemClass = cn(
-  "relative flex w-full cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-hidden select-none transition-colors",
+  "relative flex min-h-11 w-full cursor-default items-center gap-2 rounded-xl px-2 py-1.5 lg:min-h-8 text-left text-sm outline-hidden select-none transition-colors",
   "hover:bg-accent hover:text-accent-foreground",
   "focus-visible:bg-accent focus-visible:text-accent-foreground",
   "disabled:pointer-events-none disabled:opacity-50",
@@ -93,8 +95,11 @@ watch(
       ref="menuRef"
       role="menu"
       tabindex="-1"
-      class="glass-panel text-popover-foreground fixed z-[100] min-w-[11rem] rounded-2xl border p-1 outline-none"
-      :style="{ left: `${x}px`, top: `${y}px` }"
+      class="glass-panel text-popover-foreground fixed z-[100] w-max max-w-[calc(100vw-1rem)] min-w-[11rem] rounded-2xl border p-1 outline-none"
+      :style="{
+        left: `clamp(8px, ${x}px, 100vw - ${width + 8}px)`,
+        top: `clamp(8px, ${y}px, 100dvh - ${height + 8}px)`,
+      }"
       @contextmenu.prevent
     >
       <button

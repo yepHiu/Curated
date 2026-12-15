@@ -35,19 +35,22 @@ function setMotionActive(active: boolean) {
 <template>
   <div
     class="group relative min-w-0 overflow-hidden rounded-2xl border glass-card transition hover:border-primary/40 hover:shadow-lg"
-    :class="nearDuplicate ? 'border-amber-400/70' : 'border-border/70'"
+    :class="[
+      nearDuplicate ? 'border-warning/70' : 'border-border/70',
+      batchMode && selected && 'ring-2 ring-primary',
+    ]"
     @mouseenter="setMotionActive(true)"
     @mouseleave="setMotionActive(false)"
   >
     <label
       v-if="batchMode"
-      class="absolute top-2 left-2 z-10 flex cursor-pointer items-center justify-center rounded-md p-1.5 text-primary transition-colors hover:bg-foreground/12 focus-within:outline-none focus-within:ring-2 focus-within:ring-ring dark:hover:bg-black/50"
+      class="absolute top-0 left-0 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring"
       :title="t('curated.exportToggleAria')"
       @click.stop
     >
       <input
         type="checkbox"
-        class="size-4 cursor-pointer rounded accent-primary"
+        class="size-5 cursor-pointer rounded accent-primary lg:size-4"
         :checked="selected"
         :aria-label="t('curated.exportToggleAria')"
         @change="emit('toggleSelection', row.id, sectionActor || undefined)"
@@ -55,7 +58,7 @@ function setMotionActive(active: boolean) {
     </label>
     <span
       v-if="nearDuplicate"
-      class="absolute top-2 right-2 z-10 rounded-full bg-amber-500/90 px-2 py-0.5 text-[11px] font-medium text-white shadow-sm"
+      class="absolute top-2 right-2 z-10 rounded-full bg-warning px-2 py-0.5 text-[11px] font-medium text-warning-foreground shadow-sm"
     >
       {{ t("curated.duplicateReviewBadge") }}
     </span>
@@ -69,7 +72,7 @@ function setMotionActive(active: boolean) {
     </span>
     <button
       type="button"
-      class="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       @contextmenu.prevent="emit('contextmenu', $event, row, sectionActor || undefined)"
       @click="emit('open', row, sectionActor || undefined)"
       @focusin="setMotionActive(true)"
