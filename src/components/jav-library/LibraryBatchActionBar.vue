@@ -130,6 +130,7 @@ const { highlightIndex, onTagSuggestKeydown } = useUserTagSuggestKeyboard({
 
 <template>
   <BatchActionToolbar
+    class="mr-16 @min-[40rem]/movies:mx-17 @min-[70rem]/movies:mx-38 @min-[70rem]/movies:gap-x-1"
     :label="t('library.batchToolbarAria')"
     :selection="t('library.batchSelected', { n: selectedCount })"
     :clear-label="t('library.batchClearSelection')"

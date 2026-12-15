@@ -336,7 +336,8 @@ function posterLoadPolicyForChunk(index: number) {
       variant="outline"
       size="sm"
       class="absolute right-3 bottom-3 z-20 h-10 rounded-full border-border/70 bg-background/85 px-3 text-foreground shadow-lg shadow-black/10 backdrop-blur-sm transition-all duration-200 hover:border-primary/45 hover:bg-background focus-visible:ring-ring/70 motion-reduce:transition-none sm:right-4 sm:bottom-4"
-      :style="props.batchMode ? { bottom: 'var(--batch-inset)' } : undefined"
+      data-movie-back-to-top
+      :title="t('library.backToTop')"
       :aria-label="t('library.backToTop')"
       @click="scrollToTop"
     >

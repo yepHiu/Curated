@@ -45,6 +45,7 @@ import { compareAddedAtDesc, compareMoviesByLibrarySort } from "@/lib/movie-sort
 import { useLibraryService } from "@/services/library-service"
 import { useTagOrganization } from "@/composables/use-tag-organization"
 
+const isDev = import.meta.env.DEV
 const USE_WEB_API = import.meta.env.VITE_USE_WEB_API === "true"
 
 const { t } = useI18n()
@@ -744,7 +745,7 @@ const useLibraryOverlay = computed(() =>
 </script>
 
 <template>
-  <BatchActionLayout>
+  <BatchActionLayout class="@container/movies" :class="{ 'is-dev': isDev }">
     <div
       data-movie-scroll-frame
       :data-page-overlay="useLibraryOverlay ? 'movies' : undefined"
@@ -842,3 +843,20 @@ const useLibraryOverlay = computed(() =>
     />
   </BatchActionLayout>
 </template>
+
+<style scoped>
+/* The list owns its corner control even when the action bar wraps. */
+:deep([data-movie-back-to-top]) {
+  right: 0;
+}
+
+/* Leave the development badge accessible, including in a flush macOS window. */
+.is-dev :deep([data-movie-back-to-top]) {
+  bottom: 2.75rem;
+}
+
+@container movies (width < 70rem) {
+  :deep([data-movie-back-to-top] span) { display: none; }
+  :deep([data-movie-back-to-top]) { width: 44px; height: 44px; }
+}
+</style>

@@ -88,6 +88,35 @@ test("settings navigation stays scrollable without a visible scrollbar", async (
   await expect(tabs.last()).toBeInViewport()
 })
 
+test("back to top stays in the list corner independently of the batch toolbar", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(() => localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true })))
+  await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
+  const list = page.locator("[data-movie-scroll-region]")
+  const back = page.locator("[data-movie-back-to-top]")
+  const bar = page.getByRole("toolbar")
+  await expect(list).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1440, 1024, 375]) {
+    await page.setViewportSize({ width, height: 812 })
+    await list.hover()
+    await page.mouse.wheel(0, 1200)
+    await expect(back).toBeVisible()
+    const corner = (await back.boundingBox())!
+    await page.locator("[data-library-batch-toggle]").click()
+    await expect(bar).toBeVisible()
+    const bounds = (await bar.boundingBox())!
+    expect(812 - bounds.y - bounds.height).toBe(width >= 1024 ? 36 : 44)
+    expect(bounds.x + bounds.width).toBeLessThan(corner.x)
+    expect(await back.boundingBox()).toEqual(corner)
+    await back.click()
+    await expect.poll(() => list.evaluate(el => el.scrollTop)).toBe(0)
+    await expect(back).toBeHidden()
+    expect(await bar.boundingBox()).toEqual(bounds)
+    await page.locator("[data-library-batch-actions] button").last().click()
+  }
+})
+
 test("the floating movie toolbar keeps selection controls in the header and clears the last row", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true })))
   await page.setViewportSize({ width: 375, height: 812 })

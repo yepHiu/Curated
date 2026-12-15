@@ -19,7 +19,7 @@ const { height } = useElementSize(dock, { width: 0, height: 0 }, { box: "border-
       v-if="$slots.toolbar"
       ref="dock"
       class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-3 pt-3 [container-type:inline-size]"
-      :class="isDev ? 'pb-11' : 'pb-[max(1rem,env(safe-area-inset-bottom))]'"
+      :class="isDev ? 'pb-11 lg:pb-9' : 'pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-[max(0.5rem,env(safe-area-inset-bottom))]'"
     >
       <slot name="toolbar" />
     </div>
