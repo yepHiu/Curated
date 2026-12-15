@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { useRoute } from "vue-router"
+import { LayoutGrid, List } from "lucide-vue-next"
+import { useRoute, useRouter } from "vue-router"
 import type { ActorListItemDTO } from "@/api/types"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import ActorLibraryCard from "@/components/jav-library/ActorLibraryCard.vue"
 import { useLibraryScrollPreserve } from "@/composables/use-library-scroll-preserve"
@@ -11,6 +13,7 @@ import { useLibraryService } from "@/services/library-service"
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const libraryService = useLibraryService()
 
 const PAGE_SIZE = 48
@@ -24,70 +27,61 @@ const scrollRoot = ref<HTMLElement | null>(null)
 const loadMoreSentinel = ref<HTMLElement | null>(null)
 let loadMoreObserver: IntersectionObserver | null = null
 
-const listBase = computed(() => ({
-  q: getActorsSearchQuery(route.query).trim() || undefined,
-  sort: "movieCount" as const,
-  limit: PAGE_SIZE,
-}))
+const layouts = [
+  { value: "wall", icon: LayoutGrid, label: "actors.portraitWall" },
+  { value: "compact", icon: List, label: "actors.compactDirectory" },
+] as const
+const layout = computed(() => route.query.actorView === "compact" ? "compact" : "wall")
+const sort = computed(() => route.query.actorSort === "name" ? "name" : "movieCount")
+const search = computed(() => getActorsSearchQuery(route.query).trim())
 
-const scrollPreserveKey = computed(() => {
-  const query = getActorsSearchQuery(route.query).trim()
-  return query ? `actors:${query}` : "actors"
-})
+function updateOptions(patch: { actorView?: "compact" | undefined; actorSort?: "name" | undefined }) {
+  void router.replace({ query: { ...route.query, ...patch } })
+}
 
 useLibraryScrollPreserve({
   scrollElRef: scrollRoot,
-  preserveKey: scrollPreserveKey,
+  preserveKey: computed(() => `actors:${layout.value}:${sort.value}:${search.value}`),
 })
 
-async function fetchFirstPage() {
-  loading.value = true
-  loadingMore.value = false
-  loadError.value = ""
-  try {
-    const res = await libraryService.listActors({ ...listBase.value, offset: 0 })
-    total.value = res.total
-    actors.value = res.actors
-  } catch (e) {
-    loadError.value = e instanceof Error ? e.message : t("actors.loadError")
-    actors.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-    await nextTick()
-    maybeAutoLoadMore()
-  }
-}
-
-watch(
-  () => getActorsSearchQuery(route.query),
-  () => {
-    void fetchFirstPage()
-  },
-  { immediate: true },
-)
-
-async function loadMore() {
-  if (actors.value.length >= total.value || loading.value || loadingMore.value) {
-    return
-  }
-  loadingMore.value = true
+// Discard any in-flight page from a previous search or sort, including its loading state.
+let revision = 0
+async function fetchPage(offset: number) {
+  const request = revision
+  const busy = offset === 0 ? loading : loadingMore
+  busy.value = true
   loadError.value = ""
   try {
     const res = await libraryService.listActors({
-      ...listBase.value,
-      offset: actors.value.length,
+      q: search.value || undefined,
+      sort: sort.value,
+      limit: PAGE_SIZE,
+      offset,
     })
+    if (request !== revision) return
     total.value = res.total
-    actors.value = [...actors.value, ...res.actors]
+    actors.value = offset ? [...actors.value, ...res.actors] : res.actors
   } catch (e) {
+    if (request !== revision) return
     loadError.value = e instanceof Error ? e.message : t("actors.loadError")
   } finally {
-    loadingMore.value = false
-    await nextTick()
-    maybeAutoLoadMore()
+    if (request === revision) {
+      busy.value = false
+      await nextTick()
+      maybeAutoLoadMore()
+    }
   }
 }
+
+watch([search, sort], () => {
+  revision++
+  actors.value = []
+  total.value = 0
+  loadingMore.value = false
+  void fetchPage(0)
+}, { immediate: true })
+
+watch(layout, () => maybeAutoLoadMore(), { flush: "post" })
 
 const hasMore = computed(() => actors.value.length < total.value)
 
@@ -111,7 +105,7 @@ function maybeAutoLoadMore() {
     return
   }
   if (isLoadMoreSentinelNearViewport()) {
-    void loadMore()
+    void fetchPage(actors.value.length)
   }
 }
 
@@ -142,6 +136,7 @@ function observeLoadMoreSentinel() {
 watch([scrollRoot, loadMoreSentinel], observeLoadMoreSentinel, { flush: "post" })
 
 onBeforeUnmount(() => {
+  revision++
   loadMoreObserver?.disconnect()
   loadMoreObserver = null
 })
@@ -153,13 +148,55 @@ onBeforeUnmount(() => {
     class="shell-scroll page-scroll-inset h-full min-h-0 overflow-y-auto pb-4 lg:pb-6"
     @scroll.passive="maybeAutoLoadMore"
   >
-    <header data-page-heading class="sticky top-0 z-10 mx-auto w-full max-w-[88rem] space-y-1 bg-background px-2 py-4 sm:px-4 lg:px-6 lg:pt-6">
-      <h1 class="text-xl font-semibold tracking-tight lg:text-2xl">
-        {{ t("actors.title") }}
-      </h1>
-      <p class="text-sm text-muted-foreground">
-        {{ t("actors.subtitle") }}
-      </p>
+    <header
+      data-page-heading
+      class="mx-auto flex w-full max-w-[88rem] flex-wrap items-center justify-between gap-2 px-2 py-4 sm:px-4 lg:px-6 lg:pt-6"
+    >
+      <div class="flex items-baseline gap-2">
+        <h1 class="text-xl font-semibold tracking-tight lg:text-2xl">{{ t("actors.title") }}</h1>
+        <span v-if="!loading && !loadError" class="text-sm text-muted-foreground tabular-nums">
+          {{ t("actors.total", { n: total }) }}
+        </span>
+      </div>
+      <div class="flex max-w-full flex-wrap items-center gap-2">
+        <Select
+          :model-value="sort"
+          @update:model-value="updateOptions({ actorSort: $event === 'name' ? 'name' : undefined })"
+        >
+          <SelectTrigger
+            :aria-label="t('actors.sortLabel')"
+            class="min-h-11 lg:min-h-10"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="movieCount" class="min-h-11 lg:min-h-8">{{ t("actors.sortMovieCount") }}</SelectItem>
+            <SelectItem value="name" class="min-h-11 lg:min-h-8">{{ t("actors.sortName") }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <fieldset class="glass-control flex rounded-full p-0.5 lg:p-1">
+          <legend class="sr-only">{{ t("actors.layout") }}</legend>
+          <label
+            v-for="option in layouts"
+            :key="option.value"
+            :title="t(option.label)"
+            class="cursor-pointer"
+          >
+            <input
+              type="radio"
+              name="actor-view"
+              class="peer sr-only"
+              :value="option.value"
+              :checked="layout === option.value"
+              @change="updateOptions({ actorView: option.value === 'compact' ? 'compact' : undefined })"
+            >
+            <span class="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground peer-checked:bg-accent peer-checked:text-foreground peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-ring lg:h-8">
+              <component :is="option.icon" class="size-4" aria-hidden="true" />
+              <span class="sr-only sm:not-sr-only">{{ t(option.label) }}</span>
+            </span>
+          </label>
+        </fieldset>
+      </div>
     </header>
 
     <div v-if="loadError || (!loading && actors.length === 0)" class="mx-auto w-full max-w-[88rem] px-2 sm:px-4 lg:px-6">
@@ -168,12 +205,12 @@ onBeforeUnmount(() => {
       </div>
       <MediaEmptyState
         v-else
-        :filtered="Boolean(listBase.q)"
+        :filtered="Boolean(search)"
         :description="t('actors.emptyDescription')"
       />
     </div>
 
-    <div v-else>
+    <div v-else class="@container mx-auto w-full max-w-[88rem] px-2 sm:px-4 lg:px-6">
       <div
         v-if="loading && actors.length === 0"
         class="flex items-center justify-center py-20 text-sm text-muted-foreground"
@@ -183,12 +220,17 @@ onBeforeUnmount(() => {
       <template v-else>
         <div
           data-actor-grid
-          class="mx-auto grid w-full min-w-0 max-w-[88rem] px-2 sm:px-4 lg:px-6 grid-cols-[repeat(auto-fill,minmax(9.25rem,9.5rem))] justify-center gap-4 pb-4 [&>*]:min-w-0"
+          :data-actor-layout="layout"
+          class="grid min-w-0 pb-4"
+          :class="layout === 'compact'
+            ? 'grid-cols-[repeat(auto-fill,minmax(min(100%,13.25rem),1fr))] gap-x-4 gap-y-2'
+            : 'grid-cols-[repeat(auto-fill,minmax(min(100%,6.25rem),1fr))] gap-x-2 gap-y-3.5 @min-[27rem]:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] @min-[27rem]:gap-x-3'"
         >
           <ActorLibraryCard
             v-for="a in actors"
             :key="a.name"
             :actor="a"
+            :compact="layout === 'compact'"
           />
         </div>
         <div
