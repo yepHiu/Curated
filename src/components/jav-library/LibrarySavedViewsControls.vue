@@ -61,8 +61,8 @@ import {
   aggregateMetadataTagCounts,
   aggregateNamedCounts,
   aggregateUserTagCounts,
-  withCurrentNamedCounts,
 } from "@/lib/library-stats"
+import type { LibraryFilterResult } from "@/lib/library-saved-view-filter"
 import { summarizeMovieQuery, summarizeSavedViewFilters } from "@/lib/saved-view-summary"
 import {
   buildSavedViewFiltersV1,
@@ -87,6 +87,7 @@ import {
 import { librarySortKeys, libraryTabFromSortKey } from "@/lib/movie-sort"
 import { useLibraryService } from "@/services/library-service"
 
+const props = defineProps<{ filterResult: LibraryFilterResult }>()
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -151,52 +152,30 @@ const sortButtonLabel = computed(() =>
     ? t(`library.savedViewSortValue.${sort.value}`)
     : t("library.savedViewSort"),
 )
-const yearOptions = computed(() => {
-  const years = new Set<number>()
-  for (const movie of libraryService.movies.value) {
-    if (Number.isInteger(movie.year) && movie.year >= 1800 && movie.year <= 3000) {
-      years.add(movie.year)
-    }
-  }
-  return [...years].sort((left, right) => right - left)
-})
+const options = computed(() => props.filterResult.selectOptions())
 const userTagSuggestions = computed(() =>
-  aggregateUserTagCounts(libraryService.movies.value, locale.value),
+  aggregateUserTagCounts(props.filterResult.movies, locale.value),
 )
 const metadataTagSuggestions = computed(() =>
-  aggregateMetadataTagCounts(libraryService.movies.value, locale.value),
+  aggregateMetadataTagCounts(props.filterResult.movies, locale.value),
 )
 const actorSuggestions = computed(() =>
-  withCurrentNamedCounts(
-    aggregateNamedCounts(
-      libraryService.movies.value.flatMap((movie) => movie.actors),
-      locale.value,
-    ),
-    actorFilters.value,
-    locale.value,
-  ),
+  aggregateNamedCounts(props.filterResult.movies.flatMap((movie) => movie.actors), locale.value),
 )
 const studioSuggestions = computed(() =>
-  withCurrentNamedCounts(
-    aggregateNamedCounts(
-      libraryService.movies.value.map((movie) => movie.studio),
-      locale.value,
-    ),
-    studioFilters.value,
-    locale.value,
-  ),
+  aggregateNamedCounts(props.filterResult.studioMovies().map((movie) => movie.studio), locale.value),
 )
 const actorPickerGroups = computed(() => [
   {
     id: "actors",
-    ariaKey: "library.ariaFilterActor",
+    ariaKey: "detailPanel.ariaFilterActor",
     rows: actorSuggestions.value,
   },
 ])
 const studioPickerGroups = computed(() => [
   {
     id: "studios",
-    ariaKey: "library.ariaFilterStudio",
+    ariaKey: "detailPanel.ariaFilterStudio",
     rows: studioSuggestions.value,
   },
 ])
@@ -746,9 +725,9 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="all">{{ t("library.savedViewPlay.all") }}</SelectItem>
-                    <SelectItem value="unwatched">{{ t("library.savedViewPlay.unwatched") }}</SelectItem>
-                    <SelectItem value="in-progress">{{ t("library.savedViewPlay.in-progress") }}</SelectItem>
-                    <SelectItem value="completed">{{ t("library.savedViewPlay.completed") }}</SelectItem>
+                    <SelectItem v-for="value in options.playStates" :key="value" :value="value">
+                      {{ t(`library.savedViewPlay.${value}`) }}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -766,8 +745,8 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="unrated">{{ t("library.savedViewUnrated") }}</SelectItem>
-                    <SelectItem v-for="value in [5, 4, 3, 2, 1]" :key="value" :value="String(value)">
+                    <SelectItem v-if="options.unrated" value="unrated">{{ t("library.savedViewUnrated") }}</SelectItem>
+                    <SelectItem v-for="value in options.ratings" :key="value" :value="String(value)">
                       {{ t("library.savedViewRatingAtLeast", { value }) }}
                     </SelectItem>
                   </SelectGroup>
@@ -787,10 +766,9 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="4k">4K</SelectItem>
-                    <SelectItem value="1080p">1080p</SelectItem>
-                    <SelectItem value="720p">720p</SelectItem>
-                    <SelectItem value="480p">480p</SelectItem>
+                    <SelectItem v-for="value in options.resolutions" :key="value" :value="value">
+                      {{ value === "4k" ? "4K" : value }}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -808,7 +786,7 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem v-for="days in [7, 30, 90, 365]" :key="days" :value="String(days)">
+                    <SelectItem v-for="days in options.addedWindows" :key="days" :value="String(days)">
                       {{ t("library.savedViewAddedDays", { days }) }}
                     </SelectItem>
                   </SelectGroup>
@@ -828,8 +806,8 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="unknown">{{ t("library.savedViewYearUnknown") }}</SelectItem>
-                    <SelectItem v-for="option in yearOptions" :key="option" :value="String(option)">
+                    <SelectItem v-if="options.unknownYear" value="unknown">{{ t("library.savedViewYearUnknown") }}</SelectItem>
+                    <SelectItem v-for="option in options.years" :key="option" :value="String(option)">
                       {{ option }}
                     </SelectItem>
                   </SelectGroup>
@@ -849,9 +827,9 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="short">{{ t("library.savedViewRuntimeValue.short") }}</SelectItem>
-                    <SelectItem value="standard">{{ t("library.savedViewRuntimeValue.standard") }}</SelectItem>
-                    <SelectItem value="long">{{ t("library.savedViewRuntimeValue.long") }}</SelectItem>
+                    <SelectItem v-for="value in options.runtimes" :key="value" :value="value">
+                      {{ t(`library.savedViewRuntimeValue.${value}`) }}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -869,8 +847,9 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="unscraped">{{ t("library.savedViewCatalogValue.unscraped") }}</SelectItem>
-                    <SelectItem value="no-cover">{{ t("library.savedViewCatalogValue.no-cover") }}</SelectItem>
+                    <SelectItem v-for="value in options.catalogs" :key="value" :value="value">
+                      {{ t(`library.savedViewCatalogValue.${value}`) }}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>

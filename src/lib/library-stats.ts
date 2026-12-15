@@ -63,27 +63,6 @@ export function aggregateNamedCounts(values: readonly string[], locale: string):
   return sortNamedCounts([...map.values()], locale)
 }
 
-/** Keep an active filter visible even if it is no longer in the current inventory. */
-export function withCurrentNamedCounts(
-  rows: readonly NamedCountEntry[],
-  current: readonly string[],
-  locale: string,
-): NamedCountEntry[] {
-  const map = new Map<string, NamedCountEntry>()
-  for (const row of rows) {
-    map.set(row.name.toLocaleLowerCase(), { ...row })
-  }
-  for (const value of current) {
-    const name = value.trim()
-    if (!name) continue
-    const key = name.toLocaleLowerCase()
-    if (!map.has(key)) {
-      map.set(key, { name, count: 0 })
-    }
-  }
-  return sortNamedCounts([...map.values()], locale)
-}
-
 /** 元数据/NFO 标签：按影片命中次数聚合，次数降序 */
 export function aggregateMetadataTagCounts(movies: readonly Movie[], locale: string): TagCountEntry[] {
   const map = new Map<string, number>()

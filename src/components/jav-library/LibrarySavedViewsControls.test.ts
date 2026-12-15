@@ -1,5 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { Movie } from "@/domain/movie/types"
+import { buildSavedViewFiltersV1 } from "@/lib/library-query"
+import { createLibraryFilterResult } from "@/lib/library-saved-view-filter"
 import LibrarySavedViewsControls from "./LibrarySavedViewsControls.vue"
 
 const viewportMock = vi.hoisted(() => ({ wide: true }))
@@ -30,7 +33,6 @@ const routerMock = vi.hoisted(() => ({
 }))
 
 const serviceMock = vi.hoisted(() => ({
-  movies: { value: [] as { year: number; tags: string[]; userTags: string[]; actors: string[]; studio: string }[] },
   savedViews: {
     value: [
       {
@@ -92,8 +94,22 @@ const InputStub = {
     '<input v-bind="$attrs" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
 }
 
-function mountControls(slots?: { default?: string }) {
+const movie: Movie = {
+  id: "m1", title: "First", code: "M-1", year: 2024, tags: ["soft"], userTags: ["fav"],
+  actors: ["Mina"], studio: "Studio A", resolution: "2160p", runtimeMinutes: 100, rating: 4,
+  addedAt: "2026-07-01", location: "m1.mp4", summary: "", isFavorite: false, tone: "", coverClass: "",
+}
+
+function filterResult(movies: Movie[]) {
+  return createLibraryFilterResult(movies, buildSavedViewFiltersV1("library", routeMock.query), {
+    getProgress: () => undefined,
+    hasPlayedMovie: () => false,
+  })
+}
+
+function mountControls(slots?: { default?: string }, movies: Movie[] = []) {
   return mount(LibrarySavedViewsControls, {
+    props: { filterResult: filterResult(movies) },
     ...(slots ? { slots } : {}),
     global: {
       stubs: {
@@ -164,7 +180,6 @@ beforeEach(() => {
     autoplay: "1",
     t: "42",
   }
-  serviceMock.movies.value = []
   serviceMock.refreshSavedViews.mockClear()
   serviceMock.createSavedView.mockReset()
   serviceMock.updateSavedView.mockReset()
@@ -279,16 +294,7 @@ describe("LibrarySavedViewsControls", () => {
   })
 
   it("opens one left-aligned facet picker at a time for tags actors and studios", async () => {
-    serviceMock.movies.value = [
-      {
-        year: 2024,
-        tags: ["soft"],
-        userTags: ["fav"],
-        actors: ["Mina"],
-        studio: "Studio A",
-      },
-    ]
-    const wrapper = mountControls()
+    const wrapper = mountControls(undefined, [movie])
     const layout = wrapper.get("[data-library-filter-popover]")
     expect(layout.classes()).toEqual(expect.arrayContaining(["flex", "flex-wrap", "items-start", "gap-3"]))
     expect(wrapper.find("[data-library-tag-filter-menu]").exists()).toBe(false)
@@ -306,6 +312,34 @@ describe("LibrarySavedViewsControls", () => {
     await wrapper.get("[data-library-studio-filter-toggle]").trigger("click")
     expect(wrapper.find("[data-library-facet-picker=library-actor-filter]").exists()).toBe(false)
     expect(wrapper.text()).toContain("Studio A")
+  })
+
+  it("updates actors, tags, counts and years when narrowing or clearing studios", async () => {
+    const movies = [
+      movie,
+      { ...movie, id: "m2", actors: ["Mina", "June"], studio: "Studio B", year: 2021,
+        tags: ["Drama"], userTags: ["Watch"], resolution: "720p" },
+    ]
+    routeMock.query = { studio: "Studio A" }
+    const wrapper = mountControls(undefined, movies)
+    await wrapper.get("[data-library-actor-filter-toggle]").trigger("click")
+    const names = () => wrapper.findAll("[data-library-facet-picker-option]")
+      .map(row => row.attributes("data-library-facet-picker-option"))
+    expect(names()).toEqual(["Mina"])
+    expect(wrapper.get("[data-library-tag-filter-count]").text()).toBe("1")
+    expect(wrapper.text()).not.toContain("2021")
+    expect(wrapper.text()).not.toContain("720p")
+    await wrapper.get("[data-library-tag-filter-toggle]").trigger("click")
+    expect(names()).toEqual(["fav", "soft"])
+    await wrapper.get("[data-library-studio-filter-toggle]").trigger("click")
+    expect(names()).toEqual(["Studio A", "Studio B"])
+    await wrapper.get("[data-library-actor-filter-toggle]").trigger("click")
+    routeMock.query = {}
+    await wrapper.setProps({ filterResult: filterResult(movies) })
+    expect(names()).toEqual(["Mina", "June"])
+    expect(wrapper.get("[data-library-tag-filter-count]").text()).toBe("2")
+    expect(wrapper.text()).toContain("2021")
+    expect(wrapper.text()).toContain("720p")
   })
 
   it("renders a separate sort control that highlights the active sort without chips", async () => {

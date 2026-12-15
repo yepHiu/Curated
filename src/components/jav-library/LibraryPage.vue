@@ -3,6 +3,7 @@ import { computed } from "vue"
 import { usePageToolbar } from "@/composables/use-page-toolbar"
 import { useI18n } from "vue-i18n"
 import { CheckSquare, ListChecks, X } from "lucide-vue-next"
+import type { LibraryFilterResult } from "@/lib/library-saved-view-filter"
 import type { LibraryMode } from "@/domain/library/types"
 import type { Movie } from "@/domain/movie/types"
 import { Button } from "@/components/ui/button"
@@ -15,6 +16,7 @@ const props = defineProps<{
   loadError?: string | null
   mode: LibraryMode
   visibleMovies: readonly Movie[]
+  filterResult: LibraryFilterResult
   batchMode?: boolean
   /** 多选 id 列表（来自父级 Set 快照，用于卡片选中态） */
   batchSelectedIds?: readonly string[]
@@ -100,7 +102,7 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
     </div>
 
     <Teleport v-else defer to="[data-shell-movie-tools]">
-      <LibrarySavedViewsControls v-if="!batchModeOn">
+      <LibrarySavedViewsControls v-if="!batchModeOn" :filter-result="props.filterResult">
         <Button
           type="button"
           variant="ghost"

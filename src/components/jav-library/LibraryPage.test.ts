@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { createLibraryFilterResult } from "@/lib/library-saved-view-filter"
 import LibraryPage from "./LibraryPage.vue"
 
 vi.mock("vue-i18n", () => ({
@@ -34,6 +35,10 @@ vi.mock("@/components/jav-library/VirtualMovieMasonry.vue", () => ({
 }))
 
 describe("LibraryPage", () => {
+  const filterResult = createLibraryFilterResult([], { schemaVersion: 1 }, {
+    getProgress: () => undefined,
+    hasPlayedMovie: () => false,
+  })
   let header: HTMLElement
   beforeEach(() => {
     header = document.createElement("div")
@@ -47,6 +52,7 @@ describe("LibraryPage", () => {
       props: {
         mode: "library",
         visibleMovies: [],
+        filterResult,
       },
     })
 
@@ -62,7 +68,7 @@ describe("LibraryPage", () => {
   })
 
   it("keeps batch actions in the header and removes them when leaving the list", async () => {
-    const wrapper = mount(LibraryPage, { props: { mode: "fc2", visibleMovies: [] } })
+    const wrapper = mount(LibraryPage, { props: { mode: "fc2", visibleMovies: [], filterResult } })
     header.querySelector<HTMLButtonElement>("[data-saved-view-controls] [data-library-batch-toggle]")!.click()
     expect(wrapper.emitted("enterBatchMode")).toHaveLength(1)
     await wrapper.setProps({ batchMode: true })

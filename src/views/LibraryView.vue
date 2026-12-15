@@ -36,7 +36,7 @@ import { buildDetailRouteFromBrowse, buildPlayerRouteFromBrowseIntent } from "@/
 import { isMovieRecentlyAdded } from "@/lib/library-stats"
 import { moviesInBrowseCategory } from "@/lib/movie-category"
 import { movieSearchPredicate, seriesFromSearch } from "@/lib/movie-search"
-import { filterMoviesBySavedView } from "@/lib/library-saved-view-filter"
+import { createLibraryFilterResult } from "@/lib/library-saved-view-filter"
 import { getProgress, playbackProgressRevision } from "@/lib/playback-progress-storage"
 import { hasPlayedMovie, playedMovieCount } from "@/lib/played-movies-storage"
 import { buildUserTagSuggestionPool } from "@/lib/user-tag-suggestions"
@@ -644,7 +644,7 @@ const actorResolvedFromSearch = computed(() => {
   return actorCanonicalByLower.value.get(q.toLowerCase()) ?? ""
 })
 
-const queryFilteredMovies = computed(() => {
+const filterScope = computed(() => {
   const qRaw = searchQuery.value.trim()
   const queryLower = qRaw.toLowerCase()
   const mode = libraryMode.value
@@ -679,10 +679,15 @@ const queryFilteredMovies = computed(() => {
     ? list.filter((movie) => { /* 不能使用 movie.tags 的 NFO 关联。 */ return movie.userTags.includes(selectedTopic.value!.name) })
     : []
 
+  return list
+})
+
+const filterResult = computed(() => {
   // These revisions make the Saved View result reactive after playback writes or hydrate.
   void playbackProgressRevision.value
   void playedMovieCount.value
-  return filterMoviesBySavedView(list, savedViewFilters.value, {
+  const filters = libraryMode.value === "trash" ? { schemaVersion: 1 as const } : savedViewFilters.value
+  return createLibraryFilterResult(filterScope.value, filters, {
     hasPlayedMovie,
     getProgress,
   })
@@ -698,7 +703,7 @@ const hasContentConstraints = computed(/* 先限定类别，再计算影响作�
 
 const visibleMovies = computed(() => {
   const sort = getLibrarySortQuery(route.query)
-  return queryFilteredMovies.value
+  return filterResult.value.movies
     .slice()
     .sort((left, right) => compareMoviesByLibrarySort(left, right, sort))
 })
@@ -761,6 +766,7 @@ const useLibraryOverlay = computed(() =>
       <LibraryPage
         :mode="libraryMode"
         :visible-movies="visibleMovies"
+        :filter-result="filterResult"
         :has-constraints="hasContentConstraints"
         :loading="!libraryService.moviesLoaded.value"
         :load-error="libraryLoadError"
