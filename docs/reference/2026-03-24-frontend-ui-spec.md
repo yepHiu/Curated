@@ -244,11 +244,13 @@ macOS 宽窄窗口中的影片列表与影片详情使用 `data-movie-scroll-fra
 
 播放页的圆形播放/快进后退、音量和静音已提取为 `PlayerTransportControls`，以状态、文案和事件接入媒体引擎；前后分段/队列按钮及设置/全屏等动作使用插槽。Windows 独立原型复用该组件、`MoviePartSelect` 和 `PlayerPlaybackSettingsMenu`，原生设置仅显示倍速。透明根背景和极低 alpha 的点击区域属于独立原型入口的局部例外，不修改全局 token；实施依据见 Windows 原生播放计划 §12。
 
-## 原生播放器（2026-12-16）
+## Web 与原生播放器（2026-12-16）
 
-macOS 和 Windows 的原生播放器共用深色悬浮控件。左上角显示标题和番号。单文件影片在标题下方显示文件名，多文件影片在右上角的分部选择器中显示文件名。底部控制栏居中，时间位于进度条两端。三处各用一层 `glass-media`，混入 `surface-elevated` 保持亮场可读性。mpv 视频由原生视图绘制，Electron 的背景模糊无法直接采样视频。根窗口保持透明，播放诊断面板保持实色。
+Web 播放器在内容区居中，桌面使用 32px 圆角，窄屏使用 24px 圆角，边缘配细线和轻阴影。读取视频尺寸后，外框随实际画幅和工作区变化。竖片或窄窗为控件保留空间，视频通过 `object-contain` 保持原比例。全屏时移除圆角、描边与阴影，退出后恢复页面布局。切换过程中沿用同一个视频元素。
 
-原生底栏开启 `PlayerTransportControls` 的 `inGlassPanel` 模式。快退、快进和音量共用底栏材质，播放主按钮保持品牌色，开启或展开的圆形按钮使用 `--glass-selection` 和 `--glass-selected-ink`。按钮提示位于进度条上方。Web 播放器保留独立控件的原有样式。
+Web 与 macOS、Windows 原生播放器共用 `PlayerGlassHeader` 和 `PlayerControlPanel`。左上角显示标题和番号。单文件影片在标题下方显示文件名，多文件影片在右上角的分部选择器中显示文件名。底部控制栏居中，时间位于进度条两端。三处各用一层 `glass-media`，混入 `surface-elevated` 保持亮场可读性。mpv 视频由原生视图绘制，Electron 的背景模糊无法直接采样视频。原生根窗口保持透明，两端播放诊断面板保持实色。
+
+两端底栏开启 `PlayerTransportControls` 的 `inGlassPanel` 模式。快退、快进和音量共用底栏材质，播放主按钮保持品牌色，开启或展开的圆形按钮使用 `--glass-selection` 和 `--glass-selected-ink`。按钮提示位于进度条上方。Web 播放设置菜单跟随全屏容器，播放列表把手的悬停区位于画面右侧中段。
 
 正式 Windows 原生播放窗口保留系统标题栏及 Windows 原生最小化、最大化/还原、关闭按钮；播放器内不重复绘制这三个窗口控件。独立页面及 body portal 均使用深色主题。这些是原生窗口局部样式，不修改共享 Web 基元；标题栏交互及窗口几何由 Win32 宿主管理。
 
