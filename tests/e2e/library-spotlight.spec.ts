@@ -84,10 +84,18 @@ async function expectRightAlignedMovieTools(page: Page) {
     const group = document.querySelector("[data-shell-actions]")
     if (!group || buttons.length !== 4) return false
     const bounds = group.getBoundingClientRect()
-    const media = group.querySelector("[data-import-trigger]")?.getBoundingClientRect()
-    const theme = group.querySelector("[data-theme-toggle]")?.getBoundingClientRect()
-    if (innerWidth - bounds.right > 28 || !media || !theme || media.top !== theme.top) return false
+    const media = document.querySelector("[data-shell-header] [data-import-menu].glass-control")
+    const divider = group.querySelector('[data-slot="separator"]')?.getBoundingClientRect()
+    const globals = group.querySelector("[data-shell-global-actions]")?.getBoundingClientRect()
+    if (innerWidth - bounds.right > 28 || bounds.right > innerWidth || !media || group.contains(media) || !divider || !globals) return false
+    const add = media.getBoundingClientRect()
+    if (add.bottom > bounds.top && (add.right >= bounds.left || add.top !== bounds.top)) return false
     const first = buttons[0]!.getBoundingClientRect()
+    const last = buttons[3]!.getBoundingClientRect()
+    if (globals.top === first.top) {
+      if (divider.width !== 1 || divider.left <= last.right || divider.right >= globals.left ||
+        divider.top <= bounds.top || divider.bottom >= bounds.bottom) return false
+    } else if (divider.height !== 1 || divider.top <= last.bottom || divider.bottom >= globals.top) return false
     let right = first.left
     return buttons.every(button => {
       const rect = button.getBoundingClientRect()
@@ -102,6 +110,21 @@ async function expectRightAlignedMovieTools(page: Page) {
     })
   })).toBe(true)
 }
+
+test("the separate import capsule and grouped tools fit with the assistant enabled", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true })))
+  await page.goto(`${base}/library`, { waitUntil: "domcontentloaded" })
+  const actions = page.locator("[data-shell-actions]")
+  await expect(actions.locator("[data-library-sort-toggle] + [data-library-batch-toggle] + [data-library-saved-views-toggle]")).toHaveCount(1)
+  await expect(actions.locator("[data-shell-global-actions] [data-agent-entry] + [data-notification-trigger] + [data-theme-toggle]")).toHaveCount(1)
+  for (const width of [1280, 375, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expectRightAlignedMovieTools(page)
+  }
+  await actions.locator("[data-library-batch-toggle]").click()
+  await expect(actions.locator('[data-slot="separator"]')).toHaveCount(0)
+  await expect(actions.locator("[data-theme-toggle]")).toBeInViewport()
+})
 
 test("macOS keeps the movie tools in the right group as the sidebar toggles", async ({ page }) => {
   await page.addInitScript(() => { window.javLibrary = { windowChrome: "macos" } })

@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Separator } from "@/components/ui/separator"
 import {
   Select,
   SelectContent,
@@ -653,7 +654,7 @@ function filterSummary(filters: SavedViewFiltersV1): string {
   </div>
 
   <Teleport defer to="[data-shell-movie-actions]">
-    <div data-library-saved-view-actions class="flex shrink-0 items-center gap-2">
+    <div data-library-saved-view-actions class="flex shrink-0 items-center gap-[inherit]">
     <Popover v-if="mode !== 'trash'" v-model:open="filterOpen">
       <PopoverTrigger as-child>
         <Button
@@ -970,6 +971,8 @@ function filterSummary(filters: SavedViewFiltersV1): string {
       </DropdownMenuContent>
     </DropdownMenu>
 
+    <slot />
+
     <DropdownMenu v-model:open="savedViewsMenuOpen">
       <DropdownMenuTrigger as-child>
         <Button
@@ -1078,8 +1081,8 @@ function filterSummary(filters: SavedViewFiltersV1): string {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-      <slot />
     </div>
+    <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
   </Teleport>
 
   <Dialog v-model:open="createDialogOpen">

@@ -494,46 +494,49 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
             </div>
 
             <div
-              class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-transparent sm:border-l sm:pl-3 lg:pl-4"
-              :class="{ 'ml-auto max-w-full': showMovieTools }"
+              class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3 [&_button]:transition-colors"
+              :class="{ 'max-md:contents': showMovieTools }"
             >
+              <ImportMenu class="glass-control -my-[3px] ml-auto shrink-0 rounded-full p-[3px]" />
               <div
                 data-shell-actions
-                class="glass-control -m-[3px] flex flex-wrap items-center justify-end gap-2 rounded-3xl p-[3px]"
+                class="glass-control -my-[3px] -mr-[3px] flex shrink-0 items-center gap-2 rounded-full p-[3px]"
+                :class="{ 'max-md:ml-auto': showMovieTools }"
               >
-                <div v-if="showMovieTools" data-shell-movie-actions class="contents" />
-                <ImportMenu />
-                <Button
-                  v-if="agentEnabled"
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-controls="agent-panel"
-                  data-agent-entry
-                  class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
-                  :class="agentWindowOpen ? 'text-primary' : ''"
-                  :aria-label="t('shell.agentWindowAria')"
-                  :title="t('shell.agentWindowAria')"
-                  :aria-expanded="agentWindowOpen ? 'true' : 'false'"
-                  :aria-pressed="agentWindowOpen ? 'true' : 'false'"
-                  @click="toggleAgentWindow"
-                >
-                  <MessagesSquare class="size-5" aria-hidden="true" />
-                </Button>
-                <NotificationCenter />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  data-theme-toggle
-                  class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
-                  :aria-label="t('shell.themeToggleAria')"
-                  :title="t('shell.themeToggleHint')"
-                  @click="onShellAppearanceSwitch(resolvedMode !== 'dark')"
-                >
-                  <Moon v-if="resolvedMode === 'dark'" class="size-5" aria-hidden="true" />
-                  <Sun v-else class="size-5" aria-hidden="true" />
-                </Button>
+                <div v-if="showMovieTools" data-shell-movie-actions class="contents gap-[inherit]" />
+                <div data-shell-global-actions class="flex items-center gap-[inherit]">
+                  <Button
+                    v-if="agentEnabled"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-controls="agent-panel"
+                    data-agent-entry
+                    class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
+                    :class="agentWindowOpen ? 'text-primary' : ''"
+                    :aria-label="t('shell.agentWindowAria')"
+                    :title="t('shell.agentWindowAria')"
+                    :aria-expanded="agentWindowOpen ? 'true' : 'false'"
+                    :aria-pressed="agentWindowOpen ? 'true' : 'false'"
+                    @click="toggleAgentWindow"
+                  >
+                    <MessagesSquare class="size-5" aria-hidden="true" />
+                  </Button>
+                  <NotificationCenter />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    data-theme-toggle
+                    class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
+                    :aria-label="t('shell.themeToggleAria')"
+                    :title="t('shell.themeToggleHint')"
+                    @click="onShellAppearanceSwitch(resolvedMode !== 'dark')"
+                  >
+                    <Moon v-if="resolvedMode === 'dark'" class="size-5" aria-hidden="true" />
+                    <Sun v-else class="size-5" aria-hidden="true" />
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
@@ -635,19 +638,28 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 @media (width < 26rem) {
   [data-shell-actions]:has([data-library-saved-view-actions]) {
     gap: 4px;
-    grid-template-columns: repeat(4, 1fr);
-    [data-library-saved-view-actions] { grid-column: 1 / -1; gap: inherit; }
-
-    /* Wrap as two groups when the optional eighth action no longer fits. */
-    &:has([data-agent-entry]) { display: grid; }
   }
 }
 
-@media (width < 23rem) {
-  [data-shell-actions]:has([data-library-saved-view-actions]) { display: grid; }
+@media (width < 23.25rem) {
   [data-shell-header]:has([data-library-search-trigger]) {
     column-gap: 4px;
-    > div, > div > .glass-control { column-gap: 4px; }
+    > div:first-child { column-gap: 4px; }
+  }
+
+  [data-shell-actions]:has([data-library-saved-view-actions]) {
+    gap: 2px;
+  }
+}
+
+/* Keep both groups intact when seven touch targets cannot fit side by side. */
+@media (width < 22.5rem) {
+  [data-shell-actions]:has([data-library-saved-view-actions]):has([data-agent-entry]) {
+    flex-direction: column;
+    gap: 4px;
+    border-radius: var(--radius-3xl);
+
+    [data-slot="separator"] { width: calc(100% - 2rem); height: 1px; }
   }
 }
 
