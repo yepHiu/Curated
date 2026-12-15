@@ -17,7 +17,6 @@ import { isTerminalTaskStatus, waitForTrackedTaskTerminal } from "@/composables/
 import type { LibraryMode } from "@/domain/library/types"
 import type { Movie } from "@/domain/movie/types"
 import {
-  buildClearLibraryActorFilterQuery,
   buildSavedViewFiltersV1,
   getBrowseSourceMode,
   getLibraryActorExactFilters,
@@ -65,8 +64,8 @@ watch(() => route.query.topicId, async (value) => {
 
 const metadataRefreshBusy = ref(false)
 
-/** 资料库演员资料卡：与详情页「我的标签」同结构的联想池（全库影片 userTags） */
-const actorUserTagSuggestionPool = computed(() =>
+/** 批量添加标签时提供全库影片的用户标签。 */
+const batchUserTagSuggestions = computed(() =>
   buildUserTagSuggestionPool(libraryService.movies.value, []),
 )
 const libraryLoadError = computed(() => libraryService.loadError.value)
@@ -600,7 +599,6 @@ watch(
 const effectiveActorExactQuery = computed(
   () => canonicalActorExactQuery.value || actorExactQuery.value,
 )
-const studioExactFilters = computed(() => getLibraryStudioExactFilters(route.query))
 const savedViewFilters = computed(() => {
   const filters = buildSavedViewFiltersV1(libraryMode.value, route.query)
   if (actorExactFilters.value.length === 1 && effectiveActorExactQuery.value) {
@@ -645,11 +643,6 @@ const actorResolvedFromSearch = computed(() => {
   }
   return actorCanonicalByLower.value.get(q.toLowerCase()) ?? ""
 })
-
-/** 演员资料卡标题：URL `actor` 优先，否则为 `q` 解析出的演员名 */
-const actorProfileDisplayName = computed(
-  () => effectiveActorExactQuery.value || actorResolvedFromSearch.value,
-)
 
 const queryFilteredMovies = computed(() => {
   const qRaw = searchQuery.value.trim()
@@ -738,30 +731,9 @@ const toggleFavorite = async (payload: { movieId: string; nextValue: boolean }) 
   }
 }
 
-const clearExactActorFilter = async () => {
-  await router.replace({
-    name: libraryMode.value,
-    query: buildClearLibraryActorFilterQuery(route.query, actorProfileDisplayName.value),
-  })
-}
-
-const clearExactStudioFilter = async () => {
-  await router.replace({
-    name: libraryMode.value,
-    query: mergeLibraryQuery(route.query, { studio: undefined }),
-  })
-}
-
-/** 回收站不展示 URL 带入的演员 / 厂商筛选条（与无搜索一致） */
-const activeActorForPage = computed(() =>
-  libraryMode.value === "trash" ? "" : actorProfileDisplayName.value,
-)
-const activeStudioForPage = computed(() =>
-  libraryMode.value === "trash" ? "" : studioExactFilters.value.length === 1 ? studioExactFilters.value[0]! : "",
-)
 // Keep extra banner rows in normal flow so the toolbar never covers them.
 const useLibraryOverlay = computed(() =>
-  !libraryLoadError.value && !route.query.topicId && !activeStudioForPage.value,
+  !libraryLoadError.value && !route.query.topicId,
 )
 </script>
 
@@ -794,15 +766,10 @@ const useLibraryOverlay = computed(() =>
         :load-error="libraryLoadError"
         :batch-mode="batchMode"
         :batch-selected-ids="batchSelectedIdsList"
-        :active-actor-filter="activeActorForPage"
-        :active-studio-filter="activeStudioForPage"
-        :actor-user-tag-suggestions="actorUserTagSuggestionPool"
         :scroll-preserve-key="libraryScrollKey"
         @open-details="openDetails"
         @open-player="openPlayer"
         @toggle-favorite="toggleFavorite"
-        @clear-exact-actor-filter="clearExactActorFilter"
-        @clear-exact-studio-filter="clearExactStudioFilter"
         @context-menu="onLibraryContextMenu"
         @enter-batch-mode="enterBatchMode"
         @exit-batch-mode="exitBatchMode"
@@ -819,7 +786,7 @@ const useLibraryOverlay = computed(() =>
       :scrape-progress="batchScrapeProgress"
       :scrape-busy="batchScrapeBusy"
       :operation-busy="batchOperationBusy"
-      :user-tag-suggestions="actorUserTagSuggestionPool"
+      :user-tag-suggestions="batchUserTagSuggestions"
       @exit="exitBatchMode"
       @clear-selection="clearBatchSelection"
       @select-all-visible="selectAllVisibleInBatch"

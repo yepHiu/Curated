@@ -68,10 +68,10 @@ vi.mock("@/services/library-service", () => ({
 vi.mock("@/components/jav-library/LibraryPage.vue", () => ({
   default: {
     name: "LibraryPage",
-    props: ["visibleMovies", "activeActorFilter", "hasConstraints"],
+    props: ["visibleMovies", "hasConstraints"],
     emits: ["toggleFavorite", "contextMenu"],
     template: `
-      <div data-library-page :data-visible-ids="visibleMovies.map((movie) => movie.id).join(',')" :data-active-actor="activeActorFilter">
+      <div data-library-page :data-visible-ids="visibleMovies.map((movie) => movie.id).join(',')">
         <button type="button" data-toggle-favorite @click="$emit('toggleFavorite', { movieId: 'movie-1', nextValue: true })">Favorite</button>
         <button
           type="button"
@@ -208,9 +208,6 @@ describe("LibraryView feedback", () => {
       name: "library",
       query: { actor: "Canonical Actor" },
     })
-    expect(wrapper.get("[data-library-page]").attributes("data-active-actor")).toBe(
-      "Canonical Actor",
-    )
     expect(wrapper.get("[data-library-page]").attributes("data-visible-ids")).toBe("movie-1")
   })
 })

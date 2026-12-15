@@ -6,7 +6,6 @@ import { CheckSquare, ListChecks, X } from "lucide-vue-next"
 import type { LibraryMode } from "@/domain/library/types"
 import type { Movie } from "@/domain/movie/types"
 import { Button } from "@/components/ui/button"
-import ActorProfileCard from "@/components/jav-library/ActorProfileCard.vue"
 import LibrarySavedViewsControls from "@/components/jav-library/LibrarySavedViewsControls.vue"
 import VirtualMovieMasonry from "@/components/jav-library/VirtualMovieMasonry.vue"
 
@@ -19,12 +18,6 @@ const props = defineProps<{
   batchMode?: boolean
   /** 多选 id 列表（来自父级 Set 快照，用于卡片选中态） */
   batchSelectedIds?: readonly string[]
-  /** 当前 URL 精确演员筛选（`actor=`） */
-  activeActorFilter?: string
-  /** 当前 URL 精确厂商筛选（`studio=`） */
-  activeStudioFilter?: string
-  /** 演员资料卡「用户标签」联想候选（影片 userTags 等，与演员库卡同源） */
-  actorUserTagSuggestions?: readonly string[]
   scrollPreserveKey?: string
 }>()
 
@@ -33,8 +26,6 @@ const emit = defineEmits<{
   openPlayer: [movieId?: string]
   toggleFavorite: [payload: { movieId: string; nextValue: boolean }]
   contextMenu: [payload: { event: MouseEvent; movie: Movie }]
-  clearExactActorFilter: []
-  clearExactStudioFilter: []
   enterBatchMode: []
   exitBatchMode: []
   selectAllVisibleInBatch: []
@@ -43,8 +34,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const toolbarStyle = usePageToolbar("toolbar")
-const activeActorTrimmed = computed(() => props.activeActorFilter?.trim() ?? "")
-const activeStudioTrimmed = computed(() => props.activeStudioFilter?.trim() ?? "")
 
 const emptyDescriptionKey = computed(/* 为当前浏览类别选择标题及空态文案。 */ () => {
   if (props.mode === "fc2") return "library.fc2EmptyDescription"
@@ -71,23 +60,6 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
 <template>
   <div class="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-3">
     <h1 class="sr-only">{{ t(pageTitleKey) }}</h1>
-    <div
-      v-if="activeStudioTrimmed"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/85 px-4 py-3 shadow-sm shadow-black/5"
-    >
-      <p class="min-w-0 text-sm text-muted-foreground">
-        {{ t("library.filterActive") }}<span class="font-medium text-foreground">{{ activeStudioTrimmed }}</span>
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        class="min-h-11 shrink-0 rounded-xl sm:min-h-8"
-        @click="emit('clearExactStudioFilter')"
-      >
-        {{ t("library.clearFilter") }}
-      </Button>
-    </div>
     <div
       v-if="props.mode === 'trash'"
       ref="toolbar"
@@ -190,15 +162,7 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
         @toggle-favorite="emit('toggleFavorite', $event)"
         @context-menu="emit('contextMenu', $event)"
         @toggle-batch-select="emit('toggleBatchSelect', $event)"
-      >
-        <template v-if="activeActorTrimmed" #header>
-          <ActorProfileCard
-            :actor-name="activeActorTrimmed"
-            :user-tag-suggestions="props.actorUserTagSuggestions ?? []"
-            @clear-filter="emit('clearExactActorFilter')"
-          />
-        </template>
-      </VirtualMovieMasonry>
+      />
     </div>
   </div>
 </template>

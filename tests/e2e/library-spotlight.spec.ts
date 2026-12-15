@@ -78,6 +78,30 @@ test("spotlight opens actor and tag filters, with a plain search fallback", asyn
   await expect(page).toHaveURL(/library\?q=mkb/)
 })
 
+test("actor and studio filters stay in the header without pushing down the first poster", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const first = page.locator('[data-movie-scroll-region] [data-index="0"] [data-movie-card-id]:visible').first()
+  const actor = page.locator('[data-shell-header] [data-library-filter-chip^="actor:"]')
+  const studio = page.locator('[data-shell-header] [data-library-filter-chip^="studio:"]')
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(`${base}/library`)
+    await expect(first).toBeInViewport()
+    const top = (await first.boundingBox())!.y
+    await page.goto(`${base}/library?actor=Mina+Kaze&studio=Velvet+North`)
+    await expect(actor).toContainText("Mina Kaze")
+    await expect(studio).toContainText("Velvet North")
+    await expect(first).toBeInViewport()
+    await expect.poll(async () => (await first.boundingBox())?.y).toBe(top)
+    await studio.click()
+    await expect(studio).toHaveCount(0)
+    await expect(actor).toBeVisible()
+    await expect.poll(async () => (await first.boundingBox())?.y).toBe(top)
+    await actor.click()
+    await expect(page).toHaveURL(`${base}/library`)
+  }
+})
+
 async function expectRightAlignedMovieTools(page: Page) {
   const tools = page.locator("[data-shell-header] [data-library-saved-view-actions] > button")
   await expect.poll(() => tools.evaluateAll(buttons => {
