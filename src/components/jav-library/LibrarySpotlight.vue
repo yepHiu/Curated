@@ -96,7 +96,8 @@ function handleKey(event: KeyboardEvent) {
     <DialogTrigger as-child>
       <Button
         type="button" variant="ghost" size="icon" data-library-search-trigger
-        class="glass-control size-11 rounded-full lg:size-9"
+        class="size-11 rounded-full hover:text-foreground lg:size-9"
+        :class="open ? 'glass-control text-foreground' : 'text-muted-foreground'"
         :aria-label="t('shell.searchLibrary')" aria-keyshortcuts="Control+K Meta+K"
         :title="`${t('shell.searchLibrary')} (⌘ K / Ctrl K)`"
       >
@@ -111,7 +112,7 @@ function handleKey(event: KeyboardEvent) {
       <DialogTitle class="sr-only">{{ t('shell.searchLibrary') }}</DialogTitle>
       <div
         data-spotlight-bar
-        class="glass-panel flex shrink-0 items-center gap-3 rounded-full border border-input py-1.5 pr-2 pl-5 focus-within:border-ring/60 sm:py-3 sm:pr-3 sm:pl-6"
+        class="glass-panel flex shrink-0 items-center gap-3 rounded-full border border-input py-1.5 pr-2 pl-5 sm:py-3 sm:pr-3 sm:pl-6"
       >
         <Search aria-hidden="true" class="size-5 shrink-0 text-muted-foreground sm:size-6" />
         <Input
