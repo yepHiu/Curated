@@ -566,6 +566,12 @@ In the web player, **D** steps backward and **F** steps forward while pausing pl
 
 The actor profile card, filmography heading, movies, and **Curated Frames** share one scroll area; the profile card scrolls with the content. **Curated Frames** appears after the filmography as a flat responsive grid matching the frame library, without an enclosing card. Choose **Curated Frames** on the actor profile card to jump to that section. It filters by the resolved actor name, loads 12 frames per page, and uses the same cards and full detail dialog as the frame library, including actor-specific export context. The section remains available when the filmography is empty. See [actor-page implementation](plan/2026-07-04-actor-page-and-tag-visibility-plan.md).
 
+### Automatically fill missing actor photos
+
+Turn on **Settings → Metadata → Auto-scrape actor profiles** to look up missing photos. The switch is off by default. Curated checks actors after a successful movie scrape and checks the existing library as soon as you enable the switch. If it is already on when Server starts, the first check runs after about 20 seconds. Subsequent checks run every 15 minutes for up to 50 actors, starting with those in the most movies.
+
+A biography alone does not prevent a lookup. Curated skips actors with a saved photo URL or local photo path and keeps existing profile details when it fills gaps. A provider may have no photo available. In the same Server session, background checks wait 24 hours before retrying that actor. A new movie scrape or manual refresh can retry sooner.
+
 ### Merging duplicate actors
 
 Open an actor’s detail page and choose **Merge actors**. Search an existing actor by name or alias, select which actor to keep, then preview the result. The preview shows the final display name, aliases, movie union, tags and profile values. Choose a photo and profile source as complete groups when they conflict; other differing profile values are selected individually. Changing the actor or retained identity clears the previous preview and choices.
