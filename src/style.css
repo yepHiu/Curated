@@ -336,6 +336,11 @@
     background-color: var(--glass-media);
   }
 
+  /* mpv 画面位于透明窗口下层，背景模糊无法采样。两端混入相同的深色底以保持亮场对比度。 */
+  .glass-media.player-glass {
+    background-color: color-mix(in srgb, var(--glass-media) 65%, var(--surface-elevated));
+  }
+
   .glass-selected {
     background-color: var(--glass-selection);
     color: var(--glass-selected-ink);

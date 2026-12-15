@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { SubtitleDisplay, SubtitleDisplayMode } from "../../../electron/subtitle-format"
 
-const props = defineProps<{ modelValue: SubtitleDisplay; available: string[]; disabled?: boolean; error?: string; native?: boolean }>()
+const props = defineProps<{ modelValue: SubtitleDisplay; available: string[]; disabled?: boolean; error?: string }>()
 const emit = defineEmits<{ "update:modelValue": [value: SubtitleDisplay]; "update:open": [value: boolean] }>()
 const { t } = useI18n()
 const id = useId()
@@ -50,7 +50,7 @@ function commitNumeric(field: NumericField) {
 <template>
   <Popover v-model:open="open">
     <PopoverTrigger as-child>
-      <Button size="icon" :variant="native ? 'ghost' : 'secondary'" class="size-9 shrink-0 rounded-full" :disabled="disabled" :aria-pressed="enabled" :aria-label="t('subtitles.displaySettings')">
+      <Button size="icon" variant="ghost" class="size-9 shrink-0 rounded-full" :disabled="disabled" :aria-pressed="enabled" :aria-label="t('subtitles.displaySettings')">
         <Captions aria-hidden="true" />
       </Button>
     </PopoverTrigger>

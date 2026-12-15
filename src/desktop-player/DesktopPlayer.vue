@@ -13,7 +13,8 @@ import PlayerTransportControls from "@/components/jav-library/PlayerTransportCon
 import PlayerSubtitleMenu from "@/components/jav-library/PlayerSubtitleMenu.vue"
 import { useNativeSubtitles } from "./use-native-subtitles"
 import PlayerPlaybackSettingsMenu from "@/components/jav-library/PlayerPlaybackSettingsMenu.vue"
-import MoviePartSelect from "@/components/jav-library/MoviePartSelect.vue"
+import PlayerGlassHeader from "@/components/jav-library/PlayerGlassHeader.vue"
+import PlayerControlPanel from "@/components/jav-library/PlayerControlPanel.vue"
 import NativePlaybackInfo from "@/components/jav-library/NativePlaybackInfo.vue"
 import NativeClipCaptureFeedback from "@/components/jav-library/NativeClipCaptureFeedback.vue"
 import { nativePlaybackInfoMessages } from "@/lib/native-playback-info"
@@ -74,13 +75,6 @@ const bufferedAheadStyle = computed(() => {
 const immersive = usePlayerImmersiveChrome({ hasPlayback: active, isPlaying: playing })
 const chromeShown = computed(() => immersive.chromeVisible.value || diagnostics.value || settings.value || subtitleSettings.value || focusedControl.value || busy.value || capture.busy.value || Boolean(clipFeedback.value) || Boolean(capture.receipt.value) || capture.previewOpen.value || Boolean(error.value))
 const files = computed(() => snapshot.value?.movie?.files.map((file, index) => ({ ...file, partIndex: index + 1 })) ?? [])
-const currentFile = computed(() => files.value.find(file => file.id === state.value?.fileId))
-const movieTitle = computed(() => snapshot.value?.movie?.title || snapshot.value?.movie?.code || "Curated")
-const movieDetails = computed(() => {
-  const code = snapshot.value?.movie?.code
-  const fileName = files.value.length === 1 ? currentFile.value?.fileName : undefined
-  return [code, fileName].filter(value => value && value !== movieTitle.value).join(" · ")
-})
 const queueIndex = computed(() => snapshot.value?.queue.indexOf(snapshot.value?.movie?.id ?? "") ?? -1)
 const labels = computed(() => ({ play: t("resume"), pause: t("pause"), seekBack: t("seekBack"), seekForward: t("seekForward"),
   volume: t("volume"), mute: t("mute"), unmute: t("unmute") }))
@@ -229,15 +223,11 @@ onBeforeUnmount(() => {
   <main ref="surface" class="native-player-surface dark relative h-screen overflow-hidden text-white" @pointermove="immersive.revealChrome" @focusin="focusIn" @focusout="focusOut">
     <div v-if="macChrome" class="mac-player-drag absolute inset-x-0 top-0 z-20 h-9" aria-hidden="true" />
     <button type="button" tabindex="-1" class="absolute inset-0 outline-none" :aria-label="playing ? t('pause') : t('resume')" @click="click" @dblclick="doubleClick" />
-    <header class="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-3 px-4 pt-4 transition-opacity motion-reduce:transition-none sm:px-5 sm:pt-5" :class="[chromeShown ? 'opacity-100' : 'opacity-0 focus-within:opacity-100', macChrome && 'pt-12 sm:pt-12']">
-      <div class="player-glass glass-media min-w-0 rounded-3xl border border-white/15 px-4 py-2" :class="{ invisible: diagnostics }">
-        <p class="truncate font-medium">{{ movieTitle }}</p>
-        <p v-if="movieDetails" class="truncate text-xs leading-5 text-white/80">{{ movieDetails }}</p>
-      </div>
-      <div v-if="files.length > 1" class="player-glass glass-media w-64 max-w-[45%] shrink-0 rounded-full border border-white/15" :class="chromeShown ? 'pointer-events-auto' : 'focus-within:pointer-events-auto'">
-        <MoviePartSelect :files="files" :model-value="state?.fileId" :disabled="busy" @update:model-value="command({ action: 'part', fileId: $event })" />
-      </div>
-    </header>
+    <PlayerGlassHeader
+      :title="snapshot?.movie?.title" :code="snapshot?.movie?.code" :files="files" :file-id="state?.fileId"
+      :visible="chromeShown" :mac-chrome="macChrome" :diagnostics="diagnostics" :disabled="busy"
+      @select="command({ action: 'part', fileId: $event })"
+    />
     <div v-if="state?.status === 'starting'" class="pointer-events-none absolute inset-0 flex items-center justify-center">
       <span role="status" class="player-glass glass-media flex items-center gap-2 rounded-full border border-white/15 px-5 py-3 text-sm">
         <Loader2 class="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />{{ t('starting') }}
@@ -253,7 +243,7 @@ onBeforeUnmount(() => {
       :style="{ bottom: `${feedbackClearance}px` }" @close="closeDiagnostics" @copy="exportDiagnostics('copy')" @save="exportDiagnostics('save')" />
     <NativeClipCaptureFeedback v-if="clipFeedback" :recording="capture.recording.value" :elapsed-sec="capture.elapsedSec.value" :progress="capture.progress.value" :clip="capture.clipStatus.value" :busy="capture.busy.value"
       :style="{ bottom: `${clipBottom}px` }" @cancel="cancelGif" @retry="capture.clipAction('retry')" @dismiss="capture.dismiss" />
-    <CaptureReceipt v-if="capture.receipt.value && !clipFeedback" class="glass-panel native-receipt" :job="capture.receipt.value" :pending="capture.busy.value ? 1 : 0" :retryable="capture.retryable.value"
+    <CaptureReceipt v-if="capture.receipt.value && !clipFeedback" :job="capture.receipt.value" :pending="capture.busy.value ? 1 : 0" :retryable="capture.retryable.value"
       :style="{ bottom: `${receiptBottom}px` }"
       @retry="capture.capture(true)" @view="capture.previewOpen.value = true" @dismiss="capture.dismiss" />
     <p class="sr-only" role="status" aria-live="polite">{{ capture.receipt.value ? uiT(capture.busy.value ? 'curated.captureSaving' : capture.receipt.value.committed ? 'curated.captureSaved' : 'curated.captureFailed') : '' }} {{ capture.receipt.value?.error }}</p>
@@ -266,65 +256,32 @@ onBeforeUnmount(() => {
     </Dialog>
     <footer ref="footer" class="absolute inset-x-0 bottom-0 mx-auto flex max-w-[70rem] flex-col gap-3 px-4 pb-4 transition-opacity motion-reduce:transition-none sm:px-5 sm:pb-5" :class="chromeShown ? 'opacity-100' : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'">
       <Alert v-if="error || state?.error || state?.progressError" variant="destructive" class="rounded-2xl"><AlertTitle>{{ error || state?.error || t('saveFailed') }}</AlertTitle></Alert>
-      <div class="player-glass glass-media flex flex-col gap-1.5 rounded-3xl border border-white/15 px-3 py-2.5 sm:px-4">
-        <div class="flex items-center gap-3 text-xs font-medium tabular-nums">
-          <span class="min-w-[7ch] text-center">{{ time(draft ?? positionSec) }}</span>
+      <PlayerControlPanel :elapsed="time(draft ?? positionSec)" :duration="time(state?.durationSec ?? 0)">
+        <template #timeline>
           <div class="relative min-w-0 flex-1">
             <Slider :model-value="[draft ?? positionSec]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" class="[&_[data-slot=slider-thumb]]:relative [&_[data-slot=slider-thumb]]:z-20" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
             <div v-if="bufferedAheadStyle" class="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-1.5 -translate-y-1/2 overflow-hidden rounded-full" aria-hidden="true">
               <div data-slot="native-player-buffered-ahead" class="absolute inset-y-0 rounded-full bg-white/26" :style="bufferedAheadStyle" />
             </div>
           </div>
-          <span class="min-w-[7ch] text-center text-white/80">{{ time(state?.durationSec ?? 0) }}</span>
-        </div>
+        </template>
         <PlayerTransportControls in-glass-panel follow-volume-pointer :playing="playing" :disabled="!active || busy" :volume-values="[nativeVolume.percent.value]" :volume-percent="nativeVolume.percent.value" :muted="nativeVolume.percent.value === 0" :labels="labels" @toggle="toggle" @seek-back="seek(-10)" @seek-forward="seek(10)" @mute="mute" @volume="nativeVolume.update">
           <template #previous><Button variant="ghost" size="icon" class="rounded-full" :disabled="queueIndex <= 0 || busy" :aria-label="extra.previous" @click="command({ action: 'movie', movieId: snapshot!.queue[queueIndex - 1]! })"><SkipBack /></Button></template>
           <template #next><Button variant="ghost" size="icon" class="rounded-full" :disabled="queueIndex < 0 || queueIndex >= (snapshot?.queue.length ?? 0) - 1 || busy" :aria-label="extra.next" @click="command({ action: 'movie', movieId: snapshot!.queue[queueIndex + 1]! })"><SkipForward /></Button></template>
           <Button data-player-capture variant="ghost" size="icon" class="rounded-full" :disabled="!capture.available.value || busy" :aria-label="captureLabel" :title="captureLabel" @pointerdown="startCapture" @pointerup="capture.finishPress" @pointercancel="capture.cancelPress" @click="captureClick"><Loader2 v-if="capture.busy.value" class="animate-spin motion-reduce:animate-none" /><Camera v-else /></Button>
           <Button data-player-capture variant="ghost" size="icon" class="rounded-full" :disabled="((!playing || !capture.available.value) && !capture.recording.value) || busy" :aria-label="capture.recording.value ? uiT('curated.stopClip') : 'GIF'" :title="capture.recording.value ? uiT('curated.stopClip') : 'GIF'" :aria-pressed="capture.recording.value" @click="toggleGif"><Film /></Button>
           <Button data-player-auxiliary variant="ghost" size="icon" class="rounded-full" :aria-label="extra.auto" :aria-pressed="snapshot?.autoAdvance" @click="command({ action: 'autoAdvance', enabled: !snapshot?.autoAdvance })"><Repeat2 /></Button>
-          <PlayerSubtitleMenu native :model-value="subtitleDisplay" :available="snapshot?.subtitles?.available ?? []" :error="subtitleError" :disabled="!active || busy" @update:model-value="updateSubtitles" @update:open="subtitleSettings = $event" />
+          <PlayerSubtitleMenu :model-value="subtitleDisplay" :available="snapshot?.subtitles?.available ?? []" :error="subtitleError" :disabled="!active || busy" @update:model-value="updateSubtitles" @update:open="subtitleSettings = $event" />
           <PlayerPlaybackSettingsMenu native :disabled="!active || busy" :playback-rate="state?.speed ?? 1" @update:playback-rate="command({ action: 'speed', value: $event })" @update:open="settings = $event" />
           <Button data-player-auxiliary variant="ghost" size="icon" class="rounded-full" :aria-label="extra.web" :title="extra.web" @click="command({ action: 'web' })"><Monitor /></Button>
           <Button data-player-auxiliary data-native-info-trigger variant="ghost" size="icon" class="rounded-full" :aria-label="nativePlaybackInfoMessages[lang].title" :aria-pressed="diagnostics" @click="diagnostics = !diagnostics"><Info /></Button>
           <Button variant="ghost" size="icon" class="rounded-full" :aria-label="snapshot?.fullscreen ? t('exitFullscreen') : t('fullscreen')" :aria-pressed="snapshot?.fullscreen" @click="command({ action: 'fullscreen' })"><Minimize2 v-if="snapshot?.fullscreen" /><Maximize2 v-else /></Button>
         </PlayerTransportControls>
-      </div>
+      </PlayerControlPanel>
     </footer>
   </main>
 </template>
 
 <style scoped>
 .mac-player-drag { -webkit-app-region: drag; }
-
-/* mpv 画面在透明窗口下层，backdrop-filter 不能采样视频。混入主题底色保证亮场对比度。 */
-.player-glass {
-  background-color: color-mix(in srgb, var(--glass-media) 65%, var(--surface-elevated));
-}
-
-header :deep([data-movie-part-select]) {
-  width: 100%;
-  border-color: transparent;
-  background-color: transparent;
-  box-shadow: none;
-}
-header :deep([data-movie-part-select] svg) { color: inherit; opacity: 0.8; }
-footer :deep([data-slot="slider-track"]) { background-color: var(--border-strong); }
-header :deep([data-movie-part-select]:hover),
-footer :deep(button[data-variant="ghost"]:hover) {
-  background-color: var(--border-strong);
-  color: var(--foreground);
-}
-header :deep([data-movie-part-select]:focus-visible) {
-  outline: 2px solid var(--primary);
-}
-footer :deep(.player-actions button[aria-pressed="true"]),
-footer :deep(.player-actions button[data-state="open"]) {
-  background-color: var(--glass-selection);
-  color: var(--glass-selected-ink);
-}
-.native-receipt {
-  background-color: var(--glass-panel);
-  border-radius: var(--radius-xl);
-}
 </style>

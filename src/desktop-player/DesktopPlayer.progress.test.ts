@@ -27,7 +27,7 @@ describe("native player buffered progress", () => {
       capturePreferences: vi.fn(async () => ({ keyCode: "KeyS", feedbackSoundEnabled: false })),
     }
     const wrapper = shallowMount(DesktopPlayer, {
-      global: { plugins: [createI18n({ legacy: false, locale: "zh-CN", messages: {} })] },
+      global: { stubs: { PlayerControlPanel: false }, plugins: [createI18n({ legacy: false, locale: "zh-CN", messages: {} })] },
     })
     const buffer = () => wrapper.find('[data-slot="native-player-buffered-ahead"]')
     const style = () => (buffer().element as HTMLElement).style

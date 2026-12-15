@@ -14,7 +14,7 @@ const time = computed(() => {
 })
 </script>
 <template>
-  <div class="absolute bottom-44 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-lg border border-border bg-background/95 p-2 text-foreground shadow-lg sm:bottom-24 sm:left-5 sm:gap-3 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11" @click.stop @pointerdown.stop @keydown.stop>
+  <div class="absolute bottom-44 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-2 glass-panel rounded-2xl border border-border p-2 text-foreground sm:bottom-24 sm:left-5 sm:gap-3 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11" @click.stop @pointerdown.stop @keydown.stop>
     <Button unstyled v-if="job.preview" type="button" class="shrink-0 rounded focus-visible:ring-2 focus-visible:ring-ring" :aria-label="t('curated.captureView')" @click="$emit('view')">
       <img :src="job.preview" :alt="job.movie.code" class="h-9 w-16 rounded object-contain sm:h-[54px] sm:w-24" />
     </Button>
