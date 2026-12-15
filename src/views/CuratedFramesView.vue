@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ComputedRef, Ref } from "vue"
 import { computed, ref, unref } from "vue"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import CuratedFramesBatchActionBar from "@/components/jav-library/CuratedFramesBatchActionBar.vue"
 import CuratedFramesLibrary from "@/components/jav-library/CuratedFramesLibrary.vue"
 
@@ -12,11 +13,8 @@ type CuratedFramesLibraryExpose = {
   selectedFrameIds: Ref<string[]>
   exportBusy: Ref<boolean>
   batchDeleteBusy: Ref<boolean>
-  batchShowSelectVisible: ComputedRef<boolean>
   exportToolbarError: Ref<string>
-  exitBatchMode: () => void
   clearExportSelection: () => void
-  selectAllVisibleUpTo20: () => void
   deleteSelectedFrames: () => void
   exportSelected: () => void | Promise<void>
   exportSelectedWatermarked: () => void | Promise<void>
@@ -35,20 +33,10 @@ const batchSelectedCount = computed(() => unref(curatedLibRef.value?.selectedFra
 const batchExportBusy = computed(() => unref(curatedLibRef.value?.exportBusy) ?? false)
 const batchDeleteBusy = computed(() => unref(curatedLibRef.value?.batchDeleteBusy) ?? false)
 
-const batchShowSelectVisible = computed(() => unref(curatedLibRef.value?.batchShowSelectVisible) ?? false)
-
 const batchExportError = computed(() => unref(curatedLibRef.value?.exportToolbarError) ?? "")
-
-function onCuratedBatchExit() {
-  curatedLibRef.value?.exitBatchMode()
-}
 
 function onCuratedBatchClear() {
   curatedLibRef.value?.clearExportSelection()
-}
-
-function onCuratedBatchSelectAllVisible() {
-  curatedLibRef.value?.selectAllVisibleUpTo20()
 }
 
 function onCuratedBatchExport() {
@@ -65,27 +53,24 @@ function onCuratedBatchDeleteSelected() {
 </script>
 
 <template>
-  <div
+  <BatchActionLayout
     data-page-overlay="frames"
-    class="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-hidden py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
+    class="w-full py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
   >
     <CuratedFramesLibrary ref="curatedLibRef" class="min-h-0 min-w-0 flex-1" />
 
-    <div v-if="showCuratedBatchBar" class="mx-auto w-full max-w-[120rem] shrink-0 px-(--app-page-gutter)">
+    <template v-if="showCuratedBatchBar" #toolbar>
       <CuratedFramesBatchActionBar
         :selected-count="batchSelectedCount"
         :export-busy="batchExportBusy"
         :delete-busy="batchDeleteBusy"
-        :show-select-visible="batchShowSelectVisible"
         :use-web-api="useWebApi"
         :export-error="batchExportError"
-        @exit="onCuratedBatchExit"
         @clear-selection="onCuratedBatchClear"
-        @select-all-visible="onCuratedBatchSelectAllVisible"
         @delete-selected="onCuratedBatchDeleteSelected"
         @export="onCuratedBatchExport"
         @export-watermarked="onCuratedBatchExportWatermarked"
       />
-    </div>
-  </div>
+    </template>
+  </BatchActionLayout>
 </template>

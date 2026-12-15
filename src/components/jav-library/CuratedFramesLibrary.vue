@@ -787,11 +787,8 @@ defineExpose({
   selectedFrameIds,
   exportBusy,
   batchDeleteBusy,
-  batchShowSelectVisible,
   exportToolbarError,
-  exitBatchMode,
   clearExportSelection,
-  selectAllVisibleUpTo20,
   deleteSelectedFrames: () => {
     openDeleteConfirmForSelectedFrames()
   },

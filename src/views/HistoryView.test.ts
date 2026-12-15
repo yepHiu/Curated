@@ -217,7 +217,7 @@ describe("HistoryView", () => {
     })
   })
 
-  it("aligns flush with the content bottom when batch mode is active", async () => {
+  it("keeps select-all and exit in the header and clears selections from the floating bar", async () => {
     const wrapper = mount(HistoryView)
 
     const buttons = wrapper.findAll("button")
@@ -227,6 +227,11 @@ describe("HistoryView", () => {
     await enterButton!.trigger("click")
 
     const toolbar = wrapper.get('[role="toolbar"]')
-    expect(toolbar.classes().join(" ")).not.toContain("rounded-b-[calc")
+    expect(toolbar.text()).not.toContain("history.batchSelectVisible")
+    expect(toolbar.text()).not.toContain("library.batchExit")
+    await wrapper.get("header button").trigger("click")
+    expect(wrapper.get("[data-history-card]").attributes("data-selected")).toBe("true")
+    await toolbar.get("[data-batch-clear]").trigger("click")
+    expect(wrapper.get("[data-history-card]").attributes("data-selected")).toBe("false")
   })
 })

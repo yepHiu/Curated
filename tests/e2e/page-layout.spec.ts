@@ -88,6 +88,51 @@ test("settings navigation stays scrollable without a visible scrollbar", async (
   await expect(tabs.last()).toBeInViewport()
 })
 
+test("the floating movie toolbar keeps selection controls in the header and clears the last row", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true })))
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
+  const list = page.locator("[data-movie-scroll-region]")
+  const toolbar = page.getByRole("toolbar")
+  const header = page.locator("[data-library-batch-actions] button")
+  await page.locator("[data-library-batch-toggle]").click()
+  await expect(header).toHaveCount(2)
+  await expect(toolbar.locator("[data-batch-clear]")).toBeDisabled()
+  await header.first().click()
+  await expect(toolbar.locator("[data-batch-clear]")).toBeEnabled()
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [320, 375, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 812 })
+    await expect.poll(() => toolbar.evaluate(el => {
+      const bounds = el.getBoundingClientRect()
+      return bounds.left > 0 && bounds.right < innerWidth && bounds.bottom < innerHeight &&
+        el.scrollWidth === el.clientWidth && [...el.querySelectorAll("button")].every(button => {
+          const rect = button.getBoundingClientRect()
+          return rect.left >= bounds.left && rect.right <= bounds.right && (innerWidth >= 1024 || rect.height >= 44)
+        })
+    })).toBe(true)
+    await expect.poll(() => list.evaluate(el => {
+      const style = getComputedStyle(el)
+      const top = document.querySelector('[role="toolbar"]')!.getBoundingClientRect().top
+      return style.paddingBottom === style.scrollPaddingBottom && el.getBoundingClientRect().bottom - parseFloat(style.paddingBottom) < top
+    })).toBe(true)
+  }
+  // Virtual rows can revise their measured height after the viewport changes.
+  await expect.poll(() => list.evaluate(async el => {
+    el.scrollTop = el.scrollHeight
+    await new Promise(requestAnimationFrame)
+    if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) return false
+    const top = document.querySelector('[role="toolbar"]')!.getBoundingClientRect().top
+    const cards = [...el.querySelectorAll('[data-movie-card-id]')].map(card => card.getBoundingClientRect())
+    return cards.some(rect => rect.bottom > 0 && rect.bottom <= top) && cards.every(rect => rect.bottom <= top)
+  })).toBe(true)
+  await toolbar.locator("[data-batch-clear]").click()
+  await expect(toolbar.locator("[data-batch-clear]")).toBeDisabled()
+  await header.last().click()
+  await expect(toolbar).toHaveCount(0)
+  await expect(list).toHaveCSS("padding-bottom", "0px")
+})
+
 test("curated frame groups and batch controls stay inside the gallery gutters", async ({ page }) => {
   await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
   const frame = page.locator("[data-router-view-frame]")
@@ -141,8 +186,11 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
       expect(bounds.x).toBeGreaterThan(outer.x)
       expect(bounds.x + bounds.width).toBeLessThan(outer.x + outer.width)
       expect(await gallery.boundingBox()).toMatchObject({ x: outer.x, width: outer.width })
-      const scrollbar = await gallery.evaluate(el => el.offsetWidth - el.clientWidth)
-      expect(await gallery.getByRole("tabpanel").boundingBox()).toMatchObject({ x: bounds.x, width: bounds.width - scrollbar })
+      const panel = (await gallery.getByRole("tabpanel").boundingBox())!
+      expect(panel.x).toBeGreaterThan(outer.x)
+      expect(panel.x + panel.width).toBeLessThan(outer.x + outer.width)
+      expect(Math.abs(bounds.x + bounds.width / 2 - outer.x - outer.width / 2)).toBeLessThan(1)
+      await expect.poll(() => gallery.evaluate(el => parseFloat(getComputedStyle(el).scrollPaddingBottom))).toBeGreaterThan(bounds.height)
       for (const area of [frame.locator('[data-slot="tabs"]'), gallery, bar]) {
         expect(await area.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
       }
@@ -196,7 +244,10 @@ for (const deviceScaleFactor of [1, 2]) {
       await page.locator("[data-library-batch-toggle]").click()
       const bar = page.locator("[data-router-view-frame]").getByRole("toolbar")
       await expect(bar).toBeVisible()
-      await expect.poll(() => list.evaluate(bottom)).toBe((await bar.boundingBox())!.y)
+      await expect.poll(() => list.evaluate(bottom)).toBe(800)
+      const bounds = (await bar.boundingBox())!
+      expect(bounds.y + bounds.height).toBeLessThan(800)
+      await expect.poll(() => list.evaluate(el => parseFloat(getComputedStyle(el).paddingBottom))).toBeGreaterThan(800 - bounds.y)
 
       await page.goto(`${MOCK_BASE_URL}/#/detail/mkb-100`, { waitUntil: "domcontentloaded" })
       await expect(page.locator("[data-detail-media-column]")).toBeVisible()

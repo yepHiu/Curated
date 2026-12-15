@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOrganizationConfirmDialog.vue"
 import MediaBatchActionBar from "@/components/jav-library/MediaBatchActionBar.vue"
 import PhotoLibraryPage from "@/components/jav-library/photos/PhotoLibraryPage.vue"
@@ -177,7 +178,7 @@ function runBatchDeletePhotos() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  <BatchActionLayout>
     <div
       data-photos-view-content
       :data-page-overlay="photoService.loadError.value ? undefined : 'books'"
@@ -208,19 +209,21 @@ function runBatchDeletePhotos() {
         @toggle-batch-select="toggleBatchSelect"
       />
     </div>
-    <MediaBatchActionBar
-      v-if="batchMode"
-      kind="photos"
-      :can-organize="bookAI?.canSubmit"
-      :selected-count="batchSelectedCount"
-      :operation-busy="batchOperationBusy"
-      @organize="bookAI?.openFor(visiblePhotos.filter(book => batchSelectedIds.has(book.id)))"
-      @clear-selection="clearBatchSelection"
-      @add-favorite="runBatchAddFavorite"
-      @remove-favorite="runBatchRemoveFavorite"
-      @add-tag="runBatchAddTag"
-      @delete-selection="runBatchDeletePhotos"
-    />
+    <template v-if="batchMode" #toolbar>
+      <MediaBatchActionBar
+        kind="photos"
+        :can-organize="bookAI?.canSubmit"
+        :selected-count="batchSelectedCount"
+        :total-count="visiblePhotos.length"
+        :operation-busy="batchOperationBusy"
+        @organize="bookAI?.openFor(visiblePhotos.filter(book => batchSelectedIds.has(book.id)))"
+        @clear-selection="clearBatchSelection"
+        @add-favorite="runBatchAddFavorite"
+        @remove-favorite="runBatchRemoveFavorite"
+        @add-tag="runBatchAddTag"
+        @delete-selection="runBatchDeletePhotos"
+      />
+    </template>
     <BookOrganizationConfirmDialog ref="bookAI" kind="photo" />
-  </div>
+  </BatchActionLayout>
 </template>

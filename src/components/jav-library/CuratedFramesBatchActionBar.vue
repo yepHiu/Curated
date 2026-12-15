@@ -1,120 +1,69 @@
 <script setup lang="ts">
+import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { Download, Sparkles, Trash2, X } from "lucide-vue-next"
+import { Download, Sparkles, Trash2 } from "lucide-vue-next"
+import BatchActionToolbar from "@/components/jav-library/BatchActionToolbar.vue"
 import { Button } from "@/components/ui/button"
 
 const props = defineProps<{
   selectedCount: number
   exportBusy: boolean
   deleteBusy: boolean
-  /** false when「按演员」tab：与资料库一致不提供全选可见 */
-  showSelectVisible: boolean
   useWebApi: boolean
   exportError: string
 }>()
 
 const emit = defineEmits<{
-  exit: []
   clearSelection: []
-  selectAllVisible: []
   deleteSelected: []
   export: []
   exportWatermarked: []
 }>()
 
 const { t } = useI18n()
+const disabled = computed(() => props.selectedCount === 0 || props.exportBusy || props.deleteBusy)
 </script>
 
 <template>
-  <div
-    role="toolbar"
-    :aria-label="t('curated.batchToolbarAria')"
-    class="relative z-30 w-full shrink-0 overflow-hidden rounded-2xl border border-border glass-panel px-3 py-3 sm:px-4"
-    style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))"
+  <BatchActionToolbar
+    :label="t('curated.batchToolbarAria')"
+    :selection="t('curated.exportSelectedCount', { n: selectedCount, max: 20 })"
+    :clear-label="t('curated.clearSelection')"
+    :error="exportError"
+    :disabled="disabled"
+    @clear-selection="emit('clearSelection')"
   >
-    <div class="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-      <div class="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <span class="font-medium text-foreground">
-          {{
-            t("curated.exportSelectedCount", {
-              n: selectedCount,
-              max: 20,
-            })
-          }}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          class="h-8 rounded-lg px-2"
-          :disabled="selectedCount === 0 || exportBusy || deleteBusy"
-          @click="emit('clearSelection')"
-        >
-          {{ t("curated.clearSelection") }}
-        </Button>
-        <Button
-          v-if="showSelectVisible"
-          type="button"
-          variant="ghost"
-          size="sm"
-          class="h-8 rounded-lg px-2"
-          :disabled="exportBusy || deleteBusy"
-          @click="emit('selectAllVisible')"
-        >
-          {{ t("library.batchSelectVisible") }}
-        </Button>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          class="gap-1.5 rounded-xl"
-          :disabled="selectedCount === 0 || exportBusy || deleteBusy || !props.useWebApi"
-          :title="!props.useWebApi ? t('curated.exportRequiresApi') : undefined"
-          @click="emit('export')"
-        >
-          <Download class="size-4" />
-          {{ exportBusy ? t("curated.exportWorking") : t("curated.export") }}
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          class="gap-1.5 rounded-xl"
-          :disabled="selectedCount === 0 || exportBusy || deleteBusy"
-          @click="emit('exportWatermarked')"
-        >
-          <Sparkles class="size-4" />
-          {{ exportBusy ? t("curated.exportWorking") : t("curated.exportWatermarked") }}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          class="gap-1.5 rounded-xl border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
-          :disabled="selectedCount === 0 || exportBusy || deleteBusy"
-          @click="emit('deleteSelected')"
-        >
-          <Trash2 class="size-4" />
-          {{ deleteBusy ? t("curated.deleteWorking") : t("curated.deleteSelectedFrames") }}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          class="gap-1.5 rounded-xl text-muted-foreground hover:bg-muted/80 hover:text-foreground disabled:opacity-40"
-          :disabled="exportBusy || deleteBusy"
-          @click="emit('exit')"
-        >
-          <X class="size-4 shrink-0 opacity-80" aria-hidden="true" />
-          {{ t("library.batchExit") }}
-        </Button>
-      </div>
-    </div>
-    <p v-if="exportError" class="mt-2 text-sm text-destructive" role="alert">
-      {{ exportError }}
-    </p>
-  </div>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      :disabled="disabled || !props.useWebApi"
+      :title="!props.useWebApi ? t('curated.exportRequiresApi') : undefined"
+      @click="emit('export')"
+    >
+      <Download aria-hidden="true" />
+      {{ exportBusy ? t("curated.exportWorking") : t("curated.export") }}
+    </Button>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      :disabled="disabled"
+      @click="emit('exportWatermarked')"
+    >
+      <Sparkles aria-hidden="true" />
+      {{ exportBusy ? t("curated.exportWorking") : t("curated.exportWatermarked") }}
+    </Button>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+      :disabled="disabled"
+      @click="emit('deleteSelected')"
+    >
+      <Trash2 aria-hidden="true" />
+      {{ deleteBusy ? t("curated.deleteWorking") : t("curated.deleteSelectedFrames") }}
+    </Button>
+  </BatchActionToolbar>
 </template>

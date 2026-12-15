@@ -37,7 +37,6 @@ const props = withDefaults(
     favorite?: boolean
     readStatus?: ComicReadStatus | "all"
     batchMode?: boolean
-    batchSelectedCount?: number
   }>(),
   {
     searchQuery: "",
@@ -45,7 +44,6 @@ const props = withDefaults(
     favorite: false,
     readStatus: "all",
     batchMode: false,
-    batchSelectedCount: 0,
   },
 )
 
@@ -113,15 +111,6 @@ const chips = computed<FilterChip[]>(() => {
   }
   return next
 })
-const countLabel = computed(() => {
-  if (props.batchMode) {
-    return t("bookBrowser.selectedCount", {
-      selected: props.batchSelectedCount,
-      total: props.count,
-    })
-  }
-  return t("bookBrowser.bookCount", { count: props.count })
-})
 
 /** 只接受书库已声明的排序值。 */
 function selectSort(value: unknown) {
@@ -151,8 +140,8 @@ function clearChip(chip: FilterChip) {
 <template>
   <header class="flex min-w-0 w-full flex-wrap items-center justify-end gap-1.5">
     <h1 class="sr-only">{{ t(`nav.${kind}`) }}</h1>
-    <p data-page-count class="mr-auto min-w-0 text-sm tabular-nums text-muted-foreground">
-      {{ countLabel }}
+    <p v-if="!batchMode" data-page-count class="mr-auto min-w-0 text-sm tabular-nums text-muted-foreground">
+      {{ t("bookBrowser.bookCount", { count }) }}
     </p>
     <div
       v-if="!batchMode && chips.length > 0"

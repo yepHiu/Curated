@@ -71,7 +71,6 @@ function openViewer(photoId: string, pageIndex: number) {
       :search-query="searchQuery"
       :tag="tag"
       :batch-mode="props.batchMode"
-      :batch-selected-count="props.batchSelectedIds.length"
       @sort="emit('update:sort', $event)"
       @clear-search="emit('updateSearch', '')"
       @clear-tag="emit('clearTag')"
@@ -80,11 +79,11 @@ function openViewer(photoId: string, pageIndex: number) {
         <ListChecks data-icon="inline-start" aria-hidden="true" />{{ t('photos.batchManage') }}
       </Button>
       <template v-else>
-        <Button type="button" variant="outline" data-photo-select-visible class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8" :disabled="props.photos.length === 0" @click="emit('selectAllVisibleInBatch')">
-          <CheckSquare data-icon="inline-start" aria-hidden="true" />{{ t('photos.batchSelectVisible') }}
+        <Button type="button" variant="outline" data-photo-select-visible class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-8" :disabled="props.photos.length === 0" @click="emit('selectAllVisibleInBatch')">
+          <CheckSquare class="max-sm:hidden" data-icon="inline-start" aria-hidden="true" />{{ t('photos.batchSelectVisible') }}
         </Button>
-        <Button type="button" variant="ghost" data-photo-exit-batch class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8" @click="emit('exitBatchMode')">
-          <X data-icon="inline-start" aria-hidden="true" />{{ t('photos.batchExitToolbar') }}
+        <Button type="button" variant="ghost" data-photo-exit-batch class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-8" @click="emit('exitBatchMode')">
+          <X class="max-sm:hidden" data-icon="inline-start" aria-hidden="true" />{{ t('photos.batchExitToolbar') }}
         </Button>
       </template>
     </BookLibraryToolbar>

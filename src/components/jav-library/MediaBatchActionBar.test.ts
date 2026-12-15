@@ -65,7 +65,7 @@ vi.mock("@/components/ui/input", () => ({
 describe("MediaBatchActionBar", () => {
   it("uses photo labels and selection actions for the photo library", async () => {
     const wrapper = mount(MediaBatchActionBar, {
-      props: { kind: "photos", selectedCount: 2, operationBusy: false },
+      props: { kind: "photos", selectedCount: 2, totalCount: 10, operationBusy: false },
     })
 
     expect(wrapper.get('[role="toolbar"]').attributes("aria-label")).toBe("photos.batchToolbarAria")
@@ -84,6 +84,7 @@ describe("MediaBatchActionBar", () => {
       props: {
         kind: "comics",
         selectedCount: 2,
+        totalCount: 10,
         operationBusy: false,
       },
     })
@@ -91,11 +92,11 @@ describe("MediaBatchActionBar", () => {
     expect(wrapper.get('[role="toolbar"]').attributes("aria-label")).toBe(
       "comics.batchToolbarAria",
     )
-    expect(wrapper.text()).toContain("comics.batchSelected:{\"n\":2}")
+    expect(wrapper.text()).toContain("bookBrowser.selectedCount:{\"selected\":2,\"total\":10}")
 
     await wrapper.get("[data-comic-batch-add-favorite]").trigger("click")
     await wrapper.get("[data-comic-batch-remove-favorite]").trigger("click")
-    await wrapper.get("[data-comic-batch-clear-selection]").trigger("click")
+    await wrapper.get("[data-batch-clear]").trigger("click")
 
     expect(wrapper.emitted("addFavorite")).toHaveLength(1)
     expect(wrapper.emitted("removeFavorite")).toHaveLength(1)
@@ -109,6 +110,7 @@ describe("MediaBatchActionBar", () => {
       props: {
         kind: "comics",
         selectedCount: 2,
+        totalCount: 10,
         operationBusy: false,
       },
     })

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOrganizationConfirmDialog.vue"
 import MediaBatchActionBar from "@/components/jav-library/MediaBatchActionBar.vue"
 import ComicLibraryPage from "@/components/jav-library/comics/ComicLibraryPage.vue"
@@ -276,7 +277,7 @@ async function runBatchDeleteComics() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  <BatchActionLayout>
     <div
       data-comics-view-content
       :data-page-overlay="comicService.loadError.value ? undefined : 'books'"
@@ -313,19 +314,21 @@ async function runBatchDeleteComics() {
       />
     </div>
 
-    <MediaBatchActionBar
-      kind="comics"
-      v-if="batchMode"
-      :can-organize="bookAI?.canSubmit"
-      @organize="bookAI?.openFor(visibleComics.filter(book => batchSelectedIds.has(book.id)))"
-      :selected-count="batchSelectedCount"
-      :operation-busy="batchOperationBusy"
-      @clear-selection="clearBatchSelection"
-      @add-favorite="runBatchAddFavorite"
-      @remove-favorite="runBatchRemoveFavorite"
-      @add-tag="runBatchAddTag"
-      @delete-selection="runBatchDeleteComics"
-    />
+    <template v-if="batchMode" #toolbar>
+      <MediaBatchActionBar
+        kind="comics"
+        :can-organize="bookAI?.canSubmit"
+        @organize="bookAI?.openFor(visibleComics.filter(book => batchSelectedIds.has(book.id)))"
+        :selected-count="batchSelectedCount"
+        :total-count="visibleComics.length"
+        :operation-busy="batchOperationBusy"
+        @clear-selection="clearBatchSelection"
+        @add-favorite="runBatchAddFavorite"
+        @remove-favorite="runBatchRemoveFavorite"
+        @add-tag="runBatchAddTag"
+        @delete-selection="runBatchDeleteComics"
+      />
+    </template>
     <BookOrganizationConfirmDialog ref="bookAI" kind="comic" />
-  </div>
+  </BatchActionLayout>
 </template>

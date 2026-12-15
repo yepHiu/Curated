@@ -1,4 +1,4 @@
-import { mount, shallowMount } from "@vue/test-utils"
+import { mount } from "@vue/test-utils"
 import { ref } from "vue"
 import { describe, expect, it, vi } from "vitest"
 import LibraryBatchActionBar from "./LibraryBatchActionBar.vue"
@@ -39,10 +39,10 @@ vi.mock("@vueuse/core", () => ({
 }))
 
 describe("LibraryBatchActionBar layout", () => {
-  it("aligns flush with the content bottom instead of preserving rounded shell corners", () => {
-    const wrapper = shallowMount(LibraryBatchActionBar, {
+  it.each(["library", "fc2", "favorites", "trash"] as const)("keeps select-all and exit in the %s header only", async mode => {
+    const wrapper = mount(LibraryBatchActionBar, {
       props: {
-        mode: "library",
+        mode,
         selectedCount: 2,
         useWebApi: true,
         scrapeProgress: null,
@@ -52,7 +52,13 @@ describe("LibraryBatchActionBar layout", () => {
     })
 
     const toolbar = wrapper.get('[role="toolbar"]')
-    expect(toolbar.classes().join(" ")).not.toContain("rounded-b-[calc")
+    expect(toolbar.text()).not.toContain("library.batchSelectVisible")
+    expect(toolbar.text()).not.toContain("library.batchExit")
+    expect(toolbar.text()).toContain(mode === "trash" ? "library.batchRestore" : "library.batchAddFavorite")
+    await toolbar.get("[data-batch-clear]").trigger("click")
+    expect(wrapper.emitted("clearSelection")).toHaveLength(1)
+    await wrapper.setProps({ operationBusy: true })
+    expect(toolbar.findAll("button").every(button => button.element.disabled)).toBe(true)
   })
 
   it("supports fuzzy suggestion selection for batch tag append", async () => {

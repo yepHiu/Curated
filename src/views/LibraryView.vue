@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router"
 import { HttpClientError } from "@/api/http-client"
 import type { LibraryTopic } from "@/services/contracts/topic-service"
 import type { PatchMovieBody } from "@/api/types"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import LibraryBatchActionBar from "@/components/jav-library/LibraryBatchActionBar.vue"
 import { Button } from "@/components/ui/button"
 import LibraryPage from "@/components/jav-library/LibraryPage.vue"
@@ -743,7 +744,7 @@ const useLibraryOverlay = computed(() =>
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  <BatchActionLayout>
     <div
       data-movie-scroll-frame
       :data-page-overlay="useLibraryOverlay ? 'movies' : undefined"
@@ -784,27 +785,26 @@ const useLibraryOverlay = computed(() =>
       />
     </div>
 
-    <LibraryBatchActionBar
-      v-if="batchMode"
-      :mode="libraryMode"
-      :selected-count="batchSelectedCount"
-      :use-web-api="USE_WEB_API"
-      :scrape-progress="batchScrapeProgress"
-      :scrape-busy="batchScrapeBusy"
-      :operation-busy="batchOperationBusy"
-      :user-tag-suggestions="batchUserTagSuggestions"
-      @exit="exitBatchMode"
-      @clear-selection="clearBatchSelection"
-      @select-all-visible="selectAllVisibleInBatch"
-      @add-favorite="runBatchAddFavorite"
-      @remove-favorite="runBatchRemoveFavorite"
-      @add-user-tag="runBatchAddUserTag"
-      @refresh-metadata="runBatchRefreshMetadata"
-      @organize-tags="tagOrganization.openSelected([...batchSelectedIds])"
-      @move-to-trash="runBatchMoveToTrash"
-      @restore="runBatchRestore"
-      @permanent-delete="runBatchPermanentDelete"
-    />
+    <template v-if="batchMode" #toolbar>
+      <LibraryBatchActionBar
+        :mode="libraryMode"
+        :selected-count="batchSelectedCount"
+        :use-web-api="USE_WEB_API"
+        :scrape-progress="batchScrapeProgress"
+        :scrape-busy="batchScrapeBusy"
+        :operation-busy="batchOperationBusy"
+        :user-tag-suggestions="batchUserTagSuggestions"
+        @clear-selection="clearBatchSelection"
+        @add-favorite="runBatchAddFavorite"
+        @remove-favorite="runBatchRemoveFavorite"
+        @add-user-tag="runBatchAddUserTag"
+        @refresh-metadata="runBatchRefreshMetadata"
+        @organize-tags="tagOrganization.openSelected([...batchSelectedIds])"
+        @move-to-trash="runBatchMoveToTrash"
+        @restore="runBatchRestore"
+        @permanent-delete="runBatchPermanentDelete"
+      />
+    </template>
 
     <MovieLibraryContextMenu
       v-if="libraryContextMenu"
@@ -840,5 +840,5 @@ const useLibraryOverlay = computed(() =>
       variant="permanent"
       @confirm="onPermanentConfirmDialog"
     />
-  </div>
+  </BatchActionLayout>
 </template>

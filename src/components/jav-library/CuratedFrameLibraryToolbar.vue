@@ -40,7 +40,7 @@ const { t } = useI18n()
           type="button"
           variant="outline"
           size="sm"
-          class="gap-1.5 rounded-xl"
+          class="min-h-11 lg:min-h-8"
           data-curated-batch-trigger
           @click="emit('enterBatchMode')"
         >
@@ -54,7 +54,7 @@ const { t } = useI18n()
           type="button"
           variant="outline"
           size="sm"
-          class="gap-1.5 rounded-xl"
+          class="min-h-11 lg:min-h-8"
           :disabled="selectVisibleDisabled"
           @click="emit('selectVisible')"
         >
@@ -65,7 +65,7 @@ const { t } = useI18n()
           type="button"
           variant="ghost"
           size="sm"
-          class="gap-1.5 rounded-xl text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+          class="min-h-11 lg:min-h-8 text-muted-foreground hover:bg-muted/80 hover:text-foreground"
           @click="emit('exitBatchMode')"
         >
           <X class="size-4 shrink-0 opacity-80" aria-hidden="true" />

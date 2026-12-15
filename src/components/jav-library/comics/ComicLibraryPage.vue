@@ -83,7 +83,6 @@ function openReader(comicId: string, pageIndex: number) {
       :favorite="favorite"
       :read-status="readStatus"
       :batch-mode="batchModeOn"
-      :batch-selected-count="props.batchSelectedIds.length"
       @sort="emit('update:sort', $event)"
       @clear-search="emit('updateSearch', '')"
       @clear-tag="emit('clearTag')"
@@ -107,21 +106,21 @@ function openReader(comicId: string, pageIndex: number) {
           type="button"
           variant="outline"
           data-comic-select-visible
-          class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
+          class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-8"
           :disabled="props.comics.length === 0"
           @click="emit('selectAllVisibleInBatch')"
         >
-          <CheckSquare data-icon="inline-start" aria-hidden="true" />
+          <CheckSquare class="max-sm:hidden" data-icon="inline-start" aria-hidden="true" />
           {{ t("comics.batchSelectVisible") }}
         </Button>
         <Button
           type="button"
           variant="ghost"
           data-comic-exit-batch
-          class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
+          class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-8"
           @click="emit('exitBatchMode')"
         >
-          <X data-icon="inline-start" aria-hidden="true" />
+          <X class="max-sm:hidden" data-icon="inline-start" aria-hidden="true" />
           {{ t("comics.batchExitToolbar") }}
         </Button>
       </template>

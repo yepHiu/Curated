@@ -140,7 +140,7 @@ describe("ComicLibraryPage", () => {
     expect(wrapper.get("[data-virtual-comic-grid]").attributes("data-selected")).toBe("comic-1")
     expect(wrapper.find("[data-book-sort-trigger]").exists()).toBe(false)
     expect(wrapper.find("[data-book-filter-trigger]").exists()).toBe(false)
-    expect(wrapper.text()).toContain("bookBrowser.selectedCount")
+    expect(wrapper.find("[data-page-count]").exists()).toBe(false)
 
     await wrapper.get("[data-comic-select-visible]").trigger("click")
     await wrapper.get("[data-comic-exit-batch]").trigger("click")

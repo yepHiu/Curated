@@ -3,6 +3,8 @@ import { computed, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { RouterLink, useRouter } from "vue-router"
 import { CheckSquare, ListChecks, Trash2, X } from "lucide-vue-next"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
+import BatchActionToolbar from "@/components/jav-library/BatchActionToolbar.vue"
 import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import PlaybackHistoryCard from "@/components/jav-library/PlaybackHistoryCard.vue"
 import { HttpClientError } from "@/api/http-client"
@@ -186,27 +188,27 @@ watch(
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  <BatchActionLayout>
     <div class="flex min-h-0 min-w-0 flex-1 flex-col shell-scroll page-scroll overflow-y-auto">
       <div
         data-history-content
         class="mx-auto flex w-full max-w-4xl flex-col gap-6 px-3 pt-[var(--app-page-py)] pb-6 sm:px-6 lg:px-8 lg:pt-[var(--app-page-py-lg)]"
       >
-        <header class="flex flex-col gap-3">
+        <header class="flex flex-col gap-3" :class="batchMode && 'sticky top-[var(--page-inset,0px)] z-10 bg-background'">
           <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 flex-1" :class="batchMode && 'max-sm:sr-only'">
               <h1 class="text-2xl font-semibold tracking-tight">{{ t("history.title") }}</h1>
             </div>
             <div
               v-if="!isEmpty"
-              class="flex shrink-0 flex-wrap items-center gap-2"
+              class="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2"
             >
               <template v-if="!batchMode">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  class="shrink-0 gap-1.5 rounded-xl"
+                  class="min-h-11 shrink-0 lg:min-h-8"
                   @click="enterBatchMode"
                 >
                   <ListChecks class="size-4 opacity-80" aria-hidden="true" />
@@ -218,20 +220,20 @@ watch(
                   type="button"
                   variant="outline"
                   size="sm"
-                  class="shrink-0 gap-1.5 rounded-xl"
+                  class="min-h-11 shrink-0 lg:min-h-8"
                   @click="selectAllVisibleInBatch"
                 >
-                  <CheckSquare class="size-4 opacity-80" aria-hidden="true" />
+                  <CheckSquare class="hidden size-4 opacity-80 sm:block" aria-hidden="true" />
                   {{ t("history.batchSelectVisible") }}
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  class="shrink-0 gap-1.5 rounded-xl text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                  class="min-h-11 shrink-0 lg:min-h-8 text-muted-foreground hover:bg-muted/80 hover:text-foreground"
                   @click="exitBatchMode"
                 >
-                  <X class="size-4 shrink-0 opacity-80" aria-hidden="true" />
+                  <X class="hidden size-4 shrink-0 opacity-80 sm:block" aria-hidden="true" />
                   {{ t("history.batchExitToolbar") }}
                 </Button>
               </template>
@@ -252,7 +254,8 @@ watch(
         class="flex flex-col gap-3"
       >
         <h2
-          class="sticky top-[var(--page-inset,0px)] z-[1] bg-background/90 px-1 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-sm"
+          :class="!batchMode && 'sticky top-[var(--page-inset,0px)] z-[1]'"
+          class="bg-background/90 px-1 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-sm"
         >
           {{ bucket.label }}
         </h2>
@@ -333,67 +336,25 @@ watch(
       </DialogContent>
     </Dialog>
 
-    <div
-      v-if="batchMode"
-      role="toolbar"
-      :aria-label="t('history.batchToolbarAria')"
-      class="w-full shrink-0 overflow-hidden border-t border-border/70 glass-panel px-3 py-3 sm:px-4"
-      style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))"
-    >
-      <div
-        class="mx-auto flex w-full max-w-4xl flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+    <template v-if="batchMode" #toolbar>
+      <BatchActionToolbar
+        :label="t('history.batchToolbarAria')"
+        :selection="t('history.batchSelected', { n: batchSelectedCount })"
+        :clear-label="t('history.batchClearSelection')"
+        :disabled="batchSelectedCount === 0 || batchBusy"
+        @clear-selection="clearBatchSelection"
       >
-        <div class="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span class="font-medium text-foreground">
-            {{ t("history.batchSelected", { n: batchSelectedCount }) }}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="h-8 rounded-lg px-2"
-            :disabled="batchSelectedCount === 0 || batchBusy"
-            @click="clearBatchSelection"
-          >
-            {{ t("history.batchClearSelection") }}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="h-8 rounded-lg px-2"
-            :disabled="batchBusy"
-            @click="selectAllVisibleInBatch"
-          >
-            {{ t("history.batchSelectVisible") }}
-          </Button>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            class="gap-1.5 rounded-xl text-destructive hover:bg-destructive/10"
-            :disabled="batchSelectedCount <= 0 || batchBusy"
-            @click="requestBatchRemove"
-          >
-            <Trash2 class="size-4" aria-hidden="true" />
-            {{ t("history.batchDeleteAction") }}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="gap-1.5 rounded-xl text-muted-foreground hover:bg-muted/80 hover:text-foreground disabled:opacity-40"
-            :disabled="batchBusy"
-            @click="exitBatchMode"
-          >
-            <X class="size-4 shrink-0 opacity-80" aria-hidden="true" />
-            {{ t("library.batchExit") }}
-          </Button>
-        </div>
-      </div>
-    </div>
-  </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          :disabled="batchSelectedCount === 0 || batchBusy"
+          @click="requestBatchRemove"
+        >
+          <Trash2 aria-hidden="true" />
+          {{ t("history.batchDeleteAction") }}
+        </Button>
+      </BatchActionToolbar>
+    </template>
+  </BatchActionLayout>
 </template>
