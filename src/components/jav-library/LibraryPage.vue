@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue"
-import { usePageToolbar } from "@/composables/use-page-toolbar"
 import { useI18n } from "vue-i18n"
-import { CheckSquare, ListChecks, X } from "lucide-vue-next"
+import { CheckSquare, X } from "lucide-vue-next"
 import type { LibraryFilterResult } from "@/lib/library-saved-view-filter"
 import type { LibraryMode } from "@/domain/library/types"
 import type { Movie } from "@/domain/movie/types"
 import { Button } from "@/components/ui/button"
+import { Separator } from "@/components/ui/separator"
+import LibraryBatchToggle from "@/components/jav-library/LibraryBatchToggle.vue"
 import LibrarySavedViewsControls from "@/components/jav-library/LibrarySavedViewsControls.vue"
 import VirtualMovieMasonry from "@/components/jav-library/VirtualMovieMasonry.vue"
 
@@ -35,7 +36,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const toolbarStyle = usePageToolbar("toolbar")
 
 const emptyDescriptionKey = computed(/* 为当前浏览类别选择标题及空态文案。 */ () => {
   if (props.mode === "fc2") return "library.fc2EmptyDescription"
@@ -62,59 +62,13 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
 <template>
   <div class="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-3">
     <h1 class="sr-only">{{ t(pageTitleKey) }}</h1>
-    <div
-      v-if="props.mode === 'trash'"
-      ref="toolbar"
-      data-page-toolbar
-      class="flex flex-wrap items-center justify-end gap-1.5"
-    >
-      <template v-if="!batchModeOn">
-        <Button
-          type="button"
-          variant="outline"
-          class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
-          @click="emit('enterBatchMode')"
-        >
-          <ListChecks data-icon="inline-start" aria-hidden="true" />
-          {{ t("library.batchManage") }}
-        </Button>
-      </template>
-      <template v-else>
-        <Button
-          type="button"
-          variant="outline"
-          class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
-          @click="emit('selectAllVisibleInBatch')"
-        >
-          <CheckSquare data-icon="inline-start" aria-hidden="true" />
-          {{ t("library.batchSelectVisible") }}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
-          @click="emit('exitBatchMode')"
-        >
-          <X data-icon="inline-start" aria-hidden="true" />
-          {{ t("library.batchExitToolbar") }}
-        </Button>
-      </template>
-    </div>
-
+    <Teleport v-if="!batchModeOn && props.mode === 'trash'" defer to="[data-shell-movie-actions]">
+      <LibraryBatchToggle @click="emit('enterBatchMode')" />
+      <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+    </Teleport>
     <Teleport v-else defer to="[data-shell-movie-tools]">
       <LibrarySavedViewsControls v-if="!batchModeOn" :filter-result="props.filterResult">
-        <Button
-          type="button"
-          variant="ghost"
-          data-library-batch-toggle
-          :aria-label="t('library.batchManage')"
-          :title="t('library.batchManage')"
-          size="icon"
-          class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
-          @click="emit('enterBatchMode')"
-        >
-          <ListChecks class="size-5" aria-hidden="true" />
-        </Button>
+        <LibraryBatchToggle @click="emit('enterBatchMode')" />
       </LibrarySavedViewsControls>
       <div v-else data-library-batch-actions class="flex min-w-0 items-center gap-1.5">
         <Button
@@ -149,7 +103,6 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
       v-else-if="visibleMovies.length || !loadError"
       data-page-results
       class="min-h-0 flex-1"
-      :style="toolbarStyle"
     >
       <VirtualMovieMasonry
         scroll-class="page-scroll-inset"

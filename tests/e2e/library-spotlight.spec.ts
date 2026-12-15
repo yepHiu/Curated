@@ -173,7 +173,10 @@ test("only movie lists own the four header tools across route and viewport chang
       await expectRightAlignedMovieTools(page)
     }
   }
-  for (const path of ["actors", "trash", ""]) {
+  await page.goto(`${base}/trash`, { waitUntil: "domcontentloaded" })
+  await expect(header.locator("[data-shell-movie-actions] button")).toHaveCount(1)
+  await expect(header.locator("[data-library-search-trigger], [data-library-saved-view-actions]")).toHaveCount(0)
+  for (const path of ["actors", ""]) {
     await page.goto(`${base}/${path}`, { waitUntil: "domcontentloaded" })
     await expect(header.locator("[data-shell-movie-tools], [data-shell-movie-actions]")).toHaveCount(0)
   }

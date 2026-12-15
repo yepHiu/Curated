@@ -42,7 +42,7 @@ describe("LibraryPage", () => {
   let header: HTMLElement
   beforeEach(() => {
     header = document.createElement("div")
-    header.setAttribute("data-shell-movie-tools", "")
+    header.innerHTML = '<div data-shell-movie-tools></div><div data-shell-movie-actions></div>'
     document.body.append(header)
   })
   afterEach(() => header.remove())
@@ -67,15 +67,23 @@ describe("LibraryPage", () => {
     expect(batch?.textContent).toBe("")
   })
 
-  it("keeps batch actions in the header and removes them when leaving the list", async () => {
-    const wrapper = mount(LibraryPage, { props: { mode: "fc2", visibleMovies: [], filterResult } })
-    header.querySelector<HTMLButtonElement>("[data-saved-view-controls] [data-library-batch-toggle]")!.click()
+  it.each(["fc2", "trash"] as const)("keeps %s batch actions in the header", async mode => {
+    const wrapper = mount(LibraryPage, { props: { mode, visibleMovies: [], filterResult } })
+    const group = mode === "trash" ? "[data-shell-movie-actions]" : "[data-saved-view-controls]"
+    const toggle = header.querySelector<HTMLButtonElement>(`${group} [data-library-batch-toggle]`)!
+    expect(toggle.getAttribute("aria-label")).toBe("library.batchManage")
+    expect(wrapper.find("[data-page-toolbar]").exists()).toBe(false)
+    toggle.click()
     expect(wrapper.emitted("enterBatchMode")).toHaveLength(1)
     await wrapper.setProps({ batchMode: true })
-    expect(header.querySelectorAll("[data-library-batch-actions] button")).toHaveLength(2)
-    await wrapper.setProps({ mode: "trash" })
-    expect(header.children).toHaveLength(0)
-    expect(wrapper.find("[data-page-toolbar]").exists()).toBe(true)
+    expect(header.querySelector("[data-library-batch-toggle]")).toBeNull()
+    const actions = header.querySelectorAll<HTMLButtonElement>("[data-shell-movie-tools] [data-library-batch-actions] button")
+    expect(actions).toHaveLength(2)
+    actions[0]!.click()
+    actions[1]!.click()
+    expect(wrapper.emitted("selectAllVisibleInBatch")).toHaveLength(1)
+    expect(wrapper.emitted("exitBatchMode")).toHaveLength(1)
     wrapper.unmount()
+    expect(header.querySelector("button")).toBeNull()
   })
 })

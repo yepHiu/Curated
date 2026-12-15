@@ -117,6 +117,58 @@ test("back to top stays in the list corner independently of the batch toolbar", 
   }
 })
 
+test("trash shares the movie header and keeps restore and permanent delete in the floating bar", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(() => localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true })))
+  await page.goto(`${MOCK_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
+  const toggle = page.locator("[data-shell-movie-actions] [data-library-batch-toggle]")
+  const actions = page.locator("[data-shell-movie-tools] [data-library-batch-actions] button")
+  const bar = page.getByRole("toolbar")
+  const dialog = page.getByRole("dialog")
+  await toggle.click()
+  await page.locator("[data-movie-batch-toggle]:visible").first().click()
+  await bar.locator("[data-batch-actions] button").last().click()
+  await dialog.locator('[data-variant="destructive"]').click()
+  await expect(toggle).toBeVisible()
+
+  await page.goto(`${MOCK_BASE_URL}/#/trash`)
+  const card = page.locator('[data-movie-scroll-region] [data-index="0"] [data-movie-card-id]:visible').first()
+  await expect(card).toBeInViewport()
+  await expect(page.locator("[data-page-toolbar]")).toHaveCount(0)
+  const divider = page.locator('[data-shell-movie-actions] [data-slot="separator"]')
+  for (const width of [1280, 375, 360, 320]) {
+    await page.setViewportSize({ width, height: 812 })
+    await expect(divider).toBeVisible()
+    await expect(card).toBeInViewport()
+    const top = (await card.boundingBox())!.y
+    await toggle.click()
+    await expect(divider).toHaveCount(0)
+    await expect(actions).toHaveCount(2)
+    await expect.poll(async () => (await card.boundingBox())?.y).toBe(top)
+    if (width < 1024) {
+      for (const button of await actions.all()) {
+        await expect(button).toBeInViewport()
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      }
+    }
+    await actions.last().click()
+    await expect(bar).toBeHidden()
+    await expect(toggle).toBeVisible()
+  }
+  await toggle.click()
+  await actions.first().click()
+  await expect(card).toHaveAttribute("data-movie-card-selected", "true")
+  const buttons = bar.locator("[data-batch-actions] button")
+  await expect(buttons).toHaveCount(2)
+  await buttons.last().click()
+  await expect(dialog.locator('[data-variant="destructive"]')).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await buttons.first().click()
+  await dialog.locator('[data-slot="dialog-footer"] button').last().click()
+  await expect(page.locator("[data-movie-scroll-region] [data-media-empty-state]")).toBeVisible()
+})
+
 test("the floating movie toolbar keeps selection controls in the header and clears the last row", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true })))
   await page.setViewportSize({ width: 375, height: 812 })
@@ -295,7 +347,7 @@ for (const deviceScaleFactor of [1, 2]) {
         ["/library", '[data-movie-scroll-region] [data-index="0"] [data-movie-card-id]:visible'],
         ["/actors", "[data-actor-grid]"],
         ["/actors?actorView=compact", "[data-actor-grid]"],
-        ["/trash", "[data-page-toolbar]"],
+        ["/trash", "[data-movie-scroll-region] [data-media-empty-state]"],
       ] as const) {
         await page.goto(`${MOCK_BASE_URL}/#${path}`, { waitUntil: "domcontentloaded" })
         const first = page.locator(selector).first()

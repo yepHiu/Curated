@@ -144,10 +144,10 @@ const isPhotosRoute = computed(() => route.name === "photos")
 const isBookReaderRoute = computed(
   () => route.name === "comic-reader" || route.name === "photo-viewer",
 )
-const showMovieTools = computed(() => isLibraryRoute.value && resolveLibraryMode(route) !== "trash")
-const showPageActions = computed(() => showMovieTools.value || isActorsRoute.value)
+const isTrashRoute = computed(() => isLibraryRoute.value && resolveLibraryMode(route) === "trash")
+const showPageActions = computed(() => isLibraryRoute.value || isActorsRoute.value)
 const pageSearch = computed(() => getPageSearch(route))
-const showSpotlight = computed(() => isHomeRoute.value || showMovieTools.value || !!pageSearch.value)
+const showSpotlight = computed(() => isHomeRoute.value || (isLibraryRoute.value && !isTrashRoute.value) || !!pageSearch.value)
 const isBookLibraryRoute = computed(() => isComicsRoute.value || isPhotosRoute.value)
 const isPrimaryBrowseRoute = computed(
   () =>
@@ -248,6 +248,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
           <div
             v-if="!isBookReaderRoute"
             data-shell-header
+            :class="{ 'trash-header': isTrashRoute }"
             class="flex min-h-[var(--app-header-min-height)] flex-wrap items-center justify-between gap-3 border-b border-transparent px-[var(--app-header-px)] py-[var(--app-header-py)] sm:px-[var(--app-header-px-sm)] lg:px-[var(--app-header-px-lg)] lg:py-0"
           >
             <div class="flex flex-wrap items-center gap-2">
@@ -289,7 +290,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
             </div>
 
             <div
-              v-if="showMovieTools"
+              v-if="isLibraryRoute"
               data-shell-movie-tools
               class="flex min-w-0 flex-1 items-center justify-end"
             />
@@ -316,7 +317,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 class="glass-control -my-[3px] -mr-[3px] flex shrink-0 items-center gap-2 rounded-full p-[3px]"
                 :class="{ 'max-md:ml-auto': showPageActions }"
               >
-                <div v-if="showMovieTools" data-shell-movie-actions class="contents gap-[inherit]" />
+                <div v-if="isLibraryRoute" data-shell-movie-actions class="contents gap-[inherit]" />
                 <div v-else-if="isActorsRoute" data-shell-actor-actions class="contents gap-[inherit]" />
                 <div data-shell-global-actions class="flex items-center gap-[inherit]">
                   <Button
@@ -437,7 +438,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 @media (width < 80rem) {
-  [data-shell-header]:has([data-library-search-trigger]) [data-header-back] {
+  [data-shell-header]:has([data-library-search-trigger], [data-shell-movie-tools]) [data-header-back] {
     width: 44px;
     padding-inline: 0;
     [data-tool-label] { display: none; }
@@ -450,9 +451,19 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 @media (width < 26rem) {
+  /* Keep the same row count when the single trash action becomes two selection controls. */
+  .trash-header:has([data-library-batch-actions]) {
+    column-gap: 4px;
+    [data-shell-actions] { gap: 2px; }
+  }
+
   [data-shell-actions]:has([data-library-saved-view-actions], [data-shell-actor-actions]) {
     gap: 4px;
   }
+}
+
+@media (width < 23.5rem) {
+  .trash-header { padding-inline: 8px; }
 }
 
 @media (width < 23.25rem) {
@@ -478,12 +489,12 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 @media (width < 48rem) {
-  [data-shell-header]:has([data-library-search-trigger]) [data-import-trigger] {
+  [data-shell-header]:has([data-library-search-trigger], [data-shell-movie-tools]) [data-import-trigger] {
     width: 44px;
     padding-inline: 0;
     [data-tool-label] { display: none; }
   }
-  [data-shell-header]:has([data-library-search-trigger]) [data-header-back] { height: 44px; }
+  [data-shell-header]:has([data-library-search-trigger], [data-shell-movie-tools]) [data-header-back] { height: 44px; }
 }
 
 /* Account for the back link, translations, optional Agent and the sidebar width. */
@@ -555,10 +566,8 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
     [data-page-overlay="movies"] {
       --page-toolbar-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--spacing) * 2));
-
-      &:not(:has([data-page-toolbar])) {
-        --page-toolbar-gap: 0px;
-      }
+      --page-toolbar-height: 0px;
+      --page-toolbar-gap: 0px;
     }
 
     [data-page-overlay="frames"] {
