@@ -1,70 +1,55 @@
 import { mount } from "@vue/test-utils"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import CuratedFrameLibraryToolbar from "./CuratedFrameLibraryToolbar.vue"
 
-vi.mock("vue-i18n", () => ({
-  useI18n: () => ({
-    t: (key: string, params?: Record<string, unknown>) =>
-      params ? `${key}:${JSON.stringify(params)}` : key,
-  }),
-}))
+vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
 vi.mock("@/components/ui/tabs", () => ({
-  TabsList: {
-    name: "TabsList",
-    template: "<div data-tabs-list><slot /></div>",
-  },
-  TabsTrigger: {
-    name: "TabsTrigger",
-    props: ["value"],
-    template: "<button type='button' data-tabs-trigger><slot /></button>",
-  },
+  TabsList: { template: "<div data-tabs-list><slot /></div>" },
+  TabsTrigger: { template: "<button type='button' data-tabs-trigger><slot /></button>" },
 }))
 
 describe("CuratedFrameLibraryToolbar", () => {
-  it("renders tab triggers, page summary, and enter batch action", async () => {
+  let header: HTMLElement
+  beforeEach(() => {
+    header = document.createElement("div")
+    header.innerHTML = '<div data-shell-frame-tools></div><div data-shell-frame-tabs></div><div data-shell-frame-actions></div>'
+    document.body.append(header)
+  })
+  afterEach(() => header.remove())
+
+  it("keeps named view buttons, filters and the shared batch toggle in the header", () => {
     const wrapper = mount(CuratedFrameLibraryToolbar, {
-      props: {
-        shownCount: 12,
-        totalRows: 34,
-        batchMode: false,
-        showSelectVisible: true,
-        selectVisibleDisabled: false,
-      },
+      props: { batchMode: false, showSelectVisible: true, selectVisibleDisabled: false },
+      slots: { "actions-start": '<button data-filter />' },
     })
-
-    expect(wrapper.findAll("[data-tabs-trigger]")).toHaveLength(3)
-    expect(wrapper.text()).toContain("curated.tabTimeline")
-    expect(wrapper.text()).toContain("curated.pageSummary")
-    expect(wrapper.text()).toContain('"shown":12')
-    expect(wrapper.text()).toContain('"total":34')
-
-    await wrapper.get("button:not([data-tabs-trigger])").trigger("click")
-
+    const tabs = header.querySelectorAll("[data-shell-frame-tabs] button")
+    expect(Array.from(tabs, tab => tab.getAttribute("aria-label"))).toEqual([
+      "curated.tabTimeline", "curated.tabActors", "curated.tabMovies",
+    ])
+    for (const tab of tabs) expect(tab.getAttribute("title")).toBe(tab.getAttribute("aria-label"))
+    expect(header.querySelector("[data-shell-frame-actions] [data-filter]")).not.toBeNull()
+    header.querySelector<HTMLButtonElement>("[data-shell-frame-actions] [data-library-batch-toggle]")!.click()
     expect(wrapper.emitted("enterBatchMode")).toEqual([[]])
+    wrapper.unmount()
+    expect(header.querySelector('button, [data-slot="separator"]')).toBeNull()
   })
 
-  it("renders batch actions and forwards toolbar events", async () => {
+  it("disables select visible for empty results and omits it in actor view", async () => {
     const wrapper = mount(CuratedFrameLibraryToolbar, {
-      props: {
-        shownCount: 0,
-        totalRows: 0,
-        batchMode: true,
-        showSelectVisible: true,
-        selectVisibleDisabled: false,
-      },
+      props: { batchMode: true, showSelectVisible: true, selectVisibleDisabled: true },
     })
-    const actionButtons = wrapper
-      .findAll("button")
-      .filter((button) => button.attributes("data-tabs-trigger") === undefined)
-
-    expect(actionButtons).toHaveLength(2)
-    expect(actionButtons[0]!.attributes("disabled")).toBeUndefined()
-
-    await actionButtons[0]!.trigger("click")
-    await actionButtons[1]!.trigger("click")
-
+    const actions = () => header.querySelectorAll<HTMLButtonElement>("[data-shell-frame-tools] button")
+    expect(header.querySelector("[data-library-batch-toggle]")).toBeNull()
+    expect(actions()).toHaveLength(2)
+    expect(actions()[0]!.disabled).toBe(true)
+    await wrapper.setProps({ selectVisibleDisabled: false })
+    actions()[0]!.click()
     expect(wrapper.emitted("selectVisible")).toEqual([[]])
+    await wrapper.setProps({ showSelectVisible: false })
+    expect(actions()).toHaveLength(1)
+    actions()[0]!.click()
     expect(wrapper.emitted("exitBatchMode")).toEqual([[]])
+    wrapper.unmount()
   })
 })

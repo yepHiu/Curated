@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue"
 import { useTimeoutFn } from "@vueuse/core"
-import { usePageToolbar } from "@/composables/use-page-toolbar"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
 import type { CuratedFrameFacetItemDTO } from "@/api/types"
@@ -49,7 +48,6 @@ import {
 import { pushAppToast } from "@/composables/use-app-toast"
 import { useLibraryService } from "@/services/library-service"
 
-const toolbarStyle = usePageToolbar("toolbar")
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -812,11 +810,6 @@ defineExpose({
       class="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4"
     >
       <CuratedFrameLibraryToolbar
-        ref="toolbar"
-        data-page-toolbar
-        class="mx-auto w-full max-w-[120rem] px-(--app-page-gutter)"
-        :shown-count="rawRows.length"
-        :total-rows="totalRows"
         :batch-mode="batchMode"
         :show-select-visible="batchShowSelectVisible"
         :select-visible-disabled="listWithUrls.length === 0"
@@ -826,6 +819,7 @@ defineExpose({
       >
         <template #actions-start>
           <CuratedFrameTagFilterBar
+            :summary="t('curated.pageSummary', { shown: rawRows.length, total: totalRows })"
             :facets="curatedTagFacets"
             :selected-tags="activeTagFilters"
             @clear="clearCuratedFrameTagFilters"
@@ -834,7 +828,7 @@ defineExpose({
         </template>
       </CuratedFrameLibraryToolbar>
 
-      <div data-page-results class="min-h-0 flex-1" :style="toolbarStyle">
+      <div data-page-results class="min-h-0 flex-1">
         <div
           ref="rowsScrollRoot"
           class="curated-frames-scroll page-scroll h-full min-h-0 overflow-y-auto"

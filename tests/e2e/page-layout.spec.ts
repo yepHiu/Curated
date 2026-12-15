@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 
 const MOCK_BASE_URL = "http://127.0.0.1:4173"
 
@@ -214,10 +214,11 @@ test("the floating movie toolbar keeps selection controls in the header and clea
   await expect(list).toHaveCSS("padding-bottom", "0px")
 })
 
-test("curated frame groups and batch controls stay inside the gallery gutters", async ({ page }) => {
+async function openFrameGallery(page: Page) {
   await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
   const frame = page.locator("[data-router-view-frame]")
   await expect(frame.locator('[data-empty-kind="collection"]')).toBeVisible()
+  await expect(page.locator("[data-shell-frame-actions] > *")).toHaveCount(0)
   // Populate this isolated Mock context through the same store as a local capture.
   await page.evaluate(async () => {
     const store = "/src/lib/curated-frames/db.ts"
@@ -226,14 +227,69 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
     for (let i = 0; i < 24; i++) {
       await putCuratedFrame({
         id: `frame-${i}`, movieId: "movie-1", title: "Sample", code: "ABC".repeat(60),
-        actors: ["Name".repeat(40)], positionSec: i * 15, capturedAt: new Date().toISOString(), tags: [], imageBlob,
+        actors: ["Name".repeat(40)], positionSec: i * 15, capturedAt: new Date().toISOString(), tags: i % 2 ? ["night", "sky"] : ["sky"], imageBlob,
       })
     }
   })
   await page.reload({ waitUntil: "domcontentloaded" })
+}
+
+test("curated frame header supports keyboard grouping and multi-tag filters in macOS chrome", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.javLibrary = { windowChrome: "macos" }
+    localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true }))
+  })
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await openFrameGallery(page)
+  const header = page.locator("[data-shell-header]")
+  const tabs = header.getByRole("tab")
+  await expect(tabs).toHaveCount(3)
+  await expect(header).toHaveCSS("height", "54px")
+  const image = page.locator(".curated-frames-scroll img").first()
+  await expect(image).toBeVisible()
+  expect((await image.boundingBox())!.y).toBeGreaterThanOrEqual(66)
+  await tabs.first().press("ArrowRight")
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true")
+  const toggle = header.locator("[data-curated-tag-filter-toggle]")
+  await toggle.click()
+  const menu = page.locator("[data-curated-tag-filter-menu]")
+  const option = menu.locator('[data-curated-tag-filter-option="night"]')
+  await option.click()
+  await expect(option).toHaveAttribute("aria-checked", "true")
+  await expect(menu.locator("[data-page-count]")).toContainText("12")
+  await menu.locator('[data-curated-tag-filter-option="sky"]').press("Space")
+  await expect(toggle).toHaveText("2")
+  await page.keyboard.press("Escape")
+  await expect(toggle).toBeFocused()
+  await toggle.click()
+  await menu.locator("[data-curated-tag-filter-clear]").click()
+  await expect(toggle).toHaveAttribute("aria-pressed", "false")
+  await header.locator("[data-library-batch-toggle]").click()
+  await expect(header.locator("[data-library-batch-actions] button")).toHaveCount(1)
+  await tabs.first().click()
+  await header.locator("[data-library-batch-toggle]").click()
+  const buttons = header.locator("[data-library-batch-actions] button")
+  await expect(buttons).toHaveCount(2)
+  await expect(header).toHaveCSS("height", "54px")
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 812 })
+    await expect.poll(() => header.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    for (const button of [...await tabs.all(), toggle, ...await buttons.all()]) {
+      await expect(button).toBeInViewport({ ratio: 1 })
+      await expect(button).toHaveCSS("height", "44px")
+    }
+  }
+  await buttons.last().click()
+  await expect(header.locator("[data-library-batch-toggle]")).toBeVisible()
+})
+
+test("curated frame groups and batch controls stay inside the gallery gutters", async ({ page }) => {
+  await openFrameGallery(page)
+  const frame = page.locator("[data-router-view-frame]")
   const gallery = frame.locator(".curated-frames-scroll")
   const bar = frame.getByRole("toolbar")
-  const toolbar = frame.locator("[data-page-toolbar]")
+  const toolbar = page.locator("[data-shell-header]")
+  await expect(frame.locator("[data-page-toolbar]")).toHaveCount(0)
   const first = gallery.locator("img").first()
   await expect(first).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
@@ -253,13 +309,13 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
   for (const width of [1440, 375]) {
     await page.setViewportSize({ width, height: 812 })
     const outer = (await frame.boundingBox())!
-    const tabs = frame.getByRole("tab")
+    const tabs = toolbar.getByRole("tab")
     await expect(tabs).toHaveCount(3)
     for (const tab of await tabs.all()) {
       await tab.click()
       await expect(gallery.locator("img").first()).toBeVisible()
       // Changing groups exits batch mode.
-      await frame.locator("[data-curated-batch-trigger]").click()
+      await toolbar.locator("[data-curated-batch-trigger]").click()
       await expect(bar).toBeVisible()
       if (width === 375) await expect(gallery).toHaveCSS("padding-top", "0px")
       else await expect.poll(() => gallery.evaluate(el => el.getBoundingClientRect().top)).toBe(0)

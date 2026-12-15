@@ -1,12 +1,12 @@
 <script setup lang="ts">
+import { Clock, Film, Users } from "lucide-vue-next"
 import { useI18n } from "vue-i18n"
-import { CheckSquare, ListChecks, X } from "lucide-vue-next"
-import { Button } from "@/components/ui/button"
+import LibraryBatchActions from "@/components/jav-library/LibraryBatchActions.vue"
+import LibraryBatchToggle from "@/components/jav-library/LibraryBatchToggle.vue"
+import { Separator } from "@/components/ui/separator"
 import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 defineProps<{
-  shownCount: number
-  totalRows: number
   batchMode: boolean
   showSelectVisible: boolean
   selectVisibleDisabled: boolean
@@ -19,59 +19,39 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const views = [
+  { value: "timeline", label: "curated.tabTimeline", icon: Clock },
+  { value: "actors", label: "curated.tabActors", icon: Users },
+  { value: "movies", label: "curated.tabMovies", icon: Film },
+] as const
 </script>
 
 <template>
-  <div class="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3">
-    <div class="flex min-w-0 max-w-full flex-wrap items-center gap-3">
-      <TabsList class="h-auto w-fit max-w-full flex-wrap rounded-3xl bg-(--glass-control) p-1">
-        <TabsTrigger value="timeline" class="rounded-xl px-4 py-2">{{ t("curated.tabTimeline") }}</TabsTrigger>
-        <TabsTrigger value="actors" class="rounded-xl px-4 py-2">{{ t("curated.tabActors") }}</TabsTrigger>
-        <TabsTrigger value="movies" class="rounded-xl px-4 py-2">{{ t("curated.tabMovies") }}</TabsTrigger>
-      </TabsList>
-      <p data-page-count class="text-xs text-muted-foreground">
-        {{ t("curated.pageSummary", { shown: shownCount, total: totalRows }) }}
-      </p>
-    </div>
-    <div class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-      <slot name="actions-start" />
-      <template v-if="!batchMode">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          class="min-h-11 lg:min-h-8"
-          data-curated-batch-trigger
-          @click="emit('enterBatchMode')"
-        >
-          <ListChecks class="size-4 opacity-80" aria-hidden="true" />
-          {{ t("library.batchManage") }}
-        </Button>
-      </template>
-      <template v-else>
-        <Button
-          v-if="showSelectVisible"
-          type="button"
-          variant="outline"
-          size="sm"
-          class="min-h-11 lg:min-h-8"
-          :disabled="selectVisibleDisabled"
-          @click="emit('selectVisible')"
-        >
-          <CheckSquare class="size-4 opacity-80" aria-hidden="true" />
-          {{ t("library.batchSelectVisible") }}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          class="min-h-11 lg:min-h-8 text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-          @click="emit('exitBatchMode')"
-        >
-          <X class="size-4 shrink-0 opacity-80" aria-hidden="true" />
-          {{ t("library.batchExitToolbar") }}
-        </Button>
-      </template>
-    </div>
-  </div>
+  <Teleport v-if="batchMode" defer to="[data-shell-frame-tools]">
+    <LibraryBatchActions
+      :show-select-visible="showSelectVisible"
+      :select-visible-disabled="selectVisibleDisabled"
+      @select-visible="emit('selectVisible')"
+      @exit="emit('exitBatchMode')"
+    />
+  </Teleport>
+  <Teleport defer to="[data-shell-frame-tabs]">
+    <TabsList class="glass-control -my-[3px] h-auto shrink-0 bg-(--glass-control)" :aria-label="t('curated.title')">
+      <TabsTrigger
+        v-for="view in views"
+        :key="view.value"
+        :value="view.value"
+        :aria-label="t(view.label)"
+        :title="t(view.label)"
+        class="size-11 flex-none p-0 hover:text-foreground data-[state=active]:bg-accent data-[state=active]:shadow-none lg:size-9"
+      >
+        <component :is="view.icon" class="size-5" aria-hidden="true" />
+      </TabsTrigger>
+    </TabsList>
+  </Teleport>
+  <Teleport defer to="[data-shell-frame-actions]">
+    <slot name="actions-start" />
+    <LibraryBatchToggle v-if="!batchMode" data-curated-batch-trigger @click="emit('enterBatchMode')" />
+    <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+  </Teleport>
 </template>

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { CheckSquare, X } from "lucide-vue-next"
 import type { LibraryFilterResult } from "@/lib/library-saved-view-filter"
 import type { LibraryMode } from "@/domain/library/types"
 import type { Movie } from "@/domain/movie/types"
-import { Button } from "@/components/ui/button"
+import LibraryBatchActions from "@/components/jav-library/LibraryBatchActions.vue"
 import { Separator } from "@/components/ui/separator"
 import LibraryBatchToggle from "@/components/jav-library/LibraryBatchToggle.vue"
 import LibrarySavedViewsControls from "@/components/jav-library/LibrarySavedViewsControls.vue"
@@ -70,30 +69,11 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
       <LibrarySavedViewsControls v-if="!batchModeOn" :filter-result="props.filterResult">
         <LibraryBatchToggle @click="emit('enterBatchMode')" />
       </LibrarySavedViewsControls>
-      <div v-else data-library-batch-actions class="flex min-w-0 items-center gap-1.5">
-        <Button
-          type="button"
-          variant="outline"
-          :aria-label="t('library.batchSelectVisible')"
-          :title="t('library.batchSelectVisible')"
-          class="min-h-11 rounded-full px-3 lg:min-h-9"
-          @click="emit('selectAllVisibleInBatch')"
-        >
-          <CheckSquare data-icon="inline-start" aria-hidden="true" />
-          <span data-tool-label>{{ t("library.batchSelectVisible") }}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          :aria-label="t('library.batchExitToolbar')"
-          :title="t('library.batchExitToolbar')"
-          class="min-h-11 rounded-full px-3 lg:min-h-9"
-          @click="emit('exitBatchMode')"
-        >
-          <X data-icon="inline-start" aria-hidden="true" />
-          <span data-tool-label>{{ t("library.batchExitToolbar") }}</span>
-        </Button>
-      </div>
+      <LibraryBatchActions
+        v-else
+        @select-visible="emit('selectAllVisibleInBatch')"
+        @exit="emit('exitBatchMode')"
+      />
     </Teleport>
 
     <div v-if="loading && !visibleMovies.length && !loadError" role="status" class="py-16 text-center text-sm text-muted-foreground">
