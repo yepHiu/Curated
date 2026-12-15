@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, inject, ref, type Ref } from "vue"
 import { Settings2 } from "lucide-vue-next"
 import { useI18n } from "vue-i18n"
 import Button from "@/components/jav-library/PlayerButton.vue"
@@ -33,6 +33,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const open = ref(false)
+const portalTo = inject<Ref<HTMLElement | null | undefined> | undefined>("playerTooltipPortal", undefined)
 
 const playbackRates = [0.75, 1, 1.25, 1.5, 2]
 
@@ -77,6 +78,7 @@ function selectPlaybackMode(value: PlaybackModeOption) {
     </DropdownMenuTrigger>
 
     <DropdownMenuContent
+      :portal-to="portalTo ?? undefined"
       align="end"
       class="w-64 rounded-2xl dark border-white/18 text-white"
       @click.stop

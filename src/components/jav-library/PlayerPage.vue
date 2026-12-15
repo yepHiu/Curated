@@ -5,7 +5,8 @@ import { useElementSize } from "@vueuse/core"
 import PlaybackInfoPanel from "@/components/jav-library/PlaybackInfoPanel.vue"
 import { nativePlaybackInfoMessages } from "@/lib/native-playback-info"
 import { webPlaybackInfoGroups, playbackInfoText } from "@/lib/web-playback-info"
-import MoviePartSelect from "@/components/jav-library/MoviePartSelect.vue"
+import PlayerGlassHeader from "./PlayerGlassHeader.vue"
+import PlayerControlPanel from "./PlayerControlPanel.vue"
 import { useRoute, useRouter } from "vue-router"
 import {
   Camera,
@@ -89,7 +90,6 @@ import {
   shouldResetVideoElementBeforeModeAttach,
 } from "@/lib/player-media-source"
 import type { PlaybackDescriptorDTO } from "@/api/types"
-import { cn } from "@/lib/utils"
 import {
   getPlayerAudioPrefs,
   savePlayerAudioPrefs,
@@ -259,6 +259,14 @@ const playbackSeekForwardStep = computed(() =>
 )
 
 const videoRef = ref<HTMLVideoElement | null>(null)
+const videoAspectRatio = ref<number>()
+
+/** 视频元数据可用或流切换分辨率时，按真实画幅收拢页面内的圆角外框。 */
+function syncVideoAspectRatio() {
+  const video = videoRef.value
+  videoAspectRatio.value = video?.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : undefined
+}
+
 const surfaceRef = ref<HTMLElement | null>(null)
 provide("playerTooltipPortal", surfaceRef)
 const progressSliderRootRef = ref<HTMLElement | null>(null)
@@ -279,7 +287,8 @@ const detailedStatsVisible = ref(false)
 const statsExportBusy = ref(false)
 const statsExportFeedback = ref("")
 const playbackFooterRef = ref<HTMLElement>()
-const { height: playbackFooterHeight } = useElementSize(playbackFooterRef)
+const { height: playbackFooterHeight } = useElementSize(playbackFooterRef, { width: 0, height: 0 }, { box: "border-box" })
+const feedbackBottom = computed(() => `${playbackFooterHeight.value + 12}px`)
 const statsLabels = computed(() => nativePlaybackInfoMessages[locale.value === "ja" ? "ja" : locale.value === "en" ? "en" : "zh-CN"])
 
 const playbackStats = ref<PlaybackStatsState>({
@@ -771,7 +780,7 @@ const CHROME_LAYER_TRANSITION =
 const chromeLayerVisibleClass = computed(() =>
   chromeVisible.value
     ? "pointer-events-auto opacity-100"
-    : "pointer-events-none opacity-0",
+    : "pointer-events-none opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100",
 )
 
 const surfaceCursorClass = computed(() =>
@@ -933,6 +942,7 @@ watch(
     frameStepper.reset()
     closePlayerContextMenu()
     if (!src) {
+      videoAspectRatio.value = undefined
       detailedStatsVisible.value = false
       resetPlaybackStats()
     }
@@ -1542,6 +1552,7 @@ function onTimeUpdate() {
 
 /** 媒体就绪后按当前文件进度和显式目标定位。 */
 function onLoadedMetadata() {
+  syncVideoAspectRatio()
   const v = videoRef.value
   if (!v) return
   applyPlaybackRateToVideo()
@@ -3087,32 +3098,32 @@ const videoPreloadMode = computed(() =>
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col">
+  <div class="flex h-full min-h-0 items-center justify-center px-3 pt-2 pb-3 [container-type:size] sm:px-(--app-page-gutter) sm:pb-[var(--app-page-py)] lg:pb-[var(--app-page-py-lg)]">
     <div
       ref="surfaceRef"
-      class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-gradient-to-br from-black via-zinc-950 to-black"
-      :class="surfaceCursorClass"
+      data-web-player-surface
+      class="dark relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-black"
+      :style="{ '--video-aspect': videoAspectRatio }"
+      :class="[surfaceCursorClass, {
+        'rounded-3xl shadow-card ring-1 ring-border sm:rounded-[2rem]': !isSurfaceFullscreen,
+        'player-embedded': !isSurfaceFullscreen && videoAspectRatio,
+      }]"
       @contextmenu="onPlayerContextMenu"
     >
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <div
-        class="absolute inset-x-0 top-0 z-20 flex flex-wrap items-center gap-2 bg-gradient-to-b from-black/85 via-black/40 to-transparent p-4 sm:flex-nowrap sm:gap-3 sm:p-5"
-        :class="[CHROME_LAYER_TRANSITION, chromeLayerVisibleClass]"
-      >
-        <div class="min-w-0 w-full text-left sm:w-auto sm:flex-1">
-          <p class="flex min-w-0 items-baseline text-lg font-semibold leading-tight text-white sm:text-xl">
-            <span
-              v-if="movie.code"
-              data-player-heading-code
-              class="mr-2 max-w-[35%] shrink-0 truncate font-medium text-white/70"
-            >
-              {{ movie.code }}
-            </span>
-            <span data-player-heading-title class="min-w-0 truncate" :title="movie.title">{{ movie.title }}</span>
-          </p>
-        </div>
-        <MoviePartSelect v-if="(movie.files?.length ?? 0) > 1" :files="movie.files!" :model-value="selectedFileId" :portal-to="surfaceRef ?? undefined" :disabled="isResolvingPlayback" @update:model-value="openMoviePart" />
-      </div>
+      <PlayerGlassHeader
+        class="z-[17]"
+        :title="movie.title"
+        :code="movie.code"
+        :files="movie.files"
+        :file-id="selectedFileId"
+        :file-name="playbackDescriptor?.fileName || fileBasename"
+        :portal-to="surfaceRef ?? undefined"
+        :visible="chromeVisible"
+        :diagnostics="detailedStatsVisible"
+        :disabled="isResolvingPlayback"
+        @select="openMoviePart"
+      />
 
       <Transition
         enter-active-class="transition duration-150 ease-out"
@@ -3127,14 +3138,8 @@ const videoPreloadMode = computed(() =>
           class="pointer-events-none absolute right-4 top-4 z-[19] sm:right-5 sm:top-5"
         >
           <div
-            :class="
-              cn(
-                'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium shadow-[0_10px_24px_rgba(0,0,0,0.18)] ring-1 backdrop-blur-md',
-                immersiveFeedback.kind === 'curated'
-                  ? 'bg-primary/12 text-primary ring-primary/20'
-                  : 'bg-black/40 text-white/88 ring-white/10',
-              )
-            "
+            class="player-glass glass-media inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-sm font-medium"
+            :class="immersiveFeedback.kind === 'curated' ? 'text-primary' : 'text-white'"
           >
             <Rewind
               v-if="immersiveFeedback.kind === 'seek' && immersiveFeedback.direction === 'backward'"
@@ -3177,7 +3182,7 @@ const videoPreloadMode = computed(() =>
         v-if="detailedStatsVisible"
         data-web-playback-info
         class="z-[18]"
-        :style="{ bottom: `${playbackFooterHeight + 12}px` }"
+        :style="{ bottom: feedbackBottom }"
         :labels="statsLabels"
         :groups="playbackStatsGroups"
         :busy="statsExportBusy"
@@ -3200,6 +3205,7 @@ const videoPreloadMode = computed(() =>
           @open="openPlaylistPanel"
         />
         <CaptureReceipt v-if="receiptJob && clipCapturePhase !== 'recording' && clipCapturePhase !== 'processing'"
+          :style="{ '--player-clearance': feedbackBottom }"
           :job="receiptJob" :pending="captureQueue.pendingCount.value"
           :saved-count="captureQueue.savedCount.value"
           @download="captureQueue.downloadOriginal(receiptJob)" @compress="captureQueue.compressAndRetry(receiptJob)"
@@ -3224,7 +3230,8 @@ const videoPreloadMode = computed(() =>
         >
           <div
             v-if="clipCapturePhase !== 'idle' && clipCapturePhase !== 'armed'"
-            class="absolute bottom-32 left-1/2 z-[19] w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 rounded-2xl border border-border glass-panel px-4 py-3 text-foreground"
+            :style="{ bottom: `max(8rem, ${feedbackBottom})` }"
+            class="absolute left-1/2 z-[19] w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 rounded-2xl border border-border glass-panel px-4 py-3 text-foreground"
             @click.stop
             @pointerdown.stop
           >
@@ -3263,6 +3270,7 @@ const videoPreloadMode = computed(() =>
           @timeupdate="onTimeUpdate"
           @progress="onVideoProgress"
           @loadedmetadata="onLoadedMetadata"
+          @resize="syncVideoAspectRatio"
           @loadeddata="onVideoLoadedData"
           @canplay="onCanPlayForAutoplay"
           @play="onPlay"
@@ -3291,7 +3299,8 @@ const videoPreloadMode = computed(() =>
 
         <div
           v-if="playbackError"
-          class="pointer-events-auto absolute inset-x-6 bottom-24 z-20 rounded-2xl border border-destructive/40 bg-destructive/20 px-4 py-3 text-center text-sm text-destructive-foreground backdrop-blur-sm"
+          class="glass-panel pointer-events-auto absolute inset-x-6 z-20 rounded-2xl border border-destructive/40 px-4 py-3 text-center text-sm text-destructive"
+          :style="{ bottom: feedbackBottom }"
           @click.stop
         >
           {{ playbackError }}
@@ -3309,10 +3318,9 @@ const videoPreloadMode = computed(() =>
             v-if="showCenteredBusyOverlay"
             class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-6"
           >
-            <div class="flex min-w-[12rem] max-w-sm flex-col items-center gap-3 rounded-[1.5rem] border border-white/12 glass-media px-6 py-5 text-center text-white">
-              <Loader2 class="size-8 animate-spin text-white/85" aria-hidden="true" />
+            <div class="player-glass glass-media flex max-w-sm items-center gap-2 rounded-full border border-white/15 px-5 py-3 text-center text-white">
+              <Loader2 class="size-4 shrink-0 animate-spin text-white/85 motion-reduce:animate-none" aria-hidden="true" />
               <span class="text-sm font-medium tracking-[0.01em] text-white/88">{{ playbackBusyLabel }}</span>
-
             </div>
           </div>
         </Transition>
@@ -3320,65 +3328,65 @@ const videoPreloadMode = computed(() =>
 
       <div
         ref="playbackFooterRef"
-        class="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/90 via-black/65 to-transparent p-4 sm:p-5"
+        class="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-[70rem] px-2 pb-2 sm:px-5 sm:pb-5"
         :class="[CHROME_LAYER_TRANSITION, chromeLayerVisibleClass]"
       >
-        <div class="flex w-full flex-col gap-4">
-          <div class="relative top-2.5 flex items-center justify-between gap-3 text-sm text-white/70">
-            <span>{{ formatClock(displayedCurrentTimeSec) }}</span>
-            <span>{{ totalDurationSec > 0 ? formatClock(totalDurationSec) : "\u2014" }}</span>
-          </div>
-
-          <div
-            ref="progressSliderRootRef"
-            class="relative"
-            @mousemove="onProgressHoverMove"
-            @mouseleave="onProgressHoverLeave"
-          >
-            <Slider
-              :model-value="progressSliderValue"
-              :max="Math.max(totalDurationSec, 0.25)"
-              :step="0.1"
-              :disabled="!playbackSrc || totalDurationSec <= 0"
-              :aria-label="t('player.progressAria')"
-              class="relative z-10 w-full [&_[data-slot=slider-thumb]]:invisible"
-              @update:model-value="onProgressSliderInput"
-              @value-commit="onProgressSliderCommit"
-            />
-
+        <PlayerControlPanel
+          :elapsed="formatClock(displayedCurrentTimeSec)"
+          :duration="totalDurationSec > 0 ? formatClock(totalDurationSec) : '—'"
+        >
+          <template #timeline>
             <div
-              v-if="bufferedTrackPercent > playedTrackPercent"
-              class="pointer-events-none absolute inset-x-0 top-1/2 z-[11] h-1.5 -translate-y-1/2 overflow-hidden rounded-full"
-              aria-hidden="true"
+              ref="progressSliderRootRef"
+              class="relative min-w-0 flex-1"
+              @mousemove="onProgressHoverMove"
+              @mouseleave="onProgressHoverLeave"
             >
+              <Slider
+                :model-value="progressSliderValue"
+                :max="Math.max(totalDurationSec, 0.25)"
+                :step="0.1"
+                :disabled="!playbackSrc || totalDurationSec <= 0"
+                :aria-label="t('player.progressAria')"
+                class="relative z-10 w-full"
+                @update:model-value="onProgressSliderInput"
+                @value-commit="onProgressSliderCommit"
+              />
+
               <div
-                class="absolute inset-y-0 rounded-full bg-white/26"
-                :style="bufferedAheadStyle"
-              />
-            </div>
+                v-if="bufferedTrackPercent > playedTrackPercent"
+                class="pointer-events-none absolute inset-x-0 top-1/2 z-[11] h-1.5 -translate-y-1/2 overflow-hidden rounded-full"
+                aria-hidden="true"
+              >
+                <div
+                  class="absolute inset-y-0 rounded-full bg-white/26"
+                  :style="bufferedAheadStyle"
+                />
+              </div>
 
-            <PlayerProgressFrameMarkers
-              v-if="frameMarkers.length > 0 && totalDurationSec > 0"
-              :markers="frameMarkers"
-              :duration-sec="totalDurationSec"
-              @seek="onFrameMarkerSeek"
-            />
+              <PlayerProgressFrameMarkers
+                v-if="frameMarkers.length > 0 && totalDurationSec > 0"
+                :markers="frameMarkers"
+                :duration-sec="totalDurationSec"
+                @seek="onFrameMarkerSeek"
+              />
 
-            <div
-              v-if="progressHoverRatio != null"
-              data-slot="player-progress-hover-indicator"
-              class="pointer-events-none absolute top-1/2 z-[13] h-0 -translate-x-1/2"
-              :style="{ left: `${progressHoverRatio * 100}%` }"
-              aria-hidden="true"
-            >
-              <span
-                class="absolute bottom-[4px] left-1/2 -translate-x-1/2 border-x-[5px] border-t-[6px] border-x-transparent border-t-primary"
-              />
-              <span
-                class="absolute top-[4px] left-1/2 -translate-x-1/2 border-x-[5px] border-b-[6px] border-x-transparent border-b-primary"
-              />
+              <div
+                v-if="progressHoverRatio != null"
+                data-slot="player-progress-hover-indicator"
+                class="pointer-events-none absolute top-1/2 z-[13] h-0 -translate-x-1/2"
+                :style="{ left: `${progressHoverRatio * 100}%` }"
+                aria-hidden="true"
+              >
+                <span
+                  class="absolute bottom-[4px] left-1/2 -translate-x-1/2 border-x-[5px] border-t-[6px] border-x-transparent border-t-primary"
+                />
+                <span
+                  class="absolute top-[4px] left-1/2 -translate-x-1/2 border-x-[5px] border-b-[6px] border-x-transparent border-b-primary"
+                />
+              </div>
             </div>
-          </div>
+          </template>
 
           <p
             v-if="curatedCaptureError"
@@ -3388,6 +3396,7 @@ const videoPreloadMode = computed(() =>
           </p>
 
           <PlayerTransportControls
+            in-glass-panel
             :disabled="!playbackSrc"
             :playing="isPlaying"
             :volume-values="volumeSliderDisplay"
@@ -3410,7 +3419,7 @@ const videoPreloadMode = computed(() =>
                 v-if="playlistActive"
                 variant="ghost"
                 size="icon"
-                class="rounded-full bg-white/10 text-white hover:bg-white/20"
+                class="rounded-full"
                 :disabled="!playlistPrevious"
                 data-player-playlist-prev
                 :aria-label="t('player.playlistPrevAria')"
@@ -3424,7 +3433,7 @@ const videoPreloadMode = computed(() =>
                 v-if="playlistActive"
                 variant="ghost"
                 size="icon"
-                class="rounded-full bg-white/10 text-white hover:bg-white/20"
+                class="rounded-full"
                 :disabled="!playlistNext"
                 data-player-playlist-next
                 :aria-label="t('player.playlistNextAria')"
@@ -3513,7 +3522,7 @@ const videoPreloadMode = computed(() =>
               <Maximize2 v-else class="size-4 shrink-0" aria-hidden="true" />
             </Button>
           </PlayerTransportControls>
-        </div>
+        </PlayerControlPanel>
       </div>
     </div>
     <button
@@ -3540,7 +3549,7 @@ const videoPreloadMode = computed(() =>
     />
     </div>
   </div>
-  <Teleport to="body">
+  <Teleport :to="isSurfaceFullscreen && surfaceRef ? surfaceRef : 'body'">
     <div
       v-if="playerContextMenu"
       class="fixed inset-0 z-[110]"
@@ -3568,6 +3577,12 @@ const videoPreloadMode = computed(() =>
 </template>
 
 <style scoped>
+/* 画幅和工作区比例不同时，将多余空间留给页面。窄窗和竖片仍为控件保留空间。 */
+.player-embedded {
+  width: clamp(min(100%, 40rem), 100cqh * var(--video-aspect), 100%);
+  height: clamp(min(100%, 22rem), 100cqw / var(--video-aspect), 100%);
+}
+
 .curated-shutter-ring {
   animation: curated-shutter-inset 0.2s ease-out forwards;
   box-shadow: inset 0 0 0 8px hsl(var(--primary) / 0.42);

@@ -182,6 +182,46 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+describe("PlayerPage glass controls", () => {
+  it("fits the embedded frame to video changes and keeps the same video across fullscreen transitions", async () => {
+    serviceMocks.getMoviePlayback.mockResolvedValueOnce({ movieId: "movie-1", mode: "direct", url: "/movie.mp4", durationSec: 120 })
+    const wrapper = await mountPlayerPage()
+    const original = Object.getOwnPropertyDescriptor(document, "fullscreenElement")
+    try {
+      await flushPromises()
+      const surface = wrapper.get("[data-web-player-surface]")
+      const video = wrapper.get("video")
+      expect(surface.get("[data-player-heading-title]").text()).toBe("Movie title")
+      expect(surface.get("[data-player-controls]").classes()).toContain("glass-media")
+      expect(surface.get("[data-player-controls]").find(".glass-media").exists()).toBe(false)
+      Object.defineProperties(video.element, {
+        videoWidth: { value: 1920, configurable: true },
+        videoHeight: { value: 1080, configurable: true },
+      })
+      await video.trigger("resize")
+      expect(surface.attributes("style")).toContain(`--video-aspect: ${16 / 9}`)
+      expect(surface.classes()).toContain("player-embedded")
+      Object.defineProperty(document, "fullscreenElement", { configurable: true, value: surface.element })
+      document.dispatchEvent(new Event("fullscreenchange"))
+      await nextTick()
+      expect(surface.classes()).not.toContain("player-embedded")
+      expect(surface.classes()).not.toContain("rounded-3xl")
+      Object.defineProperty(video.element, "videoWidth", { value: 1440 })
+      await video.trigger("resize")
+      Object.defineProperty(document, "fullscreenElement", { configurable: true, value: null })
+      document.dispatchEvent(new Event("fullscreenchange"))
+      await nextTick()
+      expect(surface.classes()).toContain("player-embedded")
+      expect(surface.attributes("style")).toContain(`--video-aspect: ${4 / 3}`)
+      expect(wrapper.get("video").element).toBe(video.element)
+    } finally {
+      if (original) Object.defineProperty(document, "fullscreenElement", original)
+      else Reflect.deleteProperty(document, "fullscreenElement")
+      wrapper.unmount()
+    }
+  })
+})
+
 describe("PlayerPage loading states", () => {
   it("opens the shared info panel, copies Web diagnostics and closes with Escape", async () => {
     serviceMocks.getMoviePlayback.mockResolvedValueOnce({ movieId: "movie-1", mode: "direct", url: "/movie.mp4", durationSec: 120, canDirectPlay: true })
