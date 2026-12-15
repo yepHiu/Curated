@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, defineAsyncComponent, onBeforeUnmount, provide, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { onKeyStroke, useFullscreen, useMediaQuery, watchDebounced } from "@vueuse/core"
-import { MessagesSquare, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-vue-next"
+import { onKeyStroke, useFullscreen, useMediaQuery } from "@vueuse/core"
+import { MessagesSquare, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-vue-next"
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
 import LibrarySpotlight from "@/components/jav-library/LibrarySpotlight.vue"
 import AppSidebar from "@/components/jav-library/AppSidebar.vue"
@@ -16,22 +16,10 @@ import { useTagOrganization } from "@/composables/use-tag-organization"
 import { startTaskCenterTracking, stopTaskCenterTracking } from "@/composables/use-task-center"
 import ScanProgressDock from "@/components/jav-library/ScanProgressDock.vue"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Badge } from "@/components/ui/badge"
 import { resolveNavigationBackLink } from "@/lib/navigation-intent"
-import { patchBookLibraryQuery } from "@/lib/book-library-query"
-import {
-  ACTORS_SEARCH_QUERY_KEY,
-  getActorsSearchQuery,
-  mergeActorsQuery,
-} from "@/lib/actors-route-query"
-import {
-  getCuratedFrameSearchQuery,
-  getLibrarySearchQuery,
-  getSelectedMovieQuery,
-  isLibraryBrowseRoute,
-  mergeCuratedFramesQuery,
-  resolveLibraryMode,
-} from "@/lib/library-query"
+import { getPageSearch } from "@/lib/page-search"
+import { getSelectedMovieQuery, isLibraryBrowseRoute, resolveLibraryMode } from "@/lib/library-query"
 import { useLibraryWatchToasts } from "@/composables/use-library-watch-toasts"
 import { useLibraryStorageStatusAlerts } from "@/composables/use-library-storage-status-alerts"
 import NotificationCenter from "@/components/notification-center/NotificationCenter.vue"
@@ -160,7 +148,8 @@ const isBookReaderRoute = computed(
   () => route.name === "comic-reader" || route.name === "photo-viewer",
 )
 const showMovieTools = computed(() => isLibraryRoute.value && resolveLibraryMode(route) !== "trash")
-const showSpotlight = computed(() => isHomeRoute.value || showMovieTools.value)
+const pageSearch = computed(() => getPageSearch(route))
+const showSpotlight = computed(() => isHomeRoute.value || showMovieTools.value || !!pageSearch.value)
 const isBookLibraryRoute = computed(() => isComicsRoute.value || isPhotosRoute.value)
 const isPrimaryBrowseRoute = computed(
   () =>
@@ -176,7 +165,6 @@ const hasDetailBackIntentOnPrimaryRoute = computed(
     route.query.back === "detail" &&
     Boolean(currentMovieId.value),
 )
-const isCuratedFramesRoute = computed(() => route.name === "curated-frames")
 const useFlushWorkspaceFrame = computed(/* 壳层搜索与页面展示沿用当前浏览类别。 */ () =>
   [
     "home",
@@ -225,119 +213,6 @@ onKeyStroke("Escape", (e) => {
   }
 })
 
-const bookSearch = ref("")
-watch([() => route.name, () => route.query.q], () => {
-  bookSearch.value = isBookLibraryRoute.value ? getLibrarySearchQuery(route.query) : ""
-}, { immediate: true })
-
-function updateBookSearch(value: string) {
-  if (!isBookLibraryRoute.value || value.trim() === getLibrarySearchQuery(route.query).trim()) return
-  void router.replace({
-    name: route.name ?? "comics",
-    query: patchBookLibraryQuery(route.query, { q: value.trim() }),
-  })
-}
-watchDebounced(bookSearch, updateBookSearch, { debounce: 280 })
-
-/** 萃取帧库专用顶栏搜索（`cfq`） */
-const searchDraftFrames = ref("")
-
-watch(
-  [() => route.name, () => route.query.cfq],
-  () => {
-    if (!isCuratedFramesRoute.value) {
-      return
-    }
-    const part = getCuratedFrameSearchQuery(route.query)
-    if (part !== searchDraftFrames.value) {
-      searchDraftFrames.value = part
-    }
-  },
-  { immediate: true },
-)
-
-watchDebounced(
-  searchDraftFrames,
-  (value) => {
-    if (!isCuratedFramesRoute.value) {
-      return
-    }
-    const normalized = value.trim()
-    const current = getCuratedFrameSearchQuery(route.query).trim()
-    if (normalized === current) {
-      return
-    }
-    void router.replace({
-      name: "curated-frames",
-      query: mergeCuratedFramesQuery(route.query, {
-        cfq: normalized || undefined,
-      }),
-    })
-  },
-  { debounce: 280 },
-)
-
-function clearCuratedFramesSearch() {
-  searchDraftFrames.value = ""
-  if (!isCuratedFramesRoute.value) {
-    return
-  }
-  void router.replace({
-    name: "curated-frames",
-    query: mergeCuratedFramesQuery(route.query, { cfq: undefined }),
-  })
-}
-
-/** 演员库顶栏搜索（`actorsQ`） */
-const searchDraftActors = ref("")
-
-watch(
-  [() => route.name, () => route.query[ACTORS_SEARCH_QUERY_KEY]],
-  () => {
-    if (!isActorsRoute.value) {
-      return
-    }
-    const part = getActorsSearchQuery(route.query)
-    if (part !== searchDraftActors.value) {
-      searchDraftActors.value = part
-    }
-  },
-  { immediate: true },
-)
-
-watchDebounced(
-  searchDraftActors,
-  (value) => {
-    if (!isActorsRoute.value) {
-      return
-    }
-    const normalized = value.trim()
-    const current = getActorsSearchQuery(route.query).trim()
-    if (normalized === current) {
-      return
-    }
-    void router.replace({
-      name: "actors",
-      query: mergeActorsQuery(route.query, {
-        [ACTORS_SEARCH_QUERY_KEY]: normalized || undefined,
-      }),
-    })
-  },
-  { debounce: 280 },
-)
-
-function clearActorsSearch() {
-  searchDraftActors.value = ""
-  if (!isActorsRoute.value) {
-    return
-  }
-  void router.replace({
-    name: "actors",
-    query: mergeActorsQuery(route.query, {
-      [ACTORS_SEARCH_QUERY_KEY]: undefined,
-    }),
-  })
-}
 const subtitleJobs = useSubtitleJobs()
 onMounted(startTaskCenterTracking)
 onBeforeUnmount(stopTaskCenterTracking)
@@ -405,7 +280,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               >
                 <Menu class="size-5" />
               </Button>
-              <LibrarySpotlight v-if="showSpotlight" />
+              <LibrarySpotlight v-if="showSpotlight" :page="pageSearch" />
               <Button v-if="showHeaderBack" as-child variant="secondary" class="rounded-full">
                 <RouterLink :to="headerBackTarget" :title="headerBackLabel" :aria-label="headerBackLabel" data-header-back>
                   <LayoutDashboard data-icon="inline-start" />
@@ -419,78 +294,17 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               data-shell-movie-tools
               class="flex min-w-0 flex-1 items-center justify-end"
             />
-            <div v-else class="flex flex-1 justify-center px-0 lg:px-3">
-              <div
-                v-if="isBookLibraryRoute"
-                class="relative w-full max-w-xl"
-              >
-                <Search class="pointer-events-none absolute top-1/2 left-3 z-[1] -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  v-model="bookSearch"
-                  class="glass-control h-11 rounded-full border-border bg-(--glass-control) pl-10 hover:border-primary/60 focus-visible:bg-card lg:h-10"
-                  :class="bookSearch.trim() ? 'pr-12' : ''"
-                  :placeholder="isComicsRoute ? t('comics.searchPlaceholder') : t('photos.searchPlaceholder')"
-                  autocomplete="off"
-                />
-                <Button
-                  v-if="bookSearch.trim()"
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  class="absolute top-1/2 right-0 z-[1] size-11 -translate-y-1/2 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground lg:right-1.5 lg:size-8"
-                  :aria-label="t('shell.clearSearch')"
-                  @click="bookSearch = ''; updateBookSearch('')"
+            <div v-else class="flex min-w-0 flex-1 justify-end has-[button]:min-w-11">
+              <Badge v-if="pageSearch?.keyword && !isBookLibraryRoute" as-child variant="secondary">
+                <button
+                  type="button" data-page-search-chip class="min-h-11 max-w-[min(100%,10rem)] lg:min-h-8"
+                  :title="pageSearch.keyword" :aria-label="t('library.savedViewClearChipAria', { label: pageSearch.keyword })"
+                  @click="router.replace({ query: pageSearch.patch('') })"
                 >
-                  <X class="size-4" />
-                </Button>
-              </div>
-              <div
-                v-else-if="isCuratedFramesRoute"
-                class="relative w-full max-w-xl"
-              >
-                <Search class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  v-model="searchDraftFrames"
-                  class="glass-control h-11 rounded-full border-border bg-(--glass-control) pl-10 hover:border-primary/60 focus-visible:bg-card lg:h-10"
-                  :class="searchDraftFrames.trim() ? 'pr-12' : ''"
-                  :placeholder="t('shell.searchCuratedPlaceholder')"
-                />
-                <Button
-                  v-if="searchDraftFrames.trim()"
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  class="absolute top-1/2 right-0 size-11 -translate-y-1/2 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground lg:right-1.5 lg:size-8"
-                  :aria-label="t('shell.clearCuratedSearch')"
-                  @click="clearCuratedFramesSearch"
-                >
-                  <X class="size-4" />
-                </Button>
-              </div>
-              <div
-                v-else-if="isActorsRoute"
-                class="relative w-full max-w-xl"
-              >
-                <Search class="pointer-events-none absolute top-1/2 left-3 z-[1] -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  v-model="searchDraftActors"
-                  class="glass-control h-11 rounded-full border-border bg-(--glass-control) pl-10 hover:border-primary/60 focus-visible:bg-card lg:h-10"
-                  :class="searchDraftActors.trim() ? 'pr-12' : ''"
-                  :placeholder="t('actors.searchPlaceholder')"
-                  autocomplete="off"
-                />
-                <Button
-                  v-if="searchDraftActors.trim()"
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  class="absolute top-1/2 right-0 z-[1] size-11 -translate-y-1/2 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground lg:right-1.5 lg:size-8"
-                  :aria-label="t('shell.clearSearch')"
-                  @click="clearActorsSearch"
-                >
-                  <X class="size-4" />
-                </Button>
-              </div>
+                  <span class="min-w-0 truncate">{{ pageSearch.keyword }}</span>
+                  <X aria-hidden="true" />
+                </button>
+              </Badge>
             </div>
 
             <div
@@ -623,7 +437,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 @media (width < 80rem) {
-  [data-shell-header]:has([data-shell-movie-tools]) [data-header-back] {
+  [data-shell-header]:has([data-library-search-trigger]) [data-header-back] {
     width: 44px;
     padding-inline: 0;
     [data-tool-label] { display: none; }
@@ -669,7 +483,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     padding-inline: 0;
     [data-tool-label] { display: none; }
   }
-  [data-shell-header]:has([data-shell-movie-tools]) [data-header-back] { height: 44px; }
+  [data-shell-header]:has([data-library-search-trigger]) [data-header-back] { height: 44px; }
 }
 
 /* Account for the back link, translations, optional Agent and the sidebar width. */

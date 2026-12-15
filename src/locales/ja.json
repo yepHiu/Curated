@@ -327,6 +327,8 @@
     "searchSuggestPanel": "検索候補",
     "searchSuggestActors": "出演者",
     "searchSuggestTags": "タグ",
+    "searchPage": "{page}を検索",
+    "searchFailed": "検索候補を読み込めませんでした",
     "searchLibrary": "ライブラリを検索",
     "searchSeries": "品番シリーズ",
     "searchMovies": "作品",

@@ -327,6 +327,8 @@
     "searchSuggestPanel": "搜索联想",
     "searchSuggestActors": "演员",
     "searchSuggestTags": "标签",
+    "searchPage": "搜索{page}",
+    "searchFailed": "搜索建议加载失败",
     "searchLibrary": "搜索影片库",
     "searchSeries": "番号系列",
     "searchMovies": "影片",

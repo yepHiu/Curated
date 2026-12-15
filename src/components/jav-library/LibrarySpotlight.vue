@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
+import { computed, ref, shallowRef, watch } from "vue"
 import { onKeyStroke } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
-import { ArrowRight, CornerDownLeft, Film, Layers, Search, Tag, UserRound, X } from "lucide-vue-next"
+import { ArrowRight, BookOpen, Bookmark, CornerDownLeft, Film, Image, Images, Layers, Search, Tag, UserRound, X } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -14,8 +14,13 @@ import { getLibrarySearchQuery, resolveLibraryMode } from "@/lib/library-query"
 import { isFC2MovieCode, moviesInBrowseCategory } from "@/lib/movie-category"
 import { seriesFromSearch } from "@/lib/movie-search"
 import { buildDetailRouteFromBrowse } from "@/lib/navigation-intent"
+import type { PageSearch } from "@/lib/page-search"
+import type { PageMatch } from "@/lib/page-search-suggestions"
 
+const props = defineProps<{ page?: PageSearch }>()
 const { t } = useI18n()
+const label = computed(() => props.page ? t("shell.searchPage", { page: t(props.page.heading) }) : t("shell.searchLibrary"))
+const placeholder = computed(() => t(props.page?.placeholder ?? "shell.searchLibraryPlaceholder"))
 const route = useRoute()
 const router = useRouter()
 const library = useLibraryService()
@@ -32,17 +37,64 @@ const index = computed(() => {
   const category = moviesInBrowseCategory(movies, mode.value)
   return buildLibrarySearchIndex(mode.value === "favorites" ? category.filter(m => m.isFavorite) : category)
 })
-const results = computed(() => open.value && needle.value ? searchLibraryIndex(index.value, needle.value) : [])
-const icons = { series: Layers, movie: Film, actor: UserRound, tag: Tag }
+const pageMatches = shallowRef<PageMatch[]>([])
+const pending = ref(false)
+const failed = ref(false)
+const retry = ref(0)
+const loading = computed(() => props.page ? pending.value : !library.moviesLoaded.value)
+const error = computed(() => props.page ? (failed.value ? t("shell.searchFailed") : "") : library.loadError.value)
+const movieMatches = computed(() => open.value && needle.value && !props.page
+  ? searchLibraryIndex(index.value, needle.value) : [])
+const icons = {
+  series: Layers, movie: Film, actor: UserRound, tag: Tag,
+  actors: UserRound, comics: BookOpen, photos: Images, "curated-frames": Image, wishlist: Bookmark,
+}
 const headings = {
   series: "shell.searchSeries", movie: "shell.searchMovies", actor: "shell.searchSuggestActors", tag: "shell.searchSuggestTags",
 }
+
+const results = computed(() => {
+  const page = props.page
+  if (page) return pageMatches.value.map(item => ({ ...item, heading: page.heading, fc2: false }))
+  return movieMatches.value.map(item => ({
+    kind: item.kind, heading: headings[item.kind], label: item.label,
+    title: item.kind === "movie" ? item.title : undefined,
+    count: item.kind !== "movie" ? item.count : undefined,
+    fc2: home.value && item.category === "fc2" && (item.kind === "actor" || item.kind === "tag"),
+  }))
+})
+
+// Invalidate both the debounce timer and in-flight results on edit, dismissal or navigation.
+watch([open, needle, () => props.page, retry], ([visible, q, page], _, onCleanup) => {
+  pageMatches.value = []
+  failed.value = false
+  pending.value = Boolean(visible && q && page)
+  if (!visible || !q || !page) return
+  let cancelled = false
+  const { query, fullPath } = route
+  const timer = setTimeout(async () => {
+    try {
+      const { searchPage } = await import("@/lib/page-search-suggestions")
+      if (cancelled) return
+      const matches = await searchPage(page.scope, q, query, fullPath)
+      if (!cancelled) pageMatches.value = matches
+    } catch {
+      if (!cancelled) failed.value = true
+    } finally {
+      if (!cancelled) pending.value = false
+    }
+  }, 200)
+  onCleanup(() => {
+    cancelled = true
+    clearTimeout(timer)
+  })
+})
 
 watch(() => route.fullPath, () => { open.value = false })
 watch(open, visible => {
   if (visible) {
     const q = getLibrarySearchQuery(route.query)
-    draft.value = seriesFromSearch(q) || q
+    draft.value = props.page?.keyword ?? (seriesFromSearch(q) || q)
   }
 })
 watch(results, () => {
@@ -58,8 +110,15 @@ onKeyStroke(["k", "K"], event => {
 })
 
 function choose(position: number) {
-  const item = results.value[position]
   if (!needle.value) return
+  if (props.page) {
+    const match = pageMatches.value[position]
+    open.value = false
+    if (match && "to" in match) void router.push(match.to)
+    else void router.replace({ query: props.page.patch(match?.filter ?? needle.value) })
+    return
+  }
+  const item = movieMatches.value[position]
   const name = home.value ? item?.category ?? (isFC2MovieCode(needle.value) ? "fc2" : "library") : mode.value
   open.value = false
   if (item?.kind === "movie") {
@@ -98,8 +157,8 @@ function handleKey(event: KeyboardEvent) {
         type="button" variant="ghost" size="icon" data-library-search-trigger
         class="size-11 rounded-full hover:text-foreground lg:size-9"
         :class="open ? 'glass-control text-foreground' : 'text-muted-foreground'"
-        :aria-label="t('shell.searchLibrary')" aria-keyshortcuts="Control+K Meta+K"
-        :title="`${t('shell.searchLibrary')} (⌘ K / Ctrl K)`"
+        :aria-label="label" aria-keyshortcuts="Control+K Meta+K"
+        :title="`${label} (⌘ K / Ctrl K)`"
       >
         <Search class="size-5" aria-hidden="true" />
       </Button>
@@ -109,7 +168,7 @@ function handleKey(event: KeyboardEvent) {
       :show-close-button="false" :aria-describedby="undefined" data-library-spotlight
       @click.self="open = false"
     >
-      <DialogTitle class="sr-only">{{ t('shell.searchLibrary') }}</DialogTitle>
+      <DialogTitle class="sr-only">{{ label }}</DialogTitle>
       <div
         data-spotlight-bar
         class="glass-panel flex shrink-0 items-center gap-3 rounded-full border border-input py-1.5 pr-2 pl-5 sm:py-3 sm:pr-3 sm:pl-6"
@@ -118,7 +177,7 @@ function handleKey(event: KeyboardEvent) {
         <Input
           v-model="draft" autocomplete="off" role="combobox" aria-autocomplete="list"
           class="min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 sm:text-xl md:text-xl"
-          :placeholder="t('shell.searchLibraryPlaceholder')" :aria-label="t('shell.searchLibraryPlaceholder')"
+          :placeholder="placeholder" :aria-label="placeholder"
           aria-controls="library-search-suggest-list" :aria-expanded="!!needle"
           :aria-activedescendant="needle ? `library-match-${active}` : undefined"
           @focus="($event.target as HTMLInputElement).select()" @keydown="handleKey"
@@ -130,19 +189,19 @@ function handleKey(event: KeyboardEvent) {
         </DialogClose>
       </div>
       <div
-        v-show="needle || library.loadError.value || !library.moviesLoaded.value"
+        v-show="needle || error || loading"
         ref="list" data-spotlight-results
         class="glass-panel min-h-0 overflow-y-auto overscroll-contain rounded-3xl border p-2 sm:rounded-[1.75rem]"
       >
-        <div v-if="library.loadError.value" role="alert" class="flex items-center justify-between gap-2 p-3 text-sm">
-          {{ library.loadError.value }}
-          <Button variant="outline" @click="library.reloadMoviesFromApi()">{{ t('common.reload') }}</Button>
+        <div v-if="error" role="alert" class="flex items-center justify-between gap-2 p-3 text-sm">
+          {{ error }}
+          <Button variant="outline" @click="page ? retry++ : library.reloadMoviesFromApi()">{{ t('common.reload') }}</Button>
         </div>
-        <p v-else-if="!library.moviesLoaded.value" role="status" class="p-3 text-sm text-muted-foreground">{{ t('common.loading') }}</p>
+        <p v-else-if="loading" role="status" class="p-3 text-sm text-muted-foreground">{{ t('common.loading') }}</p>
         <div v-show="needle" id="library-search-suggest-list" role="listbox" :aria-label="t('shell.searchSuggestPanel')">
           <template v-for="(item, i) in results" :key="i">
             <div v-if="results[i - 1]?.kind !== item.kind" role="presentation" class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-              {{ t(headings[item.kind]) }}
+              {{ t(item.heading) }}
             </div>
             <button
               :id="`library-match-${i}`" type="button" role="option" tabindex="-1" :aria-selected="i === active" :data-search-kind="item.kind"
@@ -151,15 +210,15 @@ function handleKey(event: KeyboardEvent) {
             >
               <component :is="icons[item.kind]" class="size-4 shrink-0" :class="i === active ? 'text-primary' : 'text-muted-foreground'" aria-hidden="true" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium">{{ item.label || (item.kind === 'movie' ? item.title : '') }}</span>
-                <span v-if="item.kind === 'movie' && item.label" class="block truncate text-xs text-muted-foreground">{{ item.title }}</span>
+                <span class="block truncate font-medium">{{ item.label || item.title }}</span>
+                <span v-if="item.title && item.label" class="block truncate text-xs text-muted-foreground">{{ item.title }}</span>
               </span>
-              <span v-if="home && item.category === 'fc2' && item.kind !== 'movie' && item.kind !== 'series'" class="text-xs text-muted-foreground">FC2</span>
-              <span v-if="item.kind !== 'movie'" class="text-xs text-muted-foreground">{{ t('shell.searchCount', { count: item.count }) }}</span>
+              <span v-if="item.fc2" class="text-xs text-muted-foreground">FC2</span>
+              <span v-if="item.count != null" class="text-xs text-muted-foreground">{{ t('shell.searchCount', { count: item.count }) }}</span>
               <CornerDownLeft class="size-4 shrink-0 text-primary" :class="{ invisible: i !== active }" aria-hidden="true" />
             </button>
           </template>
-          <p v-if="!results.length && library.moviesLoaded.value && !library.loadError.value" role="status" class="p-3 text-sm text-muted-foreground">
+          <p v-if="!results.length && !loading && !error" role="status" class="p-3 text-sm text-muted-foreground">
             {{ t('shell.searchSuggestEmpty') }}
           </p>
           <button

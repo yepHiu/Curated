@@ -327,6 +327,8 @@
     "searchSuggestPanel": "Search suggestions",
     "searchSuggestActors": "Actors",
     "searchSuggestTags": "Tags",
+    "searchPage": "Search {page}",
+    "searchFailed": "Could not load search suggestions",
     "searchLibrary": "Search movie library",
     "searchSeries": "Code series",
     "searchMovies": "Movies",

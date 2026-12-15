@@ -70,7 +70,7 @@ test("library cards scroll under a single desktop header and its gradient", asyn
 
 for (const [path, content, control] of [
   ["/detail/mkb-100", "[data-detail-media-column]", "a"],
-  ["/actors", "[data-actor-grid]", "input"],
+  ["/actors", "[data-actor-grid]", "[data-library-search-trigger]"],
   ["/actors/Mina%20Kaze", "[data-actor-detail-page] [data-slot=card]", "a"],
 ] as const) {
   test(`${path} scrolls under the desktop header and clears it on narrow screens`, async ({ page }) => {
@@ -87,7 +87,8 @@ for (const [path, content, control] of [
     expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(height)
     expect((await region.boundingBox())!.y).toBe(0)
     await expect(header).toHaveCSS("background-image", /linear-gradient/)
-    await expect(action).toHaveCSS("backdrop-filter", /blur/)
+    if (path === "/actors") await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+    else await expect(action).toHaveCSS("backdrop-filter", /blur/)
     await region.evaluate(el => { el.scrollTop = 160 })
     await expect.poll(() => first.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(height)
     expect(await action.boundingBox()).toEqual(initial)
