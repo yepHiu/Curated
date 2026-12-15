@@ -106,6 +106,7 @@ function handleKey(event: KeyboardEvent) {
     <DialogContent
       class="top-[min(16dvh,8rem)] flex max-h-[78dvh] min-w-0 origin-top translate-y-0 flex-col gap-3 border-0 bg-transparent p-0 shadow-none backdrop-filter-none transition-none sm:max-w-[44rem]"
       :show-close-button="false" :aria-describedby="undefined" data-library-spotlight
+      @click.self="open = false"
     >
       <DialogTitle class="sr-only">{{ t('shell.searchLibrary') }}</DialogTitle>
       <div

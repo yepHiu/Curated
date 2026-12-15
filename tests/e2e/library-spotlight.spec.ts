@@ -2,6 +2,31 @@ import { expect, test, type Page } from "@playwright/test"
 
 const base = "http://127.0.0.1:4173/#"
 
+test("spotlight closes on the backdrop and in the gap between panels without navigating", async ({ page }) => {
+  await page.goto(`${base}/library`, { waitUntil: "domcontentloaded" })
+  const trigger = page.locator("[data-library-search-trigger]")
+  const dialog = page.locator("[data-library-spotlight]")
+  const input = dialog.getByRole("combobox")
+  await trigger.click()
+  await expect(input).toBeFocused()
+  await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 20, y: 200 } })
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+
+  await trigger.click()
+  await input.click()
+  await input.fill("mkb")
+  const panel = dialog.locator("[data-spotlight-results]")
+  await panel.getByRole("presentation").first().click()
+  await expect(input).toHaveValue("mkb")
+  const bar = (await dialog.locator("[data-spotlight-bar]").boundingBox())!
+  const results = (await panel.boundingBox())!
+  await page.mouse.click(bar.x + bar.width / 2, (bar.y + bar.height + results.y) / 2)
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await expect(page).toHaveURL(`${base}/library`)
+})
+
 test("spotlight previews without navigating, then opens an exact series or a movie", async ({ page }) => {
   await page.goto(`${base}/library`, { waitUntil: "domcontentloaded" })
   const trigger = page.locator("[data-library-search-trigger]")
