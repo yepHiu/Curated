@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onScopeDispose, ref } from "vue"
+import { onScopeDispose, provide, ref, toRef } from "vue"
 import { FastForward, Pause, Play, Rewind, Volume2, VolumeX } from "lucide-vue-next"
 import Button from "@/components/jav-library/PlayerButton.vue"
 import { Slider } from "@/components/ui/slider"
@@ -13,6 +13,8 @@ const props = defineProps<{
   muted: boolean
   /** 原生透明窗口里由页面跟踪音量条移动。组件库只在捕获目标上继续拖，捕获对不上时按下只会跳一次。 */
   followVolumePointer?: boolean
+  /** 进度条与操作同在一块玻璃面板时，按钮使用透明底，提示避让进度条。 */
+  inGlassPanel?: boolean
   labels: { play: string; pause: string; seekBack: string; seekForward: string; volume: string; mute: string; unmute: string }
 }>()
 const emit = defineEmits<{
@@ -22,6 +24,7 @@ const emit = defineEmits<{
   mute: []
   volume: [values: number[] | undefined]
 }>()
+provide("playerTransportInGlassPanel", toRef(props, "inGlassPanel"))
 const volumeGroup = ref<HTMLElement>()
 const volumeDrag = createSliderPointerDrag()
 
@@ -136,20 +139,20 @@ onScopeDispose(releaseVolumePointerDrag)
     <div class="flex min-w-0 items-center justify-between gap-2">
       <div class="flex shrink-0 items-center gap-2">
         <span class="player-queue-control contents"><slot name="previous" /></span>
-        <Button variant="secondary" size="icon" data-player-seek class="shrink-0 rounded-full glass-media text-white hover:bg-black/70" :disabled="disabled" :aria-label="labels.seekBack" @click="emit('seekBack')">
+        <Button :variant="inGlassPanel ? 'ghost' : 'secondary'" size="icon" data-player-seek class="shrink-0 rounded-full text-white" :class="!inGlassPanel && 'glass-media hover:bg-black/70'" :disabled="disabled" :aria-label="labels.seekBack" @click="emit('seekBack')">
           <Rewind />
         </Button>
         <Button size="icon-lg" class="rounded-full" :disabled="disabled" :aria-label="playing ? labels.pause : labels.play" @click="emit('toggle')">
           <Pause v-if="playing" />
           <Play v-else />
         </Button>
-        <Button variant="secondary" size="icon" data-player-seek class="shrink-0 rounded-full glass-media text-white hover:bg-black/70" :disabled="disabled" :aria-label="labels.seekForward" @click="emit('seekForward')">
+        <Button :variant="inGlassPanel ? 'ghost' : 'secondary'" size="icon" data-player-seek class="shrink-0 rounded-full text-white" :class="!inGlassPanel && 'glass-media hover:bg-black/70'" :disabled="disabled" :aria-label="labels.seekForward" @click="emit('seekForward')">
           <FastForward />
         </Button>
         <span class="player-queue-control contents"><slot name="next" /></span>
       </div>
-      <div class="player-actions flex min-w-0 items-center justify-end gap-2">
-        <div ref="volumeGroup" class="player-volume flex h-9 w-48 shrink-0 items-center gap-2 rounded-full glass-media px-2 text-white" role="group" :aria-label="labels.volume" @pointerdown.capture="beginVolumePointerDrag">
+      <div class="player-actions flex min-w-0 items-center justify-end" :class="inGlassPanel ? 'gap-1.5' : 'gap-2'">
+        <div ref="volumeGroup" class="player-volume flex h-9 w-48 shrink-0 items-center gap-2 rounded-full px-2 text-white" :class="inGlassPanel ? 'bg-white/10' : 'glass-media'" role="group" :aria-label="labels.volume" @pointerdown.capture="beginVolumePointerDrag">
           <Button type="button" variant="ghost" size="icon" class="size-9 shrink-0 rounded-full text-white hover:bg-white/15" :disabled="disabled" :aria-pressed="muted" :aria-label="muted ? labels.unmute : labels.mute" @click="emit('mute')">
             <VolumeX v-if="muted" aria-hidden="true" />
             <Volume2 v-else aria-hidden="true" />

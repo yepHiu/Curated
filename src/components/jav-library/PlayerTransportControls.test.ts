@@ -1,6 +1,6 @@
 import { defineComponent, nextTick, ref } from "vue"
 import { mount } from "@vue/test-utils"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import PlayerTransportControls from "./PlayerTransportControls.vue"
 
 class ResizeObserverStub {
@@ -64,6 +64,31 @@ const VolumeHarness = defineComponent({
     return { volume, onVolume, labels }
   },
   template: `<PlayerTransportControls follow-volume-pointer :playing="true" :volume-values="[volume]" :volume-percent="volume" :muted="volume === 0" :labels="labels" @volume="onVolume" />`,
+})
+
+describe("PlayerTransportControls glass panel", () => {
+  it("keeps a single glass surface and moves the transport hints above it", async () => {
+    vi.stubGlobal("ResizeObserver", ResizeObserverStub)
+    const wrapper = mount(PlayerTransportControls, {
+      props: { playing: true, volumeValues: [20], volumePercent: 20, muted: false, labels },
+      attachTo: document.body,
+    })
+    try {
+      const seek = wrapper.get("[data-player-seek]")
+      expect(seek.classes()).toContain("glass-media")
+      expect(wrapper.get(".player-volume").classes()).toContain("glass-media")
+      await wrapper.setProps({ inGlassPanel: true })
+      expect(wrapper.find(".glass-media").exists()).toBe(false)
+      await seek.trigger("focus")
+      await nextTick()
+      expect(document.querySelector(".glass-panel [role=tooltip]")?.textContent).toContain(labels.seekBack)
+      await seek.trigger("click")
+      expect(wrapper.emitted("seekBack")).toHaveLength(1)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe("PlayerTransportControls volume drag", () => {
