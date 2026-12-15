@@ -350,7 +350,6 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SettingsDesktopPlayback />
   <div class="flex w-full flex-col gap-6">
     <div class="break-inside-avoid">
       <Card class="gap-2">
@@ -369,6 +368,8 @@ onBeforeUnmount(() => {
           </SettingsHint>
         </CardHeader>
         <CardContent class="flex flex-col gap-3 pt-0">
+          <SettingsDesktopPlayback />
+
           <div
             v-if="isServerLocal"
             class="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4"

@@ -34,7 +34,10 @@ let wrapper: ReturnType<typeof render> | undefined
 function render() {
   return shallowMount(SettingsPlaybackSection, {
     props: { autoSaveReady: true },
-    global: { renderStubDefaultSlot: true },
+    global: {
+      renderStubDefaultSlot: true,
+      stubs: { SettingsDesktopPlayback: false, SettingsScopeBadge: false, Card: false, CardContent: false },
+    },
   })
 }
 
@@ -67,10 +70,38 @@ afterEach(() => {
 })
 
 describe("playback settings visibility and saving", () => {
+  it("keeps the Desktop switch inside playback preferences and saves locally with a remote server", async () => {
+    const capability = { protocol: 1, available: true, preferences: { preferNative: false, volume: 1, speed: 1 } }
+    const setPreferences = vi.fn().mockResolvedValue({
+      ...capability, preferences: { ...capability.preferences, preferNative: true },
+    })
+    window.javLibrary = {
+      getDesktopInfo: vi.fn().mockResolvedValue({ serverOrigin: "http://192.168.1.20:8081" }),
+      playback: {
+        capabilities: vi.fn().mockResolvedValue(capability), setPreferences,
+        open: vi.fn(), snapshot: vi.fn(), command: vi.fn(), subscribe: vi.fn(), onWebFallback: vi.fn(),
+      },
+    }
+    wrapper = render()
+    await flushPromises()
+    expect(wrapper.findAll('[data-slot="card"]')).toHaveLength(1)
+    const card = wrapper.get('[data-slot="card"]')
+    expect(card.text()).toContain("settings.playbackCardTitle")
+    const content = card.get('[data-slot="card-content"]')
+    expect(content.get('[data-scope="desktop"]').text()).toBe("settings.scope.desktop")
+    expect(content.get('label[for="prefer-desktop-native"]').text()).toBe("desktopPlayback.preferNative")
+    expect(content.text()).not.toContain("settings.hardwareDecode")
+    wrapper.getComponent({ name: "Switch" }).vm.$emit("update:modelValue", true)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(setPreferences).toHaveBeenCalledWith({ preferNative: true })
+    expect(patchPlayerSettings).not.toHaveBeenCalled()
+  })
+
   it("immediately hides infrastructure in simulated remote mode and omits it from saves", async () => {
     wrapper = render()
     await flushPromises()
     expect(wrapper.text()).toContain("settings.hardwareDecode")
+    expect(wrapper.find("#prefer-desktop-native").exists()).toBe(false)
     setDevRemoteSimulation(true)
     await flushPromises()
     expect(wrapper.text()).not.toContain("settings.hardwareDecode")
