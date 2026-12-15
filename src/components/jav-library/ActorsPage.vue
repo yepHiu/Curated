@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { LayoutGrid, List } from "lucide-vue-next"
+import { ArrowUpDown, Check, LayoutGrid, List } from "lucide-vue-next"
 import { useRoute, useRouter } from "vue-router"
 import type { ActorListItemDTO } from "@/api/types"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Separator } from "@/components/ui/separator"
 import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import ActorLibraryCard from "@/components/jav-library/ActorLibraryCard.vue"
 import { useLibraryScrollPreserve } from "@/composables/use-library-scroll-preserve"
@@ -33,6 +43,7 @@ const layouts = [
 ] as const
 const layout = computed(() => route.query.actorView === "compact" ? "compact" : "wall")
 const sort = computed(() => route.query.actorSort === "name" ? "name" : "movieCount")
+const sortLabel = computed(() => t(sort.value === "name" ? "actors.sortName" : "actors.sortMovieCount"))
 const search = computed(() => getActorsSearchQuery(route.query).trim())
 
 function updateOptions(patch: { actorView?: "compact" | undefined; actorSort?: "name" | undefined }) {
@@ -145,36 +156,50 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="scrollRoot"
-    class="shell-scroll page-scroll-inset h-full min-h-0 overflow-y-auto pb-4 lg:pb-6"
+    data-actors-page
+    class="shell-scroll page-scroll h-full min-h-0 overflow-y-auto px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
     @scroll.passive="maybeAutoLoadMore"
   >
-    <header
-      data-page-heading
-      class="mx-auto flex w-full max-w-[88rem] flex-wrap items-center justify-between gap-2 px-2 py-4 sm:px-4 lg:px-6 lg:pt-6"
-    >
-      <div class="flex items-baseline gap-2">
-        <h1 class="text-xl font-semibold tracking-tight lg:text-2xl">{{ t("actors.title") }}</h1>
-        <span v-if="!loading && !loadError" class="text-sm text-muted-foreground tabular-nums">
-          {{ t("actors.total", { n: total }) }}
-        </span>
-      </div>
-      <div class="flex max-w-full flex-wrap items-center gap-2">
-        <Select
-          :model-value="sort"
-          @update:model-value="updateOptions({ actorSort: $event === 'name' ? 'name' : undefined })"
-        >
-          <SelectTrigger
-            :aria-label="t('actors.sortLabel')"
-            class="min-h-11 lg:min-h-10"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="movieCount" class="min-h-11 lg:min-h-8">{{ t("actors.sortMovieCount") }}</SelectItem>
-            <SelectItem value="name" class="min-h-11 lg:min-h-8">{{ t("actors.sortName") }}</SelectItem>
-          </SelectContent>
-        </Select>
-        <fieldset class="glass-control flex rounded-full p-0.5 lg:p-1">
+    <h1 class="sr-only">{{ t("actors.title") }}</h1>
+    <Teleport defer to="[data-shell-actor-actions]">
+      <div data-actor-actions class="flex shrink-0 items-center gap-[inherit]">
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              data-actor-sort-toggle
+              class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-pressed:text-primary lg:size-9"
+              :aria-label="t('actors.sortLabel')"
+              :title="sortLabel"
+              :aria-pressed="sort !== 'movieCount'"
+            >
+              <ArrowUpDown class="size-5" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-48 rounded-2xl border-border/70">
+            <DropdownMenuLabel class="font-normal text-muted-foreground">
+              {{ t("actors.sortLabel") }}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup
+              :model-value="sort"
+              @update:model-value="updateOptions({ actorSort: $event === 'name' ? 'name' : undefined })"
+            >
+              <DropdownMenuRadioItem
+                v-for="key in ['movieCount', 'name']"
+                :key="key"
+                :value="key"
+                class="min-h-11 lg:min-h-8"
+              >
+                <template #indicator-icon><Check class="size-4" aria-hidden="true" /></template>
+                {{ t(key === "name" ? "actors.sortName" : "actors.sortMovieCount") }}
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <fieldset class="flex rounded-full bg-muted/60">
           <legend class="sr-only">{{ t("actors.layout") }}</legend>
           <label
             v-for="option in layouts"
@@ -190,16 +215,17 @@ onBeforeUnmount(() => {
               :checked="layout === option.value"
               @change="updateOptions({ actorView: option.value === 'compact' ? 'compact' : undefined })"
             >
-            <span class="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground peer-checked:bg-accent peer-checked:text-foreground peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-ring lg:h-8">
-              <component :is="option.icon" class="size-4" aria-hidden="true" />
-              <span class="sr-only sm:not-sr-only">{{ t(option.label) }}</span>
+            <span class="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground peer-checked:bg-accent peer-checked:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring lg:size-9">
+              <component :is="option.icon" class="size-5" aria-hidden="true" />
+              <span class="sr-only">{{ t(option.label) }}</span>
             </span>
           </label>
         </fieldset>
       </div>
-    </header>
+      <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+    </Teleport>
 
-    <div v-if="loadError || (!loading && actors.length === 0)" class="mx-auto w-full max-w-[88rem] px-2 sm:px-4 lg:px-6">
+    <div v-if="loadError || (!loading && actors.length === 0)" class="mx-auto w-full max-w-[88rem]">
       <div v-if="loadError" class="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
         {{ loadError }}
       </div>
@@ -210,7 +236,7 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <div v-else class="@container mx-auto w-full max-w-[88rem] px-2 sm:px-4 lg:px-6">
+    <div v-else class="@container mx-auto w-full max-w-[88rem]">
       <div
         v-if="loading && actors.length === 0"
         class="flex items-center justify-center py-20 text-sm text-muted-foreground"
@@ -218,6 +244,7 @@ onBeforeUnmount(() => {
         {{ t("actors.loading") }}
       </div>
       <template v-else>
+        <span class="sr-only">{{ t("actors.total", { n: total }) }}</span>
         <div
           data-actor-grid
           :data-actor-layout="layout"

@@ -321,6 +321,8 @@ describe("AppShell library search route sync", () => {
     const wrapper = shallowMount(AppShell)
     expect(wrapper.getComponent({ name: "LibrarySpotlight" }).props("page")).toMatchObject({ scope: name, keyword: value })
     expect(wrapper.find("[data-shell-header] input").exists()).toBe(false)
+    expect(wrapper.find("[data-shell-actions] [data-shell-actor-actions]").exists()).toBe(name === "actors")
+    expect(wrapper.find("[data-shell-movie-actions]").exists()).toBe(false)
   })
 
   it("treats actor detail as an owned page with actor-library back navigation", () => {

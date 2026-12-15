@@ -145,6 +145,7 @@ const isBookReaderRoute = computed(
   () => route.name === "comic-reader" || route.name === "photo-viewer",
 )
 const showMovieTools = computed(() => isLibraryRoute.value && resolveLibraryMode(route) !== "trash")
+const showPageActions = computed(() => showMovieTools.value || isActorsRoute.value)
 const pageSearch = computed(() => getPageSearch(route))
 const showSpotlight = computed(() => isHomeRoute.value || showMovieTools.value || !!pageSearch.value)
 const isBookLibraryRoute = computed(() => isComicsRoute.value || isPhotosRoute.value)
@@ -170,6 +171,7 @@ const useFlushWorkspaceFrame = computed(/* 壳层搜索与页面展示沿用当�
     "favorites",
     "tags",
     "trash",
+    "actors",
     "actor-detail",
     "history",
     "insights",
@@ -306,15 +308,16 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
             <div
               class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3 [&_button]:transition-colors"
-              :class="{ 'max-md:contents': showMovieTools }"
+              :class="{ 'max-md:contents': showPageActions }"
             >
               <ImportMenu class="glass-control -my-[3px] ml-auto shrink-0 rounded-full p-[3px]" />
               <div
                 data-shell-actions
                 class="glass-control -my-[3px] -mr-[3px] flex shrink-0 items-center gap-2 rounded-full p-[3px]"
-                :class="{ 'max-md:ml-auto': showMovieTools }"
+                :class="{ 'max-md:ml-auto': showPageActions }"
               >
                 <div v-if="showMovieTools" data-shell-movie-actions class="contents gap-[inherit]" />
+                <div v-else-if="isActorsRoute" data-shell-actor-actions class="contents gap-[inherit]" />
                 <div data-shell-global-actions class="flex items-center gap-[inherit]">
                   <Button
                     v-if="agentEnabled"
@@ -447,7 +450,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 @media (width < 26rem) {
-  [data-shell-actions]:has([data-library-saved-view-actions]) {
+  [data-shell-actions]:has([data-library-saved-view-actions], [data-shell-actor-actions]) {
     gap: 4px;
   }
 }
@@ -458,7 +461,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     > div:first-child { column-gap: 4px; }
   }
 
-  [data-shell-actions]:has([data-library-saved-view-actions]) {
+  [data-shell-actions]:has([data-library-saved-view-actions], [data-shell-actor-actions]) {
     gap: 2px;
   }
 }
@@ -528,10 +531,6 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
     .shell-scroll {
       --page-inset: var(--app-header-min-height);
-
-      > [data-page-heading] {
-        position: static;
-      }
     }
 
     .shell-scroll, [data-page-results] :is(.page-scroll, .page-scroll-inset) {
@@ -540,7 +539,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
       scroll-padding-top: var(--page-inset);
     }
 
-    .shell-scroll.page-scroll-inset, [data-actor-detail-page] .shell-scroll, #settings-scroll-root {
+    .shell-scroll.page-scroll-inset, [data-actors-page], [data-actor-detail-page] .shell-scroll, #settings-scroll-root {
       --page-inset: var(--page-content-top);
     }
 

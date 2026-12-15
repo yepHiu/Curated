@@ -2,7 +2,6 @@ import { flushPromises, mount } from "@vue/test-utils"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { reactive } from "vue"
 import type { ActorsListDTO } from "@/api/types"
-import { Select } from "@/components/ui/select"
 
 const routeState = reactive({ query: {} as Record<string, unknown> })
 const replace = vi.fn(({ query }) => { routeState.query = query })
@@ -30,13 +29,6 @@ vi.mock("@/services/library-service", () => ({
   }),
 }))
 
-vi.mock("@/components/ui/button", () => ({
-  Button: {
-    emits: ["click"],
-    template: '<button data-button @click="$emit(\'click\', $event)"><slot /></button>',
-  },
-}))
-
 vi.mock("@/components/jav-library/ActorLibraryCard.vue", () => ({
   default: {
     props: ["actor", "compact"],
@@ -55,9 +47,11 @@ describe("ActorsPage", () => {
     routeState.query = { actorsQ: "Star" }
     listActors.mockResolvedValueOnce({ total: 1, actors: [{ name: "Alpha Star", movieCount: 12 }] })
     const { default: ActorsPage } = await import("./ActorsPage.vue")
-    const wrapper = mount(ActorsPage)
+    const wrapper = mount(ActorsPage, { global: { stubs: { teleport: true } } })
     await flushPromises()
     expect(listActors).toHaveBeenCalledWith({ q: "Star", sort: "movieCount", limit: 48, offset: 0 })
+    expect(wrapper.get("h1").classes()).toContain("sr-only")
+    expect(wrapper.get("[data-actor-sort-toggle]").attributes("title")).toBe("actors.sortMovieCount")
     expect(wrapper.get("[data-actor-grid]").attributes("data-actor-layout")).toBe("wall")
     await wrapper.get('input[value="compact"]').setValue(true)
     expect(routeState.query).toEqual({ actorsQ: "Star", actorView: "compact" })
@@ -77,12 +71,12 @@ describe("ActorsPage", () => {
       .mockResolvedValueOnce({ total: 2, actors: [{ name: "A Star", movieCount: 1 }] })
       .mockResolvedValueOnce({ total: 2, actors: [{ name: "Z Star", movieCount: 12 }] })
     const { default: ActorsPage } = await import("./ActorsPage.vue")
-    const wrapper = mount(ActorsPage)
+    const wrapper = mount(ActorsPage, { global: { stubs: { teleport: true } } })
     await flushPromises()
     expect(listActors).toHaveBeenLastCalledWith({ q: "Star", sort: "movieCount", limit: 48, offset: 1 })
-    wrapper.getComponent(Select).vm.$emit("update:modelValue", "name")
+    routeState.query = { ...routeState.query, actorSort: "name" }
     await flushPromises()
-    expect(routeState.query).toEqual({ actorsQ: "Star", actorView: "compact", actorSort: "name" })
+    expect(wrapper.get("[data-actor-grid]").attributes("data-actor-layout")).toBe("compact")
     expect(listActors).toHaveBeenNthCalledWith(3, { q: "Star", sort: "name", limit: 48, offset: 0 })
     expect(listActors).toHaveBeenLastCalledWith({ q: "Star", sort: "name", limit: 48, offset: 1 })
     finishOldPage({ total: 2, actors: [{ name: "stale", movieCount: 2 }] })
@@ -105,7 +99,7 @@ describe("ActorsPage", () => {
     })
     const { default: ActorsPage } = await import("./ActorsPage.vue")
 
-    const wrapper = mount(ActorsPage)
+    const wrapper = mount(ActorsPage, { global: { stubs: { teleport: true } } })
     await flushPromises()
 
     expect(listActors).toHaveBeenCalledWith(
@@ -123,12 +117,12 @@ it("uses collection copy only without a search", async () => {
   const { default: ActorsPage } = await import("./ActorsPage.vue")
   listActors.mockResolvedValue({ actors: [], total: 0 })
   routeState.query = {}
-  const empty = mount(ActorsPage)
+  const empty = mount(ActorsPage, { global: { stubs: { teleport: true } } })
   await flushPromises()
   expect(empty.text()).toContain("mediaEmpty.title")
   empty.unmount()
   routeState.query = { actorsQ: "missing" }
-  const searched = mount(ActorsPage)
+  const searched = mount(ActorsPage, { global: { stubs: { teleport: true } } })
   await flushPromises()
   expect(searched.text()).toContain("mediaEmpty.noResultsTitle")
   searched.unmount()
