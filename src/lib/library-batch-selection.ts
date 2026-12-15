@@ -31,6 +31,13 @@ function capSelection(
   return { selectedIds: capped, anchorId, truncated: true }
 }
 
+export function batchSelectionRange(orderedIds: readonly string[], anchorId: string, targetId: string) {
+  const start = orderedIds.indexOf(anchorId)
+  const end = orderedIds.indexOf(targetId)
+  if (start < 0 || end < 0) return null
+  return orderedIds.slice(Math.min(start, end), Math.max(start, end) + 1)
+}
+
 export function applyLibraryBatchToggle(input: LibraryBatchToggleInput): LibraryBatchToggleResult {
   const movieId = input.movieId.trim()
   if (!movieId) {
@@ -45,15 +52,9 @@ export function applyLibraryBatchToggle(input: LibraryBatchToggleInput): Library
   const anchorId = input.anchorId?.trim() || null
 
   if (input.shiftKey && anchorId) {
-    const start = input.orderedIds.indexOf(anchorId)
-    const end = input.orderedIds.indexOf(movieId)
-    if (start >= 0 && end >= 0) {
-      const from = Math.min(start, end)
-      const to = Math.max(start, end)
-      for (let index = from; index <= to; index++) {
-        const id = input.orderedIds[index]
-        if (id) next.add(id)
-      }
+    const range = batchSelectionRange(input.orderedIds, anchorId, movieId)
+    if (range) {
+      for (const id of range) if (id) next.add(id)
       return capSelection(next, input.orderedIds, input.maxCount, anchorId)
     }
   }

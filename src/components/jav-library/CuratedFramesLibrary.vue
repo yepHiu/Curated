@@ -41,10 +41,12 @@ import {
   reconcileCuratedFrameActorExportSelection,
   toggleCuratedFrameExportSelection,
   type CuratedFrameExportSelectionState,
+  type CuratedFrameSelectionToggle,
 } from "@/lib/curated-frames/selection"
 import {
   buildCuratedFrameDialogNavigationEntries,
 } from "@/lib/curated-frames/dialog-navigation"
+import { batchSelectionRange } from "@/lib/library-batch-selection"
 import { pushAppToast } from "@/composables/use-app-toast"
 import { useLibraryService } from "@/services/library-service"
 
@@ -56,7 +58,7 @@ const libraryService = useLibraryService()
 const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
 const curatedPageLimit = 60
 
-/** 与资料库「批量管理」一致：勾选卡片并配合底部工具栏导出 */
+/** 与资料库「批量管理」一致：选择卡片并配合底部工具栏导出 */
 const batchMode = ref(false)
 
 const mainTab = ref<"timeline" | "actors" | "movies">("timeline")
@@ -64,6 +66,7 @@ const mainTab = ref<"timeline" | "actors" | "movies">("timeline")
 const exportSelectionBucket = ref<CuratedFrameExportSelectionState["exportSelectionBucket"]>("none")
 const namedActorForExport = ref<string | null>(null)
 const selectedFrameIds = ref<string[]>([])
+let selectionAnchor: CuratedFrameSelectionToggle | null = null
 const exportToolbarError = ref("")
 const exportBusy = ref(false)
 const batchDeleteBusy = ref(false)
@@ -83,6 +86,7 @@ function applyExportSelectionState(next: CuratedFrameExportSelectionState) {
 }
 
 function clearExportSelection() {
+  selectionAnchor = null
   applyExportSelectionState(clearCuratedFrameExportSelection())
   exportToolbarError.value = ""
 }
@@ -97,23 +101,34 @@ watch(mainTab, () => {
   clearExportSelection()
 })
 
-function toggleFrameSelection(id: string, sectionActor?: string) {
-  exportToolbarError.value = ""
+function toggleFrameSelection(toggle: CuratedFrameSelectionToggle) {
+  const { id, sectionActor, shiftKey } = toggle
+  let rangeIds: string[] | undefined
+  if (shiftKey && selectionAnchor && selectionAnchor.sectionActor === sectionActor) {
+    // Use gallery order even for virtualized rows. A frame can appear under several actors.
+    const orderedIds = dialogNavigationEntries.value
+      .filter(entry => entry.sectionActor === (sectionActor ?? null))
+      .map(entry => entry.item.row.id)
+    rangeIds = batchSelectionRange(orderedIds, selectionAnchor.id, id) ?? undefined
+  } else if (shiftKey && selectionAnchor && selectedFrameIds.value.length) {
+    // The same frame may also be visible in a different actor group.
+    exportToolbarError.value = t("curated.exportActorMixed")
+    return
+  }
   const result = toggleCuratedFrameExportSelection(currentExportSelectionState(), {
     id,
+    rangeIds,
     mainTab: mainTab.value,
     sectionActor,
     max: batchExportMax,
     anonymousActorLabel: noActorLabel.value,
   })
-  if (result.error === "max") {
-    exportToolbarError.value = t("curated.exportSelectMax")
-    return
-  }
   if (result.error === "mixed-actor") {
     exportToolbarError.value = t("curated.exportActorMixed")
     return
   }
+  exportToolbarError.value = result.error === "max" ? t("curated.exportSelectMax") : ""
+  if (!rangeIds && !result.error) selectionAnchor = toggle
   applyExportSelectionState(result.state)
 }
 
@@ -125,7 +140,7 @@ function selectAllVisibleUpTo20() {
   selectedFrameIds.value = cap.map((x) => x.row.id)
 }
 
-/** 「按演员」某分组内全选（与单选勾选同一导出桶规则） */
+/** 「按演员」某分组内全选（与单选同一导出桶规则） */
 function selectAllInActorSection(actorLabel: string) {
   exportToolbarError.value = ""
   const entry = actorGroups.value.find(([a]) => a === actorLabel)
@@ -163,7 +178,7 @@ function selectAllInMovieSection(movieKey: string) {
   namedActorForExport.value = null
 }
 
-/** 取消分组头勾选后，在「按演员」下根据仍选中的 id 推断导出桶 */
+/** 取消分组全选后，在「按演员」下根据仍选中的 id 推断导出桶 */
 function reconcileActorsTabExportBucket() {
   if (mainTab.value !== "actors") {
     return
@@ -186,6 +201,7 @@ function onActorGroupHeaderSelectionChange(
   items: readonly RowWithUrl[],
   checked: boolean,
 ) {
+  selectionAnchor = null
   exportToolbarError.value = ""
   if (checked) {
     selectAllInActorSection(actor)
@@ -206,6 +222,7 @@ function onMovieGroupHeaderSelectionChange(
   items: readonly RowWithUrl[],
   checked: boolean,
 ) {
+  selectionAnchor = null
   exportToolbarError.value = ""
   if (checked) {
     selectAllInMovieSection(movieKey)
@@ -411,7 +428,8 @@ watch(
     () => getCuratedFrameSearchQuery(route.query),
     () => serializeCuratedFrameTagFilters(getCuratedFrameTagFilters(route.query)) ?? "",
   ],
-  () => {
+  ([, query, tags], [, previousQuery, previousTags]) => {
+    if (query !== previousQuery || tags !== previousTags) selectionAnchor = null
     void reloadFromDb()
   },
   { immediate: true },
@@ -740,6 +758,7 @@ function applyDeletedFrameIds(deletedIds: readonly string[]) {
   }
 
   const deletedSet = new Set(deletedIds)
+  if (selectionAnchor && deletedSet.has(selectionAnchor.id)) selectionAnchor = null
   selectedFrameIds.value = selectedFrameIds.value.filter((id) => !deletedSet.has(id))
   if (selectedFrameIds.value.length === 0) {
     exportSelectionBucket.value = "none"

@@ -14,7 +14,7 @@ vi.mock("./CuratedFrameGrid.vue", () => ({
     ],
     emits: ["toggleSelection", "open", "contextmenu"],
     template:
-      "<div data-grid><span>{{ sectionActor }}</span><button data-toggle @click=\"$emit('toggleSelection', items[0].row.id, sectionActor)\">toggle</button><button data-open @click=\"$emit('open', items[0], sectionActor)\">open</button><button data-menu @click=\"$emit('contextmenu', $event, items[0], sectionActor)\">menu</button></div>",
+      "<div data-grid><span>{{ sectionActor }}</span><button data-toggle @click=\"$emit('toggleSelection', { id: items[0].row.id, sectionActor, shiftKey: $event.shiftKey })\">toggle</button><button data-open @click=\"$emit('open', items[0], sectionActor)\">open</button><button data-menu @click=\"$emit('contextmenu', $event, items[0], sectionActor)\">menu</button></div>",
   },
 }))
 
@@ -90,7 +90,7 @@ describe("CuratedFrameActorsTab", () => {
       actorGroups[1]![1],
       true,
     ])
-    expect(wrapper.emitted("toggleSelection")).toEqual([["frame-a", "Alice"]])
+    expect(wrapper.emitted("toggleSelection")).toEqual([[{ id: "frame-a", sectionActor: "Alice", shiftKey: false }]])
     expect(wrapper.emitted("open")?.[0]?.[0]).toEqual(actorGroups[0]![1][0])
     expect(wrapper.emitted("open")?.[0]?.[1]).toBe("Alice")
     expect(wrapper.emitted("contextmenu")?.[0]?.[1]).toEqual(actorGroups[0]![1][0])

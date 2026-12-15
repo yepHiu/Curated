@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CuratedFrameSelectionToggle } from "@/lib/curated-frames/selection"
 import { computed } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import CuratedFrameVirtualRow from './CuratedFrameVirtualRow.vue'
@@ -28,7 +29,7 @@ const selectedSet = computed(() => new Set(props.selectedIds))
 const duplicateSet = computed(() => new Set(props.nearDuplicateIds))
 
 const emit = defineEmits<{
-  toggleSelection: [id: string, sectionActor?: string]
+  toggleSelection: [payload: CuratedFrameSelectionToggle]
   open: [item: CuratedFrameGridItem, sectionActor?: string]
   contextmenu: [event: MouseEvent, item: CuratedFrameGridItem, sectionActor?: string]
 }>()
@@ -57,7 +58,7 @@ function formatClock(seconds: number): string {
       :selected="selectedSet.has(item.row.id)"
       :near-duplicate="duplicateSet.has(item.row.id)"
       :section-actor="sectionActor"
-      @toggle-selection="emit('toggleSelection', $event, sectionActor || undefined)"
+      @toggle-selection="emit('toggleSelection', $event)"
       @contextmenu="(event) => emit('contextmenu', event, item, sectionActor || undefined)"
       @open="emit('open', item, sectionActor || undefined)"
     />

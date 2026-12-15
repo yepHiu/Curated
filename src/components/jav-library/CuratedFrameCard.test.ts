@@ -62,7 +62,7 @@ describe("CuratedFrameCard", () => {
     await wrapper.get("img").trigger("click")
     await wrapper.get("button").trigger("contextmenu")
 
-    expect(wrapper.emitted("toggleSelection")).toEqual([["frame-a", "Alice"]])
+    expect(wrapper.emitted("toggleSelection")).toEqual([[{ id: "frame-a", sectionActor: "Alice", shiftKey: false }]])
     expect(wrapper.emitted("open")).toEqual([[row, "Alice"]])
     expect(wrapper.emitted("contextmenu")?.[0]?.[1]).toEqual(row)
     expect(wrapper.emitted("contextmenu")?.[0]?.[2]).toBe("Alice")

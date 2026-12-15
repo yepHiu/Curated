@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CuratedFrameSelectionToggle } from "@/lib/curated-frames/selection"
 import CuratedFrameGroupToggle from "./CuratedFrameGroupToggle.vue"
 import CuratedFrameGrid, {
   type CuratedFrameGridItem,
@@ -28,14 +29,10 @@ const emit = defineEmits<{
     items: readonly CuratedFrameGridItem[],
     checked: boolean,
   ]
-  toggleSelection: [id: string, sectionActor?: string]
+  toggleSelection: [payload: CuratedFrameSelectionToggle]
   open: [item: CuratedFrameGridItem, sectionActor?: string]
   contextmenu: [event: MouseEvent, item: CuratedFrameGridItem, sectionActor?: string]
 }>()
-
-function forwardToggleSelection(id: string, sectionActor?: string) {
-  emit("toggleSelection", id, sectionActor)
-}
 
 function forwardOpen(item: CuratedFrameGridItem, sectionActor?: string) {
   emit("open", item, sectionActor)
@@ -74,7 +71,7 @@ function forwardContextMenu(
         :batch-mode="batchMode"
         :selected-ids="selectedIds"
         :near-duplicate-ids="nearDuplicateIds"
-        @toggle-selection="forwardToggleSelection"
+        @toggle-selection="emit('toggleSelection', $event)"
         @contextmenu="forwardContextMenu"
         @open="forwardOpen"
       />

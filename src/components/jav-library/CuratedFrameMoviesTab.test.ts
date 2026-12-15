@@ -13,7 +13,7 @@ vi.mock("./CuratedFrameGrid.vue", () => ({
     ],
     emits: ["toggleSelection", "open", "contextmenu"],
     template:
-      "<div data-grid><button data-toggle @click=\"$emit('toggleSelection', items[0].row.id)\">toggle</button><button data-open @click=\"$emit('open', items[0])\">open</button><button data-menu @click=\"$emit('contextmenu', $event, items[0])\">menu</button></div>",
+      "<div data-grid><button data-toggle @click=\"$emit('toggleSelection', { id: items[0].row.id, shiftKey: $event.shiftKey })\">toggle</button><button data-open @click=\"$emit('open', items[0])\">open</button><button data-menu @click=\"$emit('contextmenu', $event, items[0])\">menu</button></div>",
   },
 }))
 
@@ -99,7 +99,7 @@ describe("CuratedFrameMoviesTab", () => {
       movieGroups[1]!.items,
       true,
     ])
-    expect(wrapper.emitted("toggleSelection")).toEqual([["frame-a", undefined]])
+    expect(wrapper.emitted("toggleSelection")).toEqual([[{ id: "frame-a", shiftKey: false }]])
     expect(wrapper.emitted("open")?.[0]?.[0]).toEqual(movieGroups[0]!.items[0])
     expect(wrapper.emitted("open")?.[0]?.[1]).toBeUndefined()
     expect(wrapper.emitted("contextmenu")?.[0]?.[1]).toEqual(movieGroups[0]!.items[0])

@@ -214,23 +214,24 @@ test("the floating movie toolbar keeps selection controls in the header and clea
   await expect(list).toHaveCSS("padding-bottom", "0px")
 })
 
-async function openFrameGallery(page: Page) {
+async function openFrameGallery(page: Page, splitGroups = false) {
   await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
   const frame = page.locator("[data-router-view-frame]")
   await expect(frame.locator('[data-empty-kind="collection"]')).toBeVisible()
   await expect(page.locator("[data-shell-frame-actions] > *")).toHaveCount(0)
   // Populate this isolated Mock context through the same store as a local capture.
-  await page.evaluate(async () => {
+  await page.evaluate(async split => {
     const store = "/src/lib/curated-frames/db.ts"
     const { putCuratedFrame } = await import(store)
     const imageBlob = await new Promise<Blob | null>(resolve => document.createElement("canvas").toBlob(resolve))
     for (let i = 0; i < 24; i++) {
       await putCuratedFrame({
-        id: `frame-${i}`, movieId: "movie-1", title: "Sample", code: "ABC".repeat(60),
-        actors: ["Name".repeat(40)], positionSec: i * 15, capturedAt: new Date().toISOString(), tags: i % 2 ? ["night", "sky"] : ["sky"], imageBlob,
+        id: `frame-${i}`, movieId: split && i % 2 ? "movie-2" : "movie-1", title: "Sample", code: "ABC".repeat(60),
+        actors: [split && i % 2 ? "Alice" : "Name".repeat(40)], positionSec: i * 15,
+        capturedAt: new Date(2026, 0, 1, 0, i).toISOString(), tags: i % 2 ? ["night", "sky"] : ["sky"], imageBlob,
       })
     }
-  })
+  }, splitGroups)
   await page.reload({ waitUntil: "domcontentloaded" })
 }
 
@@ -328,6 +329,9 @@ test("curated frame images open details across the entire thumbnail during batch
   await toggle.click()
   await expect(toggle).toHaveAttribute("aria-pressed", "true")
   await expect(toggle.locator("..")).toHaveCSS("border-top-width", "2px")
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(toggle).toHaveCSS("height", "44px")
+  await expect.poll(() => toggle.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
   await image.click({ position: { x: 22, y: 22 } })
   await expect(dialog).toBeVisible()
   await dialog.locator('[data-slot="dialog-close"]').click()
@@ -335,6 +339,48 @@ test("curated frame images open details across the entire thumbnail during batch
   await expect(toggle).toHaveAttribute("aria-pressed", "true")
   await toggle.press("Space")
   await expect(page.locator("[data-batch-clear]")).toBeDisabled()
+})
+
+test("curated frame Shift selection follows gallery order and stays within one actor", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await openFrameGallery(page, true)
+  const tabs = page.locator("[data-shell-header]").getByRole("tab")
+  const enter = page.locator("[data-curated-batch-trigger]")
+  const gallery = page.locator(".curated-frames-scroll")
+  const toggles = gallery.locator("[data-frame-batch-toggle]")
+  const selected = gallery.locator('[data-frame-batch-toggle][aria-pressed="true"]')
+  const images = gallery.locator("img")
+  const shift = { modifiers: ["Shift" as const] }
+
+  await enter.click()
+  await toggles.nth(4).click()
+  await images.nth(1).click(shift)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(selected).toHaveCount(4)
+  await toggles.nth(6).click(shift)
+  await expect(selected).toHaveCount(6)
+  await page.locator("[data-batch-clear]").click()
+  await images.first().click(shift)
+  await expect(selected).toHaveCount(1)
+  await toggles.nth(21).click(shift)
+  await expect(selected).toHaveCount(20)
+  await expect(page.getByRole("toolbar").getByRole("alert")).toBeVisible()
+
+  await tabs.nth(1).click()
+  await enter.click()
+  await toggles.first().click()
+  await images.nth(2).click(shift)
+  await expect(selected).toHaveCount(3)
+  await toggles.nth(12).click(shift)
+  await expect(selected).toHaveCount(3)
+  await expect(page.getByRole("toolbar").getByRole("alert")).toBeVisible()
+
+  await tabs.nth(2).click()
+  await enter.click()
+  await toggles.nth(10).click()
+  await images.nth(13).click(shift)
+  await expect(selected).toHaveCount(4)
+  await expect(toggles.nth(12)).toHaveAttribute("aria-pressed", "true")
 })
 
 test("curated frame groups and batch controls stay inside the gallery gutters", async ({ page }) => {

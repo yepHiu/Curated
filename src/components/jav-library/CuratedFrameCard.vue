@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CuratedFrameSelectionToggle } from "@/lib/curated-frames/selection"
 import { computed, ref } from "vue"
 import { usePreferredReducedMotion } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
@@ -16,7 +17,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  toggleSelection: [id: string, sectionActor?: string]
+  toggleSelection: [payload: CuratedFrameSelectionToggle]
   open: [row: CuratedFrameDbRow, sectionActor?: string]
   contextmenu: [event: MouseEvent, row: CuratedFrameDbRow, sectionActor?: string]
 }>()
@@ -29,6 +30,18 @@ const hasMotion = computed(() => props.row.motion?.status === "ready" && Boolean
 
 function setMotionActive(active: boolean) {
   if (hasMotion.value) motionActive.value = active && reducedMotion.value !== 'reduce' && !motionFailed.value
+}
+
+function toggleSelection(event: MouseEvent) {
+  emit("toggleSelection", { id: props.row.id, sectionActor: props.sectionActor || undefined, shiftKey: event.shiftKey })
+}
+
+function onImageClick(event: MouseEvent) {
+  if (props.batchMode && event.shiftKey) {
+    toggleSelection(event)
+    return
+  }
+  emit("open", props.row, props.sectionActor || undefined)
 }
 </script>
 
@@ -60,7 +73,7 @@ function setMotionActive(active: boolean) {
       type="button"
       class="block w-full cursor-pointer text-left select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       :aria-label="`${t('curated.viewFrameDetails')} · ${row.code} · ${positionLabel}`"
-      @click="emit('open', row, sectionActor || undefined)"
+      @click="onImageClick"
       @focusin="setMotionActive(true)"
       @focusout="setMotionActive(false)"
     >
@@ -108,7 +121,8 @@ function setMotionActive(active: boolean) {
       class="flex h-11 w-full cursor-pointer items-center gap-1 px-2 text-xs text-muted-foreground select-none hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-primary/10 aria-pressed:text-primary sm:px-3"
       :aria-pressed="selected"
       :aria-label="`${t('curated.batchSelectFrame')} · ${row.code} · ${positionLabel}`"
-      @click="emit('toggleSelection', row.id, sectionActor || undefined)"
+      :title="t('curated.multiSelectHint')"
+      @click="toggleSelection"
     >
       <span class="flex min-w-0 gap-1 text-left @max-[11rem]:flex-col @max-[11rem]:gap-0">
         <span class="truncate" :title="row.code">{{ row.code }}</span>
