@@ -30,6 +30,31 @@ test.describe("content scrollbars", () => {
   }
 })
 
+test("movie filter chips fade only at edges with hidden content", async ({ page }) => {
+  const strip = page.locator("[data-library-filter-chips]")
+  const fades = () => strip.evaluate(el => {
+    const style = getComputedStyle(el)
+    if (style.maskImage === "none") return [false, false]
+    return ["--fade-left", "--fade-right"].map(name => parseFloat(style.getPropertyValue(name)) > 0)
+  })
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.goto(`${MOCK_BASE_URL}/#/library?tag=Romance,Drama,4K,Late+Night`)
+  await expect(strip).toBeVisible()
+  await expect.poll(fades).toEqual([false, true])
+  await strip.evaluate(el => { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2 })
+  await expect.poll(fades).toEqual([true, true])
+  await strip.evaluate(el => { el.scrollLeft = el.scrollWidth })
+  await expect.poll(fades).toEqual([true, false])
+
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await expect(strip).toHaveCSS("mask-image", "none")
+  await page.setViewportSize({ width: 375, height: 800 })
+  await expect.poll(fades).toEqual([false, true])
+  for (let i = 0; i < 3; i++) await strip.getByRole("button").first().click()
+  await expect(strip.getByRole("button")).toHaveCount(1)
+  await expect(strip).toHaveCSS("mask-image", "none")
+})
+
 test("empty curated frames keep equal gutters outside the border", async ({ page }) => {
   await page.goto(`${MOCK_BASE_URL}/#/curated-frames`, { waitUntil: "domcontentloaded" })
   const frame = page.locator("[data-router-view-frame]")
