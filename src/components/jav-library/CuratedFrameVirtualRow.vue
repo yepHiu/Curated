@@ -2,7 +2,7 @@
 import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
-const props = defineProps<{ height: number; columns: number }>()
+defineProps<{ columns: number }>()
 const host = ref<HTMLElement | null>(null)
 const visible = ref(true)
 const focused = ref(false)
@@ -20,8 +20,23 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect())
 </script>
 <template>
-  <div ref="host" :style="{ minHeight: `${props.height}px`, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }" class="grid gap-4" @focusin="focused = true" @focusout="focused = Boolean(host?.contains($event.relatedTarget as Node))">
+  <div
+    ref="host"
+    :style="{ '--columns': columns }"
+    class="frame-row grid gap-4"
+    @focusin="focused = true"
+    @focusout="focused = Boolean(host?.contains($event.relatedTarget as Node))"
+  >
     <slot v-if="visible || focused" />
     <button v-else type="button" class="col-span-full min-h-11 text-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" @focus="revealRow" @click="revealRow">{{ t('curated.showFrameRow') }}</button>
   </div>
 </template>
+
+<style scoped>
+.frame-row {
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  /* Reserve the 16:9 thumbnail and metadata even when the row is virtualized. */
+  --cell-width: calc((100cqi - (var(--columns) - 1) * var(--spacing) * 4) / var(--columns));
+  min-height: calc(var(--cell-width) * 9 / 16 + 44px);
+}
+</style>

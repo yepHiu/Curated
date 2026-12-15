@@ -301,8 +301,13 @@ test("curated frame actions stay reachable on a narrow screen and at the gallery
   await close.click()
   await expect(dialog).toBeHidden()
   const gallery = page.locator(".curated-frames-scroll")
+  const rows = gallery.locator(".frame-row")
+  // Offscreen rows reserve the same space as loaded cards when the gallery scrolls.
+  await expect(rows.last().locator("img")).toHaveCount(0)
+  const rowHeight = (await rows.first().boundingBox())!.height
+  expect((await rows.last().boundingBox())!.height).toBeCloseTo(rowHeight, 0)
   await gallery.evaluate(el => { el.scrollTop = el.scrollHeight })
-  const last = gallery.locator('img[loading="lazy"]').last()
+  const last = rows.last().locator("img").last()
   await expect(last).toBeInViewport({ ratio: 1 })
   await last.click({ button: "right", position: { x: 110, y: 55 } })
   const menu = page.getByRole("menu")

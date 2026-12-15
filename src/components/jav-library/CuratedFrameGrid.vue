@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useWindowSize, useElementSize } from '@vueuse/core'
+import { computed } from 'vue'
+import { useWindowSize } from '@vueuse/core'
 import CuratedFrameVirtualRow from './CuratedFrameVirtualRow.vue'
 import CuratedFrameCard from "@/components/jav-library/CuratedFrameCard.vue"
 import type { CuratedFrameDbRow } from "@/lib/curated-frames/db"
@@ -17,16 +17,13 @@ const props = defineProps<{
   nearDuplicateIds: readonly string[]
   sectionActor?: string | null
 }>()
-const host = ref<HTMLElement | null>(null)
 const { width: viewportWidth } = useWindowSize()
-const { width } = useElementSize(host)
 const columns = computed(() => viewportWidth.value >= 1536 ? 6 : viewportWidth.value >= 1280 ? 5 : viewportWidth.value >= 1024 ? 4 : viewportWidth.value >= 768 ? 3 : 2)
 const rows = computed(() => {
   const out = []
   for (let i = 0; i < props.items.length; i += columns.value) out.push(props.items.slice(i, i + columns.value))
   return out
 })
-const rowHeight = computed(() => Math.max(1, (width.value - (columns.value - 1) * 16) / columns.value) * 9 / 16 + 44)
 const selectedSet = computed(() => new Set(props.selectedIds))
 const duplicateSet = computed(() => new Set(props.nearDuplicateIds))
 
@@ -48,11 +45,8 @@ function formatClock(seconds: number): string {
 </script>
 
 <template>
-  <div
-    ref="host"
-    class="flex flex-col gap-4"
-  >
-    <CuratedFrameVirtualRow v-for="(row, index) in rows" :key="row[0]?.row.id ?? index" :height="rowHeight" :columns="columns">
+  <div class="@container flex flex-col gap-4">
+    <CuratedFrameVirtualRow v-for="(row, index) in rows" :key="row[0]?.row.id ?? index" :columns="columns">
     <CuratedFrameCard
       v-for="item in row"
       :key="item.row.id"
