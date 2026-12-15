@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useDesktopSidebarCollapsed } from "@/composables/use-desktop-sidebar-collapsed"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
+import SettingsHint from "./SettingsHint.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
@@ -38,6 +40,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { isServerLocal } = useServerLocalAccess()
+const desktopSidebarCollapsed = useDesktopSidebarCollapsed()
 
 const selectedLocaleLabel = computed(() => {
   if (props.locale === "en") return t("settings.langEn")
@@ -121,6 +124,15 @@ function updateLocale(value: unknown) {
                   <SelectItem value="system">{{ t("settings.themeSystem") }}</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4">
+              <SettingsHint :text="t('settings.collapseSidebarByDefaultHint')">
+                <p class="text-sm font-semibold text-foreground">{{ t("settings.collapseSidebarByDefault") }}</p>
+              </SettingsHint>
+              <Switch
+                v-model="desktopSidebarCollapsed"
+                :aria-label="t('settings.collapseSidebarByDefault')"
+              />
             </div>
           </CardContent>
         </Card>

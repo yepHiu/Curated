@@ -1185,6 +1185,8 @@
     "themeLight": "ライト",
     "themeDark": "ダーク",
     "themeSystem": "システムに合わせる",
+    "collapseSidebarByDefault": "サイドバーをデフォルトで折りたたむ",
+    "collapseSidebarByDefaultHint": "画面幅が広いときに適用されます。上部のボタンでサイドバーを開閉した場合も、その状態が保存されます。",
     "langZh": "简体中文",
     "langEn": "English",
     "langJa": "日本語",

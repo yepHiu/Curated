@@ -1185,6 +1185,8 @@
     "themeLight": "浅色",
     "themeDark": "深色",
     "themeSystem": "跟随系统",
+    "collapseSidebarByDefault": "默认折叠侧边栏",
+    "collapseSidebarByDefaultHint": "适用于宽屏布局。用顶栏按钮展开或折叠侧边栏时，也会保存你的选择。",
     "langZh": "简体中文",
     "langEn": "English",
     "langJa": "日本語",

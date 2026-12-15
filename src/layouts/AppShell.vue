@@ -23,6 +23,7 @@ import { getSelectedMovieQuery, isLibraryBrowseRoute, resolveLibraryMode } from 
 import { useLibraryWatchToasts } from "@/composables/use-library-watch-toasts"
 import { useLibraryStorageStatusAlerts } from "@/composables/use-library-storage-status-alerts"
 import NotificationCenter from "@/components/notification-center/NotificationCenter.vue"
+import { useDesktopSidebarCollapsed } from "@/composables/use-desktop-sidebar-collapsed"
 import { useTheme } from "@/composables/use-theme"
 import { useLibraryService } from "@/services/library-service"
 import { useExperimentalAgent } from "@/lib/experimental-agent"
@@ -79,15 +80,11 @@ const debugOpen = ref(false)
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
 const isLgUp = useMediaQuery("(min-width: 1024px)")
-/** 桌面宽屏下用户可切换窄条 / 完整侧栏；切到窄屏时会强制展开（见 watch） */
-const desktopSidebarCollapsed = ref(false)
+const desktopSidebarCollapsed = useDesktopSidebarCollapsed()
 const mobileSidebarOpen = ref(false)
 
-watch(isLgUp, (wide) => {
+watch(isLgUp, () => {
   mobileSidebarOpen.value = false
-  if (wide) {
-    desktopSidebarCollapsed.value = false
-  }
 })
 
 watch(
