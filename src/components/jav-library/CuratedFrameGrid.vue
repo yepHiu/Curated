@@ -45,7 +45,7 @@ function formatClock(seconds: number): string {
 </script>
 
 <template>
-  <div class="@container flex flex-col gap-4">
+  <div class="@container flex flex-col gap-4" :class="{ '[--frame-row-extra:46px]': batchMode }">
     <CuratedFrameVirtualRow v-for="(row, index) in rows" :key="row[0]?.row.id ?? index" :columns="columns">
     <CuratedFrameCard
       v-for="item in row"

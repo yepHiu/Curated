@@ -34,37 +34,23 @@ function setMotionActive(active: boolean) {
 
 <template>
   <div
-    class="group relative min-w-0 overflow-hidden rounded-2xl border glass-card transition hover:border-primary/40 hover:shadow-lg"
-    :class="[
-      nearDuplicate ? 'border-warning/70' : 'border-border/70',
-      batchMode && selected && 'ring-2 ring-primary',
-    ]"
+    class="@container relative min-w-0 overflow-hidden rounded-2xl glass-card transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
+    :class="batchMode && selected
+      ? 'border-2 border-primary shadow-lg shadow-primary/20'
+      : ['border hover:border-primary/40 hover:shadow-lg', nearDuplicate ? 'border-warning/70' : 'border-border/70']"
     @mouseenter="setMotionActive(true)"
     @mouseleave="setMotionActive(false)"
+    @contextmenu.prevent="emit('contextmenu', $event, row, sectionActor || undefined)"
   >
-    <label
-      v-if="batchMode"
-      class="absolute top-0 left-0 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring"
-      :title="t('curated.exportToggleAria')"
-      @click.stop
-    >
-      <input
-        type="checkbox"
-        class="size-5 cursor-pointer rounded accent-primary lg:size-4"
-        :checked="selected"
-        :aria-label="t('curated.exportToggleAria')"
-        @change="emit('toggleSelection', row.id, sectionActor || undefined)"
-      />
-    </label>
     <span
       v-if="nearDuplicate"
-      class="absolute top-2 right-2 z-10 rounded-full bg-warning px-2 py-0.5 text-[11px] font-medium text-warning-foreground shadow-sm"
+      class="pointer-events-none absolute top-2 right-2 z-10 rounded-full bg-warning px-2 py-0.5 text-[11px] font-medium text-warning-foreground shadow-sm"
     >
       {{ t("curated.duplicateReviewBadge") }}
     </span>
     <span
       v-if="row.motion"
-      class="absolute bottom-12 right-2 z-10 inline-flex items-center gap-1 rounded-full bg-background/90 px-2 py-1 text-[11px] font-medium text-foreground shadow-sm"
+      class="pointer-events-none absolute bottom-12 right-2 z-10 inline-flex items-center gap-1 rounded-full bg-background/90 px-2 py-1 text-[11px] font-medium text-foreground shadow-sm"
       :title="row.motion.status === 'ready' ? t('curated.motionAvailable') : t('curated.motionProcessing')"
     >
       <Film class="size-3" aria-hidden="true" />
@@ -72,8 +58,8 @@ function setMotionActive(active: boolean) {
     </span>
     <button
       type="button"
-      class="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      @contextmenu.prevent="emit('contextmenu', $event, row, sectionActor || undefined)"
+      class="block w-full cursor-pointer text-left select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      :aria-label="`${t('curated.viewFrameDetails')} · ${row.code} · ${positionLabel}`"
       @click="emit('open', row, sectionActor || undefined)"
       @focusin="setMotionActive(true)"
       @focusout="setMotionActive(false)"
@@ -108,12 +94,27 @@ function setMotionActive(active: boolean) {
           decoding="async"
         />
       </div>
-      <div class="p-3">
+      <div v-if="!batchMode" class="p-3">
         <p class="flex gap-1 text-xs text-muted-foreground">
           <span class="truncate" :title="row.code">{{ row.code }}</span>
           <span class="shrink-0 whitespace-nowrap"> · {{ positionLabel }}</span>
         </p>
       </div>
+    </button>
+    <button
+      v-if="batchMode"
+      type="button"
+      data-frame-batch-toggle
+      class="flex h-11 w-full cursor-pointer items-center gap-1 px-2 text-xs text-muted-foreground select-none hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-primary/10 aria-pressed:text-primary sm:px-3"
+      :aria-pressed="selected"
+      :aria-label="`${t('curated.batchSelectFrame')} · ${row.code} · ${positionLabel}`"
+      @click="emit('toggleSelection', row.id, sectionActor || undefined)"
+    >
+      <span class="flex min-w-0 gap-1 text-left @max-[11rem]:flex-col @max-[11rem]:gap-0">
+        <span class="truncate" :title="row.code">{{ row.code }}</span>
+        <span class="shrink-0 whitespace-nowrap"><span class="@max-[11rem]:hidden"> · </span>{{ positionLabel }}</span>
+      </span>
+      <span class="ml-auto shrink-0 font-medium text-primary">{{ t(selected ? 'curated.batchSelectedFrame' : 'curated.batchSelectFrame') }}</span>
     </button>
   </div>
 </template>

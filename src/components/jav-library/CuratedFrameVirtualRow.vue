@@ -37,6 +37,6 @@ onBeforeUnmount(() => observer?.disconnect())
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   /* Reserve the 16:9 thumbnail and metadata even when the row is virtualized. */
   --cell-width: calc((100cqi - (var(--columns) - 1) * var(--spacing) * 4) / var(--columns));
-  min-height: calc(var(--cell-width) * 9 / 16 + 44px);
+  min-height: calc(var(--cell-width) * 9 / 16 + var(--frame-row-extra, 44px));
 }
 </style>

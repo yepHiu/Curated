@@ -317,6 +317,26 @@ test("curated frame actions stay reachable on a narrow screen and at the gallery
   await expect(menu).toBeHidden()
 })
 
+test("curated frame images open details across the entire thumbnail during batch management", async ({ page }) => {
+  await openFrameGallery(page)
+  await page.locator("[data-curated-batch-trigger]").click()
+  const gallery = page.locator(".curated-frames-scroll")
+  const image = gallery.locator("img").first()
+  const dialog = page.getByRole("dialog")
+  const toggle = gallery.locator("[data-frame-batch-toggle]").first()
+  await expect(gallery.getByRole("checkbox")).toHaveCount(0)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-pressed", "true")
+  await expect(toggle.locator("..")).toHaveCSS("border-top-width", "2px")
+  await image.click({ position: { x: 22, y: 22 } })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-slot="dialog-close"]').click()
+  await expect(dialog).toBeHidden()
+  await expect(toggle).toHaveAttribute("aria-pressed", "true")
+  await toggle.press("Space")
+  await expect(page.locator("[data-batch-clear]")).toBeDisabled()
+})
+
 test("curated frame groups and batch controls stay inside the gallery gutters", async ({ page }) => {
   await openFrameGallery(page)
   const frame = page.locator("[data-router-view-frame]")

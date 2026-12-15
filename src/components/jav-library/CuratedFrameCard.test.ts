@@ -38,7 +38,10 @@ describe("CuratedFrameCard", () => {
     expect(wrapper.text()).not.toContain("Scene A")
     expect(wrapper.text()).toContain("ABC-001 · 01:05")
     expect(wrapper.text()).toContain("curated.duplicateReviewBadge")
-    expect(wrapper.get("input[type='checkbox']").attributes("checked")).toBeDefined()
+    expect(wrapper.find("input[type='checkbox']").exists()).toBe(false)
+    expect(wrapper.get("[data-frame-batch-toggle]").attributes("aria-pressed")).toBe("true")
+    expect(wrapper.classes()).toEqual(expect.arrayContaining(["border-2", "border-primary", "shadow-lg", "shadow-primary/20"]))
+    expect(wrapper.classes()).not.toContain("border-warning/70")
   })
 
   it("emits card open, context menu, and selection events with the optional actor scope", async () => {
@@ -54,8 +57,9 @@ describe("CuratedFrameCard", () => {
       },
     })
 
-    await wrapper.get("input[type='checkbox']").setValue(true)
-    await wrapper.get("button").trigger("click")
+    await wrapper.get("[data-frame-batch-toggle]").trigger("click")
+    expect(wrapper.emitted("open")).toBeUndefined()
+    await wrapper.get("img").trigger("click")
     await wrapper.get("button").trigger("contextmenu")
 
     expect(wrapper.emitted("toggleSelection")).toEqual([["frame-a", "Alice"]])
@@ -76,7 +80,7 @@ describe("CuratedFrameCard", () => {
       },
     })
 
-    expect(wrapper.find("input[type='checkbox']").exists()).toBe(false)
+    expect(wrapper.find("[data-frame-batch-toggle]").exists()).toBe(false)
   })
 
   it("plays a ready motion artifact only after the card is hovered", async () => {

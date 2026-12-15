@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CuratedFrameGroupToggle from "./CuratedFrameGroupToggle.vue"
 import CuratedFrameGrid, {
   type CuratedFrameGridItem,
 } from "@/components/jav-library/CuratedFrameGrid.vue"
@@ -8,7 +9,7 @@ export type CuratedFrameActorGroup = readonly [
   items: readonly CuratedFrameGridItem[],
 ]
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   actorGroups: readonly CuratedFrameActorGroup[]
   batchMode: boolean
   selectedIds: readonly string[]
@@ -30,24 +31,6 @@ const emit = defineEmits<{
   contextmenu: [event: MouseEvent, item: CuratedFrameGridItem, sectionActor?: string]
 }>()
 
-function groupIsFullySelected(items: readonly CuratedFrameGridItem[]): boolean {
-  const target = [...new Set(items.map((item) => item.row.id))].slice(0, props.batchExportMax)
-  if (target.length === 0 || props.selectedIds.length !== target.length) {
-    return false
-  }
-  const targetIds = new Set(target)
-  return props.selectedIds.every((id) => targetIds.has(id))
-}
-
-function onGroupCheckboxChange(
-  actor: string,
-  items: readonly CuratedFrameGridItem[],
-  event: Event,
-) {
-  const checked = (event.target as HTMLInputElement).checked
-  emit("groupSelectionChange", actor, items, checked)
-}
-
 function forwardToggleSelection(id: string, sectionActor?: string) {
   emit("toggleSelection", id, sectionActor)
 }
@@ -68,27 +51,16 @@ function forwardContextMenu(
 <template>
   <div class="flex flex-col gap-8">
     <section v-for="[actor, items] in actorGroups" :key="actor">
-      <div class="mb-3">
-        <label
+      <div class="mb-3 flex items-center gap-2.5">
+        <CuratedFrameGroupToggle
           v-if="batchMode"
-          class="flex cursor-pointer items-start gap-2.5"
-        >
-          <input
-            type="checkbox"
-            class="mt-1 size-4 shrink-0 cursor-pointer rounded accent-primary"
-            :disabled="items.length === 0"
-            :checked="groupIsFullySelected(items)"
-            :aria-label="selectGroupAriaLabel"
-            @change="onGroupCheckboxChange(actor, items, $event)"
-          />
-          <span class="min-w-0 text-lg font-semibold leading-snug">{{ actor }}</span>
-        </label>
-        <h2
-          v-else
-          class="text-lg font-semibold"
-        >
-          {{ actor }}
-        </h2>
+          :items="items"
+          :selected-ids="selectedIds"
+          :max="batchExportMax"
+          :label="selectGroupAriaLabel"
+          @toggle="emit('groupSelectionChange', actor, items, $event)"
+        />
+        <h2 class="min-w-0 text-lg font-semibold leading-snug">{{ actor }}</h2>
       </div>
       <CuratedFrameGrid
         :items="items"

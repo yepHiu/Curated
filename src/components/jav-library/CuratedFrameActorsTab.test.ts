@@ -64,7 +64,7 @@ describe("CuratedFrameActorsTab", () => {
     expect(grids[0]!.props("nearDuplicateIds")).toEqual(["frame-b"])
   })
 
-  it("forwards group checkbox and frame card events with actor context", async () => {
+  it("forwards group toggle and frame card events with actor context", async () => {
     const wrapper = mount(CuratedFrameActorsTab, {
       props: {
         actorGroups,
@@ -74,14 +74,13 @@ describe("CuratedFrameActorsTab", () => {
         selectGroupAriaLabel: "Select actor group",
       },
     })
-    const checkboxes = wrapper.findAll("input[type='checkbox']")
-    const checkboxElements = checkboxes.map((checkbox) => checkbox.element as HTMLInputElement)
+    expect(wrapper.find("input[type='checkbox']").exists()).toBe(false)
+    const toggles = wrapper.findAll("button[aria-pressed]")
+    expect(toggles[0]!.attributes("aria-pressed")).toBe("true")
+    expect(toggles[0]!.attributes("aria-label")).toBe("Select actor group")
+    expect(toggles[1]!.attributes("aria-pressed")).toBe("false")
 
-    expect(checkboxElements[0]!.checked).toBe(true)
-    expect(checkboxes[0]!.attributes("aria-label")).toBe("Select actor group")
-    expect(checkboxElements[1]!.checked).toBe(false)
-
-    await checkboxes[1]!.setValue(true)
+    await toggles[1]!.trigger("click")
     await wrapper.findAll("[data-toggle]")[0]!.trigger("click")
     await wrapper.findAll("[data-open]")[0]!.trigger("click")
     await wrapper.findAll("[data-menu]")[0]!.trigger("click")
