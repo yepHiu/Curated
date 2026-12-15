@@ -90,10 +90,15 @@ app.whenReady().then(async () => {
   await player.webContents.executeJavaScript('document.querySelector("[data-player-capture]").click()')
   await until(async () => await countMarkers() === 2)
   assert.ok(await player.webContents.executeJavaScript(`(() => {
-    const tick = document.querySelector('[data-frame-marker]:last-of-type').firstElementChild.getBoundingClientRect()
-    const thumb = document.querySelector('footer [data-slot="slider-thumb"]').getBoundingClientRect()
-    return tick.top < thumb.top && document.elementFromPoint(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2).role === 'slider'
-  })()`), "paused capture marker should peek above the draggable thumb")
+    const marker = document.querySelector('[data-frame-marker]:last-of-type')
+    const tick = marker.firstElementChild.getBoundingClientRect()
+    const thumb = document.querySelector('footer [data-slot="slider-thumb"]')
+    const track = document.querySelector('footer [data-slot="slider-track"]')
+    const layers = document.elementsFromPoint(tick.x + tick.width / 2, tick.y + tick.height / 2)
+    const bounds = thumb.getBoundingClientRect()
+    return tick.top >= bounds.top && tick.bottom <= bounds.bottom && layers[0] === thumb
+      && layers.indexOf(marker) > 0 && layers.indexOf(marker) < layers.indexOf(track)
+  })()`), "the draggable thumb should cover the marker, with the track behind both")
   // Cocoa 的全屏状态可能先于转场结束变化，等窗口事件后再缩放、最小化。
   await Promise.all([once(player, "enter-full-screen"), command({ action: "fullscreen" })])
   assert.ok(playback.snapshot().fullscreen)

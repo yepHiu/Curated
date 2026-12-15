@@ -259,8 +259,9 @@ onBeforeUnmount(() => {
       <Alert v-if="error || state?.error || state?.progressError" variant="destructive" class="rounded-2xl"><AlertTitle>{{ error || state?.error || t('saveFailed') }}</AlertTitle></Alert>
       <PlayerControlPanel :elapsed="time(draft ?? positionSec)" :duration="time(state?.durationSec ?? 0)">
         <template #timeline>
-          <div class="relative min-w-0 flex-1">
-            <Slider :model-value="[draft ?? positionSec]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" class="[&_[data-slot=slider-thumb]]:relative [&_[data-slot=slider-thumb]]:z-20" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
+          <!-- 禁用时整条时间轴一起淡出，避免 Slider 单独形成堆叠上下文，把滑块压到刻度下方。 -->
+          <div class="relative isolate min-w-0 flex-1" :class="{ 'opacity-50': !active || busy }">
+            <Slider :model-value="[draft ?? positionSec]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" class="data-[disabled]:opacity-100 [&_[data-slot=slider-thumb]]:z-20" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
             <div v-if="bufferedAheadStyle" class="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-1.5 -translate-y-1/2 overflow-hidden rounded-full" aria-hidden="true">
               <div data-slot="native-player-buffered-ahead" class="absolute inset-y-0 rounded-full bg-white/26" :style="bufferedAheadStyle" />
             </div>
@@ -288,9 +289,4 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .mac-player-drag { -webkit-app-region: drag; }
-/* 暂停截图时刻度与滑块重合，从滑块上方露出刻度，保留滑块的拖动优先级。 */
-footer :deep([data-frame-marker] > span:first-child) {
-  height: 18px;
-  translate: 0 -4px;
-}
 </style>
