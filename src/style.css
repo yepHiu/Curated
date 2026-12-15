@@ -487,7 +487,7 @@ html[data-window-chrome="macos"] {
   html[data-window-chrome="macos"] [data-shell-layout] {
     --app-window-controls-height: 54px;
     --app-header-min-height: var(--app-window-controls-height);
-    --app-page-top-gap: 0px;
+    --app-page-top-gap: 12px;
     --app-window-toggle-left: 94px;
     --app-window-toggle-size: 36px;
     position: relative;

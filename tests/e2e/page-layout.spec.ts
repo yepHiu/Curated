@@ -286,13 +286,15 @@ for (const deviceScaleFactor of [1, 2]) {
       }
     })
 
-    test("home, movie cards and the trash toolbar start at the sidebar edge", async ({ page }) => {
+    test("page content starts 12px below the sidebar without moving the window controls", async ({ page }) => {
       const sidebar = page.locator("[data-shell-sidebar]")
       const header = page.locator("[data-shell-header]")
       const toggle = page.locator('[data-sidebar-toggle="desktop"]')
       for (const [path, selector] of [
         ["/", "[data-home-hero-stage]"],
         ["/library", '[data-movie-scroll-region] [data-index="0"] [data-movie-card-id]:visible'],
+        ["/actors", "[data-actor-grid]"],
+        ["/actors?actorView=compact", "[data-actor-grid]"],
         ["/trash", "[data-page-toolbar]"],
       ] as const) {
         await page.goto(`${MOCK_BASE_URL}/#${path}`, { waitUntil: "domcontentloaded" })
@@ -303,7 +305,7 @@ for (const deviceScaleFactor of [1, 2]) {
           const top = (await sidebar.boundingBox())!.y
           expect(top).toBe(54)
           expect((await header.boundingBox())!.height).toBe(top)
-          await expect.poll(() => first.evaluate(el => el.getBoundingClientRect().top)).toBe(top)
+          await expect.poll(() => first.evaluate(el => el.getBoundingClientRect().top)).toBe(top + 12)
           await toggle.click()
         }
       }
