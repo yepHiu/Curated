@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
   <div
     ref="scrollRoot"
     data-actors-page
-    class="shell-scroll page-scroll h-full min-h-0 overflow-y-auto px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
+    class="shell-scroll page-scroll h-full min-h-0 overflow-y-auto px-5 py-[var(--app-page-py)] sm:px-8 lg:px-10 lg:py-[var(--app-page-py-lg)] xl:px-12"
     @scroll.passive="maybeAutoLoadMore"
   >
     <h1 class="sr-only">{{ t("actors.title") }}</h1>
