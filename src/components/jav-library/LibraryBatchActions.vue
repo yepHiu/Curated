@@ -18,29 +18,32 @@ const { t } = useI18n()
 
 <template>
   <div data-library-batch-actions class="flex min-w-0 items-center gap-1.5">
-    <Button
-      v-if="showSelectVisible"
-      :disabled="selectVisibleDisabled"
-      type="button"
-      variant="outline"
-      :aria-label="t('library.batchSelectVisible')"
-      :title="t('library.batchSelectVisible')"
-      class="min-h-11 rounded-full px-3 lg:min-h-9"
-      @click="emit('selectVisible')"
-    >
-      <CheckSquare data-icon="inline-start" aria-hidden="true" />
-      <span data-tool-label>{{ t("library.batchSelectVisible") }}</span>
-    </Button>
-    <Button
-      type="button"
-      variant="outline"
-      :aria-label="t('library.batchExitToolbar')"
-      :title="t('library.batchExitToolbar')"
-      class="min-h-11 rounded-full px-3 lg:min-h-9"
-      @click="emit('exit')"
-    >
-      <X data-icon="inline-start" aria-hidden="true" />
-      <span data-tool-label>{{ t("library.batchExitToolbar") }}</span>
-    </Button>
+    <div v-if="showSelectVisible" class="glass-control -my-[3px] rounded-full p-[3px]">
+      <Button
+        :disabled="selectVisibleDisabled"
+        type="button"
+        variant="ghost"
+        :aria-label="t('library.batchSelectVisible')"
+        :title="t('library.batchSelectVisible')"
+        class="min-h-11 rounded-full px-3 lg:min-h-9"
+        @click="emit('selectVisible')"
+      >
+        <CheckSquare data-icon="inline-start" aria-hidden="true" />
+        <span data-tool-label>{{ t("library.batchSelectVisible") }}</span>
+      </Button>
+    </div>
+    <div class="glass-control -my-[3px] rounded-full p-[3px]">
+      <Button
+        type="button"
+        variant="ghost"
+        :aria-label="t('library.batchExitToolbar')"
+        :title="t('library.batchExitToolbar')"
+        class="min-h-11 rounded-full px-3 lg:min-h-9"
+        @click="emit('exit')"
+      >
+        <X data-icon="inline-start" aria-hidden="true" />
+        <span data-tool-label>{{ t("library.batchExitToolbar") }}</span>
+      </Button>
+    </div>
   </div>
 </template>

@@ -439,6 +439,8 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 <style>
 [data-shell-movie-tools], [data-shell-frame-tools] {
   container: library-tools / inline-size;
+  /* 两个 44px 触控区、各自两侧的 3px 内边距和 6px 间距。 */
+  --batch-actions-width: calc(2 * (44px + 6px) + 6px);
 }
 
 [data-shell-movie-tools] {
@@ -460,7 +462,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
 @media (width < 64rem) {
   [data-shell-movie-tools]:has([data-library-filter-chips]) { min-width: 5rem; }
-  [data-shell-movie-tools]:has([data-library-batch-actions]) { min-width: 6rem; }
+  [data-shell-movie-tools]:has([data-library-batch-actions]) { min-width: var(--batch-actions-width); }
 }
 
 /* 窄屏时将工具胶囊固定在第二行，避免切换批量模式或清除条件时封面跳动。 */
@@ -478,7 +480,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     [data-shell-actions] { gap: 2px; }
 
     /* Reserve the same space before and after switching, minus the 44px toggle, divider and two gaps. */
-    &:has([data-library-batch-toggle]) [data-shell-movie-tools] { min-width: calc(6rem - 49px); }
+    &:has([data-library-batch-toggle]) [data-shell-movie-tools] { min-width: calc(var(--batch-actions-width) - 49px); }
   }
 }
 
@@ -524,8 +526,8 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 [data-shell-frame-tools] {
-  &:has([data-library-batch-actions]) { min-width: 6rem; }
-  &:has([data-library-batch-actions]):has([data-page-search-chip]) { min-width: 9.25rem; }
+  &:has([data-library-batch-actions]) { min-width: var(--batch-actions-width); }
+  &:has([data-library-batch-actions]):has([data-page-search-chip]) { min-width: calc(var(--batch-actions-width) + 52px); }
   [data-library-batch-actions] { flex-shrink: 0; }
   [data-page-search-chip] { min-width: 44px; flex-shrink: 1; }
 }
@@ -549,9 +551,9 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
 /* Account for the back link, translations, optional Agent and the sidebar width. */
 @container library-tools (width < 38rem) {
-  [data-library-batch-actions] > button {
+  [data-library-batch-actions] button {
     width: 44px;
-    height: 44px;
+    @media (width >= 64rem) { width: 36px; }
     padding-inline: 0;
     [data-tool-label] { display: none; }
   }

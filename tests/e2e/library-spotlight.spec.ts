@@ -150,6 +150,28 @@ test("the separate import capsule and grouped tools fit with the assistant enabl
   await expect(actions.locator("[data-theme-toggle]")).toBeInViewport()
 })
 
+test("batch controls match the adjacent header buttons and capsules", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(`${base}/library`, { waitUntil: "domcontentloaded" })
+  const header = page.locator("[data-shell-header]")
+  const toggle = header.locator("[data-library-batch-toggle]")
+  const buttons = header.locator("[data-library-batch-actions] button")
+  for (const width of [1440, 1024, 375]) {
+    await page.setViewportSize({ width, height: 800 })
+    const height = (await header.locator("[data-theme-toggle]").boundingBox())!.height
+    await expect(toggle).toHaveCSS("height", `${height}px`)
+    await toggle.click()
+    await expect(buttons).toHaveCount(2)
+    const capsule = (await header.locator("[data-import-menu]").boundingBox())!
+    for (const button of await buttons.all()) {
+      await expect(button).toHaveCSS("height", `${height}px`)
+      const bounds = await button.evaluate(el => el.closest(".glass-control")!.getBoundingClientRect().toJSON())
+      expect(bounds.height).toBe(capsule.height)
+    }
+    await buttons.last().click()
+  }
+})
+
 test("macOS keeps the movie tools in the right group as the sidebar toggles", async ({ page }) => {
   await page.addInitScript(() => { window.javLibrary = { windowChrome: "macos" } })
   await page.goto(`${base}/library?tag=Drama&sort=code`, { waitUntil: "domcontentloaded" })
