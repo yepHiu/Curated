@@ -3,7 +3,6 @@ import type { Component } from "vue"
 import { computed, onMounted } from "vue"
 import { useI18n } from "vue-i18n"
 import {
-  BookOpen,
   Clapperboard,
   ChartNoAxesColumnIncreasing,
   History,
@@ -139,11 +138,11 @@ const sidebarNavGroups = computed(/* 使用同一导航结构展示影片和 FC2
   const browse: NavigationItem[] = [
     { label: t("nav.home"), page: "home", icon: House },
     { label: t("nav.library"), page: "library", icon: LibraryBig },
-    { label: t("nav.fc2"), page: "fc2", icon: Clapperboard },
+    { label: t("nav.fc2"), page: "fc2", icon: LibraryBig },
   ]
 
   if (comicLibraryEnabled.value) {
-    browse.push({ label: t("nav.comics"), page: "comics", icon: BookOpen })
+    browse.push({ label: t("nav.comics"), page: "comics", icon: Images })
   }
   if (photoLibraryEnabled.value) {
     browse.push({ label: t("nav.photos"), page: "photos", icon: Images })
