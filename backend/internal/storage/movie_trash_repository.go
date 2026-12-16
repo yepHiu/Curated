@@ -6,6 +6,9 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"curated-backend/internal/logging"
+	"go.uber.org/zap"
 )
 
 // ErrMovieNotInTrash is returned when a permanent delete or restore requires the movie to be in trash.
@@ -55,6 +58,7 @@ func (s *SQLiteStore) TrashMovie(ctx context.Context, movieID string) error {
 	}
 	if n > 0 {
 		s.notifyWishlistLinksChanged()
+		logging.ForRequest(ctx, s.logger).Info("movie.trashed", zap.String("movieId", movieID))
 		return nil
 	}
 	var existing string
@@ -66,6 +70,7 @@ func (s *SQLiteStore) TrashMovie(ctx context.Context, movieID string) error {
 		return err
 	}
 	if strings.TrimSpace(existing) != "" {
+		logging.ForRequest(ctx, s.logger).Info("movie.already_trashed", zap.String("movieId", movieID))
 		return nil
 	}
 	return ErrMovieNotFound
@@ -91,6 +96,7 @@ func (s *SQLiteStore) RestoreMovie(ctx context.Context, movieID string) error {
 	}
 	if n > 0 {
 		s.notifyWishlistLinksChanged()
+		logging.ForRequest(ctx, s.logger).Info("movie.restored", zap.String("movieId", movieID))
 		return nil
 	}
 	var one int

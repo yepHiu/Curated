@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"curated-backend/internal/logging"
+	"go.uber.org/zap"
 )
 
 // A removed root hides its books without discarding user metadata or source files.
@@ -99,5 +102,9 @@ func (s *SQLiteStore) deleteBookLibraryPath(ctx context.Context, kind, id string
 	if err := reconcileDetachedBooks(ctx, tx, kind); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	logging.ForRequest(ctx, s.logger).Info("library.path.removed", zap.String("kind", kind), zap.String("libraryPathId", id))
+	return nil
 }

@@ -3766,7 +3766,7 @@ func (h *Handler) handleDeleteLibraryPath(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	pruned, err := h.store.DeleteLibraryPathAndPruneOrphanMovies(r.Context(), id)
+	_, err := h.store.DeleteLibraryPathAndPruneOrphanMovies(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, storage.ErrLibraryPathNotFound) {
 			writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "library path not found")
@@ -3776,10 +3776,6 @@ func (h *Handler) handleDeleteLibraryPath(w http.ResponseWriter, r *http.Request
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to delete library path")
 		return
 	}
-	if pruned > 0 {
-		h.logger.Info("library path removed; pruned orphan movies", zap.String("id", id), zap.Int("prunedMovies", pruned))
-	}
-
 	h.reloadLibraryWatchIfAny(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }

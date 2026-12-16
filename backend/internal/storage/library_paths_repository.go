@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/logging"
+	"go.uber.org/zap"
 )
 
 // ErrLibraryPathDuplicate is returned when inserting a path that already exists.
@@ -139,6 +141,7 @@ func (s *SQLiteStore) AddLibraryPath(ctx context.Context, path, title string) (c
 	}
 	s.InvalidateStreamPathCache()
 
+	logging.ForRequest(ctx, s.logger).Info("library.path.added", zap.String("kind", "movie"), zap.String("libraryPathId", id))
 	return contracts.LibraryPathDTO{ID: id, Path: path, Title: title, FirstLibraryScanPending: true}, nil
 }
 
@@ -335,6 +338,8 @@ func (s *SQLiteStore) DeleteLibraryPathAndPruneOrphanMovies(ctx context.Context,
 		s.notifyWishlistLinksChanged()
 	}
 	s.InvalidateStreamPathCache()
+	logging.ForRequest(ctx, s.logger).Info("library.path.removed", zap.String("kind", "movie"), zap.String("libraryPathId", id),
+		zap.Int("detachedFiles", len(orphanFiles)), zap.Int("prunedMovies", pruned), zap.Int("retainedMovies", len(affected)-pruned))
 	return pruned, nil
 }
 

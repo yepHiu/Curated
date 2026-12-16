@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/logging"
+	"go.uber.org/zap"
 )
 
 var (
@@ -23,10 +25,12 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 		return ErrMovieNotFoundForPatch
 	}
 
+	var written []string
 	var sets []string
 	var args []any
 
 	if patch.Favorite != nil {
+		written = append(written, "favorite")
 		v := 0
 		if *patch.Favorite {
 			v = 1
@@ -36,6 +40,7 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 	}
 
 	if patch.UserRatingSet {
+		written = append(written, "userRating")
 		if patch.UserRatingClear {
 			sets = append(sets, "user_rating = NULL")
 		} else {
@@ -48,6 +53,7 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 	}
 
 	if patch.UserTitleSet {
+		written = append(written, "userTitle")
 		if patch.UserTitleClear {
 			sets = append(sets, "user_title = NULL")
 		} else {
@@ -56,6 +62,7 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 		}
 	}
 	if patch.UserStudioSet {
+		written = append(written, "userStudio")
 		if patch.UserStudioClear {
 			sets = append(sets, "user_studio = NULL")
 		} else {
@@ -64,6 +71,7 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 		}
 	}
 	if patch.UserSummarySet {
+		written = append(written, "userSummary")
 		if patch.UserSummaryClear {
 			sets = append(sets, "user_summary = NULL")
 		} else {
@@ -72,6 +80,7 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 		}
 	}
 	if patch.UserReleaseDateSet {
+		written = append(written, "userReleaseDate")
 		if patch.UserReleaseDateClear {
 			sets = append(sets, "user_release_date = NULL")
 		} else {
@@ -80,6 +89,7 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 		}
 	}
 	if patch.UserRuntimeMinutesSet {
+		written = append(written, "userRuntimeMinutes")
 		if patch.UserRuntimeMinutesClear {
 			sets = append(sets, "user_runtime_minutes = NULL")
 		} else {
@@ -115,6 +125,7 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 	}
 
 	if patch.UserTagsSet {
+		written = append(written, "userTags")
 		normalized, err := NormalizeUserTagsForPatch(patch.UserTags)
 		if err != nil {
 			return err
@@ -137,6 +148,7 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 	}
 
 	if patch.MetadataTagsSet {
+		written = append(written, "metadataTags")
 		normalized, err := NormalizeUserTagsForPatch(patch.MetadataTags)
 		if err != nil {
 			return err
@@ -173,6 +185,7 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	logging.ForRequest(ctx, s.logger).Info("movie.preferences.saved", zap.String("movieId", movieID), zap.Strings("fields", written))
 	return nil
 }
 

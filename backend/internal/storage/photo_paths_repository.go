@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/logging"
+	"go.uber.org/zap"
 )
 
 var (
@@ -49,6 +51,7 @@ func (s *SQLiteStore) AddPhotoLibraryPath(ctx context.Context, path, title strin
 		}
 		return contracts.PhotoLibraryPathDTO{}, err
 	}
+	logging.ForRequest(ctx, s.logger).Info("library.path.added", zap.String("kind", "photo"), zap.String("libraryPathId", id))
 	return contracts.PhotoLibraryPathDTO{
 		ID:                      id,
 		Path:                    path,

@@ -8,6 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"curated-backend/internal/logging"
+	"go.uber.org/zap"
 )
 
 // ErrMovieNotFound is returned when deleting a non-existent movie id.
@@ -119,6 +122,7 @@ func (s *SQLiteStore) deleteMovieDatabase(ctx context.Context, movieID string) (
 		return nil, err
 	}
 	s.notifyWishlistLinksChanged()
+	logging.ForRequest(ctx, s.logger).Info("movie.records_deleted", zap.String("movieId", movieID))
 	return paths, nil
 }
 
@@ -141,10 +145,23 @@ func (s *SQLiteStore) DeleteMovie(ctx context.Context, movieID string, assetCach
 	if err != nil {
 		return err
 	}
+	removed, failed := 0, 0
 	for _, p := range paths {
-		_ = safeRemoveFileIfFile(p)
+		deleted, err := safeRemoveFileIfFile(p)
+		if err != nil {
+			failed++
+		} else if deleted {
+			removed++
+		}
 	}
-	bestEffortRemoveMovieAssetCacheDir(assetCacheRoot, id)
+	cacheRemoved, cacheErr := bestEffortRemoveMovieAssetCacheDir(assetCacheRoot, id)
+	level := zap.InfoLevel
+	if failed > 0 || cacheErr != nil {
+		level = zap.WarnLevel
+	}
+	logging.ForRequest(ctx, s.logger).Log(level, "movie.file_cleanup", zap.String("movieId", id),
+		zap.Int("candidates", len(paths)), zap.Int("removed", removed), zap.Int("failed", failed),
+		zap.Bool("cacheRemoved", cacheRemoved), zap.Bool("cacheFailed", cacheErr != nil))
 	return nil
 }
 
@@ -176,25 +193,26 @@ func collectMovieFilePaths(location string, assetLocalPaths []string) []string {
 }
 
 // safeRemoveFileIfFile deletes a path only if it is an absolute path to a regular file (not a directory).
-func safeRemoveFileIfFile(path string) error {
+func safeRemoveFileIfFile(path string) (bool, error) {
 	clean := filepath.Clean(path)
 	if clean == "" || clean == "." {
-		return nil
+		return false, nil
 	}
 	if !filepath.IsAbs(clean) {
-		return fmt.Errorf("refuse non-absolute path: %q", path)
+		return false, fmt.Errorf("refuse non-absolute path: %q", path)
 	}
 	fi, err := os.Lstat(clean)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil
+			return false, nil
 		}
-		return err
+		return false, err
 	}
 	if fi.IsDir() {
-		return nil
+		return false, nil
 	}
-	return os.Remove(clean)
+	err = os.Remove(clean)
+	return err == nil, err
 }
 
 func movieIDSafeForCacheSubdir(movieID string) bool {
@@ -211,37 +229,38 @@ func movieIDSafeForCacheSubdir(movieID string) bool {
 }
 
 // bestEffortRemoveMovieAssetCacheDir deletes {cacheRoot}/{movieID} if it is a directory confined under cacheRoot.
-func bestEffortRemoveMovieAssetCacheDir(cacheRoot, movieID string) {
+func bestEffortRemoveMovieAssetCacheDir(cacheRoot, movieID string) (bool, error) {
 	cacheRoot = strings.TrimSpace(cacheRoot)
 	if cacheRoot == "" || !movieIDSafeForCacheSubdir(movieID) {
-		return
+		return false, nil
 	}
 
 	rootAbs, err := filepath.Abs(filepath.Clean(cacheRoot))
 	if err != nil || rootAbs == "" || !filepath.IsAbs(rootAbs) {
-		return
+		return false, err
 	}
 
 	target := filepath.Join(rootAbs, movieID)
 	targetAbs, err := filepath.Abs(filepath.Clean(target))
 	if err != nil {
-		return
+		return false, err
 	}
 
 	rel, err := filepath.Rel(rootAbs, targetAbs)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return
+		return false, err
 	}
 
 	fi, err := os.Lstat(targetAbs)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return
+			return false, nil
 		}
-		return
+		return false, err
 	}
 	if !fi.IsDir() {
-		return
+		return false, nil
 	}
-	_ = os.RemoveAll(targetAbs)
+	err = os.RemoveAll(targetAbs)
+	return err == nil, err
 }
