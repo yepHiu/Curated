@@ -2,9 +2,11 @@
 import { computed, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { RouterLink, useRouter } from "vue-router"
-import { CheckSquare, ListChecks, Trash2, X } from "lucide-vue-next"
+import { Trash2 } from "lucide-vue-next"
 import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import BatchActionToolbar from "@/components/jav-library/BatchActionToolbar.vue"
+import LibraryBatchActions from "@/components/jav-library/LibraryBatchActions.vue"
+import LibraryBatchToggle from "@/components/jav-library/LibraryBatchToggle.vue"
 import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import PlaybackHistoryCard from "@/components/jav-library/PlaybackHistoryCard.vue"
 import { HttpClientError } from "@/api/http-client"
@@ -19,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Separator } from "@/components/ui/separator"
 import { pushAppToast } from "@/composables/use-app-toast"
 import type { Movie } from "@/domain/movie/types"
 import { groupPlaybackRowsByLocalDay } from "@/lib/playback-history-groups"
@@ -189,91 +192,53 @@ watch(
 
 <template>
   <BatchActionLayout>
+    <h1 class="sr-only">{{ t("history.title") }}</h1>
+    <Teleport v-if="batchMode" defer to="[data-shell-movie-tools]">
+      <LibraryBatchActions @select-visible="selectAllVisibleInBatch" @exit="exitBatchMode" />
+    </Teleport>
+    <Teleport v-else-if="!isEmpty" defer to="[data-shell-movie-actions]">
+      <LibraryBatchToggle @click="enterBatchMode" />
+      <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+    </Teleport>
+
     <div class="flex min-h-0 min-w-0 flex-1 flex-col shell-scroll page-scroll overflow-y-auto">
       <div
         data-history-content
         class="mx-auto flex w-full max-w-4xl flex-col gap-6 px-3 pt-[var(--app-page-py)] pb-6 sm:px-6 lg:px-8 lg:pt-[var(--app-page-py-lg)]"
       >
-        <header class="flex flex-col gap-3" :class="batchMode && 'sticky top-[var(--page-inset,0px)] z-10 bg-background'">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0 flex-1" :class="batchMode && 'max-sm:sr-only'">
-              <h1 class="text-2xl font-semibold tracking-tight">{{ t("history.title") }}</h1>
-            </div>
-            <div
-              v-if="!isEmpty"
-              class="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2"
+        <MediaEmptyState v-if="isEmpty" :description="t('history.empty')">
+          <Button as-child variant="outline" class="min-h-11 rounded-full sm:min-h-8">
+            <RouterLink :to="{ name: 'library' }">{{ t("history.goLibrary") }}</RouterLink>
+          </Button>
+        </MediaEmptyState>
+
+        <template v-else>
+          <section
+            v-for="bucket in dayBuckets"
+            :key="bucket.dayKey"
+            class="flex flex-col gap-3"
+          >
+            <h2
+              :class="!batchMode && 'sticky top-0 z-[1]'"
+              class="bg-background/90 px-1 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-sm"
             >
-              <template v-if="!batchMode">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  class="min-h-11 shrink-0 lg:min-h-8"
-                  @click="enterBatchMode"
-                >
-                  <ListChecks class="size-4 opacity-80" aria-hidden="true" />
-                  {{ t("history.batchManage") }}
-                </Button>
-              </template>
-              <template v-else>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  class="min-h-11 shrink-0 lg:min-h-8"
-                  @click="selectAllVisibleInBatch"
-                >
-                  <CheckSquare class="hidden size-4 opacity-80 sm:block" aria-hidden="true" />
-                  {{ t("history.batchSelectVisible") }}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  class="min-h-11 shrink-0 lg:min-h-8 text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-                  @click="exitBatchMode"
-                >
-                  <X class="hidden size-4 shrink-0 opacity-80 sm:block" aria-hidden="true" />
-                  {{ t("history.batchExitToolbar") }}
-                </Button>
-              </template>
+              {{ bucket.label }}
+            </h2>
+            <!-- 单列瀑布流：按时间自上而下逐条排列，卡片占满内容区宽度 -->
+            <div class="flex w-full flex-col gap-4">
+              <PlaybackHistoryCard
+                v-for="row in bucket.rows"
+                :key="row.entry.movieId + row.entry.updatedAt"
+                :movie="row.movie"
+                :entry="row.entry"
+                :batch-mode="batchMode"
+                :selected="batchSelectedIds.has(row.entry.movieId)"
+                @click="openFromHistory(row)"
+                @remove="requestRemoveRow(row)"
+                @toggle-select="toggleBatchSelect(row.entry.movieId)"
+              />
             </div>
-          </div>
-        </header>
-
-    <MediaEmptyState v-if="isEmpty" :description="t('history.empty')">
-      <Button as-child variant="outline" class="min-h-11 rounded-full sm:min-h-8">
-        <RouterLink :to="{ name: 'library' }">{{ t("history.goLibrary") }}</RouterLink>
-      </Button>
-    </MediaEmptyState>
-
-    <template v-else>
-      <section
-        v-for="bucket in dayBuckets"
-        :key="bucket.dayKey"
-        class="flex flex-col gap-3"
-      >
-        <h2
-          :class="!batchMode && 'sticky top-[var(--page-inset,0px)] z-[1]'"
-          class="bg-background/90 px-1 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-sm"
-        >
-          {{ bucket.label }}
-        </h2>
-        <!-- 单列瀑布流：按时间自上而下逐条排列，卡片占满内容区宽度 -->
-        <div class="flex w-full flex-col gap-4">
-          <PlaybackHistoryCard
-            v-for="row in bucket.rows"
-            :key="row.entry.movieId + row.entry.updatedAt"
-            :movie="row.movie"
-            :entry="row.entry"
-            :batch-mode="batchMode"
-            :selected="batchSelectedIds.has(row.entry.movieId)"
-            @click="openFromHistory(row)"
-            @remove="requestRemoveRow(row)"
-            @toggle-select="toggleBatchSelect(row.entry.movieId)"
-          />
-        </div>
-      </section>
+          </section>
         </template>
       </div>
     </div>

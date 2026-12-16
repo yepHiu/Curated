@@ -1,6 +1,6 @@
-import { flushPromises, mount } from "@vue/test-utils"
+import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import { computed, ref } from "vue"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import HistoryView from "./HistoryView.vue"
 import type { PlaybackProgressEntry } from "@/lib/playback-progress-storage"
 
@@ -53,12 +53,8 @@ vi.mock("@/components/jav-library/PlaybackHistoryCard.vue", () => ({
   },
 }))
 
-vi.mock("@/components/ui/button", () => ({
-  Button: { name: "Button", template: "<button @click=\"$emit('click', $event)\"><slot /></button>" },
-}))
-
 vi.mock("@/components/ui/dialog", () => ({
-  Dialog: { name: "Dialog", template: "<div><slot /></div>" },
+  Dialog: { name: "Dialog", props: ["open"], template: '<div v-if="open" role="dialog"><slot /></div>' },
   DialogClose: { name: "DialogClose", template: "<div><slot /></div>" },
   DialogContent: { name: "DialogContent", template: "<div><slot /></div>" },
   DialogDescription: { name: "DialogDescription", template: "<div><slot /></div>" },
@@ -103,7 +99,15 @@ vi.mock("@/lib/playback-progress-storage", () => ({
 }))
 
 describe("HistoryView", () => {
+  let header: DOMWrapper<HTMLElement>
+  const enterBatch = () => header.get("[data-shell-movie-actions] [data-library-batch-toggle]").trigger("click")
+  const selectAll = () => header.get('[data-shell-movie-tools] [aria-label="library.batchSelectVisible"]').trigger("click")
+
   beforeEach(() => {
+    const el = document.createElement("header")
+    el.innerHTML = '<div data-shell-movie-tools></div><div data-shell-movie-actions></div>'
+    document.body.append(el)
+    header = new DOMWrapper(el)
     playbackRows.splice(0, playbackRows.length, {
       movieId: "movie-1",
       positionSec: 120,
@@ -118,10 +122,15 @@ describe("HistoryView", () => {
     delete routeQuery.category
   })
 
-  it("keeps the page title separated from the shell divider", () => {
+  afterEach(() => header.element.remove())
+
+  it("starts with the day groups and keeps the accessible title", () => {
     const wrapper = mount(HistoryView)
     const content = wrapper.get("[data-history-content]")
 
+    expect(wrapper.get("h1").classes()).toContain("sr-only")
+    expect(content.find("header").exists()).toBe(false)
+    expect(content.get("h2").text()).toBe("Today")
     expect(content.classes()).toContain("pt-[var(--app-page-py)]")
     expect(content.classes()).toContain("lg:pt-[var(--app-page-py-lg)]")
   })
@@ -132,6 +141,7 @@ describe("HistoryView", () => {
     const wrapper = mount(HistoryView)
 
     expect(wrapper.text()).toContain("history.empty")
+    expect(header.find('button, [data-slot="separator"]').exists()).toBe(false)
     expect(wrapper.find("[data-history-card]").exists()).toBe(false)
   })
 
@@ -162,10 +172,12 @@ describe("HistoryView", () => {
     // 全选范围覆盖统一历史列表内的两类记录。
     playbackRows.push({ movieId: "fc2-movie", fileId: "fc2-part-2", positionSec: 240, durationSec: 7200, updatedAt: "2026-04-11T09:00:00.000Z" })
     const wrapper = mount(HistoryView)
-    await wrapper.findAll("button").find(/* 进入既有批量管理。 */ (button) => button.text() === "history.batchManage")!.trigger("click")
-    await wrapper.findAll("button").find(/* 全选当前混合历史列表。 */ (button) => button.text() === "history.batchSelectVisible")!.trigger("click")
+    await enterBatch()
+    await selectAll()
     expect(wrapper.findAll("[data-history-card]").every(/* 两类记录均已选中。 */ (card) => card.attributes("data-selected") === "true")).toBe(true)
-    await wrapper.findAll("button").find(/* 确认删除已选的两类历史记录。 */ (button) => button.text() === "history.batchDeleteAction")!.trigger("click")
+    await wrapper.get("[data-batch-actions] button").trigger("click")
+    expect(removeProgressMock).not.toHaveBeenCalled()
+    await wrapper.get('[role="dialog"] [data-variant="destructive"]').trigger("click")
     await flushPromises()
     expect(removeProgressMock.mock.calls).toEqual([["movie-1"], ["fc2-movie"]])
     wrapper.unmount()
@@ -193,22 +205,13 @@ describe("HistoryView", () => {
   it("removes selected rows in batch mode", async () => {
     const wrapper = mount(HistoryView)
 
-    const enterButton = wrapper
-      .findAll("button")
-      .find((button) => button.text().includes("history.batchManage"))
-
-    expect(enterButton).toBeDefined()
-    await enterButton!.trigger("click")
+    await enterBatch()
     await wrapper.get("[data-history-toggle-select]").trigger("click")
 
     expect(wrapper.get("[data-history-card]").attributes("data-selected")).toBe("true")
 
-    const batchDeleteButton = wrapper
-      .findAll("button")
-      .find((button) => button.text().includes("history.batchDeleteAction"))
-
-    expect(batchDeleteButton).toBeDefined()
-    await batchDeleteButton!.trigger("click")
+    await wrapper.get("[data-batch-actions] button").trigger("click")
+    await wrapper.get('[role="dialog"] [data-variant="destructive"]').trigger("click")
     await flushPromises()
 
     expect(removeProgressMock).toHaveBeenCalledWith("movie-1")
@@ -217,21 +220,27 @@ describe("HistoryView", () => {
     })
   })
 
-  it("keeps select-all and exit in the header and clears selections from the floating bar", async () => {
+  it("switches the shell controls and clears selections on exit", async () => {
     const wrapper = mount(HistoryView)
-
-    const buttons = wrapper.findAll("button")
-    const enterButton = buttons.at(0)
-
-    expect(enterButton).toBeTruthy()
-    await enterButton!.trigger("click")
+    const divider = '[data-shell-movie-actions] [data-slot="separator"]'
+    expect(header.find(divider).exists()).toBe(true)
+    await enterBatch()
+    expect(header.find(divider).exists()).toBe(false)
+    expect(header.find("[data-library-batch-toggle]").exists()).toBe(false)
+    expect(header.findAll("[data-library-batch-actions] button")).toHaveLength(2)
+    expect(wrapper.find("[data-library-batch-actions]").exists()).toBe(false)
 
     const toolbar = wrapper.get('[role="toolbar"]')
-    expect(toolbar.text()).not.toContain("history.batchSelectVisible")
-    expect(toolbar.text()).not.toContain("library.batchExit")
-    await wrapper.get("header button").trigger("click")
+    await selectAll()
     expect(wrapper.get("[data-history-card]").attributes("data-selected")).toBe("true")
     await toolbar.get("[data-batch-clear]").trigger("click")
     expect(wrapper.get("[data-history-card]").attributes("data-selected")).toBe("false")
+    await selectAll()
+    await header.get('[data-shell-movie-tools] [aria-label="library.batchExitToolbar"]').trigger("click")
+    expect(wrapper.find('[role="toolbar"]').exists()).toBe(false)
+    expect(wrapper.get("[data-history-card]").attributes("data-selected")).toBe("false")
+    expect(header.find(divider).exists()).toBe(true)
+    wrapper.unmount()
+    expect(header.find("button").exists()).toBe(false)
   })
 })

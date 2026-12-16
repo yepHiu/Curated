@@ -117,6 +117,46 @@ test("back to top stays in the list corner independently of the batch toolbar", 
   }
 })
 
+test("history switches batch controls in the shell and hides them after the last deletion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(() => {
+    localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true }))
+    localStorage.setItem("jav-library-playback-progress-v1", JSON.stringify({
+      "mkb-100": { movieId: "mkb-100", positionSec: 30, durationSec: 120, updatedAt: new Date().toISOString() },
+    }))
+  })
+  await page.goto(`${MOCK_BASE_URL}/#/history`, { waitUntil: "domcontentloaded" })
+  const header = page.locator("[data-shell-header]")
+  const toggle = header.locator("[data-shell-movie-actions] [data-library-batch-toggle]")
+  const divider = header.locator('[data-shell-movie-actions] [data-slot="separator"]')
+  const actions = header.locator("[data-shell-movie-tools] [data-library-batch-actions] button")
+  const day = page.locator("[data-history-content] h2")
+  await expect(day).toBeInViewport()
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1440, 1280, 430, 375, 360, 320]) {
+    await page.setViewportSize({ width, height: 812 })
+    await expect(divider).toBeVisible()
+    const top = (await day.boundingBox())!.y
+    await toggle.click()
+    await expect(divider).toHaveCount(0)
+    await expect(actions).toHaveCount(2)
+    await expect.poll(async () => (await day.boundingBox())?.y).toBe(top)
+    for (const button of await actions.all()) {
+      await expect(button).toBeInViewport()
+      if (width < 1024) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+    await actions.last().click()
+  }
+  await toggle.click()
+  await actions.first().click()
+  await expect(page.getByRole("checkbox")).toBeChecked()
+  await page.getByRole("toolbar").locator("[data-batch-actions] button").click()
+  await page.getByRole("dialog").locator('[data-variant="destructive"]').click()
+  await expect(day).toHaveCount(0)
+  await expect(header.locator("[data-shell-movie-actions] *, [data-library-batch-actions]")).toHaveCount(0)
+  await expect(page.getByRole("toolbar")).toHaveCount(0)
+})
+
 test("trash shares the movie header and keeps restore and permanent delete in the floating bar", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.addInitScript(() => localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true })))
