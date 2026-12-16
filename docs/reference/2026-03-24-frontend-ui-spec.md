@@ -180,7 +180,9 @@ macOS 原生播放器共用 Desktop HUD，窗口模式顶部预留系统红黄�
 
 当前参考实现：`src/components/jav-library/LibrarySavedViewsControls.vue`。
 
-### 7.3 阅读器底栏 HUD 菜单
+### 7.3 阅读器顶栏与底栏 HUD 菜单
+
+漫画和写真阅读页的返回按钮沿用「返回资料库」的独立圆角胶囊（`Button` 的 `secondary` 样式、`LayoutDashboard` 图标与返回目标文字）。标题在胶囊右侧以纯文本单行显示，超长省略，标题和外层均无底板。macOS 宽窗口下，返回按钮位于原生红黄绿三键右侧，与三键垂直居中，点击区域排除窗口拖动。
 
 漫画 / 写真阅读器底栏的设置菜单是播放/阅读面的局部例外：必须停在整条工具栏上方，与工具栏外缘保持 8px 间距，不得覆盖底栏。定位锚点是底栏卡片（`data-book-reader-chrome`），而不是设置按钮本身；`side="top"`、`sideOffset: 8`，并关闭 `sideFlip`，避免空间不足时翻到工具栏下方。普通页面一级菜单仍使用默认 `sideOffset: 4`。
 
