@@ -1171,9 +1171,10 @@
       "connectTo": "{name} に接続",
       "connect": "接続",
       "switching": "サーバーを切り替え中…",
-      "actionError": "操作できませんでした。ローカル接続ウィンドウで確認して再試行してください。",
+      "actionError": "操作できませんでした。サーバーのアドレスとネットワークを確認して再試行してください。",
       "refresh": "状態を更新",
-      "manage": "サーバー管理",
+      "manage": "接続ウィンドウを開く",
+      "forget": "{name} を削除",
       "add": "サーバーを追加"
     },
     "buildStampLabel": "ビルドタイムスタンプ（UTC）",

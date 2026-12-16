@@ -19,6 +19,7 @@ import type { DesktopSettingsAPI } from "./settings-contract"
 interface Connection { url: string; name: string; serverId: string }
 interface Discovered { serverId: string; name: string; version: string; urls: string[]; expiresAt: number }
 interface ConnectionAPI extends DesktopSettingsAPI, DesktopDebugAPI {
+  onServersChanged?(callback: () => void): () => void
   onError?(callback: (message: string) => void): () => void
   platform?: string
   updateTitleBar?(colors: { background: string; foreground: string }): Promise<void>
@@ -115,6 +116,11 @@ async function refresh() {
   development.value = state.development === true
   return state
 }
+
+const removeServersListener = api?.onServersChanged?.(() => {
+  void refresh().catch(reason => { error.value = String(reason) })
+})
+onUnmounted(() => removeServersListener?.())
 
 /** 连接中保留地址和取消入口，失败不清空表单。 */
 async function connect(url = address.value) {

@@ -1171,9 +1171,10 @@
       "connectTo": "Connect to {name}",
       "connect": "Connect",
       "switching": "Switching servers…",
-      "actionError": "Could not complete the action. Check the local connection window and retry.",
+      "actionError": "Could not complete the action. Check the server address and network, then try again.",
       "refresh": "Refresh status",
-      "manage": "Manage servers",
+      "manage": "Open connection window",
+      "forget": "Forget {name}",
       "add": "Add server"
     },
     "buildStampLabel": "Build timestamp (UTC)",

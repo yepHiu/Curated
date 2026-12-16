@@ -7,6 +7,11 @@ contextBridge.exposeInMainWorld("curatedConnection", {
   openDebugDevTools: () => ipcRenderer.invoke("curated:connection-debug-devtools"),
   // 设置通道仅暴露给随包本地连接页。
   readSettings: () => ipcRenderer.invoke("curated:settings-read"),
+  onServersChanged: callback => {
+    const listener = () => callback()
+    ipcRenderer.on("curated:servers-changed", listener)
+    return () => ipcRenderer.removeListener("curated:servers-changed", listener)
+  },
   onDesktopProxyChanged: callback => {
     const listener = () => callback()
     ipcRenderer.on("curated:desktop-proxy-changed", listener)

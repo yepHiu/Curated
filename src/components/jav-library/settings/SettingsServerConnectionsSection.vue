@@ -2,7 +2,7 @@
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { RefreshCw, Server } from "lucide-vue-next"
+import { RefreshCw, Server, Trash2 } from "lucide-vue-next"
 import SettingsServerAddDialog from "./SettingsServerAddDialog.vue"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -11,9 +11,9 @@ import { useBackendHealth } from "@/composables/use-backend-health"
 import { useServerConnections } from "@/composables/use-server-connections"
 
 const { t } = useI18n()
-const { available, snapshot, currentServer, loading, failed, actionFailed, opening, refresh, openManager } = useServerConnections()
+const { available, snapshot, currentServer, loading, failed, actionFailed, opening, refresh, openManager, forgetting, canForget, forget } = useServerConnections()
 const { status, probing, checkNow } = useBackendHealth()
-const busy = computed(() => opening.value || snapshot.value?.connecting)
+const busy = computed(() => opening.value || forgetting.value || snapshot.value?.connecting)
 const statusLabel = computed(() => {
   if (!snapshot.value?.currentServerUrl) return t("settings.serverConnections.disconnected")
   if (status.value === "online") return t("settings.serverConnections.online")
@@ -65,7 +65,7 @@ function recheck() {
               <p class="truncate text-sm font-medium text-foreground" :title="server.name">{{ server.name }}</p>
               <p class="truncate text-xs text-muted-foreground" :title="server.url">{{ server.url }}</p>
             </div>
-            <div class="flex w-24 shrink-0 justify-end">
+            <div class="flex shrink-0 items-center justify-end gap-1">
               <Badge v-if="server.url === snapshot.currentServerUrl" variant="secondary" class="whitespace-nowrap">{{ t('settings.serverConnections.selected') }}</Badge>
               <Button
                 v-else
@@ -80,11 +80,20 @@ function recheck() {
               >
                 {{ t('settings.serverConnections.connect') }}
               </Button>
+              <Button
+                v-if="canForget && server.url !== snapshot.currentServerUrl"
+                type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive"
+                :aria-label="t('settings.serverConnections.forget', { name: server.name })"
+                :title="t('settings.serverConnections.forget', { name: server.name })"
+                :disabled="busy || failed" data-forget-server @click="forget(server.id)"
+              >
+                <Trash2 class="size-4" aria-hidden="true" />
+              </Button>
             </div>
           </li>
         </ul>
       </section>
-      <p v-if="busy" class="text-sm text-muted-foreground" role="status">{{ t('settings.serverConnections.switching') }}</p>
+      <p v-if="busy && !forgetting" class="text-sm text-muted-foreground" role="status">{{ t('settings.serverConnections.switching') }}</p>
       <p v-if="actionFailed" class="text-sm text-destructive" role="alert">{{ t('settings.serverConnections.actionError') }}</p>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <Button variant="ghost" class="rounded-full" :disabled="loading || probing || busy" @click="recheck">

@@ -1171,9 +1171,10 @@
       "connectTo": "连接到 {name}",
       "connect": "连接",
       "switching": "正在切换服务器…",
-      "actionError": "无法完成操作，请在本地连接窗口查看原因并重试。",
+      "actionError": "操作未完成，请检查服务器地址和网络后重试。",
       "refresh": "刷新状态",
-      "manage": "管理服务器",
+      "manage": "打开连接窗口",
+      "forget": "忘记 {name}",
       "add": "添加服务器"
     },
     "buildStampLabel": "构建时间戳（UTC）",
