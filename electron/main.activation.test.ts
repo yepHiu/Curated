@@ -69,9 +69,12 @@ vi.mock("electron", async () => {
     // 提供模拟应用安装路径。
     getAppPath: () => "/tmp/curated-activation-test",
     // 提供 renderer 入口版本参数。
-    getVersion: () => "0.2.2",
+    getVersion: () => "0.0.1-master",
     dock: { setIcon: vi.fn() },
-    setName: vi.fn(), setPath: vi.fn(), setAppUserModelId: vi.fn(), quit: vi.fn(),
+    name: "Electron",
+    setName(name: string) { this.name = name },
+    setAboutPanelOptions: vi.fn(), showAboutPanel: vi.fn(),
+    setPath: vi.fn(), setAppUserModelId: vi.fn(), quit: vi.fn(),
     isPackaged: false,
   })
   const testSession = {
@@ -185,6 +188,23 @@ describe("Desktop startup fast path", () => {
       { urls: ["http://test.local:8081/*"] },
       expect.any(Function),
     )
+  })
+})
+
+describe("Desktop application menu", () => {
+  it.runIf(process.platform === "darwin")("opens the native About panel with Desktop release metadata before connecting", async () => {
+    const { app } = await startDesktop(false)
+    const { Menu } = await import("electron")
+    expect(app.setAboutPanelOptions).toHaveBeenCalledWith({
+      applicationName: "Curated Desktop", applicationVersion: "0.2.2", version: "20261002.020000",
+    })
+    const menu = vi.mocked(Menu.buildFromTemplate).mock.calls.at(-1)![0][0]!
+    expect(menu.label).toBe("Curated Desktop")
+    const [about] = menu.submenu as Electron.MenuItemConstructorOptions[]
+    expect(about.label).toBe("关于 Curated Desktop")
+    expect(app.showAboutPanel).not.toHaveBeenCalled()
+    about.click!({} as Electron.MenuItem, undefined, {} as Electron.KeyboardEvent)
+    expect(app.showAboutPanel).toHaveBeenCalledOnce()
   })
 })
 

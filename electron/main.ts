@@ -81,7 +81,7 @@ let isQuitting = false
 let isSystemSessionEnding = false
 
 const originalUserData = app.getPath("userData")
-app.setName("Curated")
+app.setName(process.platform === "darwin" ? "Curated Desktop" : "Curated")
 app.setPath("userData", originalUserData)
 let preferencesStore: DesktopPreferencesStore
 let runningPreferences: DesktopPreferences
@@ -696,8 +696,22 @@ function showConnections(): void {
 
 function installApplicationMenu(): void {
   if (!shouldUseApplicationMenu(process.platform)) return
+  app.setAboutPanelOptions({
+    applicationName: app.name,
+    applicationVersion: desktopInfo.version,
+    version: desktopInfo.buildStamp,
+  })
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: "Curated", submenu: [{ label: "服务器…", click: () => showConnections() }, { type: "separator" }, { role: "quit" }] },
+    {
+      label: app.name,
+      submenu: [
+        { label: `关于 ${app.name}`, click: () => app.showAboutPanel() },
+        { type: "separator" },
+        { label: "服务器…", click: () => showConnections() },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
     { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
   ]))
 }
