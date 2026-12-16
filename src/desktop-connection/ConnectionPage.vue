@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue"
 import { useI18n } from "vue-i18n"
-import { ArrowRight, CircleAlert, History, LoaderCircle, Moon, Network, RefreshCw, Server, Sun, Trash2 } from "lucide-vue-next"
+import { ArrowRight, CircleAlert, History, LoaderCircle, Moon, Network, RefreshCw, Server, Settings, Sun } from "lucide-vue-next"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useTheme } from "@/composables/use-theme"
+import ConnectionRow from "./ConnectionRow.vue"
 import DesktopSettingsDialog from "./DesktopSettingsDialog.vue"
 import DesktopReloadMenu from "@/components/jav-library/DesktopReloadMenu.vue"
 import DesktopDebugDialog from "./DesktopDebugDialog.vue"
@@ -32,6 +32,7 @@ interface ConnectionAPI extends DesktopSettingsAPI, DesktopDebugAPI {
 const api = (window as unknown as { curatedConnection?: ConnectionAPI }).curatedConnection
 const { t } = useI18n()
 const { resolvedMode, setThemePreference } = useTheme()
+const content = ref<HTMLElement>()
 const address = ref("")
 const activeUrl = ref("")
 const connections = ref<Connection[]>([])
@@ -118,6 +119,8 @@ async function refresh() {
 /** 连接中保留地址和取消入口，失败不清空表单。 */
 async function connect(url = address.value) {
   if (!api || busy.value) return
+  // 从长列表发起连接时，让取消入口和错误反馈回到视口内。
+  if (content.value) content.value.scrollTop = 0
   busy.value = true
   error.value = ""
   address.value = url
@@ -168,110 +171,134 @@ onMounted(async () => {
   <DesktopReloadMenu v-if="api" :label="t('reload')" />
   <div class="flex h-dvh flex-col overflow-hidden text-foreground">
     <div v-if="integratedWindowControls" class="desktop-window-controls h-11 shrink-0" aria-hidden="true" />
-    <div class="desktop-window-heading mx-auto flex w-full max-w-xl shrink-0 items-center justify-between gap-3 px-5 pb-4 sm:px-6" :class="integratedWindowControls ? 'pt-2' : 'pt-6'">
-      <span class="desktop-wordmark text-xl font-semibold tracking-wide text-primary">Curated Desktop</span>
-      <Button variant="ghost" size="icon" class="size-11 sm:size-8" :aria-label="resolvedMode === 'dark' ? t('light') : t('dark')" @click="toggleTheme">
-        <Sun v-if="resolvedMode === 'dark'" aria-hidden="true" />
-        <Moon v-else aria-hidden="true" />
-      </Button>
-    </div>
-    <main class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div class="mx-auto flex w-full max-w-xl flex-col gap-4 px-5 sm:px-6" :class="development ? 'pb-16' : 'pb-6'">
+    <header class="desktop-window-heading mx-auto flex w-full max-w-xl shrink-0 items-center justify-between gap-3 px-5 sm:px-6" :class="integratedWindowControls ? 'pt-2' : 'pt-6'">
+      <span class="font-curated text-xl font-semibold tracking-wide text-primary">Curated Desktop</span>
+      <div class="glass-control flex items-center rounded-full p-1">
+        <Button
+          variant="ghost" size="icon" class="size-11 pointer-fine:size-9"
+          :aria-label="resolvedMode === 'dark' ? t('light') : t('dark')"
+          :title="resolvedMode === 'dark' ? t('light') : t('dark')" @click="toggleTheme"
+        >
+          <Sun v-if="resolvedMode === 'dark'" aria-hidden="true" />
+          <Moon v-else aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost" size="icon" class="size-11 pointer-fine:size-9"
+          :aria-label="t('openSettings')" :title="t('openSettings')" aria-haspopup="dialog"
+          :disabled="!api" @click="settingsOpen = true"
+        >
+          <Settings aria-hidden="true" />
+        </Button>
+      </div>
+    </header>
+    <main ref="content" class="page-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div class="mx-auto flex w-full max-w-xl flex-col gap-4 px-5 py-5 sm:px-6">
         <Card class="glass-panel gap-4 border-0 py-5">
-          <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-1 items-center gap-x-2.5 px-5 pb-0">
-            <span class="flex size-9 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><Server class="size-4" /></span>
-            <h1 class="min-w-0 text-lg font-semibold tracking-tight">{{ t('title') }}</h1>
+          <CardHeader class="flex flex-row items-center gap-2.5 px-5">
+            <span class="glass-selected flex size-9 items-center justify-center rounded-full" aria-hidden="true">
+              <Server class="size-5" />
+            </span>
+            <h1 class="text-lg font-semibold tracking-tight">{{ t('title') }}</h1>
+            <Button v-if="busy" variant="outline" size="sm" class="ml-auto min-h-11 pointer-fine:min-h-8" @click="cancel">
+              {{ t('cancel') }}
+            </Button>
           </CardHeader>
-          <CardContent class="px-5 pt-0">
-            <form class="flex flex-col gap-4" :aria-busy="busy" @submit.prevent="connect()">
-              <FieldGroup>
-                <Field class="gap-2">
-                  <FieldLabel for="server-address">{{ t('address') }}</FieldLabel>
-                  <Input id="server-address" v-model="address" class="min-h-11 sm:min-h-10" placeholder="http://192.168.1.20:8081" autocomplete="url" autocapitalize="off" :spellcheck="false" :disabled="busy || !api" :aria-describedby="error ? 'connection-error' : undefined" required />
-                </Field>
-              </FieldGroup>
+          <CardContent class="px-5">
+            <form class="flex flex-col gap-3" :aria-busy="busy" @submit.prevent="connect()">
+              <Field orientation="horizontal" class="gap-2.5">
+                <FieldLabel for="server-address" class="sr-only">{{ t('address') }}</FieldLabel>
+                <Input
+                  id="server-address" v-model="address" class="h-11 flex-1 rounded-full px-4 text-sm"
+                  placeholder="http://localhost:8081" autocomplete="url" autocapitalize="off" :spellcheck="false"
+                  :disabled="busy || !api" :aria-describedby="error ? 'connection-error' : undefined" required
+                />
+                <Button type="submit" size="lg" class="h-11 min-w-24" :disabled="busy || !api || !address.trim()">
+                  <template v-if="busy">
+                    <LoaderCircle class="motion-safe:animate-spin" aria-hidden="true" />
+                    <span role="status">{{ t('connecting') }}</span>
+                  </template>
+                  <template v-else>{{ t('connect') }}<ArrowRight aria-hidden="true" /></template>
+                </Button>
+              </Field>
               <Alert v-if="error" id="connection-error" variant="destructive" class="border-destructive/30 bg-destructive/10">
                 <CircleAlert aria-hidden="true" /><AlertTitle>{{ t('failed') }}</AlertTitle>
-                <AlertDescription class="break-words">{{ error }}</AlertDescription>
+                <AlertDescription class="wrap-anywhere">{{ error }}</AlertDescription>
               </Alert>
-              <div class="flex flex-wrap items-center justify-end gap-2">
-                <Button v-if="busy" type="button" variant="outline" class="h-[29px] rounded-full py-0" @click="cancel">{{ t('cancel') }}</Button>
-                <Button type="submit" class="h-[29px] rounded-full px-5 py-0" :disabled="busy || !api || !address.trim()">
-                  <LoaderCircle v-if="busy" class="motion-safe:animate-spin" aria-hidden="true" />
-                  {{ busy ? t('connecting') : t('connect') }}
-                  <ArrowRight v-if="!busy" aria-hidden="true" />
-                </Button>
-              </div>
             </form>
           </CardContent>
         </Card>
 
         <section v-if="connections.length" aria-labelledby="recent-title">
-          <Card class="gap-3 border-border py-4 shadow-sm">
-            <CardHeader class="flex flex-row items-center gap-2 px-5 pb-0">
+          <Card class="gap-0 border-0 pt-3 pb-1">
+            <CardHeader class="flex min-h-8 flex-row items-center gap-2 px-5">
               <History class="size-4 text-muted-foreground" aria-hidden="true" />
-              <h2 id="recent-title" class="text-sm font-semibold">{{ t('recent') }}</h2>
+              <h2 id="recent-title" class="text-base font-semibold">{{ t('recent') }}</h2>
             </CardHeader>
-            <CardContent class="px-5 pt-0">
+            <CardContent class="px-5">
               <ul class="divide-y divide-border/60">
-                <li v-for="item in connections" :key="item.url" class="flex min-w-0 items-center gap-2 py-3 first:pt-0 last:pb-0">
-                  <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-2"><p class="truncate text-sm font-medium">{{ item.name }}</p><Badge v-if="item.url === activeUrl" variant="secondary">{{ t('current') }}</Badge></div>
-                    <p class="mt-1 truncate text-xs text-muted-foreground" :title="item.url">{{ item.url }}</p>
-                  </div>
-                  <Button variant="outline" size="sm" class="min-h-11 rounded-full sm:min-h-8" :disabled="busy || item.url === activeUrl" @click="connect(item.url)">{{ t('connect') }}</Button>
-                  <Button variant="ghost" size="icon-sm" class="size-11 text-muted-foreground sm:size-8" :disabled="busy || item.url === activeUrl" :aria-label="t('forget', { name: item.name })" @click="forget(item.url)"><Trash2 aria-hidden="true" /></Button>
-                </li>
+                <ConnectionRow
+                  v-for="item in connections" :key="item.url" saved
+                  :name="item.name" :url="item.url" :current="item.url === activeUrl" :disabled="busy"
+                  @connect="connect" @forget="forget"
+                />
               </ul>
             </CardContent>
           </Card>
         </section>
 
         <section aria-labelledby="discovery-title">
-          <Card class="gap-3 border-0 py-4 shadow-none">
-            <CardHeader class="flex flex-row items-center justify-between gap-3 px-5 pb-0">
-              <div class="flex min-w-0 items-center gap-2"><Network class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><h2 id="discovery-title" class="text-sm font-semibold">{{ t('discovery') }}</h2></div>
-              <Button variant="ghost" size="sm" class="h-[29px] rounded-full py-0 text-muted-foreground" :disabled="scanning || !api" @click="discover"><RefreshCw :class="{ 'motion-safe:animate-spin': scanning }" aria-hidden="true" />{{ t('refresh') }}</Button>
+          <Card class="gap-0 border-0 pt-3 pb-1">
+            <CardHeader class="flex min-h-8 flex-row items-center gap-2 px-5">
+              <Network class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <h2 id="discovery-title" class="text-base font-semibold">{{ t('discovery') }}</h2>
+              <Button
+                variant="ghost" size="sm" class="-mr-2 ml-auto min-h-11 text-muted-foreground pointer-fine:min-h-8"
+                :disabled="scanning || !api" @click="discover"
+              >
+                <RefreshCw :class="{ 'motion-safe:animate-spin': scanning }" aria-hidden="true" />{{ t('refresh') }}
+              </Button>
             </CardHeader>
-            <CardContent class="px-5 pt-0">
-              <div v-if="scanning" role="status" class="flex min-h-28 items-center justify-center gap-2 text-sm text-muted-foreground"><LoaderCircle class="size-4 motion-safe:animate-spin" aria-hidden="true" />{{ t('searching') }}</div>
-              <Alert v-else-if="discoveryError" variant="destructive" class="border-destructive/30 bg-destructive/10"><CircleAlert aria-hidden="true" /><AlertTitle>{{ t('discoveryFailed') }}</AlertTitle><AlertDescription class="break-words">{{ discoveryError }}</AlertDescription></Alert>
-              <Empty v-else-if="!found.length" role="status" class="gap-3 rounded-lg bg-muted/20 px-4 py-5 md:p-5">
-                <EmptyHeader><EmptyMedia variant="icon" class="mb-0 size-9"><Network class="size-4" aria-hidden="true" /></EmptyMedia><EmptyTitle class="text-sm">{{ t('empty') }}</EmptyTitle><EmptyDescription class="text-xs">{{ t('emptyHint') }}</EmptyDescription></EmptyHeader>
+            <CardContent class="px-5">
+              <div v-if="scanning" role="status" class="flex min-h-24 items-center justify-center gap-2 text-sm text-muted-foreground">
+                <LoaderCircle class="size-4 motion-safe:animate-spin" aria-hidden="true" />{{ t('searching') }}
+              </div>
+              <Alert v-else-if="discoveryError" variant="destructive" class="mt-2 mb-3 border-destructive/30 bg-destructive/10">
+                <CircleAlert aria-hidden="true" /><AlertTitle>{{ t('discoveryFailed') }}</AlertTitle>
+                <AlertDescription class="wrap-anywhere">{{ discoveryError }}</AlertDescription>
+              </Alert>
+              <Empty v-else-if="!found.length" role="status" class="min-h-24 p-4 md:p-4">
+                <EmptyHeader class="gap-1">
+                  <EmptyTitle class="text-sm">{{ t('empty') }}</EmptyTitle>
+                  <EmptyDescription>{{ t('emptyHint') }}</EmptyDescription>
+                </EmptyHeader>
               </Empty>
               <ul v-else class="divide-y divide-border/60">
-                <li v-for="item in found" :key="item.serverId" class="space-y-2 py-3 first:pt-0 last:pb-0">
-                  <div class="flex items-center gap-2"><p class="min-w-0 truncate text-sm font-medium">{{ item.name }}</p><span class="shrink-0 text-xs text-muted-foreground">{{ item.version }}</span></div>
-                  <div v-for="url in item.urls" :key="url" class="flex items-center gap-3">
-                    <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground" :title="url">{{ url }}</span>
-                    <Badge v-if="url === activeUrl" variant="secondary">{{ t('current') }}</Badge>
-                    <Button v-else variant="outline" size="sm" class="min-h-11 rounded-full sm:min-h-8" :disabled="busy || item.expiresAt <= Date.now()" @click="connect(url)">{{ t('connect') }}</Button>
-                  </div>
-                </li>
+                <template v-for="item in found" :key="item.serverId">
+                  <ConnectionRow
+                    v-for="url in item.urls" :key="url" :name="item.name" :version="item.version" :url="url"
+                    :current="url === activeUrl" :disabled="busy || item.expiresAt <= Date.now()" @connect="connect"
+                  />
+                </template>
               </ul>
             </CardContent>
           </Card>
         </section>
-        <div class="flex flex-col gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="truncate text-xs text-muted-foreground">Desktop {{ version }}</span>
-            <Button variant="link" size="sm" class="h-auto rounded-none px-0 py-0 text-xs has-[>svg]:px-0" :disabled="updating || !api" @click="checkUpdate"><RefreshCw v-if="updating" class="motion-safe:animate-spin" aria-hidden="true" />{{ updating ? t('updating') : t('update') }}</Button>
-            <Button variant="link" size="sm" class="h-auto rounded-none px-0 py-0 text-xs" :disabled="!api" @click="settingsOpen = true">{{ t('openSettings') }}</Button>
-          </div>
-          <p v-if="updateMessage" role="status" class="max-h-16 overflow-y-auto break-words text-xs text-muted-foreground">{{ updateMessage }}</p>
-        </div>
       </div>
     </main>
+    <footer class="mx-auto w-full max-w-xl shrink-0 px-5 pb-3 sm:px-6">
+      <div class="flex flex-wrap items-center gap-x-2 border-t border-border/60 pt-2 text-muted-foreground">
+        <span class="truncate text-xs">Desktop {{ version }}</span>
+        <Button variant="ghost" size="sm" class="min-h-11 text-xs pointer-fine:min-h-8" :disabled="updating || !api" @click="checkUpdate">
+          <RefreshCw v-if="updating" class="motion-safe:animate-spin" aria-hidden="true" />{{ updating ? t('updating') : t('update') }}
+        </Button>
+        <Button
+          v-if="development" size="sm" variant="outline" class="ml-auto font-mono text-xs tracking-widest"
+          data-connection-debug-trigger :aria-label="t('debugOpen')" aria-haspopup="dialog" @click="debugOpen = true"
+        >DEBUG</Button>
+      </div>
+      <p v-if="updateMessage" role="status" class="max-h-16 overflow-y-auto text-xs wrap-anywhere text-muted-foreground">{{ updateMessage }}</p>
+    </footer>
     <DesktopSettingsDialog v-if="api" v-model:open="settingsOpen" :api="api" />
     <DesktopDebugDialog v-if="api && development" v-model:open="debugOpen" :api="api" :initial-address="address" />
-    <button
-      v-if="development"
-      type="button"
-      class="fixed right-3 bottom-3 z-40 select-none rounded-md border border-border bg-background px-2 py-1 font-mono text-[0.65rem] font-bold tracking-widest text-muted-foreground uppercase shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      data-connection-debug-trigger
-      :aria-label="t('debugOpen')"
-      aria-haspopup="dialog"
-      @click="debugOpen = true"
-    >DEBUG</button>
   </div>
 </template>

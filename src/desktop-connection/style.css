@@ -1,17 +1,13 @@
 @import "../style.css";
 @source "../components/ui";
+@source "../lib/ui/status-tone.ts";
 
-/* 连接页字标的局部字体试用；不改变业务界面 font-curated 或正文字体。 */
-.desktop-wordmark {
-  font-family: "Outfit Variable", "Noto Sans Variable", sans-serif;
-}
-
-/* Mac/Windows 原生按钮融入页面顶部；字标位于下方，主题按钮排除拖动。 */
+/* 原生窗口按钮下方可拖动，主题与设置工具组保留点击。 */
 .desktop-window-controls,
 .desktop-window-heading {
   -webkit-app-region: drag;
 }
 
-.desktop-window-heading button {
+.desktop-window-heading .glass-control {
   -webkit-app-region: no-drag;
 }

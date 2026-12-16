@@ -43,13 +43,39 @@ it("keeps discovery errors local and manual connection available", async () => {
   expect((wrapper.get("input").element as HTMLInputElement).value).toBe("http://localhost:8081")
 })
 
-// 当前连接不应出现可执行的忘记按钮，以免用户误判为普通历史档案。
-it("marks the active connection and prevents forgetting it", async () => {
+it("replaces actions on the current address with its status in both lists", async () => {
   const url = "http://localhost:8081"
-  const { wrapper } = render({ list: vi.fn().mockResolvedValue({ connections: [{ url, name: "Home", serverId: "id" }], activeUrl: url, desktopVersion: "1.0.0" }) })
+  const other = "http://home.local:8081"
+  const server = { name: "Home", serverId: "id" }
+  const { wrapper, api } = render({
+    list: vi.fn().mockResolvedValue({ connections: [{ ...server, url }], activeUrl: url, desktopVersion: "1.0.0" }),
+    discover: vi.fn().mockResolvedValue([{ ...server, urls: [url, other], version: "1.0.0", expiresAt: Date.now() + 60000 }]),
+  })
   await flushPromises()
-  expect(wrapper.get('[aria-labelledby="recent-title"]').text()).toContain("当前连接")
-  expect(wrapper.get('button[aria-label="忘记 Home"]').attributes("disabled")).toBeDefined()
+  for (const section of ["recent-title", "discovery-title"]) {
+    const current = wrapper.get(`[aria-labelledby="${section}"] li`)
+    expect(current.text()).toContain("当前连接")
+    expect(current.find("button").exists()).toBe(false)
+  }
+  await wrapper.get(`button[aria-label="连接到 Home（${other}）"]`).trigger("click")
+  expect(api.connect).toHaveBeenCalledWith(other)
+})
+
+it("keeps forget and connect separate and reveals the form when connecting from the list", async () => {
+  const url = "https://studio.example.com"
+  const { wrapper, api } = render({
+    list: vi.fn().mockResolvedValue({ connections: [{ url, name: "Studio", serverId: "studio" }], desktopVersion: "1.0.0" }),
+  })
+  await flushPromises()
+  await wrapper.get('button[aria-label="忘记 Studio"]').trigger("click")
+  expect(api.forget).toHaveBeenCalledWith(url)
+  expect(api.connect).not.toHaveBeenCalled()
+  const main = wrapper.get("main").element
+  main.scrollTop = 300
+  await wrapper.get(`button[aria-label="连接到 Studio（${url}）"]`).trigger("click")
+  expect(main.scrollTop).toBe(0)
+  expect(api.connect).toHaveBeenCalledWith(url)
+  expect(api.forget).toHaveBeenCalledOnce()
 })
 
 // 连接过程中提供取消并防止重复提交，结束后恢复可编辑地址。
@@ -60,6 +86,9 @@ it("keeps cancellation available during a pending connection", async () => {
   await flushPromises()
   await wrapper.get("form").trigger("submit")
   expect(wrapper.get('button[type="submit"]').attributes("disabled")).toBeDefined()
+  expect(wrapper.get('[role="status"]').text()).toContain("正在连接")
+  await wrapper.get("form").trigger("submit")
+  expect(api.connect).toHaveBeenCalledOnce()
   const cancel = wrapper.findAll("button").find(button => button.text() === "取消")!
   await cancel.trigger("click")
   expect(api.cancel).toHaveBeenCalledOnce()

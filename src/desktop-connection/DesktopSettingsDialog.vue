@@ -90,8 +90,8 @@ function setOpen(open: boolean) { if (!saving.value) emit("update:open", open) }
         <p v-if="error" role="alert" class="break-words text-sm text-destructive">{{ error }}</p>
         <p v-if="saved || restartRequired" role="status" class="text-xs leading-relaxed text-muted-foreground">{{ restartRequired ? t('proxyRestart') : t('settingsSaved') }}</p>
         <DialogFooter class="flex-row justify-end gap-2">
-          <Button type="button" variant="outline" class="h-[29px] rounded-full py-0" :disabled="saving" @click="setOpen(false)">{{ t('close') }}</Button>
-          <Button type="submit" class="h-[29px] rounded-full py-0" :disabled="!ready || saving"><LoaderCircle v-if="saving" class="motion-safe:animate-spin" aria-hidden="true" />{{ saving ? t('settingsSaving') : t('save') }}</Button>
+          <Button type="button" variant="outline" class="min-h-11 pointer-fine:min-h-9" :disabled="saving" @click="setOpen(false)">{{ t('close') }}</Button>
+          <Button type="submit" class="min-h-11 pointer-fine:min-h-9" :disabled="!ready || saving"><LoaderCircle v-if="saving" class="motion-safe:animate-spin" aria-hidden="true" />{{ saving ? t('settingsSaving') : t('save') }}</Button>
         </DialogFooter>
       </form>
     </DialogContent>
