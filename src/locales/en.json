@@ -734,7 +734,7 @@
     "batchSelectActorGroup": "Select all frames in this actor group",
     "batchSelectMovieGroup": "Select all frames in this movie group",
     "batchSelectGroupCapped": "This group has more than {max} frames; only the first {max} are selected (export limit).",
-    "multiSelectHint": "Click an image for details or the bar below to select it. Shift-click to select a range.",
+    "multiSelectHint": "Click an image to select or deselect it. Shift-click to select a range.",
     "multiSelectEnter": "Batch manage",
     "multiSelectExit": "Exit batch",
     "deleteSelectedLabel": "{n} selected frames",

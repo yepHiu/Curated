@@ -734,7 +734,7 @@
     "batchSelectActorGroup": "この出演者グループを全選択",
     "batchSelectMovieGroup": "この作品グループを全選択",
     "batchSelectGroupCapped": "このグループは {max} 枚を超えています。先頭 {max} 枚のみ選択しました（エクスポート上限）。",
-    "multiSelectHint": "画像をクリックすると詳細が開き、下の情報欄をクリックすると選択できます。Shift キーを押しながらクリックすると範囲選択できます。",
+    "multiSelectHint": "画像をクリックすると選択と解除が切り替わります。Shift キーを押しながらクリックすると範囲選択できます。",
     "multiSelectEnter": "一括管理",
     "multiSelectExit": "一括を終了",
     "deleteSelectedLabel": "{n} 枚のフレーム",

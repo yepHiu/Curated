@@ -32,13 +32,9 @@ function setMotionActive(active: boolean) {
   if (hasMotion.value) motionActive.value = active && reducedMotion.value !== 'reduce' && !motionFailed.value
 }
 
-function toggleSelection(event: MouseEvent) {
-  emit("toggleSelection", { id: props.row.id, sectionActor: props.sectionActor || undefined, shiftKey: event.shiftKey })
-}
-
-function onImageClick(event: MouseEvent) {
-  if (props.batchMode && event.shiftKey) {
-    toggleSelection(event)
+function onCardClick(event: MouseEvent) {
+  if (props.batchMode) {
+    emit("toggleSelection", { id: props.row.id, sectionActor: props.sectionActor || undefined, shiftKey: event.shiftKey })
     return
   }
   emit("open", props.row, props.sectionActor || undefined)
@@ -72,8 +68,11 @@ function onImageClick(event: MouseEvent) {
     <button
       type="button"
       class="block w-full cursor-pointer text-left select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      :aria-label="`${t('curated.viewFrameDetails')} · ${row.code} · ${positionLabel}`"
-      @click="onImageClick"
+      :data-frame-batch-toggle="batchMode ? '' : undefined"
+      :aria-pressed="batchMode ? selected : undefined"
+      :title="batchMode ? t('curated.multiSelectHint') : undefined"
+      :aria-label="`${t(batchMode ? 'curated.batchSelectFrame' : 'curated.viewFrameDetails')} · ${row.code} · ${positionLabel}`"
+      @click="onCardClick"
       @focusin="setMotionActive(true)"
       @focusout="setMotionActive(false)"
     >
@@ -113,22 +112,17 @@ function onImageClick(event: MouseEvent) {
           <span class="shrink-0 whitespace-nowrap"> · {{ positionLabel }}</span>
         </p>
       </div>
-    </button>
-    <button
-      v-if="batchMode"
-      type="button"
-      data-frame-batch-toggle
-      class="flex h-11 w-full cursor-pointer items-center gap-1 px-2 text-xs text-muted-foreground select-none hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-primary/10 aria-pressed:text-primary sm:px-3"
-      :aria-pressed="selected"
-      :aria-label="`${t('curated.batchSelectFrame')} · ${row.code} · ${positionLabel}`"
-      :title="t('curated.multiSelectHint')"
-      @click="toggleSelection"
-    >
-      <span class="flex min-w-0 gap-1 text-left @max-[11rem]:flex-col @max-[11rem]:gap-0">
-        <span class="truncate" :title="row.code">{{ row.code }}</span>
-        <span class="shrink-0 whitespace-nowrap"><span class="@max-[11rem]:hidden"> · </span>{{ positionLabel }}</span>
+      <span
+        v-else
+        class="flex h-11 items-center gap-1 px-2 text-xs sm:px-3"
+        :class="selected ? 'bg-primary/10 text-primary' : 'text-muted-foreground'"
+      >
+        <span class="flex min-w-0 gap-1 @max-[11rem]:flex-col @max-[11rem]:gap-0">
+          <span class="truncate" :title="row.code">{{ row.code }}</span>
+          <span class="shrink-0 whitespace-nowrap"><span class="@max-[11rem]:hidden"> · </span>{{ positionLabel }}</span>
+        </span>
+        <span v-if="selected" class="ml-auto shrink-0 font-medium">{{ t('curated.batchSelectedFrame') }}</span>
       </span>
-      <span class="ml-auto shrink-0 font-medium text-primary">{{ t(selected ? 'curated.batchSelectedFrame' : 'curated.batchSelectFrame') }}</span>
     </button>
   </div>
 </template>

@@ -358,7 +358,7 @@ test("curated frame actions stay reachable on a narrow screen and at the gallery
   await expect(menu).toBeHidden()
 })
 
-test("curated frame images open details across the entire thumbnail during batch management", async ({ page }) => {
+test("curated frame images toggle selection in batch mode and open details after exit", async ({ page }) => {
   await openFrameGallery(page)
   await page.locator("[data-curated-batch-trigger]").click()
   const gallery = page.locator(".curated-frames-scroll")
@@ -366,19 +366,22 @@ test("curated frame images open details across the entire thumbnail during batch
   const dialog = page.getByRole("dialog")
   const toggle = gallery.locator("[data-frame-batch-toggle]").first()
   await expect(gallery.getByRole("checkbox")).toHaveCount(0)
-  await toggle.click()
+  await image.click()
+  await expect(dialog).toBeHidden()
   await expect(toggle).toHaveAttribute("aria-pressed", "true")
   await expect(toggle.locator("..")).toHaveCSS("border-top-width", "2px")
   await page.setViewportSize({ width: 320, height: 640 })
-  await expect(toggle).toHaveCSS("height", "44px")
   await expect.poll(() => toggle.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
   await image.click({ position: { x: 22, y: 22 } })
-  await expect(dialog).toBeVisible()
-  await dialog.locator('[data-slot="dialog-close"]').click()
   await expect(dialog).toBeHidden()
+  await expect(toggle).toHaveAttribute("aria-pressed", "false")
+  await toggle.press("Enter")
   await expect(toggle).toHaveAttribute("aria-pressed", "true")
   await toggle.press("Space")
   await expect(page.locator("[data-batch-clear]")).toBeDisabled()
+  await page.locator("[data-library-batch-actions] button").last().click()
+  await image.click()
+  await expect(dialog).toBeVisible()
 })
 
 test("curated frame Shift selection follows gallery order and stays within one actor", async ({ page }) => {
@@ -408,7 +411,7 @@ test("curated frame Shift selection follows gallery order and stays within one a
 
   await tabs.nth(1).click()
   await enter.click()
-  await toggles.first().click()
+  await images.first().click()
   await images.nth(2).click(shift)
   await expect(selected).toHaveCount(3)
   await toggles.nth(12).click(shift)
@@ -417,7 +420,7 @@ test("curated frame Shift selection follows gallery order and stays within one a
 
   await tabs.nth(2).click()
   await enter.click()
-  await toggles.nth(10).click()
+  await images.nth(10).click()
   await images.nth(13).click(shift)
   await expect(selected).toHaveCount(4)
   await expect(toggles.nth(12)).toHaveAttribute("aria-pressed", "true")

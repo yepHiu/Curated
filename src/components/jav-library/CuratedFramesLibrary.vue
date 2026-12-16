@@ -663,6 +663,7 @@ function resolveSingleFrameActorNameForExport(
 }
 
 function openFrameCardDialog(item: RowWithUrl, fromActorSection?: string) {
+  if (batchMode.value) return
   closeFrameContextMenu()
   frameDialogRef.value?.open(item, fromActorSection ?? null)
 }

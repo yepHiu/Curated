@@ -44,7 +44,7 @@ describe("CuratedFrameCard", () => {
     expect(wrapper.classes()).not.toContain("border-warning/70")
   })
 
-  it("emits card open, context menu, and selection events with the optional actor scope", async () => {
+  it("uses one button for batch selection and only opens details after leaving batch mode", async () => {
     const wrapper = mount(CuratedFrameCard, {
       props: {
         row,
@@ -57,12 +57,25 @@ describe("CuratedFrameCard", () => {
       },
     })
 
-    await wrapper.get("[data-frame-batch-toggle]").trigger("click")
-    expect(wrapper.emitted("open")).toBeUndefined()
+    expect(wrapper.findAll("button")).toHaveLength(1)
+    const card = wrapper.get("button")
+    expect(card.attributes("aria-label")).toContain("curated.batchSelectFrame")
+    expect(card.attributes("aria-pressed")).toBe("false")
     await wrapper.get("img").trigger("click")
-    await wrapper.get("button").trigger("contextmenu")
+    await wrapper.get("img").trigger("click", { shiftKey: true })
+    expect(wrapper.emitted("toggleSelection")).toEqual([
+      [{ id: "frame-a", sectionActor: "Alice", shiftKey: false }],
+      [{ id: "frame-a", sectionActor: "Alice", shiftKey: true }],
+    ])
+    expect(wrapper.emitted("open")).toBeUndefined()
 
-    expect(wrapper.emitted("toggleSelection")).toEqual([[{ id: "frame-a", sectionActor: "Alice", shiftKey: false }]])
+    await wrapper.setProps({ batchMode: false })
+    expect(card.attributes("aria-label")).toContain("curated.viewFrameDetails")
+    expect(card.attributes("aria-pressed")).toBeUndefined()
+    await wrapper.get("img").trigger("click")
+    await card.trigger("contextmenu")
+
+    expect(wrapper.emitted("toggleSelection")).toHaveLength(2)
     expect(wrapper.emitted("open")).toEqual([[row, "Alice"]])
     expect(wrapper.emitted("contextmenu")?.[0]?.[1]).toEqual(row)
     expect(wrapper.emitted("contextmenu")?.[0]?.[2]).toBe("Alice")
