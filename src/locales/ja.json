@@ -104,11 +104,11 @@
     "reload": "アプリを再読み込み"
   },
   "nav": {
-    "fc2": "FC2",
+    "fc2": "オリジナル作品",
     "home": "ホーム",
     "browse": "ブラウズ",
     "yours": "あなたの",
-    "library": "すべての作品",
+    "library": "シリーズ作品",
     "tags": "タグ",
     "history": "履歴",
     "insights": "パーソナル分析",
@@ -796,7 +796,7 @@
     "curatedFramesCount": "萃取フレーム"
   },
   "library": {
-    "fc2EmptyDescription": "FC2 作品はまだありません。",
+    "fc2EmptyDescription": "オリジナル作品はまだありません。",
     "recentEmptyDescription": "新しく追加した作品がここに並びます。",
     "favoritesEmptyDescription": "気に入った作品をお気に入りにすると、ここに表示されます。",
     "emptyDescription": "最初の一本を追加して、コレクションを始めましょう。",

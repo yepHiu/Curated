@@ -104,11 +104,11 @@
     "reload": "刷新应用"
   },
   "nav": {
-    "fc2": "FC2",
+    "fc2": "原创影片",
     "home": "首页",
     "browse": "浏览",
     "yours": "我的",
-    "library": "影片",
+    "library": "系列影片",
     "tags": "标签",
     "history": "观看历史",
     "insights": "个人洞察",
@@ -796,7 +796,7 @@
     "curatedFramesCount": "萃取帧"
   },
   "library": {
-    "fc2EmptyDescription": "这里还没有 FC2 影片。",
+    "fc2EmptyDescription": "这里还没有原创影片。",
     "recentEmptyDescription": "新加入的影片会出现在这里。",
     "favoritesEmptyDescription": "遇到喜欢的影片，点一下收藏，就能在这里找到。",
     "emptyDescription": "添加第一部影片，开始你的收藏。",
