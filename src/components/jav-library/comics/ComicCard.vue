@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { BookOpen, Star } from "lucide-vue-next"
+import { BookOpen } from "lucide-vue-next"
 import type { ComicBook } from "@/domain/comic/types"
 import { bookDisplayTags } from "@/lib/book-metadata"
-import { Badge } from "@/components/ui/badge"
+import BookCardTagRow from "@/components/jav-library/books/BookCardTagRow.vue"
 import {
   Card,
   CardContent,
@@ -52,13 +52,7 @@ const progressPercent = computed(() => {
   if (props.comic.pageCount <= 0 || props.comic.currentPageIndex === 0) return 0
   return Math.min(100, Math.max(0, ((props.comic.currentPageIndex + 1) / props.comic.pageCount) * 100))
 })
-const ratingLabel = computed(() =>
-  props.comic.rating == null ? t("comics.noRating") : String(props.comic.rating),
-)
-/** 与库页筛选使用同一组已确认人物名称和个人标签。 */
-const cardTags = computed(() => bookDisplayTags(props.comic, "authors"))
-const visibleTags = computed(() => cardTags.value.slice(0, 3))
-const hiddenTagCount = computed(() => Math.max(0, cardTags.value.length - visibleTags.value.length))
+const cardTags = computed(/* 与库页筛选共用已确认人物名称和个人标签。 */ () => bookDisplayTags(props.comic, "authors"))
 
 /** 批量模式下改勾选当前卡片，否则打开详情。 */
 function handleOpenDetails() {
@@ -139,32 +133,7 @@ function handleOpenDetails() {
           </CardDescription>
         </div>
 
-        <div class="flex min-h-6 items-center gap-1 overflow-hidden">
-          <Badge
-            v-if="comic.rating != null"
-            variant="outline"
-            class="shrink-0 rounded-full border-primary/40 px-1.5 text-[10px] leading-tight text-primary"
-          >
-            <Star class="size-3 fill-current" aria-hidden="true" />
-            {{ ratingLabel }}
-          </Badge>
-          <Badge
-            v-for="tag in visibleTags"
-            :key="tag"
-            :title="tag"
-            variant="secondary"
-            class="max-w-[4.75rem] truncate rounded-full border border-border/60 bg-secondary/70 px-1.5 text-[10px] leading-tight"
-          >
-            {{ tag }}
-          </Badge>
-          <Badge
-            v-if="hiddenTagCount > 0"
-            variant="outline"
-            class="shrink-0 rounded-full border-muted-foreground/35 px-1.5 text-[10px] leading-tight text-muted-foreground"
-          >
-            +{{ hiddenTagCount }}
-          </Badge>
-        </div>
+        <BookCardTagRow :rating="comic.rating" :tags="cardTags" />
       </CardContent>
     </button>
   </Card>

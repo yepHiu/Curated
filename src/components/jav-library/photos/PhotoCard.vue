@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { Images, Star } from "lucide-vue-next"
+import { Images } from "lucide-vue-next"
 import type { PhotoBook } from "@/domain/photo/types"
 import { bookDisplayTags } from "@/lib/book-metadata"
-import { Badge } from "@/components/ui/badge"
+import BookCardTagRow from "@/components/jav-library/books/BookCardTagRow.vue"
 import {
   Card,
   CardContent,
@@ -49,13 +49,7 @@ const progressPercent = computed(() => {
   if (props.photo.pageCount <= 0 || props.photo.currentPageIndex === 0) return 0
   return Math.min(100, Math.max(0, ((props.photo.currentPageIndex + 1) / props.photo.pageCount) * 100))
 })
-const ratingLabel = computed(() =>
-  props.photo.rating == null ? t("photos.noRating") : String(props.photo.rating),
-)
-/** 与库页筛选使用同一组已确认人物名称和个人标签。 */
-const cardTags = computed(() => bookDisplayTags(props.photo, "models"))
-const visibleTags = computed(() => cardTags.value.slice(0, 3))
-const hiddenTagCount = computed(() => Math.max(0, cardTags.value.length - visibleTags.value.length))
+const cardTags = computed(/* 与库页筛选共用已确认人物名称和个人标签。 */ () => bookDisplayTags(props.photo, "models"))
 
 /** 单击封面或正文时，批量模式切换选中状态，浏览模式打开详情。 */
 function openDetails() {
@@ -133,32 +127,7 @@ function openDetails() {
           </CardDescription>
         </div>
 
-        <div class="flex min-h-6 items-center gap-1 overflow-hidden">
-          <Badge
-            v-if="photo.rating != null"
-            variant="outline"
-            class="shrink-0 rounded-full border-primary/40 px-1.5 text-[10px] leading-tight text-primary"
-          >
-            <Star class="size-3 fill-current" aria-hidden="true" />
-            {{ ratingLabel }}
-          </Badge>
-          <Badge
-            v-for="tag in visibleTags"
-            :key="tag"
-            :title="tag"
-            variant="secondary"
-            class="max-w-[4.75rem] truncate rounded-full border border-border/60 bg-secondary/70 px-1.5 text-[10px] leading-tight"
-          >
-            {{ tag }}
-          </Badge>
-          <Badge
-            v-if="hiddenTagCount > 0"
-            variant="outline"
-            class="shrink-0 rounded-full border-muted-foreground/35 px-1.5 text-[10px] leading-tight text-muted-foreground"
-          >
-            +{{ hiddenTagCount }}
-          </Badge>
-        </div>
+        <BookCardTagRow :rating="photo.rating" :tags="cardTags" />
       </CardContent>
     </button>
   </Card>
