@@ -106,7 +106,7 @@ describe("ComicCard", () => {
     expect(reading.find("[data-comic-progress]").exists()).toBe(true)
   })
 
-  it("toggles batch selection instead of opening details in batch mode", async () => {
+  it("toggles batch selection instead of opening details in batch mode", /* 整卡共用一个可聚焦的选择按钮。 */ async () => {
     const wrapper = mount(ComicCard, {
       props: {
         comic: makeComic(),
@@ -115,7 +115,8 @@ describe("ComicCard", () => {
       },
     })
 
-    expect(wrapper.get("[data-comic-batch-checkbox]").attributes("checked")).toBeDefined()
+    expect(wrapper.find("input").exists()).toBe(false)
+    expect(wrapper.get("[data-comic-card-open]").attributes("aria-pressed")).toBe("true")
 
     await wrapper.get("[data-comic-card-open]").trigger("click")
 

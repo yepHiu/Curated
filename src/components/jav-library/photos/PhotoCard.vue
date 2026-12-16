@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { Check, Images, Star } from "lucide-vue-next"
+import { Images, Star } from "lucide-vue-next"
 import type { PhotoBook } from "@/domain/photo/types"
 import { bookDisplayTags } from "@/lib/book-metadata"
 import { Badge } from "@/components/ui/badge"
@@ -57,7 +57,7 @@ const cardTags = computed(() => bookDisplayTags(props.photo, "models"))
 const visibleTags = computed(() => cardTags.value.slice(0, 3))
 const hiddenTagCount = computed(() => Math.max(0, cardTags.value.length - visibleTags.value.length))
 
-/** 单击封面或正文打开写真详情。 */
+/** 单击封面或正文时，批量模式切换选中状态，浏览模式打开详情。 */
 function openDetails() {
   if (props.batchMode) {
     emit("toggleBatchSelect", props.photo.id)
@@ -72,7 +72,7 @@ function openDetails() {
     data-photo-card
     :data-photo-card-id="photo.id"
     class="group gap-0 overflow-hidden rounded-[1.2rem] bg-card/80 py-0 shadow-md shadow-black/5 transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
-    :class="props.batchChecked ? 'border-2 border-primary shadow-lg shadow-primary/20' : 'border-0 hover:ring-1 hover:ring-inset hover:ring-primary/50 hover:shadow-lg'"
+    :class="props.batchChecked ? 'border-0 ring-2 ring-inset ring-primary shadow-lg shadow-primary/20' : 'border-0 hover:ring-1 hover:ring-inset hover:ring-primary/50 hover:shadow-lg'"
   >
     <button
       type="button"
@@ -88,11 +88,6 @@ function openDetails() {
           data-photo-poster
           class="relative flex w-full items-start overflow-hidden rounded-[0.95rem] border border-border/60 bg-muted/30 aspect-[358/537]"
         >
-          <span v-if="props.batchMode" class="absolute top-2 right-2 z-[4] flex size-8 items-center justify-center rounded-md border border-border/45 bg-background/75 shadow-sm backdrop-blur-md" aria-hidden="true">
-            <span class="flex size-4 items-center justify-center rounded border border-primary bg-background text-primary-foreground" :class="props.batchChecked ? 'bg-primary' : ''">
-              <Check v-if="props.batchChecked" class="size-3" />
-            </span>
-          </span>
           <img
             v-if="coverSrc"
             :src="coverSrc"

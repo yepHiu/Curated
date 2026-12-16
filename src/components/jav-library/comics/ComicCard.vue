@@ -68,11 +68,6 @@ function handleOpenDetails() {
   }
   emit("openDetails", props.comic.id)
 }
-
-/** 把复选框变化转成批量选中事件，并阻止冒泡到整卡点击。 */
-function onBatchCheckboxChange() {
-  emit("toggleBatchSelect", props.comic.id)
-}
 </script>
 
 <template>
@@ -82,7 +77,7 @@ function onBatchCheckboxChange() {
     class="group gap-0 overflow-hidden rounded-[1.2rem] bg-card/80 py-0 shadow-md shadow-black/5 transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
     :class="
       props.selected || props.batchChecked
-        ? 'border-2 border-primary shadow-lg shadow-primary/20'
+        ? 'border-0 ring-2 ring-inset ring-primary shadow-lg shadow-primary/20'
         : 'border-0 hover:ring-1 hover:ring-inset hover:ring-primary/50 hover:shadow-lg'
     "
   >
@@ -90,6 +85,7 @@ function onBatchCheckboxChange() {
       type="button"
       data-comic-card-open
       :aria-label="comic.title"
+      :aria-pressed="props.batchMode ? props.batchChecked : undefined"
       class="flex w-full flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       @click="handleOpenDetails"
     >
@@ -98,21 +94,6 @@ function onBatchCheckboxChange() {
           data-comic-poster
           class="relative flex w-full items-start overflow-hidden rounded-[0.95rem] border border-border/60 bg-muted/30 aspect-[358/537]"
         >
-          <label
-            v-if="props.batchMode"
-            class="absolute top-2 right-2 z-[4] flex cursor-pointer items-center justify-center rounded-md border border-border/45 bg-background/25 p-1.5 shadow-sm backdrop-blur-md backdrop-saturate-150 dark:border-white/20 dark:bg-black/30"
-            @click.stop
-          >
-            <input
-              type="checkbox"
-              data-comic-batch-checkbox
-              class="size-4 cursor-pointer rounded accent-primary"
-              :checked="props.batchChecked"
-              :aria-label="t('comics.batchCardToggleAria')"
-              @change="onBatchCheckboxChange"
-            >
-          </label>
-
           <img
             v-if="coverSrc"
             :src="coverSrc"
