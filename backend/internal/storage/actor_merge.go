@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/logging"
+	"go.uber.org/zap"
 )
 
 const maxActorMergeAuditPageSize = 100
@@ -813,6 +815,11 @@ func (s *SQLiteStore) ApplyActorMerge(ctx context.Context, req contracts.ApplyAc
 	if err := tx.Commit(); err != nil {
 		return contracts.ActorMergeAuditDTO{}, err
 	}
+	logging.ForRequest(ctx, s.logger).Info("actor.merge.committed",
+		zap.String("auditId", audit.ID), zap.Int64("sourceActorId", audit.SourceActorID), zap.Int64("targetActorId", audit.TargetActorID),
+		zap.Int("sourceMovies", audit.Summary.Movies.SourceCount), zap.Int("targetMoviesBefore", audit.Summary.Movies.TargetCount),
+		zap.Int("duplicateMovies", audit.Summary.Movies.DuplicateCount), zap.Int("targetMoviesAfter", audit.Summary.Movies.ResultCount),
+		zap.Int("curatedFramesAffected", audit.Summary.CuratedFramesAffected))
 	return audit, nil
 }
 

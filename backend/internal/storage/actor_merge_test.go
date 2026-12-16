@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/scraper"
 )
@@ -167,6 +170,8 @@ func seedActorMergeLink(t *testing.T, store *SQLiteStore, actorID int64, link st
 
 func TestActorMergePreviewAndApplyPreserveAssociationsAndResolveAliases(t *testing.T) {
 	store := newActorMergeTestStore(t)
+	core, logs := observer.New(zap.InfoLevel)
+	store.logger = zap.New(core)
 	ctx := context.Background()
 	sourceID := seedActorMergeActor(t, store, "Ａlice   Smith", actorMergeFields(map[string]any{
 		"summary":            "source summary",
@@ -249,6 +254,10 @@ func TestActorMergePreviewAndApplyPreserveAssociationsAndResolveAliases(t *testi
 	}, time.Date(2026, 7, 21, 2, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
+	}
+	events := logs.FilterMessage("actor.merge.committed").All()
+	if len(events) != 1 || events[0].ContextMap()["auditId"] != audit.ID || events[0].ContextMap()["targetMoviesAfter"] != int64(3) {
+		t.Fatalf("merge log: %v", events)
 	}
 	if audit.SourceActorID != sourceID || audit.TargetActorID != targetID || audit.ID == "" {
 		t.Fatalf("unexpected audit: %+v", audit)
@@ -338,6 +347,8 @@ func TestActorMergeRejectsStalePreviewAndMissingConflictDecision(t *testing.T) {
 
 func TestActorMergeRollsBackEveryWriteWhenTransactionFails(t *testing.T) {
 	store := newActorMergeTestStore(t)
+	core, logs := observer.New(zap.InfoLevel)
+	store.logger = zap.New(core)
 	ctx := context.Background()
 	sourceID := seedActorMergeActor(t, store, "Rollback Source", actorMergeFields(nil))
 	targetID := seedActorMergeActor(t, store, "Rollback Target", actorMergeFields(nil))
@@ -361,6 +372,9 @@ func TestActorMergeRollsBackEveryWriteWhenTransactionFails(t *testing.T) {
 	}, time.Now())
 	if err == nil {
 		t.Fatal("expected forced transaction failure")
+	}
+	if logs.FilterMessage("actor.merge.committed").Len() != 0 {
+		t.Fatal("rolled-back merge reported as committed")
 	}
 	var sourceMovieCount, targetMovieCount, auditCount int
 	_ = store.db.QueryRow(`SELECT COUNT(*) FROM movie_actors WHERE actor_id = ?`, sourceID).Scan(&sourceMovieCount)
