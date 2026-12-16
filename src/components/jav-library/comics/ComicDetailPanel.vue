@@ -178,7 +178,7 @@ function commitRating(value: number | null) {
         <div class="flex flex-wrap items-center gap-3">
           <Button
             type="button"
-            class="min-h-11 max-w-full rounded-full whitespace-normal"
+            class="h-auto min-h-11 max-w-full rounded-full whitespace-normal sm:pointer-fine:min-h-9"
             data-comic-start-reading
             :disabled="busy || comic.pageCount === 0"
             @click="emit('startReading', comic.currentPageIndex)"

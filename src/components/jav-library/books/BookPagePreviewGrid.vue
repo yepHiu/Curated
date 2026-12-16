@@ -80,14 +80,15 @@ watch([width, pages, grid], () => {
       @update:page="selectBatch"
     >
       <PaginationPrev as-child :aria-label="t('bookBrowser.previousBatch')">
-        <Button data-preview-previous variant="outline" class="min-h-11 rounded-full">
+        <Button data-preview-previous variant="outline" size="sm" class="min-h-11 sm:pointer-fine:min-h-8">
           <ChevronLeft data-icon="inline-start" aria-hidden="true" />{{ t('bookBrowser.previousBatch') }}
         </Button>
       </PaginationPrev>
       <PaginationList v-slot="{ items }" class="order-last flex w-full flex-wrap items-center justify-center gap-1 sm:order-none sm:w-auto">
         <template v-for="(item, index) in items" :key="item.type === 'page' ? item.value : `ellipsis-${index}`">
           <PaginationListItem v-if="item.type === 'page'" :value="item.value" as-child :aria-label="t('bookBrowser.batchNumber', { batch: item.value })">
-            <Button :data-preview-batch="item.value" :variant="item.value === currentBatch ? 'default' : 'outline'" class="min-h-11 min-w-11 rounded-full px-3 tabular-nums">
+            <Button :data-preview-batch="item.value" :variant="item.value === currentBatch ? 'default' : 'outline'"
+              size="sm" class="min-h-11 min-w-11 px-1.5 tabular-nums sm:pointer-fine:min-h-8 sm:pointer-fine:min-w-8">
               {{ item.value }}
             </Button>
           </PaginationListItem>
@@ -98,7 +99,7 @@ watch([width, pages, grid], () => {
         </template>
       </PaginationList>
       <PaginationNext as-child :aria-label="t('bookBrowser.nextBatch')">
-        <Button data-preview-next variant="outline" class="min-h-11 rounded-full">
+        <Button data-preview-next variant="outline" size="sm" class="min-h-11 sm:pointer-fine:min-h-8">
           {{ t('bookBrowser.nextBatch') }}<ChevronRight data-icon="inline-end" aria-hidden="true" />
         </Button>
       </PaginationNext>

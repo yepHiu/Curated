@@ -118,9 +118,17 @@ for (const kind of ["photos", "comics"] as const) {
     await openReader(page, kind)
     const photo = kind === "photos"
     const detail = base + "/" + kind + "/mock-" + (photo ? "photo" : "comic") + "-1"
-    await page.setViewportSize({ width: 320, height: 640 })
     await page.goto(detail)
     const start = page.locator(photo ? "[data-photo-start-browsing]" : "[data-comic-start-reading]")
+    const batch = page.locator("[data-preview-batch]").first()
+    for (const [width, actionHeight, pageSize] of [[1280, "36px", "32px"], [320, "44px", "44px"]] as const) {
+      await page.setViewportSize({ width, height: 640 })
+      await expect(start).toHaveCSS("height", actionHeight)
+      await expect(page.locator("[data-preview-previous]")).toHaveCSS("height", pageSize)
+      await expect(page.locator("[data-preview-next]")).toHaveCSS("height", pageSize)
+      await expect(batch).toHaveCSS("height", pageSize)
+      await expect(batch).toHaveCSS("width", pageSize)
+    }
     await expect(start).toBeInViewport({ ratio: 1 })
     await page.locator("[data-preview-next]").click()
     const tile = page.locator("[data-preview-index]").first()
