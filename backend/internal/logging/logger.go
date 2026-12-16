@@ -35,6 +35,15 @@ type FileSink struct {
 
 // New builds a logger that writes to stdout. If sink.LogDir is non-empty, the same encoder also writes to daily rotated files (tee).
 func New(level string, sink FileSink) (*zap.Logger, error) {
+	return newLogger(level, sink, os.Stdout)
+}
+
+// NewCLI keeps stdout reserved for JSON results and stdio events.
+func NewCLI(level string, sink FileSink) (*zap.Logger, error) {
+	return newLogger(level, sink, os.Stderr)
+}
+
+func newLogger(level string, sink FileSink, console *os.File) (*zap.Logger, error) {
 	if level == "" {
 		level = "info"
 	}
@@ -45,7 +54,7 @@ func New(level string, sink FileSink) (*zap.Logger, error) {
 	at := zap.NewAtomicLevelAt(zapLevel)
 
 	ec := encoderConfig()
-	consoleCore := zapcore.NewCore(zapcore.NewConsoleEncoder(ec), zapcore.AddSync(os.Stdout), at)
+	consoleCore := zapcore.NewCore(zapcore.NewConsoleEncoder(ec), zapcore.AddSync(console), at)
 
 	cores := []zapcore.Core{consoleCore}
 

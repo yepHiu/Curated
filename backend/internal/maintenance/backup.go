@@ -15,6 +15,8 @@ import (
 	"curated-backend/internal/backup"
 	"curated-backend/internal/processlock"
 	"curated-backend/internal/storage"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
 const (
@@ -34,6 +36,7 @@ var (
 
 // Options configures one non-interactive maintenance action.
 type Options struct {
+	Logger               *zap.Logger
 	Action               string
 	BackupPath           string
 	DatabasePath         string
@@ -51,7 +54,28 @@ type Options struct {
 // Run performs one action and writes a machine-readable JSON result.
 func Run(ctx context.Context, options Options, output io.Writer) error {
 	action := strings.TrimSpace(options.Action)
+	switch action {
+	case ActionBackupCreate, ActionBackupVerify, ActionBackupPreflight, ActionBackupRestore, ActionPathMigratePlan, ActionPathMigrateApply:
+	default:
+		return fmt.Errorf("unknown maintenance action %q", action)
+	}
+	if options.Logger == nil {
+		options.Logger = zap.NewNop()
+	}
+	options.Logger = options.Logger.With(zap.String("action", action), zap.String("operationId", uuid.NewString()))
+	started := time.Now()
+	options.Logger.Info("maintenance.started")
+	err := runAction(ctx, action, options, output)
+	elapsed := zap.Int64("duration_ms", time.Since(started).Milliseconds())
+	if err != nil {
+		options.Logger.Warn("maintenance.failed", elapsed)
+	} else {
+		options.Logger.Info("maintenance.completed", elapsed)
+	}
+	return err
+}
 
+func runAction(ctx context.Context, action string, options Options, output io.Writer) error {
 	switch action {
 	case ActionBackupCreate:
 		absBackupPath, err := requiredAbsolutePath("-backup-path", options.BackupPath)
@@ -80,6 +104,7 @@ func Run(ctx context.Context, options Options, output io.Writer) error {
 		if closeErr != nil {
 			return fmt.Errorf("close source database: %w", closeErr)
 		}
+		options.Logger.Info("backup.created", zap.Int("files", len(manifest.Files)), zap.Int("migrations", len(manifest.SchemaMigrations)))
 		return writeJSON(output, map[string]any{
 			"action":     action,
 			"backupPath": absBackupPath,
@@ -94,6 +119,7 @@ func Run(ctx context.Context, options Options, output io.Writer) error {
 		if err != nil {
 			return err
 		}
+		options.Logger.Info("backup.verified", zap.Bool("valid", verification.Valid), zap.Int("errors", len(verification.Errors)))
 		if err := writeJSON(output, map[string]any{
 			"action":       action,
 			"backupPath":   absBackupPath,
@@ -119,6 +145,7 @@ func Run(ctx context.Context, options Options, output io.Writer) error {
 		if err != nil {
 			return err
 		}
+		options.Logger.Info("backup.preflight", zap.Bool("canRestore", preflight.CanRestore), zap.Int("errors", len(preflight.Errors)))
 		if err := writeJSON(output, map[string]any{
 			"action":     action,
 			"backupPath": absBackupPath,
@@ -155,6 +182,7 @@ func Run(ctx context.Context, options Options, output io.Writer) error {
 		if err != nil {
 			return err
 		}
+		options.Logger.Info("backup.restored", zap.Int("files", len(restored.Manifest.Files)), zap.Bool("databaseRollbackAvailable", restored.DatabaseRollbackPath != ""))
 		return writeJSON(output, map[string]any{
 			"action":     action,
 			"backupPath": absBackupPath,

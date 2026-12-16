@@ -100,7 +100,20 @@ func main() {
 		if err != nil {
 			exitWithInitError("failed to load maintenance config", err)
 		}
-		if err := maintenance.Run(ctx, maintenance.Options{
+		// A broken settings file or unavailable log directory must not block recovery.
+		logCfg := cfg
+		if err := config.MergeLibrarySettingsFile(&logCfg, config.DefaultLibrarySettingsPath()); err != nil {
+			logCfg = cfg
+		}
+		logger, logErr := logging.NewCLI(logCfg.LogLevel, logging.FileSink{
+			LogDir: logCfg.LogDir, FilePrefix: logCfg.LogFilePrefix, MaxAgeDays: logCfg.LogMaxAgeDays,
+		})
+		if logErr != nil {
+			fmt.Fprintln(os.Stderr, "Maintenance log unavailable, continuing with stderr")
+			logger, _ = logging.NewCLI("info", logging.FileSink{})
+		}
+		runErr := maintenance.Run(ctx, maintenance.Options{
+			Logger:               logger,
 			Action:               *maintenanceAction,
 			BackupPath:           *backupPath,
 			DatabasePath:         cfg.DatabasePath,
@@ -112,13 +125,15 @@ func main() {
 			PathTo:               *pathTo,
 			AllowMissingPaths:    *allowMissingPaths,
 			ConfirmPathMigration: *confirmPathMigration,
-		}, os.Stdout); err != nil {
-			exitWithInitError("maintenance action failed", err)
+		}, os.Stdout)
+		_ = logger.Sync()
+		if runErr != nil {
+			exitWithInitError("maintenance action failed", runErr)
 		}
 		return
 	}
 
-	boot, err := initialize(ctx, *configPath)
+	boot, err := initialize(ctx, *configPath, *mode)
 	if err != nil {
 		exitWithInitError("failed to initialize backend", err)
 	}
@@ -153,7 +168,7 @@ func main() {
 	}
 }
 
-func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
+func initialize(ctx context.Context, configPath, mode string) (*bootstrap, error) {
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
@@ -165,7 +180,11 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 	}
 	cfg.HttpAddr = cfg.ResolveListenAddr()
 
-	logger, err := logging.New(cfg.LogLevel, logging.FileSink{
+	newLogger := logging.New
+	if mode == "stdio" || mode == "both" {
+		newLogger = logging.NewCLI
+	}
+	logger, err := newLogger(cfg.LogLevel, logging.FileSink{
 		LogDir:     cfg.LogDir,
 		FilePrefix: cfg.LogFilePrefix,
 		MaxAgeDays: cfg.LogMaxAgeDays,

@@ -17,6 +17,8 @@ import (
 	"curated-backend/internal/backup"
 	"curated-backend/internal/processlock"
 	"curated-backend/internal/storage"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestRunPathMigrationPlanIsReadOnly(t *testing.T) {
@@ -139,7 +141,9 @@ func TestRunPathMigrationApplyCreatesVerifiedBackupAndAudit(t *testing.T) {
 	appliedAt := time.Date(2026, 7, 20, 13, 0, 0, 0, time.UTC)
 
 	var output bytes.Buffer
+	core, logs := observer.New(zap.InfoLevel)
 	err := Run(context.Background(), Options{
+		Logger:               zap.New(core),
 		Action:               ActionPathMigrateApply,
 		BackupPath:           backupPath,
 		DatabasePath:         databasePath,
@@ -172,6 +176,21 @@ func TestRunPathMigrationApplyCreatesVerifiedBackupAndAudit(t *testing.T) {
 	assertMaintenanceLibraryPath(t, databasePath, targetRoot)
 	assertMaintenanceAudit(t, databasePath, result.Migration.AuditID, backupPath)
 	assertBackupLibraryPath(t, backupPath, sourceRoot)
+	entries := logs.All()
+	want := []string{"maintenance.started", "path_migration.planned", "path_migration.backup_verified", "path_migration.committed", "maintenance.completed"}
+	if len(entries) != len(want) {
+		t.Fatalf("events: %v", entries)
+	}
+	for i, entry := range entries {
+		fields := entry.ContextMap()
+		encoded, _ := json.Marshal(fields)
+		if entry.Message != want[i] || fields["operationId"] == nil || fields["operationId"] != entries[0].ContextMap()["operationId"] || strings.Contains(string(encoded), root) {
+			t.Fatalf("unexpected event: %v", entry)
+		}
+	}
+	if entries[3].ContextMap()["auditId"] != result.Migration.AuditID || entries[3].ContextMap()["appliedRows"] != int64(1) {
+		t.Fatalf("commit: %v", entries[3])
+	}
 }
 
 func TestRunPathMigrationBackupFailureLeavesDatabaseUnchanged(t *testing.T) {
@@ -187,7 +206,9 @@ func TestRunPathMigrationBackupFailureLeavesDatabaseUnchanged(t *testing.T) {
 		t.Fatalf("write existing backup: %v", err)
 	}
 
+	core, logs := observer.New(zap.InfoLevel)
 	err := Run(context.Background(), Options{
+		Logger:               zap.New(core),
 		Action:               ActionPathMigrateApply,
 		BackupPath:           backupPath,
 		DatabasePath:         databasePath,
@@ -199,6 +220,10 @@ func TestRunPathMigrationBackupFailureLeavesDatabaseUnchanged(t *testing.T) {
 		t.Fatalf("Run error=%v", err)
 	}
 	assertMaintenanceLibraryPath(t, databasePath, sourceRoot)
+	failures := logs.FilterMessage("path_migration.failed").All()
+	if len(failures) != 1 || failures[0].ContextMap()["stage"] != "backup_create" || logs.FilterMessage("path_migration.committed").Len() != 0 {
+		t.Fatalf("unexpected logs: %v", logs.All())
+	}
 	data, readErr := os.ReadFile(backupPath)
 	if readErr != nil || string(data) != "do not overwrite" {
 		t.Fatalf("existing backup changed: data=%q err=%v", data, readErr)
