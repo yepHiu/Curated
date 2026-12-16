@@ -5,7 +5,7 @@ description: Use when the user asks to add, refine, triage, update, or track pro
 
 # PRD CSV
 
-Use this repo-local skill to manage Curated requirements in git-tracked CSV form.
+Use this repo-local skill to manage Curated requirements in a local, ignored CSV. Never stage the ledger or its details. If the ledger is absent, report its status as unavailable and preserve existing requirement IDs when importing a local copy.
 
 ## Workflow
 

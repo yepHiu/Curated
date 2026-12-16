@@ -15,6 +15,6 @@ Use stable backend error codes at the contract boundary; map them to localized u
 
 ## Classify messages before coding
 
-For toast/notification-center changes, read `docs/prd/message-catalog.md` and `docs/prd/message-catalog.csv` first. Allocate a stable `MSG-xxxx` before implementation, choose the level before toast/center/badge fields, add the same ID to `src/lib/message-policy.ts`, and pass the ID from callers. Settings operations default to local/silent feedback unless product intent justifies escalation.
+For toast/notification-center changes, update the ID list in `src/lib/message-policy.test.ts` alongside the runtime policy. When the local ledger is available, read `docs/prd/message-catalog.md` and `docs/prd/message-catalog.csv` first. Allocate a stable `MSG-xxxx` before implementation, choose the level before toast/center/badge fields, add the same ID to `src/lib/message-policy.ts`, and pass the ID from callers. Settings operations default to local/silent feedback unless product intent justifies escalation.
 
-Run locale-related tests and, for message changes, `python3 scripts/prd/message_catalog_lint.py docs/prd/message-catalog.csv` plus the focused message-policy test. State keys and message IDs added or changed.
+Run locale-related tests and the focused message-policy test. If the local CSV exists, also run `python3 scripts/prd/message_catalog_lint.py docs/prd/message-catalog.csv`. State keys and message IDs added or changed.

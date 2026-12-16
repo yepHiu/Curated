@@ -97,6 +97,6 @@ Web favicon / Go Server / Electron / 安装包现有链路见 [`icon/README.md`]
 ## 7. 参考记录
 
 - [前端 UI 规范](2026-03-24-frontend-ui-spec.md)：语义颜色、Outfit 品牌标题与 CJK 正文字体。
-- [字体实施记录](../plan/2026-09-25-font-rollout.md)：字体来源、原始字体分发与许可。
-- [组件命名记录](../plan/2026-09-25-desktop-server-connection-and-ssdp.md)：Server / Desktop / Web 的职责及发行关系。
-- [图标同步记录](../plan/2026-04-13-desktop-icon-sync-plan.md)：现有源图、居中关系、Server / Desktop 图标底色。
+- [字体许可与第三方声明](../../src/assets/licenses/)
+- [组件版本](component-versions.md)
+- [图标生成说明](../../icon/README.md)

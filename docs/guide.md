@@ -18,7 +18,7 @@ Web 与连接 Server 的桌面端首次打开资料库时可以先浏览首批�
 | `pnpm code:atlas --port 8796` | 指定其他本机端口 |
 | `pnpm code:atlas:build` | 构建页面到 ignored `.workspace/code-atlas-dist/` |
 | `pnpm code:atlas:preview` | 用已构建页面运行相同动态服务，无 Vite 开发服务 |
-| `pnpm code:atlas:export` | 命令行扫描并覆盖 [仓库离线快照](reference/code-atlas.html) |
+| `pnpm code:atlas:export` | 命令行扫描并覆盖 本地快照 `docs/reference/code-atlas.html` |
 | `pnpm code:atlas:check` | 独立 Vue 类型检查及扫描器/服务/依赖图模型测试 |
 
 停止程序用终端 Ctrl+C。扫描状态与最后成功结果保存在进程内存中；重启重新扫描。修改代码后需要点击“重新扫描”，页面不会自动监控整个仓库。扫描过程中继续显示上次成功结果；失败可重试；多标签页同时刷新共用一个任务。只轮询状态，结果修订号变化时才下载数据。
@@ -29,7 +29,7 @@ Web 与连接 Server 的桌面端首次打开资料库时可以先浏览首批�
 
 源码行数为物理行（包含空行、注释和 Vue 模板/样式）；函数识别覆盖 JS/TS、Vue script 和 Go，包含匿名回调。统计 Git 已跟踪与未忽略的新文件，包含未提交修改；排除依赖、构建产物、运行数据及报告自身，仅覆盖本仓库。分支指标与静态导入不是完整运行时调用图或质量评分。完整口径与解析诊断在页面底部。
 
-工具默认只监听 loopback，拒绝其他 Host 和跨来源请求。内部接口为 `GET /api/atlas/status`、`GET /api/atlas/snapshot`、`POST /api/atlas/scan`（需要 `X-Code-Atlas: 1`）、`GET /api/atlas/export`，不属于产品 Go API。代码不会接收任意仓库路径或写入业务数据。设计与验证见 [代码地形图记录](plan/2026-10-17-code-atlas.md)。
+工具默认只监听 loopback，拒绝其他 Host 和跨来源请求。内部接口为 `GET /api/atlas/status`、`GET /api/atlas/snapshot`、`POST /api/atlas/scan`（需要 `X-Code-Atlas: 1`）、`GET /api/atlas/export`，不属于产品 Go API。代码不会接收任意仓库路径或写入业务数据。
 
 ## AI subtitle recognition and translation
 
@@ -68,7 +68,7 @@ Web 与连接 Server 的桌面端首次打开资料库时可以先浏览首批�
 
 普通影片整理接入受管成品复制与索引更新；永久删除只清理登记且内容未变化的字幕，记录删除保留磁盘文件。手工移动或外部改写文件会使资产验证失败；不会按任意请求路径读取。离线路径迁移在同一数据库事务中同步字幕的源文件路径；成品需随媒体的 `sub` 一起迁移，文件大小、时间与字幕哈希仍按原始记录验证。跨平台真实恢复仍需验收。
 
-当前证据：千问 3.1 真实短音频上传/识别/结果下载，Flash/Plus 严格句子 ID 翻译均通过；Web/Go/Electron 自动检查通过，Windows mpv 的字幕命令已实测。**2026-11-01 Mac 兼容修复**：原生播放器接受整次重试后的长资产 ID（与 Server `AssetPath` 对齐），并在 macOS 启动前写入仅含系统字体目录的 fontconfig、显式使用 `PingFang SC`，避免默认原生路径下“无字幕/中日文空白”。**整片识别与翻译质量、正式包字幕画面实机验收仍待补**。播放器打开时加载当前成品；同一播放会话中重新生成字幕后，需重新打开播放器加载新版。详见 [实施与验证记录](plan/2026-10-16-subtitle-implementation-plan.md)。
+当前证据：千问 3.1 真实短音频上传/识别/结果下载，Flash/Plus 严格句子 ID 翻译均通过；Web/Go/Electron 自动检查通过，Windows mpv 的字幕命令已实测。**2026-11-01 Mac 兼容修复**：原生播放器接受整次重试后的长资产 ID（与 Server `AssetPath` 对齐），并在 macOS 启动前写入仅含系统字体目录的 fontconfig、显式使用 `PingFang SC`，避免默认原生路径下“无字幕/中日文空白”。**整片识别与翻译质量、正式包字幕画面实机验收仍待补**。播放器打开时加载当前成品；同一播放会话中重新生成字幕后，需重新打开播放器加载新版。
 
 ## macOS native playback
 
@@ -91,7 +91,7 @@ python3 scripts/release/release_cli.py package-macos-desktop --output-dir releas
 
 打包后的 `scripts/release/native_player_smoke.cjs` 使用临时 profile 和认证 Range 合成媒体，清除引擎覆盖、限制 PATH，并通过 macOS sandbox 禁止承载 libmpv 的主进程读取 `/opt/homebrew` 和 `/usr/local`，覆盖播放/暂停/seek/截图/分片/关闭。ffmpeg 只用于测试端生成素材。开发真实 Cocoa 测试用 `CURATED_NATIVE_MAC_TEST=1 NODE_OPTIONS=--no-experimental-webstorage pnpm test:electron`（先构建 Electron，需要开发 libmpv/ffmpeg）。
 
-自包含引擎不等于完成公开发行：当前 Mac 包仍是 ad-hoc 签名、没有 Apple 公证，不能保证从互联网下载后的首次启动无系统拦截；正式免设置交付还需要 Developer ID 签名与公证。Intel、HDR/轨道/PiP、混合 DPI 多屏及整片音画同步未验收。libmpv 位于主进程。无新增 Server API 或 library-config 字段。详见 [实现与验收记录](plan/2026-10-09-macos-native-player.md)。
+自包含引擎不等于完成公开发行：当前 Mac 包仍是 ad-hoc 签名、没有 Apple 公证，不能保证从互联网下载后的首次启动无系统拦截；正式免设置交付还需要 Developer ID 签名与公证。Intel、HDR/轨道/PiP、混合 DPI 多屏及整片音画同步未验收。libmpv 位于主进程。无新增 Server API 或 library-config 字段。
 
 ## Desktop test runs with prebuilt pages
 
@@ -115,7 +115,7 @@ If this handbook and current code disagree, treat the code as the source of trut
 
 ## Windows Desktop native playback integration
 
-The branch `codex/windows-native-player-prototype` now connects the production Desktop main/preload and existing Server UI playback routes to a Desktop-managed dedicated player window. This is optional Windows source behavior. Default playback remains Web; the installed historical packages do not gain it until a corresponding future delivery. See the [authorized plan and evidence](plan/2026-10-05-windows-native-player-prototype.md#149-2026-10-06-实施记录与验收边界), REQ-0059.
+The branch `codex/windows-native-player-prototype` now connects the production Desktop main/preload and existing Server UI playback routes to a Desktop-managed dedicated player window. This is optional Windows source behavior. Default playback remains Web; the installed historical packages do not gain it until a corresponding future delivery.
 
 From this branch's repository root in PowerShell:
 
@@ -154,7 +154,7 @@ Staging keeps the complete prepared bundle for verification, then copies only ru
 
 The separate development QA pin remains `distributionReady=false` and is not used for production distribution. The production lock and preparation above supersede the earlier optional staging design. Local final-payload native playback/seek/frame capture/part replacement/cleanup and source restoration are checked before release; real installer upgrade/clean install/uninstall remain mandatory CD gates. Server Web UI and Desktop must both include the new source for existing play buttons to call this bridge; a new Desktop connected to old UI continues Web. Complete materials are published separately as `Curated-Desktop-Native-Sources-<version>-windows-x64.zip` in the same GitHub Release, at no charge. This ZIP includes the complete source archive, exact build inputs, licenses and restoration script; extract it and run `python licenses/restore-sources.py sources/complete-sources.tar.zst restored-sources`. Publication rejects missing/corrupt source assets or a mismatched engine lock, and uploads/verifies all assets before making the Release public. Desktop update feeds list only app installers/ZIPs; no source download is needed for normal playback. Exact installer sizes are recorded after building.
 
-Local evidence: 109 Electron tests, frontend/Electron builds and 21 packaging tests passed. Actual production main with an isolated profile played protected synthetic H.264/part-2 through the same HttpOnly session using d3d11va, saved file-specific progress and normal daily watch-time deltas, retained 40 seconds on duplicate focus, and closed its native resources on lock. The user-supplied FC2-4985807-CD1 was then tested for five minutes per engine: native d3d11va reported zero display/decoder drops, while Chromium direct reported 2498 dropped of 9037 frames (27.64%); native seek to 1200 seconds and 299.927 seconds of isolated watch-time accounting passed. See [the conditions and limits](plan/2026-10-05-windows-native-player-prototype.md#1410-用户指定-fc2-4985807-cd1-的实际对照2026-10-06). These counters have different engine semantics and do not establish all files are fixed. More formats, mixed-DPI monitor movement, full-film A/V sync, real LAN/HTTPS, actual Server switching/crash and native installation acceptance remain pending.
+Local evidence: 109 Electron tests, frontend/Electron builds and 21 packaging tests passed. Actual production main with an isolated profile played protected synthetic H.264/part-2 through the same HttpOnly session using d3d11va, saved file-specific progress and normal daily watch-time deltas, retained 40 seconds on duplicate focus, and closed its native resources on lock. A local H.264 sample was then tested for five minutes per engine: native d3d11va reported zero display/decoder drops, while Chromium direct reported 2498 dropped of 9037 frames (27.64%); native seek to 1200 seconds and 299.927 seconds of isolated watch-time accounting passed. These counters have different engine semantics and do not establish all files are fixed. More formats, mixed-DPI monitor movement, full-film A/V sync, real LAN/HTTPS, actual Server switching/crash and native installation acceptance remain pending.
 
 ### Native playback information
 
@@ -168,9 +168,9 @@ Current raw media carries audio and video in one stream: the panel does not inve
 
 ## Windows native playback prototype
 
-The development branch `codex/windows-native-player-prototype` now presents native video and Curated controls in one Windows player. A small Win32 helper hosts mpv using `wid`; a transparent owned Electron window displays the Vue controls over its client area. The prototype reads original media from an existing Curated Server, avoiding automatic HLS transcoding. At the prototype phase production playback was unchanged. The optional formal source integration above now supersedes that phase; installed historical packages retain their behavior. The [implementation plan](plan/2026-10-05-windows-native-player-prototype.md#12-2026-10-05-页面融合实施用户已授权) records the implementation and evidence.
+The development branch `codex/windows-native-player-prototype` now presents native video and Curated controls in one Windows player. A small Win32 helper hosts mpv using `wid`; a transparent owned Electron window displays the Vue controls over its client area. The prototype reads original media from an existing Curated Server, avoiding automatic HLS transcoding. At the prototype phase production playback was unchanged. The optional formal source integration above now supersedes that phase; installed historical packages retain their behavior.
 
-The plan's [section 14](plan/2026-10-05-windows-native-player-prototype.md#14-2026-10-06-正式-desktop-接入实施计划用户已授权) now records the authorized formal integration and its evidence. The standalone prototype below remains useful for diagnostics. Main-page embedding and complete native distribution/installer acceptance remain later work.
+The standalone prototype below remains useful for diagnostics. Main-page embedding and complete native distribution/installer acceptance remain later work.
 
 From this branch's repository root in PowerShell:
 
@@ -198,7 +198,7 @@ The new Server automatically migrates the old indexed location, progress and cap
 
 Opening movie details selects part 1 by default; if part 1 is absent, it selects the first available file. This also applies when the file list loads after the movie summary. A manual selection remains active during metadata refreshes, and **Play** opens that selected file. Entering another movie's details resets this choice. Playback launched without an explicit file, including existing history/resume flows, retains the last-played-file fallback.
 
-See the [implementation and verification record](plan/2026-10-04-multipart-movies-and-fc2-library.md) and [file selection API](../API.md#fc2-and-movie-file-selection).
+See the [file selection API](../API.md#fc2-and-movie-file-selection).
 
 ## FC2 metadata sources
 
@@ -208,13 +208,13 @@ An explicitly selected provider uses that provider alone. A custom chain contain
 
 HTTP 403 and verification pages are reported as access failures, including when a verification page returns HTTP 200. Automatic FC2 queries put blocked sources into a five-minute cooldown; selecting that source alone permits a retry. An official product-not-found page means the movie is unavailable from that source and does not mark the source unhealthy. When all sources fail, the task retains each source's error. Ordinary-title provider chains also continue after a detail-fetch failure and mark a source healthy only after a complete metadata fetch succeeds.
 
-The October 6, 2026 read-only check of `FC2-3977618`, using the installed Server's proxy and legacy ordinary-title chain, obtained its title, 85-minute runtime, cover and one preview image from PPVDataBank. The cover returned HTTP 200 and decoded successfully. Javten returned HTTP 403, JavDB returned a verification page, and FC2 official reported the product missing. Browser request characteristics do not guarantee passing site verification. This check did not alter the installed Server or production database. Rebuild/restart or upgrade Server, then use **More actions → Refresh metadata** to apply this behavior to existing movies. See the [implementation record](plan/2026-10-06-fc2-metadata-reliability.md).
+The October 6, 2026 read-only check of a sample title, using the installed Server's proxy and legacy ordinary-title chain, obtained its title, 85-minute runtime, cover and one preview image from PPVDataBank. The cover returned HTTP 200 and decoded successfully. Javten returned HTTP 403, JavDB returned a verification page, and FC2 official reported the product missing. Browser request characteristics do not guarantee passing site verification. This check did not alter the installed Server or production database. Rebuild/restart or upgrade Server, then use **More actions → Refresh metadata** to apply this behavior to existing movies.
 
 ## User cover from curated frames
 
 On an FC2 detail page, the cover has **Set from frames** (简体中文：**从萃取帧设置**). It lists curated frames already saved for that title, including frames from any video part. One frame opens a 2:3 crop used by the library wall; the detail image stays the whole frame. Select 2–8 frames and choose **Create collage** to preview a 4:3 detail cover and a 2:3 library card. Each has its own suggested layouts based on the frame proportions. Tap a layout thumbnail under either preview, then save both together. **Arrange manually** opens the freeform canvas and wall crop. If the title has no frames, capture them in the player first.
 
-After a user cover is set, refreshing metadata keeps it. **Restore scraped cover** returns the scraped poster. The same stored cover is what existing cover and thumbnail URLs serve, so the wall and detail do not need a separate image path. The action is shown only for FC2 in this version. The saved cover is still one per title, not one per file. See the [implementation note](plan/2026-12-01-fc2-user-cover-from-frames.md).
+After a user cover is set, refreshing metadata keeps it. **Restore scraped cover** returns the scraped poster. The same stored cover is what existing cover and thumbnail URLs serve, so the wall and detail do not need a separate image path. The action is shown only for FC2 in this version. The saved cover is still one per title, not one per file.
 
 ## Home and movie library scrolling
 
@@ -222,7 +222,7 @@ Home and All Movies keep scrolling within the current page. Continuing to scroll
 
 ## Movie release dates
 
-Movie details show the release date (`YYYY-MM-DD`) next to the studio below the title when available; otherwise the existing year is shown. Dates come from scraped metadata, with a manually edited release date taking priority. Use **More actions → Refresh metadata** to try to fill a missing date, or **Edit movie information** to enter it. Provider data may omit dates; Mock dates are demonstration data. See [release date display](plan/2026-09-27-movie-release-date-display.md).
+Movie details show the release date (`YYYY-MM-DD`) next to the studio below the title when available; otherwise the existing year is shown. Dates come from scraped metadata, with a manually edited release date taking priority. Use **More actions → Refresh metadata** to try to fill a missing date, or **Edit movie information** to enter it. Provider data may omit dates; Mock dates are demonstration data.
 
 ## Build size monitoring
 
@@ -232,11 +232,11 @@ Read `dist/bundle-report.md` after `pnpm build`, or the GitHub Actions job Summa
 
 ## Repository tracking policy
 
-Git tracks application source, tests, dependency locks, CI/release scripts, required fonts and licenses, shared project rules, and **all documentation and prototypes**. Build output, runtime data, machine-specific configuration and optional local tools stay on the developer's machine. In particular, `backend/frontend-dist/`, `.claude/settings.local.json` and `.agents/` are not part of a fresh checkout. Build the frontend from source when needed; release packaging assembles its own frontend output.
+Git tracks source, tests, shared development standards, public guides, API contracts and release records. Keep the required fonts, licenses and sample configuration in version control.
 
-`.gitignore` also excludes local frontend/FFmpeg staging, coverage and Playwright reports, and scratch exports under `output/`. Existing release installers and portable archives remain local and must not be deleted during repository cleanup. CI rejects files that are both tracked and ignored; check with `git ls-files -ci --exclude-standard` (expected: no output). To stop tracking an existing local artifact, use `git rm --cached -- <file>` (or `-r` for a directory); this preserves the current local copy.
+Designs, prototypes, requirements and reviews stay local under `docs/plan/`, `docs/product/`, `docs/prd/` and `docs/review/`. The dashboard, Code Atlas export and playback QA captures may include private paths or media details. Store new working material in these ignored directories. A fresh checkout can build and run tests without them. The message policy test checks the public IDs and also compares them with the CSV when available.
 
-This policy changes future commits, not Git history or existing GitHub uploads. Historical blobs remain until a separately agreed history cleanup. The [repository cleanup record](plan/2026-04-24-repository-structure-improvement-plan.zh-CN.md#2026-09-25github-跟踪范围精简) records the applied scope.
+Keep runtime data, backups, local configuration, signing material and build output out of Git. Check a new path with `git check-ignore -v -- <path>`. CI expects `git ls-files -ci --exclude-standard` to be empty. Use `git rm --cached` to stop tracking a file while preserving the current local copy. Back up private work before switching branches or updating another checkout. Earlier commits retain their contents.
 
 ---
 
@@ -246,14 +246,11 @@ Curated is a local-first media library: a Vue 3 SPA, a Go + SQLite HTTP backend,
 
 Current architecture is **web-first plus a minimal desktop shell**. Business APIs stay on HTTP. Electron starts or reuses the Go backend, loads the existing Web UI, hides to tray on window close, and exposes `window.javLibrary.pickDirectory()` plus a read-only `windowChrome` styling capability. Deeper IPC, mpv, and broad native bridges remain target-direction work.
 
-Longer product and architecture writing:
+### Implementation references
 
-- [Desktop / Server version sources and naming rules (split packaging pending)](plan/2026-09-25-desktop-server-connection-and-ssdp.md#11-2026-09-26拆分发行命名与版本规范)
-- [Product design (current vs target)](product/2026-03-20-jav-libary.md)
 - [Feature inventory](features/2026-05-03-feature-inventory.md)
 - [Architecture and implementation](reference/architecture-and-implementation.html)
 - [Project memory](reference/2026-03-20-project-memory.md)
-- [Actor library design](product/2026-03-24-actor-libary.md)
 
 ### AI user tags and homepage topics
 
@@ -277,13 +274,13 @@ Migration `0063_movie_topic_issues.sql` backfills the latest unresolved failures
 
 Progress appears beside the sidebar playback area with stage, measured progress and task count, leaving Settings accessible. Open it for the latest 50 persistent records in a compact list showing start time, movie count and status. The list scrolls within a limited height; expand a row for its result summary, or use its More menu for evidence, stop, retry or undo. Opening history and expanding summaries never call a model; evidence is fetched only when requested.
 
-Large libraries are captured in one database transaction, so the task scope stays fixed as the library changes. Vocabulary preparation reduces source batches when needed; reconciliation pages also shrink on context overflow. Classification starts with five movies per request and reduces the batch for input/output limits or invalid evidence. If a single movie still cannot fit alongside the vocabulary, the vocabulary is also paged and validated before combining matches. Temporary provider timeouts, HTTP 408/429/5xx and network failures get at most three attempts with cancellable 1s/2s backoff. Persistent provider failures block the task with remaining movies still pending; use **Retry** after restoring the provider. Database checkpoint failures also block instead of leaving a silently running task. A service restart resumes active checkpoints; explicitly blocked/cancelled tasks require Retry. The shared write quota defaults to 10,000 writes per minute (configurable from 1 to 1,000,000); existing explicit settings are preserved. Normal batches should fit within this budget; only traffic reaching the configured threshold waits for quota. See [large-library diagnosis and tests](plan/2026-10-02-tag-organization-large-library.md) and [scope, reuse and history implementation](plan/2026-10-02-tag-organization-entry-and-history.md) for reproducible synthetic tests and their limits.
+Large libraries are captured in one database transaction, so the task scope stays fixed as the library changes. Vocabulary preparation reduces source batches when needed; reconciliation pages also shrink on context overflow. Classification starts with five movies per request and reduces the batch for input/output limits or invalid evidence. If a single movie still cannot fit alongside the vocabulary, the vocabulary is also paged and validated before combining matches. Temporary provider timeouts, HTTP 408/429/5xx and network failures get at most three attempts with cancellable 1s/2s backoff. Persistent provider failures block the task with remaining movies still pending; use **Retry** after restoring the provider. Database checkpoint failures also block instead of leaving a silently running task. A service restart resumes active checkpoints; explicitly blocked/cancelled tasks require Retry. The shared write quota defaults to 10,000 writes per minute (configurable from 1 to 1,000,000); existing explicit settings are preserved. Normal batches should fit within this budget; only traffic reaching the configured threshold waits for quota.
 
 Home shows up to three topics with six representative posters each; a movie can belong to several topics. **View all** filters the movie library using user tags only. Existing recommendation feedback also applies to representative selection. Hidden topics can be restored in the organization panel. Completed changes offer an explicit refresh so existing rows do not jump while browsing. Mock uses deterministic source-tag examples and localStorage, with no model request; real persistence requires Web API mode.
 
 Explicit topic renaming is available through `PATCH /api/library/topics/{topicId}` with `{name, expectedName}`. It preserves IDs, membership, manual decisions and undo meaning, stores a naming audit and retains the old name as an alias. Live organization tasks, stale names and label/alias conflicts reject the edit; it never merges unrelated tags. The current UI does not expose this API as an automatic rename action.
 
-Natural-language chat initiation, automatic incremental organization, detail-page recommendations, automatic bulk topic localization/merge and real-provider classification quality acceptance remain pending. See [implementation and limitations](plan/2026-08-19-agent-user-prd.md#11-2026-10-01-实施记录代码已落地真实模型质量待验收).
+Natural-language chat initiation, automatic incremental organization, detail-page recommendations, automatic bulk topic localization/merge and real-provider classification quality acceptance remain pending.
 
 ### OpenCode for movie, comic and photo organization
 
@@ -309,7 +306,7 @@ OpenCode decides the next lookup. The Server tracks failed reads, pagination and
 
 Chat keeps base system rules and admitted history before the current page context and latest question, so navigation does not change the earlier shared prefix. Page projection and working-context compaction still preserve the current selection. Polish, title/synopsis translation and insights send source text/JSON once in a separate user message. Versions are `agent-opencode-v5` / `agent-actions-v3`. Rebuild and restart the Server to use the changes.
 
-DeepSeek enables caching automatically. Valid reported cache counts produce Server Info logs named `AI prompt cache usage` with `promptTokens`, `promptCacheHitTokens` and, when reported, `promptCacheMissTokens`, plus run/model/version identifiers. Unknown counts are not zero, and cached tokens are not added to total usage again. Cache counts are currently logs only; the existing AI report still shows total measured usage. Divide summed hits by summed input tokens of calls with reported hits. Cold requests, eviction, compaction and model/toolset changes can reduce reuse. Code checks alone do not establish a real hit-rate improvement. See [implementation and observation limits](plan/2026-10-07-agent-prompt-cache-optimization.md) and [DeepSeek documentation](https://api-docs.deepseek.com/guides/kv_cache).
+DeepSeek enables caching automatically. Valid reported cache counts produce Server Info logs named `AI prompt cache usage` with `promptTokens`, `promptCacheHitTokens` and, when reported, `promptCacheMissTokens`, plus run/model/version identifiers. Unknown counts are not zero, and cached tokens are not added to total usage again. Cache counts are currently logs only; the existing AI report still shows total measured usage. Divide summed hits by summed input tokens of calls with reported hits. Cold requests, eviction, compaction and model/toolset changes can reduce reuse. Code checks alone do not establish a real hit-rate improvement. See [DeepSeek documentation](https://api-docs.deepseek.com/guides/kv_cache).
 
 ### AI prompt TXT resources
 
@@ -326,11 +323,11 @@ Built-in AI prompt text lives in `backend/internal/agent/prompts/*.txt`, followi
 | Provider connectivity probe | `provider-probe.txt` |
 | Subtitle translation | `subtitle-translation.txt` |
 
-Translation prompts explicitly scope the request to translating supplied text: no role-play, scene continuation, added details or inferred context. Display translation uses `agent-actions-v3`; subtitle translation uses `subtitle-translation-v3`. These instructions aim to reduce task misunderstanding, but do not override provider content filters; real-provider rejection-rate improvement has not been measured. After a Server rebuild/restart, an unfinished subtitle job recorded with an older prompt version cannot resume cloud work under the new prompt: the existing version guard requires a new generation. Completed translations that only need saving do not require cloud work. See the [translation prompt implementation record](plan/2026-10-02-agent-prompt-management-research.md#7-2026-10-17-翻译任务边界优化).
+Translation prompts explicitly scope the request to translating supplied text: no role-play, scene continuation, added details or inferred context. Display translation uses `agent-actions-v3`; subtitle translation uses `subtitle-translation-v3`. These instructions aim to reduce task misunderstanding, but do not override provider content filters; real-provider rejection-rate improvement has not been measured. After a Server rebuild/restart, an unfinished subtitle job recorded with an older prompt version cannot resume cloud work under the new prompt: the existing version guard requires a new generation. Completed translations that only need saving do not require cloud work.
 
 Templates use Go `text/template` fields such as `{{.Source}}`, `{{.Locale}}`, `{{.Kind}}` and `{{.Context}}`. Keep the required fields for each call site. Missing fields fail explicitly; inserted source text is never parsed as another template. The loader removes one final file newline and preserves other whitespace. The migration retains existing model-facing text, message roles and prompt versions; topic calls now receive their text and audit version together. Output validation, write permissions and NFO isolation remain enforced by Go.
 
-When changing rules, update the applicable version in `system.go`, `templates.go` or `app/ai_governance.go` and review the regression expectations. From `backend/`, run `go test ./internal/agent/... ./internal/app/...`; before delivery, run `go test ./...` and `go vet ./...`. TXT assets do not add settings or HTTP endpoints. Task-level immutable prompt snapshots, independent Action versions, model-specific variants and online editing remain future work. See [source research and implementation record](plan/2026-10-02-agent-prompt-management-research.md).
+When changing rules, update the applicable version in `system.go`, `templates.go` or `app/ai_governance.go` and review the regression expectations. From `backend/`, run `go test ./internal/agent/... ./internal/app/...`; before delivery, run `go test ./...` and `go vet ./...`. TXT assets do not add settings or HTTP endpoints. Task-level immutable prompt snapshots, independent Action versions, model-specific variants and online editing remain future work.
 
 ### MCP over LAN
 
@@ -344,21 +341,21 @@ MCP 服务默认关闭。启用后，持有效令牌的本机和局域网客户�
 
 ### AI settings and governance
 
-Enable AI in Settings → AI and configure an OpenAI-compatible provider. The backend global enable switch defaults off, including after upgrading from the browser-only experimental switch. Persistent chats and edits require Web API mode and the Go backend. The current reliability implementation and remaining acceptance work are tracked in [the Agent milestone plan, section 14](plan/2026-08-19-agent-milestone-plan.md). The connectivity probe permits up to 1024 output tokens within 30 seconds, so reasoning providers have room to produce a final answer.
+Enable AI in Settings → AI and configure an OpenAI-compatible provider. The backend global enable switch defaults off, including after upgrading from the browser-only experimental switch. Persistent chats and edits require Web API mode and the Go backend. The connectivity probe permits up to 1024 output tokens within 30 seconds, so reasoning providers have room to produce a final answer.
 
 In **Configure model**, set **Context window (tokens)** to the total capacity offered by your provider. The default is **65,536**, with whole numbers from **32,768 to 2,097,152** supported. **Reference model preset** fills only this capacity; model ID, API URL and credentials remain independently editable. Presets include DeepSeek, MiniMax, GLM, GPT and Claude, with official source links. A relay or local deployment may expose a smaller capacity, so you can override the number. Valid changes save automatically and apply to the next chat request; Mock stores them in localStorage. The setting does not change provider protocol support.
 
-The chat budget reserves `min(32768, floor(window / 4))` output tokens and `floor(window / 20)` safety units. The remainder is the input limit, charged conservatively at one serialized UTF-8 byte per unit until tokenizer/usage calibration is available. Recent history uses half that input budget; the message cap scales from 24 at 65,536 to at most 200. Summary input is separately bounded, and chat/summary requests send the output reserve as `max_tokens`. This policy covers Agent chat and checkpoints; standalone translation/polish actions and connectivity probes retain their existing limits. Presets and exact formulas are documented in [the context plan](plan/2026-09-21-agent-context-continuity.md#模型容量配置2026-09-21).
+The chat budget reserves `min(32768, floor(window / 4))` output tokens and `floor(window / 20)` safety units. The remainder is the input limit, charged conservatively at one serialized UTF-8 byte per unit until tokenizer/usage calibration is available. Recent history uses half that input budget; the message cap scales from 24 at 65,536 to at most 200. Summary input is separately bounded, and chat/summary requests send the output reserve as `max_tokens`. This policy covers Agent chat and checkpoints; standalone translation/polish actions and connectivity probes retain their existing limits.
 
 Use the Agent button in the top bar to open the right panel. At desktop widths (1024 CSS pixels and above), it shares the content area with the current page; drag the left divider to adjust its width, or focus the divider and use Left/Right (Shift for larger steps), Home, or End. The panel remembers its preferred width, is capped at half the content area, and scrolls independently. On narrower screens it fills the content area; closing it restores the mounted page. Closing also cancels an active response. History, page context, and mentions remain available.
 
 Specific movie answers use references returned by the current request's queries. The server fills catalog codes, titles, actors and requested facts from the same source record, marks local/provider records, and keeps off-library results separate. Free-form movie identifiers and links are checked before publication; an invalid draft gets at most one correction, then ends with a partial result. A selected page ID needs a record read before a card can be displayed. Older `present_movies` free-text reasons are no longer shown. Sources may themselves contain incorrect metadata; this verifies record consistency, not every claim in arbitrary prose or standalone translation/polish actions.
 
-While the model prepares an answer, the panel shows server progress instead of raw model thinking. Checked text appears once ready; cancellation or provider failure discards the unverified draft. SSE sends a heartbeat every 15 seconds, while each model call has a separate two-minute deadline. Published answers can carry source snapshots and a record-count note; reopening history preserves them without granting future tool authority. The chat first-text timing now measures the first published text. See [the implementation and validation record, section 16.6](plan/2026-08-19-agent-milestone-plan.md).
+While the model prepares an answer, the panel shows server progress instead of raw model thinking. Checked text appears once ready; cancellation or provider failure discards the unverified draft. SSE sends a heartbeat every 15 seconds, while each model call has a separate two-minute deadline. Published answers can carry source snapshots and a record-count note; reopening history preserves them without granting future tool authority. The chat first-text timing now measures the first published text.
 
 Chat continuation sends the current question. The backend keeps a recent window scaled to the configured capacity (default: up to 24 messages / approximately 22.4 KiB) plus a persistent checkpoint of older goals, constraints and progress. Older conversations are summarized forward from the beginning in bounded batches, including messages outside the latest 200 candidates. Original chat messages remain available in history; deleting a session also removes its checkpoint. Same-session requests are serialized and waiting requests can be cancelled.
 
-During a long task, the Agent automatically organizes working context at 80% of the input budget derived from the configured context window, then continues with the latest input and a complete recent tool batch. The panel shows **Organizing conversation memory**, followed by completion or a partial-memory notice. Recognized provider context-overflow errors get at most one recovery retry. If the current input still cannot fit, shorten that input and continue in the same chat. JSON UTF-8 bytes are a conservative estimate, not measured provider tokens. Summaries are lossy historical clues; exact facts still require current tool reads, and summaries never authorize writes. Summary requests use the configured provider, contribute to measured usage when reported, and may add latency. Persistent checkpoints require Web API mode and migration 0052, applied on normal backend startup. Mock does not generate persistent model memory. See [the source research, implementation and next stages](plan/2026-09-21-agent-context-continuity.md).
+During a long task, the Agent automatically organizes working context at 80% of the input budget derived from the configured context window, then continues with the latest input and a complete recent tool batch. The panel shows **Organizing conversation memory**, followed by completion or a partial-memory notice. Recognized provider context-overflow errors get at most one recovery retry. If the current input still cannot fit, shorten that input and continue in the same chat. JSON UTF-8 bytes are a conservative estimate, not measured provider tokens. Summaries are lossy historical clues; exact facts still require current tool reads, and summaries never authorize writes. Summary requests use the configured provider, contribute to measured usage when reported, and may add latency. Persistent checkpoints require Web API mode and migration 0052, applied on normal backend startup. Mock does not generate persistent model memory.
 
 Reopening a chat shows its latest 80 stored rows. Use Load earlier messages to read older pages without losing newly generated replies. New replies preserve tool evidence, failures, entity choices, and completion outcomes. Older records cannot recover evidence that was never stored. Historical editing previews are read-only; committed receipts mark known successful previews as applied, while other previews require fresh generation before confirmation.
 
@@ -370,7 +367,7 @@ Successful confirmed writes and their receipts commit together in SQLite. Retryi
 
 Tool calls have no default count limit (`aiGovernance.stepLimit: 0`). In Settings → AI, enable **Limit tool calls per turn** to choose 1–30, or turn it off to remove a saved limit. Existing positive settings are preserved on upgrade; changing an old limit to unlimited requires switching it off. Reaching an enabled limit stops before the next model request and displays **Partially completed**, with the specific limit reason and completed evidence retained. Network deadlines, context capacity, cancellation and write confirmation remain independent of this setting.
 
-A write preview ends generation as **Awaiting confirmation**, not Completed. Successful confirmation changes its feedback to **Saved**; discarding it states that no changes were saved. Failed confirmation keeps the confirmation controls available for retry. When reopening history, durable receipts determine whether the changes were saved; an unconfirmed historical preview requires a new request. Older previews previously recorded as Completed are displayed using the same receipt rules. Usage records retain the original generation outcome, so Awaiting confirmation describes where generation stopped rather than the current receipt state. See [the investigation and implemented behavior](plan/2026-09-09-agent-early-completion-analysis.md).
+A write preview ends generation as **Awaiting confirmation**, not Completed. Successful confirmation changes its feedback to **Saved**; discarding it states that no changes were saved. Failed confirmation keeps the confirmation controls available for retry. When reopening history, durable receipts determine whether the changes were saved; an unconfirmed historical preview requires a new request. Older previews previously recorded as Completed are displayed using the same receipt rules. Usage records retain the original generation outcome, so Awaiting confirmation describes where generation stopped rather than the current receipt state.
 
 The AI panel provides read-only mode, standard/minimal tool-result redaction, an optional per-turn tool limit (disabled by default; 1–30 when enabled), a global per-minute confirmation limit (1–60), and retention days (7–365, default 30). Changes are enforced by the backend; saving policy stops active generation. Read-only mode blocks write previews and applies, while ordinary queries and Insights remain available. Disabling AI still permits explicit provider connection tests and record inspection. Existing unused confirmation tickets are not restored or granted extra authority. The UI refreshes policy on window focus.
 
@@ -431,11 +428,11 @@ Curated is the umbrella brand; Curated Server and Curated Desktop are the servic
 
 ### Electron
 
-On macOS, use the button next to the red, yellow and green window controls to collapse or expand the sidebar. The button stays in place as the sidebar below it shrinks to a column of icons. Drag the empty space in the top bar to move the window. Below 1024px, use the menu button to open the navigation drawer. See [window chrome notes](plan/2026-09-26-macos-integrated-titlebar.md).
+On macOS, use the button next to the red, yellow and green window controls to collapse or expand the sidebar. The button stays in place as the sidebar below it shrinks to a column of icons. Drag the empty space in the top bar to move the window. Below 1024px, use the menu button to open the navigation drawer.
 
 Server uses a dark `#141826` icon background; Desktop uses soft cool off-white `#F5F6F8`. Both keep the same central pink artwork. Desktop windows, trays and Windows installer shortcuts use the off-white assets; the Server tray, installer and Web favicon keep the dark assets. Regenerate Desktop assets with `python scripts/dev/generate-desktop-icon.py` (Pillow required).
 
-Finder and the Dock share the macOS bundle icon compiled from `icon/curated.icon`. After changing the mark or icon, run `sh scripts/release/macos/generate-dock-icon.sh` on a Mac with Icon Composer in the selected Xcode. This refreshes the foreground and exports a 1024 px PNG for Electron development and older build tools. Fully quit and reopen the development app to see the change. Installed apps need an updated bundle. See [the icon guide](../icon/README.md) and [the implementation record](plan/2026-04-13-desktop-icon-sync-plan.md).
+Finder and the Dock share the macOS bundle icon compiled from `icon/curated.icon`. After changing the mark or icon, run `sh scripts/release/macos/generate-dock-icon.sh` on a Mac with Icon Composer in the selected Xcode. This refreshes the foreground and exports a 1024 px PNG for Electron development and older build tools. Fully quit and reopen the development app to see the change. Installed apps need an updated bundle. See [the icon guide](../icon/README.md).
 
 ```powershell
 pnpm dev:electron
@@ -453,7 +450,7 @@ Expand **Restore from a backup**. Its read-only file field defaults to the last 
 
 Browsers cannot expose a selected file's original absolute path: before checking, the field shows its filename. On checking, the selected file is streamed to Server (up to 8 GiB); packages passing verification are retained under `<backupDirectory>/imports/import-*.curated-backup`, and the field changes to that Server path. Invalid and failed uploads are removed. A valid package blocked by compatibility or disk capacity is retained so it can be checked again. Imports are deliberate retained copies, not temporary files scheduled for deletion; repeated imports create separate copies. Existing Server paths use the JSON preflight endpoint directly without reuploading.
 
-The destination field, native folder picker when available and **Back up now** share a row. The recovery file field, **Choose file** and **Check backup and continue** also share a row on desktop and wrap on narrow screens. Checking verifies the package and restore requirements; changing files or retrying clears previous results. A passed check shows the target database and offline steps, and does **not** mean data has been restored. Open this guide before quitting Server. See the [maintenance workflow record](plan/2026-09-06-maintenance-ui-alignment.md).
+The destination field, native folder picker when available and **Back up now** share a row. The recovery file field, **Choose file** and **Check backup and continue** also share a row on desktop and wrap on narrow screens. Checking verifies the package and restore requirements; changing files or retrying clears previous results. A passed check shows the target database and offline steps, and does **not** mean data has been restored. Open this guide before quitting Server.
 
 API: `GET /api/maintenance/backups/latest` returns `{ backupPath }` (empty when absent). `POST /api/maintenance/backups/inspect-file` accepts exactly one multipart field `file`, returning `{ backupPath, preflight }`; `backupPath` is empty when verification fails. Both endpoints require the existing PIN/session protection and direct Server-local management access. No upload filename is used as a Server path and no online database replacement is exposed.
 
@@ -564,7 +561,7 @@ In the web player, **D** steps backward and **F** steps forward while pausing pl
 
 ### Actor details and captured frames
 
-The actor profile card, filmography heading, movies, and **Curated Frames** share one scroll area; the profile card scrolls with the content. **Curated Frames** appears after the filmography as a flat responsive grid matching the frame library, without an enclosing card. Choose **Curated Frames** on the actor profile card to jump to that section. It filters by the resolved actor name, loads 12 frames per page, and uses the same cards and full detail dialog as the frame library, including actor-specific export context. The section remains available when the filmography is empty. See [actor-page implementation](plan/2026-07-04-actor-page-and-tag-visibility-plan.md).
+The actor profile card, filmography heading, movies, and **Curated Frames** share one scroll area; the profile card scrolls with the content. **Curated Frames** appears after the filmography as a flat responsive grid matching the frame library, without an enclosing card. Choose **Curated Frames** on the actor profile card to jump to that section. It filters by the resolved actor name, loads 12 frames per page, and uses the same cards and full detail dialog as the frame library, including actor-specific export context. The section remains available when the filmography is empty.
 
 ### Automatically fill missing actor photos
 
@@ -588,9 +585,9 @@ Hold the shortcut to record a clip, or use the visible GIF/MP4/WebM action and p
 
 The frame library loads originals only for the current and adjacent detail slides. Use 100% to inspect pixels and Fit image to return. Time-nearby badges can still help locate captures from the same movie for manual review. Offscreen card rows unload while retaining layout placeholders and keyboard entry points.
 
-Movie details also show a **Curated Frames** section below the preview gallery, scoped to that movie and ordered by capture time (newest first). It loads 12 thumbnails at a time; **Load more** appends the next page. Cards and the complete frame detail dialog are shared with the frame library: inspect originals at 100%, navigate with buttons or arrow keys, edit tags, preview motion, export, play from the captured time, or delete with confirmation. Navigation in movie details stays within that movie's loaded frames. Tag autosave keeps the dialog open; the list refreshes after closing. Empty and failed states appear in the section, with retry preserving already loaded frames. This works with both Server storage and Mock IndexedDB, subject to the same export availability as the frame library; metadata-only wishlist details omit the section. See [implementation and checks](plan/2026-10-01-movie-detail-curated-frames.md).
+Movie details also show a **Curated Frames** section below the preview gallery, scoped to that movie and ordered by capture time (newest first). It loads 12 thumbnails at a time; **Load more** appends the next page. Cards and the complete frame detail dialog are shared with the frame library: inspect originals at 100%, navigate with buttons or arrow keys, edit tags, preview motion, export, play from the captured time, or delete with confirmation. Navigation in movie details stays within that movie's loaded frames. Tag autosave keeps the dialog open; the list refreshes after closing. Empty and failed states appear in the section, with retry preserving already loaded frames. This works with both Server storage and Mock IndexedDB, subject to the same export availability as the frame library; metadata-only wishlist details omit the section.
 
-Web frames remain in SQLite; migration 0045 adds stable ordering indexes. Mock IndexedDB upgrades to version 2 and moves full image blobs into a separate store transactionally; frame metadata and directory handles remain available. Measurements and implementation decisions are in [the curated-frame review](plan/2026-04-11-curated-frames-review.md#12-2026-09-06-实施记录与验证).
+Web frames remain in SQLite; migration 0045 adds stable ordering indexes. Mock IndexedDB upgrades to version 2 and moves full image blobs into a separate store transactionally; frame metadata and directory handles remain available.
 
 ### Picture-in-picture across pages
 
@@ -598,7 +595,7 @@ Open picture-in-picture after the video has loaded, using the player button or *
 
 While the native window is open, browsing other Curated pages retains the same video and HLS session. The existing sidebar playback card shows picture-in-picture status, progress, return, play/pause and stop controls; there is no separate floating status panel. The collapsed sidebar keeps icon controls, and narrow screens expose them in the navigation drawer. The header orders play/pause, stop, then return. Returning from the sidebar closes PiP after reaching the player page and reuses the active player at its current position and playing/paused state; an explicit frame-time link can seek within that same instance. Playback hotkeys are disabled on other pages, and the playlist keeps its original browsing context.
 
-Closing PiP while browsing, pressing Stop, locking the app, switching to another movie, or replacing the server renderer stops and releases the old player. Without PiP, leaving the player stops playback as before. A background movie ending does not navigate away from your current page or automatically open the next movie. Browser/desktop native-window capabilities still vary by platform. See [implementation and verification](plan/2026-10-01-picture-in-picture-audit-and-optimization.md).
+Closing PiP while browsing, pressing Stop, locking the app, switching to another movie, or replacing the server renderer stops and releases the old player. Without PiP, leaving the player stops playback as before. A background movie ending does not navigate away from your current page or automatically open the next movie. Browser/desktop native-window capabilities still vary by platform.
 
 ### Playback recovery
 
@@ -608,7 +605,7 @@ Opening a curated frame passes its requested position into the first playback re
 
 HLS network and media failures get bounded recovery attempts before reporting an error; use the play button to retry after recovery is exhausted. An expired session is recreated at the current position. Short seeks wait at most four seconds for encoding to catch up, with the decision based on encoder speed. Hardware HLS startup (AMF/NVENC/QSV/VideoToolbox) returns once the initialization file and first complete, published segment are available, so browser downloads overlap subsequent encoding. The player targets four seconds of contiguous downloaded playback ahead, waiting at most two additional seconds. Software transcode retains its four-segment server prebuffer (up to twelve additional seconds); software, remux and unknown profiles retain the eight-second / four-second client buffer policy. Both client targets account for playback speed and remaining movie duration. Smaller hardware startup buffers reduce waiting but provide less protection against slow encoders or network stalls; sustained encoding below playback speed still requires fixing the encoding or I/O bottleneck.
 
-FFmpeg is paced and suspended/resumed when it runs far ahead of requested segments. Windows controls the actual FFmpeg child (including resolving Scoop shims); supported Unix builds use stop/continue signals. Unsupported process control falls back to paced input. Long event playlists still retain generated segments until session cleanup; per-byte cache quotas and on-demand VOD remain future work. Review and implementation evidence: [playback audit](plan/2026-08-16-playback-pipeline-capability-and-performance-audit.md).
+FFmpeg is paced and suspended/resumed when it runs far ahead of requested segments. Windows controls the actual FFmpeg child (including resolving Scoop shims); supported Unix builds use stop/continue signals. Unsupported process control falls back to paced input. Long event playlists still retain generated segments until session cleanup; per-byte cache quotas and on-demand VOD remain future work.
 
 ---
 
@@ -718,11 +715,10 @@ For unattended same-user installations, supply `/LEGACYDATADIR="D:\CuratedData"`
 
 On Apple Silicon macOS, install the pinned Python packaging dependencies first (see [DMG build instructions](../scripts/release/macos/README.md)), prepare the pinned Mac native bundle as described above and set `CURATED_NATIVE_MAC_BUNDLE`, then `pnpm release:macos-desktop` produces DMG/ZIP in `release/macos-desktop/`. Desktop 0.2.1 adds a branded Retina drag-to-Applications window with Chinese/English instructions; each new build mounts and verifies its actual Finder layout and app signature. The background is static light artwork.  Use `python3 scripts/release/release_cli.py package-macos-desktop --output-dir <new-directory>` for another validation build; existing files are not overwritten. Windows component builds use `python scripts/release/component_cd.py windows --tag <existing-component-tag>` from the exact tag checkout, with `VITE_USE_WEB_API=true`, Go, Inno Setup, FFmpeg and the locked Electron runtime installed.
 
-The packaged frontend includes local HarmonyOS Sans SC, Noto Sans, and Noto Sans JP assets. The full `dist` directory must be shipped so Chinese, English, and Japanese typography remains available offline. Settings → About & updates → Open-source project licenses links to the app's GNU GPL v3.0 license (GPL-3.0-only), all three font licenses, and a local notice file for selected frontend, backend, and desktop components. The [license inventory](plan/2026-09-25-open-source-license-inventory.md) records its scope and FFmpeg build-specific terms.
+The packaged frontend includes local HarmonyOS Sans SC, Noto Sans, and Noto Sans JP assets. The full `dist` directory must be shipped so Chinese, English, and Japanese typography remains available offline. Settings → About & updates → Open-source project licenses links to the app's GNU GPL v3.0 license (GPL-3.0-only), all three font licenses, and a local notice file for selected frontend, backend, and desktop components.
 
 Deeper packaging writing:
 
-- [Production packaging and config strategy](plan/2026-03-31-production-packaging-and-config-strategy.md)
 - [Package build history](ops/2026-04-02-package-build-history.md)
 - [Package build ledger CSV](ops/package-build-history.csv)
 - [Release notes](release-notes/README.md)
@@ -730,8 +726,6 @@ Deeper packaging writing:
 ---
 
 ## 9. Documentation index
-
-Use this table as the citation hub. Dated `docs/plan/*.md` files are working papers; their status rules are in [docs/plan/README.md](plan/README.md). Current requirement status lives in [docs/prd/requirements.csv](prd/requirements.csv).
 
 ### Start here
 
@@ -748,8 +742,6 @@ Use this table as the citation hub. Dated `docs/plan/*.md` files are working pap
 
 | Document | Use it for |
 | --- | --- |
-| [Product design](product/2026-03-20-jav-libary.md) | Domain model, current vs target desktop product |
-| [Actor library design](product/2026-03-24-actor-libary.md) | Actor browsing and profile |
 | [Frontend UI spec](reference/2026-03-24-frontend-ui-spec.md) | Tokens, surfaces, component rules |
 | [Display scaling checklist](reference/frontend-display-scaling-checklist.md) | Desktop density / scaling |
 
@@ -768,36 +760,8 @@ Use this table as the citation hub. Dated `docs/plan/*.md` files are working pap
 
 | Document | Use it for |
 | --- | --- |
-| [Backend notes](ops/2026-03-26-backend.md) | Historical backend notes |
-| [Backend improvement](ops/2026-03-26-backend-improvement.md) | Historical improvement notes |
-| [Settings page UI notes](ops/2026-03-31-settings-page-uiux-improvements.md) | Settings UX history |
-| [Settings information architecture](plan/2026-09-25-settings-information-architecture.md) | Current setting groups, item locations and legacy links |
 | [Package build history](ops/2026-04-02-package-build-history.md) | How packaging history is recorded |
 | [Release notes index](release-notes/README.md) | Published release bodies |
-
-### Requirements and active plans
-
-| Document | Use it for |
-| --- | --- |
-| [PRD ledger](prd/requirements.csv) | Stable `REQ-xxxx` status |
-| [Project overview dashboard](../project-overview-dashboard.html) | Static snapshot of current delivery, active requirements, Git branches, and worktrees |
-| [PRD workflow](prd/README.md) | How to add or update requirements |
-| [Plan status rules](plan/README.md) | How to read `docs/plan/` |
-| [Offline transcoding tool — proposed](plan/2026-10-05-offline-video-transcoding-tool.md) | Confirmed SSD work-only storage with copies published into a separate library directory, source retention, and proposed per-file renditions/detail hints; no runtime implementation yet |
-| [Public repository and distribution research](plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md#本轮研究2026-12-05) | December 5 research covers public documentation, sample assets and compatibility with existing workflows. The October Film/TV separation and extension proposals remain paused. |
-| [Multipart movies and dedicated FC2 browsing](plan/2026-10-04-multipart-movies-and-fc2-library.md) | Locally verified support for same-code video parts, separate Movies/FC2 browsing and shared Watch History; storage and tags remain shared |
-| [FC2 metadata reliability](plan/2026-10-06-fc2-metadata-reliability.md) | Dedicated sources, bounded field enrichment, access errors and image provenance; live FC2-3977618 metadata and cover verification |
-| [Wishlist design and implementation plan](plan/2026-09-22-wishlist.md) | Implemented code-only intake, server enrichment, persistent images, import reuse and backup; includes local verification evidence and remaining live-site acceptance |
-| [September code review and fixes](plan/2026-09-05-project-code-review.md) | Installer lifetime, Agent proxy/session isolation, frame stepping, and regression evidence |
-| [Agent charter](plan/2026-08-18-agent-charter.md) | Constitutional rules for all Agent/AI features (principles, architecture, tool registry, roadmap) |
-| [Agent user-facing PRD](plan/2026-08-19-agent-user-prd.md) | Initial user-side Agent requirements (REQ-0029 through REQ-0043) |
-| [Agent milestone plan](plan/2026-08-19-agent-milestone-plan.md) | Execution milestones E1-E4 with AI governance and the docked Agent panel |
-| [Library filter strengthening](plan/2026-08-14-library-filter-strengthening.md) | Current library filter work (REQ-0026) |
-| [Scrape governance](plan/2026-08-14-scrape-governance-implementation-plan.md) | Current scrape-governance work (REQ-0023) |
-| [Actor missing-profile auto-scrape](plan/2026-08-16-actor-missing-profile-auto-scrape.md) | Actor backfill scrape (REQ-0027) |
-| [README short entry and guide](plan/2026-08-16-readme-short-entry-and-guide.md) | Current public-docs layout (short README + this handbook) |
-
-Do not treat an undated or status-less plan file as approved work. Prefer the PRD ledger and `docs/plan/README.md` when choosing what is current.
 
 ---
 
@@ -820,11 +784,11 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 开关及路径在 Web 模式下刷新或重启后保留；Mock 开关仅当前会话有效。写真暂未实现单册进度/偏好 API 或独立缓存清理，缩略图使用最长边 420px 的 JPEG，进程内缓存最多 32 MiB；设置中的磁盘缓存上限仍为预留项。支持 ZIP/CBZ，不支持 RAR/CBR/7z。
 
-旧实验 worktree 和数据保留，合并不会搬移其运行数据库或真实媒体。迁移使用 `0046_comic_library.sql`、`0047_photo_library.sql`、`0048_photo_books.sql`、`0049_comic_photo_comments.sql`。详情见 [Beta 整合与验收记录](plan/2026-09-10-comic-photo-beta-integration.md)、[配置说明](reference/2026-03-21-library-organize.md) 与 [API](../API.md#comic-and-photo-library-beta)。
+旧实验 worktree 和数据保留，合并不会搬移其运行数据库或真实媒体。迁移使用 `0046_comic_library.sql`、`0047_photo_library.sql`、`0048_photo_books.sql`、`0049_comic_photo_comments.sql`。详见 [配置说明](reference/2026-03-21-library-organize.md) 与 [API](../API.md#comic-and-photo-library-beta)。
 
 ### AI Agent scope for media Beta
 
-漫画库或写真库启用后，Agent 可以查询、展示该库内容，并预览/润色个人笔记。未启用的库仍在范围外。个人洞察、Saved Views、源站检索、萃取帧和评分写工具仍只服务影片，不能把影片统计说成全部媒体。在漫画/写真页面打开 Agent 会附带该页的图册与筛选上下文。详见 [漫画 / 写真接入 Agent](plan/2026-09-12-comic-photo-agent.md)。
+漫画库或写真库启用后，Agent 可以查询、展示该库内容，并预览/润色个人笔记。未启用的库仍在范围外。个人洞察、Saved Views、源站检索、萃取帧和评分写工具仍只服务影片，不能把影片统计说成全部媒体。在漫画/写真页面打开 Agent 会附带该页的图册与筛选上下文。
 
 ## 搜索与顶栏（2026-12-15）
 
@@ -886,7 +850,7 @@ On a wishlist detail page, click **查询** to check Jable and MISSAV for the sa
 
 Wishlist images live at `<actual database parent>/assets/wishlist`, outside disposable cache. With the default Windows release layout this is `%LOCALAPPDATA%/Curated/data/assets/wishlist`; development defaults to `backend/runtime/assets/wishlist`. Database references are relative. Move this directory together with the database when manually relocating data. New format-v2 backups include wishlist images and accept older format-v1 packages; video files and other user assets still require separate backup. Restore uses the existing offline restore workflow.
 
-The implementation and local test evidence are recorded in the [wishlist plan](plan/2026-09-22-wishlist.md#14-实施结果2026-09-22). Actual live-site extension integration remains to be verified; synthetic fixtures are not live-site evidence.
+Actual live-site extension integration remains to be verified; synthetic fixtures are not live-site evidence.
 
 ### Browser plugin developer setting
 
@@ -976,14 +940,13 @@ Server administration must be performed through `localhost` / loopback on the Se
 
 Language/theme, current-session lock/unlock, local capture saving/directory/shortcuts/sound, the local native-player protocol template, Desktop connections/updates, and read-only library/version information remain available. Playback, per-book reading preferences, uploads, favorites/ratings and AI chat retain their existing APIs. Global reader and playback defaults cannot currently be edited per device from Settings.
 
-`PATCH /api/settings`, PIN setup/change and auth settings/session administration, connected clients, backup and library-health administration, comic cache cleanup, provider/proxy diagnostics, AI provider tests, governance writes, usage/audit and cleanup require direct local access (`403 SERVER_SETTINGS_READ_ONLY`). `GET /api/settings` is `no-store` and removes AI API keys/Base URL and proxy URL/credentials remotely. Normal runtime configuration is still readable. These are host-management restrictions, not a new user-role system. Restart the updated Server and refresh clients to apply both API and UI changes. Review: [remote settings audit](plan/2026-09-25-settings-information-architecture.md#2026-09-27-远程设置审查与屏蔽已实施).
-
+`PATCH /api/settings`, PIN setup/change and auth settings/session administration, connected clients, backup and library-health administration, comic cache cleanup, provider/proxy diagnostics, AI provider tests, governance writes, usage/audit and cleanup require direct local access (`403 SERVER_SETTINGS_READ_ONLY`). `GET /api/settings` is `no-store` and removes AI API keys/Base URL and proxy URL/credentials remotely. Normal runtime configuration is still readable. These are host-management restrictions, not a new user-role system. Restart the updated Server and refresh clients to apply both API and UI changes.
 
 ## Desktop server connections
 
 - macOS 关闭主窗口会隐藏窗口，应用仍保留在 Dock；点击 Dock 图标恢复已有主窗口及当前页面，最小化时先恢复再聚焦。尚未连接服务器时打开本地服务器管理窗口；已最小化的管理窗口也会恢复。此行为修复需要更新 Desktop，更新 Server 不会改变旧 Desktop 的窗口逻辑。退出应用使用 **⌘Q** 或托盘退出。
 
-If a page such as Wishlist or Curated frames stops opening after a Server upgrade, refresh the Desktop window with **⌘R** on macOS or **Ctrl+R** on Windows, or reconnect to the same Server. An already open page can still refer to scripts removed by the upgrade. New source shows a persistent page-load error with **Reload app**; that explicit action fetches the current entry document and retries the intended page, including its filters. It does not automatically interrupt playback/uploads or clear login/storage. Missing `/assets/` files return an uncached 404 instead of the SPA document. The recovery UI requires an updated Server-hosted frontend; it cannot patch an older page already loaded in Desktop. See [diagnosis and verification](plan/2026-10-02-remote-page-navigation-recovery.md).
+If a page such as Wishlist or Curated frames stops opening after a Server upgrade, refresh the Desktop window with **⌘R** on macOS or **Ctrl+R** on Windows, or reconnect to the same Server. An already open page can still refer to scripts removed by the upgrade. New source shows a persistent page-load error with **Reload app**; that explicit action fetches the current entry document and retries the intended page, including its filters. It does not automatically interrupt playback/uploads or clear login/storage. Missing `/assets/` files return an uncached 404 instead of the SPA document. The recovery UI requires an updated Server-hosted frontend; it cannot patch an older page already loaded in Desktop.
 
 - **Settings → Network & devices → Server connections** shows the current server name/address and health status, plus saved servers with a current-connection badge. **Add server** opens an in-page dialog with name/address fields; saving closes it and refreshes the list without switching servers. Invalid/duplicate addresses show inline errors; save failures preserve the draft. **Manage servers** opens the local manager; returning to settings refreshes the list. Other saved rows can request a switch, using the same native confirmation. The card requires the new Desktop bridge and is hidden in browsers/older Desktop versions.
 - Open **服务器 / Servers** in the tray; macOS also provides an application-menu entry. Older Server UIs can use the tray even without the settings card. The bundled management window works while disconnected or PIN-locked.
@@ -999,8 +962,6 @@ If a page such as Wishlist or Curated frames stops opening after a Server upgrad
 开发环境右下角 `DEBUG` 打开调试弹窗，包含配置重新读取、使用服务器已保存代理的连通检测、首页每日推荐刷新，以及确认同机后可用的强制 HLS 测试开关。强制 HLS 需先启用推流，保存立即生效；普通播放设置不会覆盖该调试值，关闭推流仍同步关闭强制 HLS。
 
 `性能监控` 分区复用当前采样器，支持暂停/恢复、清空和复制摘要，统一从 DEBUG 进入；页面底部不再显示 Perf 条或恢复入口。`日志` 分区提供服务端日志配置与当前客户端日志级别，读取配置失败时可重试。打开弹窗只读取配置，不会自动执行检测或刷新推荐。正式构建没有 DEBUG。普通日志配置在开发与正式构建中都保留在「设置 → 维护与备份」；Server 本机的 Desktop 通过 loopback 连接并确认本机管理权限后，可以打开服务端默认日志目录、修改保留天数与日志级别，配置自动保存，重启 Server 后完全应用到文件日志。开发环境同时保留 Debug 的日志快捷入口。
-
-实现决定与验证记录：[Debug 工具弹窗](plan/2026-09-26-debug-tools-dialog.md)。
 
 Desktop 开发版连接页也在右下角提供 `DEBUG`，不依赖 Server 在线。状态分区显示 Desktop 版本/构建时间/平台、当前运行代理模式与当前/上次连接；检查分区可对填写的地址进行无会话身份探测，并打开连接页 DevTools。探测不保存记录、不建立连接。随包 launcher 虽然由 Vite build 生成，入口仍以主进程的实际开发状态决定；正式 Desktop 隐藏入口并拒绝调试 IPC。更新后需完全退出并重开 Desktop。
 
@@ -1058,8 +1019,7 @@ AI 用量统计的时间范围支持「今天」及近 7／30／90 天。「今�
 
 部署需更新并重启 Server，并更新 Web/Desktop 前端。新增 `/api/task-center/summary`、`/api/task-center/tasks` 和任务详情三个只读接口，无新增配置或数据库迁移；旧 Server 不支持时显示读取失败，不将其伪装为空历史。历史来自当前 Server 既有持久记录，删除过的整理历史不会恢复。
 
-首版不包含扫描、批量刮削或导入。源码、相关前端/Go测试及生产前端构建已验证，安装包跨平台/跨 Server 场景仍需后续验收；本轮未发布。完整证据见 [实施记录](plan/2026-10-16-ai-task-center-requirements.md#14-首版实现与验证2026-10-17)。
-
+首版不包含扫描、批量刮削或导入。源码、相关前端/Go测试及生产前端构建已验证，安装包跨平台/跨 Server 场景仍需后续验收；本轮未发布。
 
 ## Book AI metadata
 
@@ -1077,7 +1037,7 @@ AI 用量统计的时间范围支持「今天」及近 7／30／90 天。「今�
 
 任务复用现有后台整理 worker、任务中心及 AI Action/确认网关。接口为 `POST /api/ai/book-organizations`、`GET /api/ai/book-organizations/{jobId}/items`、`POST /api/ai/book-organizations/{jobId}/{cancel|retry|review}`；review 提交 `bookId`、`revision`、`decision: apply|discard`，写操作仅允许 Server 本机连接。任务中心键为 `book-organize:{id}`，分类仍为 `organize`。迁移 0068 保存资料，0069 保存任务/提案，无新 library-config 字段。更新后需重编译并重启 Server。
 
-Mock 立即提供明确标记的模拟任务和提案，结果保存在当前浏览器 localStorage，不调用真实模型。真实识别质量尚需实际标题验收。实施与验证记录见 [写真与漫画 AI 资料整理](plan/2026-10-17-book-ai-metadata.md)。
+Mock 立即提供明确标记的模拟任务和提案，结果保存在当前浏览器 localStorage，不调用真实模型。真实识别质量尚需实际标题验收。
 
 ## Movie AI organization confirmation
 
@@ -1092,8 +1052,7 @@ Mock 立即提供明确标记的模拟任务和提案，结果保存在当前浏
 
 漫画库和写真库移除存储目录后，不再被其他已配置目录覆盖的作品会立即退出列表与搜索；旧详情也不可继续访问。移除操作保留磁盘文件及作品的标题、AI 资料、收藏、评分、标签、备注和阅读进度，重新添加目录并扫描相同文件可恢复显示。若父子目录同时存在，仍由另一个目录覆盖的作品继续显示。
 
-新版 Server 的迁移 0070 会修复旧版本移除目录后遗留的无关联作品；需更新并重启 Server，同时更新前端。迁移不删除源文件或作品资料，无新增配置项。详见 [实现与验证记录](plan/2026-10-17-book-path-removal.md)。
-
+新版 Server 的迁移 0070 会修复旧版本移除目录后遗留的无关联作品；需更新并重启 Server，同时更新前端。迁移不删除源文件或作品资料，无新增配置项。
 
 ## Android 媒体加载优化（2026-11-23 第一批源码）
 
@@ -1105,8 +1064,7 @@ Mock 立即提供明确标记的模拟任务和提案，结果保存在当前浏
 
 诊断：影片列表响应的 Server-Timing 区分 sql/assets；首页与摘要批量请求分别返回 homepage/cards 处理耗时；派生图响应 X-Curated-Image-Cache 为 hit 或 pending。这些不包含手机解码、渲染和首帧时间。Android 已将协程取消连接到 Call.cancel，媒体流不再沿用 JSON 30 秒整体超时，保留连接/读超时。
 
-源码完成不等于运行实例升级。先构建并验证新 Server，再与新 Android 联调；旧 Web/Electron 和旧 Android 字段保持兼容。本轮不自动覆盖正式包、安装或重启当前服务。前台 release 等价包 P50/P95 仍需实测，见 [详细计划与进度](plan/2026-11-23-android-media-loading-performance.md)。
-
+源码完成不等于运行实例升级。先构建并验证新 Server，再与新 Android 联调；旧 Web/Electron 和旧 Android 字段保持兼容。本轮不自动覆盖正式包、安装或重启当前服务。前台 release 等价包 P50/P95 仍需实测。
 
 ## Android 播放启动协商（2026-11-23）
 
@@ -1116,8 +1074,7 @@ Android 首轮对单视频/单音频、8-bit H.264 或 HEVC Main、AAC-LC/MP3 �
 
 诊断：Android Debug 日志记录 descriptor 与点击到 `onRenderedFirstFrame` 的耗时；新 POST 返回 `Server-Timing` 的 file/probe/playback 及 HLS queue/first_segment/prebuffer 阶段。详细 native 探测使用已有 size/mtime 内存缓存，尚未写入旧 SQLite 探测缓存；Server 重启后首次 native plan 可能重新探测。首次播放多出能力/计划请求，净收益需真机对照。没有降低现有软件转码预缓冲，未新增数据库迁移或 library-config 字段。
 
-两端必须使用包含此改动的构建才能启用新协商；源码、测试与合成媒体通过不代表已安装、已发布或首帧达标。操作与待验收项见 `docs/plan/2026-11-23-android-media-loading-performance.md`。
-
+两端必须使用包含此改动的构建才能启用新协商；源码、测试与合成媒体通过不代表已安装、已发布或首帧达标。
 
 ### Android 大 MP4 索引起播（2026-11-23）
 

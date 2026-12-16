@@ -11,7 +11,7 @@ The dashboard is a **static, timestamped snapshot**. It must say when it was col
 
 ## Gather authoritative inputs first
 
-1. Read `docs/plan/README.md`, `docs/prd/requirements.csv`, `.cursor/rules/project-facts.mdc`, and `.cursor/rules/architecture-boundaries.mdc`.
+1. Read available local and shared inputs including `docs/plan/README.md`, `docs/prd/requirements.csv`, `.cursor/rules/project-facts.mdc`, and `.cursor/rules/architecture-boundaries.mdc`.
 2. Run the read-only collector from the repository root:
 
    ```powershell
@@ -20,7 +20,7 @@ The dashboard is a **static, timestamped snapshot**. It must say when it was col
 
 3. Treat `requirements.csv` as the only source for requirement status and progress. A plan file is historical unless the plan status rules and PRD support calling it active.
 4. Treat the current code and `project-facts.mdc` as implementation truth. Keep implemented, target, and deliberately deferred capabilities separate.
-5. Read the current dashboard before editing so its existing presentation structure, sources, and any user-authored changes are preserved.
+5. If a local dashboard exists, read it before editing so its existing presentation structure, sources, and any user-authored changes are preserved.
 
 ## Update the snapshot deliberately
 
@@ -34,7 +34,6 @@ The dashboard is a **static, timestamped snapshot**. It must say when it was col
 ## Safety and completion
 
 - Begin with `git status --short --branch`. Never reset, clean, stash, switch branches, or alter unrelated worktree files.
-- If the dashboard itself has conflicting uncommitted edits, stop and ask for direction rather than overwriting them. Otherwise use `apply_patch` for the HTML and only update `docs/guide.md` when its dashboard link changes.
-- Validate with `git diff --check -- project-overview-dashboard.html docs/guide.md README.md` and confirm the rendered content contains all six dashboard sections. No frontend build is required for a documentation-only snapshot.
-- When the repository commit workflow applies, stage only the dashboard and any intentionally changed index file, inspect the staged diff, then create one documentation-only commit. Never push unless the user explicitly asks.
+- Keep this generated dashboard local. Preserve existing edits and leave it out of Git and shared indexes. When the local ledger is missing, label requirements unavailable.
+- Confirm the rendered content includes all six dashboard sections.
 - Finish by linking the dashboard, giving its snapshot timestamp, identifying the sources refreshed, and disclosing any unavailable or stale-after-commit Git information.

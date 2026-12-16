@@ -17,6 +17,7 @@
 
 **UI 设计规范（代码级）**：`docs/reference/2026-03-24-frontend-ui-spec.md`。
 
+**本地文档**：`docs/plan/`、`docs/product/`、`docs/prd/`、`docs/review/` 及项目看板、代码地图快照仅在本机维护。新工作区可能没有这些文件，按需创建，不要强制添加到 Git。共享手册只链接已跟踪的资料。
 **规划类文档**：任务规划、实施计划等 Markdown 放在 **`docs/plan/`**（无则创建该目录）。
 **详细手册与文档索引**：**`docs/guide.md`**。根 README 保持短入口。
 **桌面主界面热更新**：开发 Server 与 Web API 模式的 `5173` Vite 就绪后，运行 `pnpm desktop:test:hot`；切换前完全退出旧测试 Desktop。首次需 `pnpm build:electron`；壳层/本地播放器/Go 修改仍需各自构建重启。详见 `docs/guide.md`。
