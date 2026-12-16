@@ -212,7 +212,7 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 			cfg.Assets.MaxConcurrentDownloads,
 			cfg.Assets.MaxResponseBodyMB,
 		),
-		tasks: tasks.NewManager(),
+		tasks: tasks.NewManagerWithLogger(logger),
 		player: nativeplayer.New(nativeplayer.Config{
 			Enabled: cfg.Player.NativePlayerEnabled,
 			Preset:  nativeplayer.NormalizePreset(cfg.Player.NativePlayerPreset, cfg.Player.NativePlayerCommand),

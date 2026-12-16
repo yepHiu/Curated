@@ -100,7 +100,7 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 	for k, v := range extraMeta {
 		meta[k] = v
 	}
-	task := a.tasks.Create("scan.library", meta)
+	task := a.tasks.CreateContext(ctx, "scan.library", meta)
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Scanning %d library path(s)", len(paths)))
 	if err := a.store.SaveTask(a.appCtx, task); err != nil {
 		a.scanning.Store(false)
@@ -378,7 +378,7 @@ func (a *App) startComicScan(ctx context.Context, paths []contracts.ComicLibrary
 	for k, v := range extraMeta {
 		meta[k] = v
 	}
-	task := a.tasks.Create(contracts.TaskTypeScanComics, meta)
+	task := a.tasks.CreateContext(ctx, contracts.TaskTypeScanComics, meta)
 	task = a.tasks.Start(task.TaskID, "Scanning comics")
 	a.saveTaskSnapshot(ctx, task)
 
@@ -466,7 +466,7 @@ func (a *App) startPhotoScan(ctx context.Context, paths []contracts.PhotoLibrary
 	for k, v := range extraMeta {
 		meta[k] = v
 	}
-	task := a.tasks.Create(contracts.TaskTypeScanPhotos, meta)
+	task := a.tasks.CreateContext(ctx, contracts.TaskTypeScanPhotos, meta)
 	task = a.tasks.Start(task.TaskID, "Scanning photo books")
 	a.saveTaskSnapshot(ctx, task)
 

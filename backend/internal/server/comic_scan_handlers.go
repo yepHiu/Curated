@@ -110,7 +110,7 @@ func (h *Handler) startComicScan(ctx context.Context, paths []contracts.ComicLib
 	if h.tasks == nil {
 		return contracts.TaskDTO{}, errors.New("comic scan task manager is not available")
 	}
-	task := h.tasks.Create(contracts.TaskTypeScanComics, map[string]any{
+	task := h.tasks.CreateContext(ctx, contracts.TaskTypeScanComics, map[string]any{
 		"libraryPathCount": len(paths),
 	})
 	task = h.tasks.Start(task.TaskID, "Scanning comics")

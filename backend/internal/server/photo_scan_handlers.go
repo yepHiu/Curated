@@ -114,7 +114,7 @@ func (h *Handler) startPhotoScan(ctx context.Context, paths []contracts.PhotoLib
 	if h.tasks == nil {
 		return contracts.TaskDTO{}, errors.New("photo scan task manager is not available")
 	}
-	task := h.tasks.Create(contracts.TaskTypeScanPhotos, map[string]any{
+	task := h.tasks.CreateContext(ctx, contracts.TaskTypeScanPhotos, map[string]any{
 		"libraryPathCount": len(paths),
 	})
 	task = h.tasks.Start(task.TaskID, "Scanning photo books")

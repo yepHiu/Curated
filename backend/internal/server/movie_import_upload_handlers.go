@@ -232,7 +232,7 @@ func (h *Handler) handleCreateMovieImportUpload(w http.ResponseWriter, r *http.R
 		session.totalBytes += file.size
 	}
 
-	task := h.tasks.Create(contracts.TaskTypeImportMovies, session.taskMetadata("uploading"))
+	task := h.tasks.CreateContext(r.Context(), contracts.TaskTypeImportMovies, session.taskMetadata("uploading"))
 	task = h.tasks.Start(task.TaskID, "Uploading movies")
 	session.taskID = task.TaskID
 	if err := h.importUploads.persistNew(r.Context(), session); err != nil {

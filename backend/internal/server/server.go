@@ -3171,7 +3171,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task := h.tasks.Create(contracts.TaskTypeImportMovies, map[string]any{
+	task := h.tasks.CreateContext(r.Context(), contracts.TaskTypeImportMovies, map[string]any{
 		"targetLibraryPathId": target.ID,
 		"targetPath":          targetRoot,
 		"stage":               "copying",

@@ -64,7 +64,7 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task := h.tasks.Create(contracts.TaskTypeImportComics, map[string]any{
+	task := h.tasks.CreateContext(r.Context(), contracts.TaskTypeImportComics, map[string]any{
 		"targetComicLibraryPathId": target.ID,
 		"targetPath":               targetRoot,
 		"stage":                    "copying",

@@ -83,7 +83,7 @@ func (h *Handler) handleStartLibraryHealthRepair(w http.ResponseWriter, r *http.
 		return
 	}
 	createdAt := time.Now().UTC()
-	task := h.tasks.Create(contracts.TaskTypeLibraryHealthRepair, map[string]any{
+	task := h.tasks.CreateContext(r.Context(), contracts.TaskTypeLibraryHealthRepair, map[string]any{
 		"repairId":       repairID,
 		"action":         body.Action,
 		"categories":     categories,

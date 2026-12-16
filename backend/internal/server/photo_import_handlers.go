@@ -71,7 +71,7 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task := h.tasks.Create(contracts.TaskTypeImportPhotos, map[string]any{
+	task := h.tasks.CreateContext(r.Context(), contracts.TaskTypeImportPhotos, map[string]any{
 		"targetPhotoLibraryPathId": target.ID,
 		"targetPath":               targetRoot,
 		"stage":                    "copying",

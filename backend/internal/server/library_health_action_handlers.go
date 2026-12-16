@@ -68,7 +68,7 @@ func (h *Handler) handleStartLibraryHealthAction(w http.ResponseWriter, r *http.
 		selected = append(selected, finding)
 	}
 
-	task := h.tasks.Create(contracts.TaskTypeLibraryHealthCleanup, map[string]any{
+	task := h.tasks.CreateContext(r.Context(), contracts.TaskTypeLibraryHealthCleanup, map[string]any{
 		"action":         body.Action,
 		"totalItems":     len(selected),
 		"completedItems": 0,

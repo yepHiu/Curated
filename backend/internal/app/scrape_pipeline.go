@@ -50,7 +50,7 @@ func (a *App) beginMovieScrapeTask(ctx context.Context, output io.Writer, result
 	if parentScanTaskID != "" {
 		md["parentScanTaskId"] = parentScanTaskID
 	}
-	task := a.tasks.Create("scrape.movie", md)
+	task := a.tasks.CreateContext(ctx, "scrape.movie", md)
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Scraping metadata for %s", result.Number))
 	if err := a.store.SaveTask(ctx, task); err != nil {
 		a.logger.Error("failed to persist scraper task", zap.Error(err), zap.String("taskId", task.TaskID))
@@ -365,7 +365,7 @@ func (a *App) releaseAutoActorProfileScrape(actorName string, attempted bool) {
 }
 
 func (a *App) createActorProfileScrapeTask(ctx context.Context, actorName string, metadata map[string]any) (contracts.TaskDTO, error) {
-	task := a.tasks.Create("scrape.actor", metadata)
+	task := a.tasks.CreateContext(ctx, "scrape.actor", metadata)
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Scraping actor profile: %s", actorName))
 	if err := a.store.SaveTask(ctx, task); err != nil {
 		return contracts.TaskDTO{}, err
@@ -560,7 +560,7 @@ func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, meta
 	ctx, cancel := context.WithTimeout(parentCtx, time.Duration(a.cfg.Assets.TaskTimeoutSeconds)*time.Second)
 	defer cancel()
 
-	task := a.tasks.Create("asset.download", map[string]any{
+	task := a.tasks.CreateContext(ctx, "asset.download", map[string]any{
 		"movieId": metadata.MovieID,
 		"number":  metadata.Number,
 	})
