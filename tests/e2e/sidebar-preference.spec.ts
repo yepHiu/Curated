@@ -12,7 +12,7 @@ test("general settings and the header remember the desktop sidebar across naviga
   await preference.click()
   await expect(compactSidebar).toBeVisible()
 
-  await compactSidebar.getByRole("link", { name: "All Movies" }).click()
+  await compactSidebar.getByRole("link", { name: "Movie", exact: true }).click()
   await expect(page.locator("[data-movie-scroll-region]")).toBeVisible()
   await expect(compactSidebar).toBeVisible()
   await page.setViewportSize({ width: 960, height: 800 })

@@ -108,7 +108,7 @@
     "browse": "Browse",
     "yours": "Yours",
     "home": "Home",
-    "library": "All Movies",
+    "library": "Movie",
     "tags": "Tags",
     "history": "History",
     "insights": "Insights",
@@ -131,8 +131,8 @@
     "continuePlaybackAt": "Last watched at {time}",
     "continuePlaybackAria": "Return to the player and continue {title} at {time}",
     "dismissContinuePlayback": "Hide continue playing",
-    "comics": "Comics",
-    "photos": "Photo Books"
+    "comics": "Comic",
+    "photos": "Photo"
   },
   "insights": {
     "title": "Personal insights",
