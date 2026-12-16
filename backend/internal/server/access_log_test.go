@@ -5,12 +5,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"curated-backend/internal/logging"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 )
 
-func TestWithAccessLog_InfoLevel(t *testing.T) {
+func TestWithAccessLog_FailedRead(t *testing.T) {
 	core, obs := observer.New(zap.InfoLevel)
 	logger := zap.New(core)
 
@@ -82,7 +83,7 @@ func TestPollAccessLogLevels(t *testing.T) {
 			level  zapcore.Level
 		}{
 			{http.MethodGet, http.StatusOK, zap.DebugLevel},
-			{http.MethodGet, http.StatusInternalServerError, zap.InfoLevel},
+			{http.MethodGet, http.StatusInternalServerError, zap.WarnLevel},
 			{http.MethodPost, http.StatusOK, zap.InfoLevel},
 		} {
 			core, logs := observer.New(zap.DebugLevel)
@@ -92,6 +93,39 @@ func TestPollAccessLogLevels(t *testing.T) {
 			if len(entries) != 1 || entries[0].Level != tc.level {
 				t.Errorf("%s %s %d: want one %s entry, got %v", tc.method, path, tc.status, tc.level, entries)
 			}
+		}
+	}
+}
+
+func TestBusinessRequestCorrelation(t *testing.T) {
+	core, logs := observer.New(zap.InfoLevel)
+	logger := zap.New(core)
+	mux := http.NewServeMux()
+	mux.HandleFunc("PATCH /items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		logging.ForRequest(r.Context(), logger).Info("item.updated")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, r *http.Request) {})
+	h := WithAccessLog(logger, withMovieFileSelection(mux))
+	previous := ""
+	for _, method := range []string{"GET", "PATCH"} {
+		req := httptest.NewRequest(method, "/items/private?token=secret", nil)
+		req.Header.Set("X-Request-ID", "client-input")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		id := w.Header().Get("X-Request-ID")
+		if id == "" || id == "client-input" || id == previous {
+			t.Fatalf("unexpected request ID %q", id)
+		}
+		previous = id
+	}
+	entries := logs.All()
+	if len(entries) != 2 || entries[0].Message != "item.updated" || entries[1].ContextMap()["path"] != "/items/{id}" {
+		t.Fatalf("unexpected logs %v", entries)
+	}
+	for _, entry := range entries {
+		if entry.ContextMap()["requestId"] != previous {
+			t.Fatalf("wrong request ID %v", entry)
 		}
 	}
 }

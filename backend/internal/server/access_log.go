@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"curated-backend/internal/logging"
 	"go.uber.org/zap"
 )
 
@@ -24,51 +25,40 @@ func (s *statusRecorder) Flush() {
 	}
 }
 
-// accessLogQuiet returns true when the request should be logged at Debug (high-volume or noisy routes).
-func accessLogQuiet(r *http.Request, status int) bool {
-	if r.Method == http.MethodGet {
-		switch r.URL.Path {
-		case "/api/health", "/api/tasks/recent", "/api/events":
-			return true
-		case "/api/task-center/summary", "/api/subtitle-jobs", "/api/ai/tag-organizations", "/api/dev/performance":
-			return status >= 200 && status < 300
-		}
-	}
-	p := r.URL.Path
-	if strings.Contains(p, "/api/library/movies/") && strings.HasSuffix(p, "/stream") {
-		return true
-	}
-	if strings.Contains(p, "/api/library/movies/") && strings.Contains(p, "/asset/") {
-		return true
-	}
-	if strings.Contains(p, "/api/curated-frames/") && strings.HasSuffix(p, "/image") {
-		return true
-	}
-	return false
-}
-
-// WithAccessLog wraps the handler to record one HTTP access line per request (method, path, status, duration, remote).
-// Noisy routes (health, tasks/recent polling, video stream, frame image) use Debug; others use Info.
+// WithAccessLog keeps routine reads at Debug and correlates writes and failures with business events.
 func WithAccessLog(logger *zap.Logger, next http.Handler) http.Handler {
 	if logger == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		ctx, id := logging.NewRequest(r.Context())
+		r = r.WithContext(ctx)
+		w.Header().Set("X-Request-ID", id)
 		sr := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(sr, r)
-		dur := time.Since(start)
-		fields := []zap.Field{
-			zap.String("method", r.Method),
-			zap.String("path", r.URL.Path),
-			zap.Int("status", sr.status),
-			zap.Int64("duration_ms", dur.Milliseconds()),
-			zap.String("remote", r.RemoteAddr),
+		level := zap.InfoLevel
+		switch {
+		case sr.status >= 400:
+			level = zap.WarnLevel
+		case r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions:
+			level = zap.DebugLevel
 		}
-		if accessLogQuiet(r, sr.status) {
-			logger.Debug("http_access", fields...)
-		} else {
-			logger.Info("http_access", fields...)
+		if entry := logger.Check(level, "http_access"); entry != nil {
+			// Use the registered pattern to avoid logging concrete session IDs or file names.
+			_, path, found := strings.Cut(r.Pattern, " ")
+			if !found {
+				path = r.Pattern
+			}
+			if path == "" {
+				path = "unmatched"
+			}
+			entry.Write(
+				zap.String("requestId", id), zap.String("method", r.Method),
+				zap.String("path", path), zap.Int("status", sr.status),
+				zap.Int64("duration_ms", time.Since(start).Milliseconds()),
+				zap.String("remote", r.RemoteAddr),
+			)
 		}
 	})
 }
