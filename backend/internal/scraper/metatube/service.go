@@ -21,6 +21,7 @@ import (
 	"github.com/metatube-community/metatube-sdk-go/model"
 	"go.uber.org/zap"
 	"gorm.io/datatypes"
+	gormlog "gorm.io/gorm/logger"
 
 	"curated-backend/internal/library/moviecode"
 	"curated-backend/internal/scraper"
@@ -71,6 +72,8 @@ func NewService(logger *zap.Logger, requestTimeout time.Duration) (*Service, err
 	db, err := database.Open(&database.Config{
 		DSN:                  "",
 		DisableAutomaticPing: true,
+		// SDK defaults print every SQL statement (including bound values) to stdout.
+		LogLevel: gormlog.Silent,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("metatube database open: %w", err)

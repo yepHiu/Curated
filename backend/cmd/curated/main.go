@@ -39,6 +39,7 @@ type trayModeOptions struct {
 }
 
 var (
+	protocolOutput          = os.Stdout
 	acquireSingleInstanceFn = desktop.AcquireSingleInstance
 	runHTTPFn               = runHTTP
 	waitForServerOrExitFn   = waitForServerOrExit
@@ -72,6 +73,11 @@ func main() {
 	allowMissingPaths := flag.Bool("allow-missing-paths", false, "Allow path migration when mapped targets are missing or cannot be checked on this OS")
 	confirmPathMigration := flag.Bool("confirm-path-migration", false, "Required confirmation for path-migrate-apply")
 	flag.Parse()
+	// The SDK constructs its own loggers on os.Stdout. Reserve the original stream
+	// for protocol records before starting any workers or initializing the engine.
+	if *mode == "stdio" || *mode == "both" {
+		os.Stdout = os.Stderr
+	}
 
 	if runtime.GOOS == "windows" && version.Channel == "release" && version.Distribution == "server" {
 		profile, err := launchprofile.Resolve(launchprofile.Path(os.Getenv("LOCALAPPDATA")), *configPath, os.Getenv("CURATED_DATA_DIR"))
@@ -125,7 +131,7 @@ func main() {
 			PathTo:               *pathTo,
 			AllowMissingPaths:    *allowMissingPaths,
 			ConfirmPathMigration: *confirmPathMigration,
-		}, os.Stdout)
+		}, protocolOutput)
 		_ = logger.Sync()
 		if runErr != nil {
 			exitWithInitError("maintenance action failed", runErr)
@@ -133,7 +139,7 @@ func main() {
 		return
 	}
 
-	boot, err := initialize(ctx, *configPath, *mode)
+	boot, err := initialize(ctx, *configPath)
 	if err != nil {
 		exitWithInitError("failed to initialize backend", err)
 	}
@@ -146,7 +152,7 @@ func main() {
 		}
 	case "stdio":
 		startLibraryWatchesDelayed(ctx, boot, 2*time.Second)
-		if err := boot.backendApp.Run(ctx, os.Stdin, os.Stdout); err != nil && !errors.Is(err, context.Canceled) {
+		if err := boot.backendApp.Run(ctx, os.Stdin, protocolOutput); err != nil && !errors.Is(err, context.Canceled) {
 			boot.logger.Fatal("backend exited with error", logging.Error(err))
 		}
 	case "both":
@@ -155,7 +161,7 @@ func main() {
 				boot.logger.Fatal("HTTP server error", logging.Error(err))
 			}
 		}()
-		if err := boot.backendApp.Run(ctx, os.Stdin, os.Stdout); err != nil && !errors.Is(err, context.Canceled) {
+		if err := boot.backendApp.Run(ctx, os.Stdin, protocolOutput); err != nil && !errors.Is(err, context.Canceled) {
 			boot.logger.Fatal("backend exited with error", logging.Error(err))
 		}
 	case "tray":
@@ -168,7 +174,7 @@ func main() {
 	}
 }
 
-func initialize(ctx context.Context, configPath, mode string) (*bootstrap, error) {
+func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
@@ -180,11 +186,7 @@ func initialize(ctx context.Context, configPath, mode string) (*bootstrap, error
 	}
 	cfg.HttpAddr = cfg.ResolveListenAddr()
 
-	newLogger := logging.New
-	if mode == "stdio" || mode == "both" {
-		newLogger = logging.NewCLI
-	}
-	logger, err := newLogger(cfg.LogLevel, logging.FileSink{
+	logger, err := logging.New(cfg.LogLevel, logging.FileSink{
 		LogDir:     cfg.LogDir,
 		FilePrefix: cfg.LogFilePrefix,
 		MaxAgeDays: cfg.LogMaxAgeDays,
@@ -346,7 +348,7 @@ func serverListeningReporter() func(string) {
 		return nil
 	}
 	return func(addr string) {
-		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
+		_ = json.NewEncoder(protocolOutput).Encode(map[string]any{
 			"kind": "event",
 			"type": "server.listening",
 			"payload": map[string]string{
