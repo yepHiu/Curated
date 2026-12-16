@@ -45,7 +45,7 @@ const defaults: PhotoViewerSettings = {
 }
 
 describe("PhotoViewer", () => {
-  it("uses photo browsing chrome and does not render comic stitch controls", async () => {
+  it("offers the shared picker and hides actions until joined", async () => {
     const wrapper = mount(PhotoViewer, {
       props: {
         photo: makePhoto(),
@@ -56,6 +56,7 @@ describe("PhotoViewer", () => {
 
     expect(wrapper.find("[data-photo-viewer-chrome]").exists()).toBe(true)
     expect(wrapper.text()).toContain("photos.viewerBrowse")
+    expect(wrapper.find("[data-reader-stitch]").exists()).toBe(true)
     expect(wrapper.find("[data-reader-stitch-previous]").exists()).toBe(false)
     expect(wrapper.find("[data-reader-stitch-next]").exists()).toBe(false)
     expect(wrapper.find("[data-reader-clear-stitch]").exists()).toBe(false)

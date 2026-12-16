@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
 const shellGridClass = computed(() => {
   const base =
     "grid h-full min-h-0 grid-cols-1 lg:transition-[grid-template-columns] lg:duration-200 lg:ease-out motion-reduce:lg:transition-none"
-  if (!isLgUp.value) {
+  if (!isLgUp.value || isBookReaderRoute.value) {
     return base
   }
   return `${base} ${
@@ -235,7 +235,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
         :class="shellGridClass"
       >
         <div
-          v-if="isLgUp"
+          v-if="isLgUp && !isBookReaderRoute"
           data-shell-sidebar
           class="min-h-0 min-w-0 overflow-hidden rounded-r-3xl border-r border-sidebar-border/80"
         >
@@ -430,7 +430,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     </Teleport>
 
     <DevEnvironmentBadge
-      v-if="isDev"
+      v-if="isDev && !isBookReaderRoute"
       @show-debug-tools="debugOpen = true"
     />
   </div>

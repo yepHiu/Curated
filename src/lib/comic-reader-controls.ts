@@ -13,13 +13,6 @@ export type ComicReaderPreferenceLike = Partial<{
   updatedAt: string
 }>
 
-export interface TemporaryStitch {
-  anchorPageIndex: number
-  adjacentPageIndex: number
-}
-
-const temporaryStitches = new Map<string, TemporaryStitch>()
-
 export function resolveComicReaderPreferences(
   defaults: ComicReaderSettings,
   perBook?: ComicReaderPreferenceLike | null,
@@ -60,22 +53,4 @@ export function resolveStitchPairDisplayOrder(
 ): [number, number] {
   const pair = [anchorPageIndex, adjacentPageIndex].sort((a, b) => a - b) as [number, number]
   return direction === "rtl" ? [pair[1], pair[0]] : pair
-}
-
-export function setTemporaryStitch(comicId: string, stitch: TemporaryStitch): void {
-  const id = comicId.trim()
-  if (!id) return
-  temporaryStitches.set(id, {
-    anchorPageIndex: stitch.anchorPageIndex,
-    adjacentPageIndex: stitch.adjacentPageIndex,
-  })
-}
-
-export function getTemporaryStitch(comicId: string): TemporaryStitch | undefined {
-  const stitch = temporaryStitches.get(comicId.trim())
-  return stitch ? { ...stitch } : undefined
-}
-
-export function clearTemporaryStitch(comicId: string): void {
-  temporaryStitches.delete(comicId.trim())
 }

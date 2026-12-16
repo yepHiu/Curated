@@ -1,7 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ComicBook, ComicPage, ComicReaderSettings } from "@/domain/comic/types"
-import { getTemporaryStitch } from "@/lib/comic-reader-controls"
+import BookStitchPicker from "@/components/jav-library/books/BookStitchPicker.vue"
 import ComicReader from "./ComicReader.vue"
 
 vi.mock("vue-i18n", () => ({
@@ -21,8 +21,7 @@ vi.mock("@/components/jav-library/books/BookReaderChrome.vue", () => ({
       "update:mode",
       "update:fit",
       "update:direction",
-      "stitchPrevious",
-      "stitchNext",
+      "pick",
       "clearStitch",
     ],
     template: `
@@ -31,8 +30,7 @@ vi.mock("@/components/jav-library/books/BookReaderChrome.vue", () => ({
         <button data-reader-prev @click="$emit('previous')" />
         <button data-reader-next @click="$emit('next')" />
         <button data-reader-toggle-mode @click="$emit('update:mode', mode === 'page' ? 'scroll' : 'page')" />
-        <button data-reader-stitch-prev @click="$emit('stitchPrevious')" />
-        <button data-reader-stitch-next @click="$emit('stitchNext')" />
+        <button data-reader-stitch @click="$emit('pick')" />
         <button data-reader-clear-stitch @click="$emit('clearStitch')" />
       </div>
     `,
@@ -272,21 +270,19 @@ describe("ComicReader", () => {
     })
     await flushPromises()
 
-    await wrapper.get("[data-reader-stitch-next]").trigger("click")
+    await wrapper.get("[data-reader-stitch]").trigger("click")
+    wrapper.getComponent(BookStitchPicker).vm.$emit("select", 2)
+    await flushPromises()
 
     expect(
       wrapper
         .findAll("[data-reader-visible-page]")
         .map((node) => node.get("[data-reader-page-image]").attributes("src")),
     ).toEqual(["https://example.com/page-2.jpg", "https://example.com/page-3.jpg"])
-    expect(getTemporaryStitch("reader-comic")).toEqual({
-      anchorPageIndex: 1,
-      adjacentPageIndex: 2,
-    })
-
     wrapper.unmount()
-
-    expect(getTemporaryStitch("reader-comic")).toBeUndefined()
+    const reopened = mount(ComicReader, { props: { comic: makeComic(), initialPageIndex: 1, readerDefaults: defaults } })
+    expect(reopened.findAll("[data-reader-visible-page]")).toHaveLength(1)
+    reopened.unmount()
   })
 
   it("removes the track gap while temporarily stitching two pages", async () => {
@@ -299,7 +295,9 @@ describe("ComicReader", () => {
     })
     await flushPromises()
 
-    await wrapper.get("[data-reader-stitch-next]").trigger("click")
+    await wrapper.get("[data-reader-stitch]").trigger("click")
+    wrapper.getComponent(BookStitchPicker).vm.$emit("select", 2)
+    await flushPromises()
 
     expect(wrapper.get("[data-reader-page-track]").classes()).toContain("gap-0")
     expect(wrapper.get("[data-reader-page-track]").classes()).not.toContain("gap-3")
@@ -315,7 +313,9 @@ describe("ComicReader", () => {
     })
     await flushPromises()
 
-    await wrapper.get("[data-reader-stitch-next]").trigger("click")
+    await wrapper.get("[data-reader-stitch]").trigger("click")
+    wrapper.getComponent(BookStitchPicker).vm.$emit("select", 2)
+    await flushPromises()
 
     const images = wrapper.findAll("[data-reader-page-image]")
 
@@ -344,6 +344,20 @@ describe("ComicReader", () => {
     await vi.advanceTimersByTimeAsync(350)
 
     expect(saveProgress).toHaveBeenCalledWith("reader-comic", 3, true)
+  })
+
+  it("stays at the boundary of a spread and flushes only an actual turn on exit", async () => {
+    const saveProgress = vi.fn().mockResolvedValue({})
+    const wrapper = mount(ComicReader, { props: { comic: makeComic(), readerDefaults: defaults, saveProgress } })
+    await wrapper.get("[data-reader-stitch]").trigger("click")
+    wrapper.getComponent(BookStitchPicker).vm.$emit("select", 1)
+    await wrapper.get("[data-reader-prev]").trigger("click")
+    await vi.advanceTimersByTimeAsync(350)
+    expect(wrapper.findAll("[data-reader-visible-page]")).toHaveLength(2)
+    expect(saveProgress).not.toHaveBeenCalled()
+    await wrapper.get("[data-reader-next]").trigger("click")
+    wrapper.unmount()
+    expect(saveProgress).toHaveBeenCalledExactlyOnceWith("reader-comic", 2, false)
   })
 
   it("prefetches the current and next original page images", async () => {

@@ -1,12 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import type { ComicReaderSettings } from "@/domain/comic/types"
 import {
-  clearTemporaryStitch,
-  getTemporaryStitch,
   resolveComicReaderPreferences,
   resolveReaderKeyStep,
   resolveStitchPairDisplayOrder,
-  setTemporaryStitch,
 } from "./comic-reader-controls"
 
 const defaults: ComicReaderSettings = {
@@ -14,10 +11,6 @@ const defaults: ComicReaderSettings = {
   fit: "contain",
   direction: "ltr",
 }
-
-beforeEach(() => {
-  clearTemporaryStitch("comic-1")
-})
 
 describe("comic reader controls", () => {
   it("uses global defaults when no per-book preference exists", () => {
@@ -51,18 +44,5 @@ describe("comic reader controls", () => {
   it("orders stitched current and next pages by visual reading direction", () => {
     expect(resolveStitchPairDisplayOrder(4, 5, "ltr")).toEqual([4, 5])
     expect(resolveStitchPairDisplayOrder(4, 5, "rtl")).toEqual([5, 4])
-  })
-
-  it("stores temporary stitch state per comic session", () => {
-    setTemporaryStitch("comic-1", { anchorPageIndex: 4, adjacentPageIndex: 5 })
-
-    expect(getTemporaryStitch("comic-1")).toEqual({
-      anchorPageIndex: 4,
-      adjacentPageIndex: 5,
-    })
-
-    clearTemporaryStitch("comic-1")
-
-    expect(getTemporaryStitch("comic-1")).toBeUndefined()
   })
 })

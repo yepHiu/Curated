@@ -267,6 +267,7 @@ describe("AppShell library search route sync", () => {
     const contentFrame = wrapper.get("[data-router-view-frame]")
 
     expect(wrapper.find("[data-shell-header]").exists()).toBe(false)
+    expect(wrapper.find("[data-shell-sidebar]").exists()).toBe(false)
     expect(contentFrame.classes().join(" ")).not.toContain("px-(--app-page-gutter)")
     expect(contentFrame.classes().join(" ")).not.toContain("py-[var(--app-page-py)]")
   })
