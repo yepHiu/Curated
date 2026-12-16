@@ -40,7 +40,7 @@ func (a *App) StartAutoScanLoop(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				task, err := a.StartScan(context.Background(), nil)
+				task, err := a.startLibraryScan(ctx, io.Discard, nil, map[string]any{"trigger": "timer"})
 				if err != nil {
 					if errors.Is(err, contracts.ErrScanAlreadyRunning) {
 						a.logger.Debug("auto scan skipped: scan already in progress")
@@ -104,10 +104,11 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Scanning %d library path(s)", len(paths)))
 	if err := a.store.SaveTask(a.appCtx, task); err != nil {
 		a.scanning.Store(false)
+		a.tasks.Fail(task.TaskID, contracts.ErrorCodeScanStart, "failed to persist scan task")
 		return contracts.TaskDTO{}, err
 	}
 
-	trigger := "manual"
+	trigger := "requested"
 	if extraMeta != nil {
 		if v, ok := extraMeta["trigger"]; ok {
 			if s, ok := v.(string); ok && s != "" {
@@ -115,15 +116,11 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 			}
 		}
 	}
-	pathsPreview := strings.Join(paths, ", ")
-	if len(pathsPreview) > 200 {
-		pathsPreview = pathsPreview[:200] + "..."
-	}
 	a.logger.Info("scan.library started",
 		zap.String("taskId", task.TaskID),
 		zap.String("trigger", trigger),
 		zap.Int("pathCount", len(paths)),
-		zap.String("pathsPreview", pathsPreview),
+		zap.Bool("organizeLibrary", a.OrganizeLibrary()),
 	)
 
 	go func() {
@@ -146,6 +143,11 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 	importedCount := 0
 	updatedCount := 0
 	skippedCount := 0
+	skipReasons := map[string]int{}
+	recordSkip := func(reason string) {
+		skippedCount++
+		skipReasons[reason]++
+	}
 
 	const (
 		minScanProgressInterval = 250 * time.Millisecond
@@ -191,7 +193,7 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 		OnFileDetected: func(result contracts.ScanFileResultDTO) error {
 			// 每个视频单独整理并登记，同目录同番号的文件追加到一部作品。
 			if result.Number == "" {
-				skippedCount++
+				recordSkip(result.Reason)
 				if err := a.store.SaveScanItem(ctx, result); err != nil {
 					return err
 				}
@@ -205,7 +207,7 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 			if a.OrganizeLibrary() {
 				newPath, orgErr := library.OrganizeVideoFile(result.Path, result.Number)
 				if orgErr != nil && !errors.Is(orgErr, library.ErrOrganizeConflict) {
-					skippedCount++
+					recordSkip("organize_failed")
 					result.Status = "skipped"
 					result.Reason = "organize_failed: " + orgErr.Error()
 					if err := a.store.SaveScanItem(ctx, result); err != nil {
@@ -217,20 +219,24 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 					return nil
 				}
 				if orgErr == nil {
+					if !strings.EqualFold(filepath.Clean(result.Path), newPath) {
+						a.logger.Info("scan.file.organized", zap.String("taskId", taskID), zap.String("number", result.Number))
+					}
 					// 已登记文件整理改名时保留稳定 ID 和分片进度。
 					if a.subtitles != nil {
 						if err := a.subtitles.RelocateAssets(ctx, result.Path, newPath); err != nil {
-							a.logger.Warn("subtitle relocation incomplete", zap.Error(err))
+							a.logger.Warn("subtitle relocation incomplete", zap.String("taskId", taskID), zap.String("number", result.Number))
 						}
 					}
 					if err := a.store.RelocateMovieFile(ctx, result.Path, newPath); err != nil {
+						a.logger.Warn("scan.file.relocation_failed", zap.String("taskId", taskID), zap.String("number", result.Number))
 						return err
 					}
 					result.Path = newPath
 					result.FileName = filepath.Base(newPath)
 				} else {
 					// 名称冲突保留源文件原路径并登记，不覆盖另一分片或丢弃文件。
-					a.logger.Warn("organize destination occupied; indexing original file", zap.String("path", result.Path), zap.String("number", result.Number))
+					a.logger.Warn("organize destination occupied; indexing original file", zap.String("taskId", taskID), zap.String("number", result.Number))
 				}
 			}
 
@@ -239,17 +245,15 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 				a.logger.Error("scan persist movie failed; skipping file",
 					zap.Error(err),
 					zap.String("taskId", taskID),
-					zap.String("path", result.Path),
 					zap.String("number", result.Number),
 				)
-				skippedCount++
+				recordSkip("persist_failed")
 				result.Status = "skipped"
 				result.Reason = "persist_failed"
 				if saveErr := a.store.SaveScanItem(ctx, result); saveErr != nil {
 					a.logger.Error("failed to persist scan skip item after persist error",
 						zap.Error(saveErr),
 						zap.String("taskId", taskID),
-						zap.String("path", result.Path),
 					)
 					return nil
 				}
@@ -262,6 +266,18 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 			result.MovieID = outcome.MovieID
 			result.Status = outcome.Status
 			result.Reason = outcome.Reason
+			switch result.Status {
+			case "imported":
+				importedCount++
+			case "updated":
+				updatedCount++
+			default:
+				recordSkip(result.Reason)
+			}
+			if result.Status == "imported" || result.Status == "updated" {
+				a.logger.Info("scan.movie.indexed", zap.String("taskId", taskID), zap.String("movieId", result.MovieID),
+					zap.String("status", result.Status), zap.String("reason", result.Reason))
+			}
 
 			if err := a.store.SaveScanItem(ctx, result); err != nil {
 				return err
@@ -273,19 +289,16 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 
 			switch result.Status {
 			case "imported":
-				importedCount++
 				if emitErr := a.emitEvent(output, contracts.EventScanFileImported, result); emitErr != nil {
 					a.logger.Error("failed to emit scan import event", zap.Error(emitErr), zap.String("taskId", taskID))
 				}
 				a.enqueueScrape(parentCtx, output, result, taskID)
 			case "updated":
-				updatedCount++
 				if emitErr := a.emitEvent(output, contracts.EventScanFileUpdated, result); emitErr != nil {
 					a.logger.Error("failed to emit scan update event", zap.Error(emitErr), zap.String("taskId", taskID))
 				}
 				a.enqueueScrape(parentCtx, output, result, taskID)
 			default:
-				skippedCount++
 				if emitErr := a.emitEvent(output, contracts.EventScanFileSkipped, result); emitErr != nil {
 					a.logger.Error("failed to emit scan skip event", zap.Error(emitErr), zap.String("taskId", taskID))
 				}
@@ -300,9 +313,9 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 			code = contracts.ErrorCodeScanCancelled
 		}
 		a.logger.Error("scan.library failed",
-			zap.Error(err),
-			zap.String("taskId", taskID),
-			zap.String("errorCode", code),
+			zap.Error(err), zap.String("taskId", taskID), zap.String("errorCode", code),
+			zap.Int("imported", importedCount), zap.Int("updated", updatedCount),
+			zap.Int("skipped", skippedCount), zap.Any("skipReasons", skipReasons),
 		)
 		task := a.tasks.Fail(taskID, code, err.Error())
 		if saveErr := a.store.SaveTask(ctx, task); saveErr != nil {
@@ -328,6 +341,16 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 	if saveErr := a.store.SaveTask(ctx, task); saveErr != nil {
 		a.logger.Error("failed to persist completed task", zap.Error(saveErr), zap.String("taskId", taskID))
 	}
+	a.logger.Info("scan.library completed",
+		zap.String("taskId", taskID),
+		zap.Int64("duration_ms", time.Since(scanStarted).Milliseconds()),
+		zap.Int("filesDiscovered", summary.FilesDiscovered),
+		zap.Int("imported", importedCount),
+		zap.Int("updated", updatedCount),
+		zap.Int("skipped", skippedCount),
+		zap.Any("skipReasons", skipReasons),
+	)
+
 	if err := a.emitEvent(output, contracts.EventTaskCompleted, contracts.TaskEventDTO{Task: task}); err != nil {
 		a.logger.Error("failed to emit task completion", zap.Error(err), zap.String("taskId", taskID))
 		return
@@ -342,15 +365,6 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 	}); err != nil {
 		a.logger.Error("failed to emit scan completion", zap.Error(err), zap.String("taskId", taskID))
 	}
-
-	a.logger.Info("scan.library completed",
-		zap.String("taskId", taskID),
-		zap.Int64("duration_ms", time.Since(scanStarted).Milliseconds()),
-		zap.Int("filesDiscovered", summary.FilesDiscovered),
-		zap.Int("imported", importedCount),
-		zap.Int("updated", updatedCount),
-		zap.Int("skipped", skippedCount),
-	)
 
 	if clearErr := a.store.ClearFirstLibraryScanPendingAfterScan(ctx, paths); clearErr != nil {
 		a.logger.Warn("failed to clear first_library_scan_pending", zap.Error(clearErr), zap.String("taskId", taskID))

@@ -15,6 +15,7 @@ import (
 	"curated-backend/internal/assets"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/library"
+	"curated-backend/internal/logging"
 	"curated-backend/internal/scraper"
 	"curated-backend/internal/storage"
 )
@@ -25,7 +26,7 @@ func (a *App) enqueueScrape(parentCtx context.Context, output io.Writer, result 
 	go func(r contracts.ScanFileResultDTO, parent string) {
 		defer a.scrapeWg.Done()
 		if err := a.acquireScrapeSlot(parentCtx); err != nil {
-			a.logger.Info("scan scrape cancelled before start",
+			a.logger.Info("scan scrape cancelled before start", zap.String("parentScanTaskId", parent),
 				zap.String("movieId", r.MovieID),
 				zap.Error(err),
 			)
@@ -34,6 +35,7 @@ func (a *App) enqueueScrape(parentCtx context.Context, output io.Writer, result 
 		defer a.releaseScrapeSlot()
 		// 先复用愿望资料，命中后不再重复请求整个刮削链。
 		if a.reuseWishlistForMovie(parentCtx, r.MovieID) {
+			a.logger.Info("scrape.wishlist.reused", zap.String("parentScanTaskId", parent), zap.String("movieId", r.MovieID))
 			return
 		}
 		a.runScrape(parentCtx, output, r, parent)
@@ -95,11 +97,11 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 	metadata, err := a.scraper.Scrape(ctx, result.MovieID, result.Number, scrapeOpts)
 	if err != nil {
 		code := contracts.ErrorCodeScraperRun
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			code = contracts.ErrorCodeScraperRun
-		}
+		category := classifyNetworkError(err)
+		a.logger.Warn("scrape.movie.failed", zap.String("taskId", task.TaskID), zap.String("movieId", result.MovieID),
+			zap.String("stage", "fetch"), zap.String("errorCategory", category))
 		task = a.tasks.Fail(task.TaskID, code, err.Error())
-		task.ErrorCategory = classifyNetworkError(err)
+		task.ErrorCategory = category
 		if saveErr := a.store.SaveTask(ctx, task); saveErr != nil {
 			a.logger.Error("failed to persist failed scraper task", zap.Error(saveErr), zap.String("taskId", task.TaskID))
 		}
@@ -128,6 +130,7 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 	}
 
 	if err := a.store.SaveMovieMetadata(ctx, metadata); err != nil {
+		a.logger.Warn("scrape.movie.failed", zap.String("taskId", task.TaskID), zap.String("movieId", result.MovieID), zap.String("stage", "save_metadata"))
 		task = a.tasks.Fail(task.TaskID, contracts.ErrorCodeScraperRun, err.Error())
 		task.ErrorCategory = classifyNetworkError(err)
 		task.Provider = strings.TrimSpace(metadata.Provider)
@@ -162,7 +165,8 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 	a.logger.Info("scrape.movie completed",
 		zap.String("taskId", task.TaskID),
 		zap.String("movieId", result.MovieID),
-		zap.String("number", result.Number),
+		zap.Int("actorCount", len(metadata.Actors)), zap.Int("tagCount", len(metadata.Tags)),
+		zap.String("provider", task.Provider),
 		zap.Int64("duration_ms", time.Since(scrapeStarted).Milliseconds()),
 	)
 	if err := a.emitEvent(output, contracts.EventTaskCompleted, contracts.TaskEventDTO{Task: task}); err != nil {
@@ -195,7 +199,7 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 	if a.OrganizeLibrary() {
 		assetDest = filepath.Dir(result.Path)
 	}
-	go a.runAssetDownload(parentCtx, output, metadata, assetDest)
+	go a.runAssetDownload(parentCtx, output, metadata, assetDest, task.TaskID)
 }
 
 func (a *App) runScrape(parentCtx context.Context, output io.Writer, result contracts.ScanFileResultDTO, parentScanTaskID string) {
@@ -229,6 +233,7 @@ func (a *App) startAsyncMovieMetadataScrape(ctx context.Context, detail contract
 	}
 	if existingID, ok := a.lookupMovieScrape(result.MovieID); ok {
 		if existing, found := a.tasks.Get(existingID); found {
+			logging.ForRequest(ctx, a.logger).Info("scrape.movie.reused_task", zap.String("taskId", existingID), zap.String("movieId", result.MovieID))
 			return existing, nil
 		}
 	}
@@ -236,6 +241,7 @@ func (a *App) startAsyncMovieMetadataScrape(ctx context.Context, detail contract
 	if existingID, claimed := a.claimMovieScrape(result.MovieID, task.TaskID); !claimed {
 		a.persistFailedScrapeTask(task.TaskID, "duplicate movie scrape skipped")
 		if existing, found := a.tasks.Get(existingID); found {
+			logging.ForRequest(ctx, a.logger).Info("scrape.movie.reused_task", zap.String("taskId", existingID), zap.String("movieId", result.MovieID))
 			return existing, nil
 		}
 		return task, nil
@@ -556,7 +562,7 @@ func (a *App) StartMetadataRefreshForLibraryPaths(ctx context.Context, requested
 	return out, nil
 }
 
-func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, metadata scraper.Metadata, destDir string) {
+func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, metadata scraper.Metadata, destDir, parentTaskID string) {
 	ctx, cancel := context.WithTimeout(parentCtx, time.Duration(a.cfg.Assets.TaskTimeoutSeconds)*time.Second)
 	defer cancel()
 
@@ -564,6 +570,7 @@ func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, meta
 		"movieId": metadata.MovieID,
 		"number":  metadata.Number,
 	})
+	a.logger.Info("assets.download.started", zap.String("taskId", task.TaskID), zap.String("parentTaskId", parentTaskID), zap.String("movieId", metadata.MovieID))
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Downloading assets for %s", metadata.Number))
 	if err := a.store.SaveTask(ctx, task); err != nil {
 		a.logger.Error("failed to persist asset task", zap.Error(err), zap.String("taskId", task.TaskID))
@@ -593,6 +600,7 @@ func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, meta
 		return
 	}
 
+	saveFailures := 0
 	for index, asset := range downloaded {
 		progress := int(float64(index+1) / float64(len(downloaded)) * 100)
 		task = a.tasks.Progress(task.TaskID, progress, fmt.Sprintf("Downloaded %s asset", asset.Type))
@@ -600,6 +608,7 @@ func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, meta
 			a.logger.Error("failed to persist asset progress", zap.Error(err), zap.String("taskId", task.TaskID))
 		}
 		if err := a.store.UpdateMediaAssetLocalPath(ctx, metadata.MovieID, asset.Type, asset.SourceURL, asset.LocalPath); err != nil {
+			saveFailures++
 			a.logger.Error("failed to persist asset local path", zap.Error(err), zap.String("taskId", task.TaskID))
 		}
 		_ = a.emitEvent(output, contracts.EventTaskProgress, contracts.TaskEventDTO{Task: task})
@@ -620,6 +629,7 @@ func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, meta
 		})
 	}
 
+	a.logger.Info("assets.download.result", zap.String("taskId", task.TaskID), zap.Int("downloaded", len(downloaded)), zap.Int("saveFailures", saveFailures))
 	task = a.tasks.Complete(task.TaskID, fmt.Sprintf("Downloaded %d assets for %s", len(downloaded), metadata.Number))
 	task.Provider = strings.TrimSpace(metadata.Provider)
 	if err := a.store.SaveTask(ctx, task); err != nil {
