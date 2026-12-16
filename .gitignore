@@ -103,6 +103,7 @@ coverage.html
 __pycache__/
 *.py[cod]
 .tmp-release-tests/
+.tmp-prd-tests/
 # Claude Code local permissions (machine-specific)
 .claude/settings.local.json
 backend/*.exe
@@ -136,6 +137,36 @@ log/
 # Keep the sanitized release example tracked while ignoring machine-specific runtime state.
 /config/*
 !/config/library-config.example.cfg
+
+# Local runtime state, including copies exported outside config/ and backend/runtime/.
+/runtime/
+library-config.cfg
+library-config.cfg.*
+*.curated-backup
+.curated-backup-*.tmp
+*.server-id
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+
+# Machine-local signing material and editor settings.
+*.p12
+*.pfx
+*.key
+*.pem
+*.keystore
+*.jks
+/.cursor/mcp.json
+/.mcp.json
 
 # Preferred repo-local scratch namespace for future local-only workspace state
 /.workspace/

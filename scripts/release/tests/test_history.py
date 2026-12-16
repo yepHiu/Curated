@@ -42,7 +42,7 @@ class HistoryTests(unittest.TestCase):
                 "build_type": "release:publish",
                 "artifact_paths": "release/portable/Curated-1.2.6-windows-x64.zip",
                 "status": "成功",
-                "operator": "wujiahui",
+                "operator": "test-user",
                 "change_summary": "no diff",
                 "notes": "versionSource=auto-patch",
             },
@@ -77,7 +77,7 @@ class HistoryTests(unittest.TestCase):
 
 | 日期 | 版本 | 提交 / 分支 | 打包类型 | 产物路径 | 状态 | 操作人 | 变更内容 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-04-17 | 1.2.6 | `4319daf7` / `master` | `release:publish` | `release/portable/Curated-1.2.6-windows-x64.zip`; `release/installer/Curated-Setup-1.2.6.exe` | 成功 | wujiahui | 4319daf7 feat: add python release cli<br>2222222 docs: csv history | BuildStamp=`20260416.165419` |
+| 2026-04-17 | 1.2.6 | `4319daf7` / `master` | `release:publish` | `release/portable/Curated-1.2.6-windows-x64.zip`; `release/installer/Curated-Setup-1.2.6.exe` | 成功 | test-user | 4319daf7 feat: add python release cli<br>2222222 docs: csv history | BuildStamp=`20260416.165419` |
 """
         markdown_path = self.temp_root / "history.md"
         csv_path = self.temp_root / "history.csv"

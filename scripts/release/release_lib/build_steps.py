@@ -488,7 +488,7 @@ def package_portable(
             "notes": notes,
         }
     except Exception as exc:
-        notes = f"{notes}; error={exc}"
+        notes = f"{notes}; error={type(exc).__name__}"
         raise
     finally:
         if not skip_history and version_info["version"]:
@@ -571,7 +571,7 @@ def package_installer(
             "notes": notes,
         }
     except Exception as exc:
-        notes = f"{notes}; error={exc}"
+        notes = f"{notes}; error={type(exc).__name__}"
         raise
     finally:
         if not skip_history and version_info["version"]:
@@ -700,7 +700,7 @@ def publish_release(
             "notes": notes,
         }
     except Exception as exc:
-        notes = f"{notes}; error={exc}"
+        notes = f"{notes}; error={type(exc).__name__}"
         raise
     finally:
         if version_info["version"]:
@@ -802,7 +802,8 @@ def _safe_resolve_commit(repo_root: Path, commit: str) -> str | None:
 
 
 def _release_operator() -> str:
-    return os.environ.get("USERNAME") or os.environ.get("USER") or "unknown"
+    # The history CSV is committed. Keep OS account names out of it.
+    return "ci" if os.environ.get("CI") == "true" else "local"
 
 
 def _status_label(status: str) -> str:

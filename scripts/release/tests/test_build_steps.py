@@ -28,6 +28,12 @@ class BuildStepsTests(unittest.TestCase):
         if self.temp_root.exists():
             shutil.rmtree(self.temp_root)
 
+    def test_release_operator_does_not_record_os_accounts(self) -> None:
+        with patch.dict(os.environ, {"USERNAME": "test-user", "USER": "test-user", "CI": ""}):
+            self.assertEqual(build_steps._release_operator(), "local")
+            os.environ["CI"] = "true"
+            self.assertEqual(build_steps._release_operator(), "ci")
+
     def test_build_backend_uses_non_repo_go_cache_dirs(self) -> None:
         captured: dict[str, object] = {}
 

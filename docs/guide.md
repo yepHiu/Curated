@@ -872,7 +872,7 @@ The browser plugin sends a catalog code and, when added from a supported movie p
 
 1. Restart Curated with the updated backend and frontend. Development requires `VITE_USE_WEB_API=true`; Mock mode does not support plugin intake.
 2. On the computer running Curated, open **Settings → Network & devices → Browser plugin integration** and turn it on. It defaults to off, persists across restarts, and applies immediately. No token or pairing is required.
-3. Reload the extension from `C:/Users/wujiahui/code/curated-plugin/dist` in Chrome. In its settings, set the Curated server address. Development commonly uses port 8080; packaged builds commonly use 8081. Use the actual running address.
+3. Reload the extension from `<path-to-curated-plugin>/dist` in Chrome. In its settings, set the Curated server address. Development commonly uses port 8080; packaged builds commonly use 8081. Use the actual running address.
 4. Click **加入愿望单** on a supported JAVDB, Jable or MissAV page. If extraction is unavailable, enter the code in the extension popup. When integration is off, Curated returns `403 BROWSER_PLUGIN_DISABLED` for wishlist intake/status and identified plugin API requests; the plugin prompts you to enable it. Existing wishlist entries remain intact.
 
 The updated plugin reads current-page membership through `POST /api/integrations/wishlist/status` (strict 1–100 `codes`, returning only a `statusMap` of `added` flags, no metadata or notes). Existing entries show a green **已加入** button; missing entries show gray **加入愿望单**. Completed or library-linked entries still count as added while retained. Adding succeeds immediately in the page UI. Initial load, **重新扫描**, returning to the page and every 15 seconds while visible refresh membership, including removals in Curated. Failed reads display an unknown-state hover explanation and allow retry; they do not claim the entry is missing. This requires restarting a Server built from the updated code and reloading the plugin/website; older installed Server binaries require an update. Both integration POST routes use the plugin switch without a token; ordinary wishlist details, images and application APIs retain their existing PIN/Origin protection.
@@ -890,7 +890,7 @@ The implementation and local test evidence are recorded in the [wishlist plan](p
 
 ### Browser plugin developer setting
 
-The plugin has one name (**Curated Plugin**) and one output directory (**dist**). Run `npm run dev` to watch source changes or `npm run build` for a single optimized build from `C:/Users/wujiahui/code/curated-plugin`. Both commands use the same runtime settings.
+The plugin has one name (**Curated Plugin**) and one output directory (**dist**). Run `npm run dev` to watch source changes or `npm run build` for a single optimized build from `<path-to-curated-plugin>`. Both commands use the same runtime settings.
 
 In plugin settings, enable **开发者模式**, enter **默认服务端地址** such as `http://127.0.0.1:8080`, and save. Disabling the switch uses local port 8081 while retaining the custom address for next time. Existing custom addresses remain valid. No wishlist credential field or saved-token lookup is needed.
 
