@@ -155,6 +155,12 @@ Desktop 连接页 Debug 复用右下角入口与 Dialog/Tabs，限高内部滚�
 
 参考：`LibrarySavedViewsControls` 的书签菜单与「保存当前视图为书签」命名面板。
 
+## 写真与漫画阅读（MUST）
+
+- 两库复用 BookReaderSurface、BookReaderChrome 与 BookStitchPicker。阅读时临时收起侧栏，保留用户的侧栏偏好。底栏使用 glass-media，隐藏层要移出命中测试和焦点顺序。
+- 拼页只能选相邻一张，按阅读方向同时展示两侧候选，当前页固定居中。拼合原图等高贴合。临时组合、互换和拆分不写文件或进度，翻页跨过整个组合。关闭选页后焦点回到底栏入口。
+- 书墙复用 useBookGrid，窄屏两列最小宽度为 160px × 2 加 12px 间距。卡片沿用 glass-card，预览按实际宽高比确定两行容量，以作品内页索引恢复位置。详见 UI 规范 §7.3–7.4。
+
 ## 阅读器底栏 HUD 菜单（MUST）
 
 漫画 / 写真阅读器底栏的设置菜单必须出现在**整条工具栏上方**，与工具栏外缘保持 **8px** 间距，不得覆盖底栏。以底栏卡片为定位锚点（`data-book-reader-chrome`），`side="top"`、`sideOffset: 8`，并关闭 `sideFlip`，避免空间不足时翻到工具栏下方。这是播放/阅读面的局部例外，不改变普通页面一级菜单默认 `sideOffset: 4`。
