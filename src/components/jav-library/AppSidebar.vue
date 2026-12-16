@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n"
 import {
   Clapperboard,
   ChartNoAxesColumnIncreasing,
+  Film,
   History,
   House,
   Images,
@@ -137,8 +138,8 @@ const sidebarNavGroups = computed(/* 使用同一导航结构展示影片和 FC2
   void locale.value
   const browse: NavigationItem[] = [
     { label: t("nav.home"), page: "home", icon: House },
-    { label: t("nav.library"), page: "library", icon: LibraryBig },
-    { label: t("nav.fc2"), page: "fc2", icon: LibraryBig },
+    { label: t("nav.library"), page: "library", icon: Film },
+    { label: t("nav.fc2"), page: "fc2", icon: Film },
   ]
 
   if (comicLibraryEnabled.value) {
