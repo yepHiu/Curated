@@ -96,7 +96,11 @@ function clearFilters() {
 
 /** 打开写真集详情。 */
 function openDetails(photoId: string) {
-  void router.push({ name: "photo-detail", params: { id: photoId } })
+  void router.push({
+    name: "photo-detail",
+    params: { id: photoId },
+    query: Object.keys(route.query).length ? { returnTo: route.fullPath } : undefined,
+  })
 }
 
 /** 带着当前墙面地址进入查看器，便于返回。 */
@@ -189,6 +193,7 @@ function runBatchDeletePhotos() {
       class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
     >
       <PhotoLibraryPage
+        :scroll-preserve-key="route.fullPath"
         :photos="visiblePhotos"
         :can-organize="bookAI?.canSubmit"
         @organize="bookAI?.openFor([$event])"

@@ -12,6 +12,7 @@ import VirtualComicGrid from "@/components/jav-library/comics/VirtualComicGrid.v
 
 const props = withDefaults(
   defineProps<{
+    scrollPreserveKey?: string
     comics: readonly ComicBook[]
     activeSort: BookLibrarySortValue
     searchQuery?: string
@@ -66,7 +67,7 @@ function openReader(comicId: string, pageIndex: number) {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-3">
+  <div class="@container flex h-full min-h-0 min-w-0 w-full flex-1 flex-col gap-3">
     <BookLibraryToolbar
       kind="comics"
       :count="props.comics.length"
@@ -88,7 +89,7 @@ function openReader(comicId: string, pageIndex: number) {
     />
 
     <Alert v-if="props.loadError" data-comic-load-error variant="destructive"><AlertDescription>{{ props.loadError }}<Button variant="outline" class="mt-3 min-h-11 w-fit rounded-full sm:min-h-8" @click="emit('retry')">{{ t('common.retry') }}</Button></AlertDescription></Alert>
-    <div v-if="props.loading && !props.loadError && !props.comics.length" data-book-library-loading class="grid w-full overflow-x-hidden" :style="{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, var(--movie-grid-min-track)), 1fr))', columnGap: 'var(--movie-grid-gap)', rowGap: 'var(--movie-grid-gap)' }" role="status" :aria-label="t('comics.detailLoading')"><Skeleton v-for="index in 8" :key="index" class="aspect-[358/537] rounded-[1.2rem]" /></div>
+    <div v-if="props.loading && !props.loadError && !props.comics.length" data-book-library-loading class="grid w-full overflow-x-hidden @max-[504px]:[--movie-grid-min-track:160px] @max-[504px]:[--movie-grid-gap:12px]" :style="{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, var(--movie-grid-min-track)), 1fr))', columnGap: 'var(--movie-grid-gap)', rowGap: 'var(--movie-grid-gap)' }" role="status" :aria-label="t('comics.detailLoading')"><Skeleton v-for="index in 8" :key="index" class="aspect-[358/537] rounded-[1.2rem]" /></div>
 
     <div
       v-else-if="props.comics.length"
@@ -97,6 +98,7 @@ function openReader(comicId: string, pageIndex: number) {
       class="min-h-0 flex-1"
     >
       <VirtualComicGrid
+        :scroll-preserve-key="scrollPreserveKey"
         :comics="props.comics"
         :can-organize="props.canOrganize"
         @organize="emit('organize', $event)"

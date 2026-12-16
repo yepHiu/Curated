@@ -395,7 +395,9 @@ export function resolveNavigationBackLink(
     return { to: { name: "photos" }, labelKey: "shell.backPhotos" }
   }
   if (route.name === "photo-detail") {
-    return { to: { name: "photos" }, labelKey: "shell.backPhotos" }
+    const source = getFirstQueryString(route.query.returnTo)
+    const to = source && /^\/photos(?:\?|$)/.test(source) ? source : { name: "photos" }
+    return { to, labelKey: "shell.backPhotos" }
   }
 
   if (route.name === "comic-reader") {
@@ -413,8 +415,9 @@ export function resolveNavigationBackLink(
   }
 
   if (route.name === "comic-detail") {
+    const source = getFirstQueryString(route.query.returnTo)
     return {
-      to: { name: "comics" },
+      to: source && /^\/comics(?:\?|$)/.test(source) ? source : { name: "comics" },
       labelKey: "shell.backComics",
     }
   }

@@ -75,7 +75,7 @@ describe("ComicCard", () => {
     })
 
     expect(wrapper.get("[data-comic-card]").classes()).toEqual(
-      expect.arrayContaining(["rounded-[1.2rem]", "bg-card/80", "shadow-md"]),
+      expect.arrayContaining(["rounded-[1.2rem]", "py-0"]),
     )
     expect(wrapper.get("[data-comic-poster]").classes()).toEqual(
       expect.arrayContaining(["aspect-[358/537]"]),

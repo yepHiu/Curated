@@ -114,7 +114,11 @@ function clearFilters() {
 
 /** 打开漫画详情。 */
 function openDetails(comicId: string) {
-  void router.push({ name: "comic-detail", params: { id: comicId } })
+  void router.push({
+    name: "comic-detail",
+    params: { id: comicId },
+    query: Object.keys(route.query).length ? { returnTo: route.fullPath } : undefined,
+  })
 }
 
 /** 带着当前墙面地址进入阅读器，便于返回。 */
@@ -287,6 +291,7 @@ async function runBatchDeleteComics() {
       class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
     >
       <ComicLibraryPage
+        :scroll-preserve-key="route.fullPath"
         :comics="visibleComics"
         :can-organize="bookAI?.canSubmit"
         @organize="bookAI?.openFor([$event])"

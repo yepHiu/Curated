@@ -1,31 +1,15 @@
 <script setup lang="ts">
 import BookCardContextMenu from "@/components/jav-library/books/BookCardContextMenu.vue"
-import { computed, nextTick, ref } from "vue"
-import { useMediaQuery, useResizeObserver } from "@vueuse/core"
+import { computed } from "vue"
 import { DynamicScroller, DynamicScrollerItem } from "vue-virtual-scroller"
+import { BOOK_VIRTUAL_BUFFER_CHUNKS, BOOK_VIRTUAL_BUFFER_PX, buildBookVirtualChunks, type BookVirtualChunk } from "@/lib/book-virtual-scroll"
+import { useBookGrid } from "@/composables/use-book-grid"
 import type { ComicBook } from "@/domain/comic/types"
 import ComicCard from "@/components/jav-library/comics/ComicCard.vue"
-import {
-  estimateVirtualMovieChunkHeight,
-  getVirtualMovieFocusChunkIndex,
-  resolveVirtualMoviePosterLoadPolicy,
-} from "@/lib/library-virtual-scroll"
-import {
-  BOOK_VIRTUAL_BUFFER_CHUNKS,
-  BOOK_VIRTUAL_BUFFER_PX,
-  BOOK_VIRTUAL_ROWS_PER_CHUNK,
-  buildBookVirtualChunks,
-  parseBookGridColumnCount,
-  type BookVirtualChunk,
-} from "@/lib/book-virtual-scroll"
-import {
-  RETINA_DESKTOP_DENSITY_QUERY,
-  resolveMovieGridDensity,
-} from "@/lib/display-density"
-import { buildMovieGridChunkStyle } from "@/lib/movie-grid-template"
 
 const props = withDefaults(
   defineProps<{
+    scrollPreserveKey?: string
     comics: readonly ComicBook[]
     selectedComicId?: string
     canOrganize?: boolean
@@ -47,77 +31,10 @@ const emit = defineEmits<{
 }>()
 
 const batchSelectedSet = computed(() => new Set(props.batchSelectedIds ?? []))
-const rootEl = ref<HTMLElement | null>(null)
-const scrollTop = ref(0)
-const containerWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1200)
-const containerHeight = ref(typeof window !== "undefined" ? window.innerHeight : 900)
-const retinaDesktopCompact = useMediaQuery(RETINA_DESKTOP_DENSITY_QUERY)
-const comicGridDensity = computed(() => resolveMovieGridDensity(retinaDesktopCompact.value))
-const comicGridChunkStyle = computed(() =>
-  buildMovieGridChunkStyle({
-    minTrackWidth: comicGridDensity.value.minTrackWidth,
-    gap: comicGridDensity.value.gap,
-  }),
-)
-const comicCardFrameStyle = computed(() => ({
-  maxWidth: comicGridDensity.value.cardMaxWidth,
-}))
-
-useResizeObserver(rootEl, (entries) => {
-  const rect = entries[0]?.contentRect
-  if (!rect) return
-  if (rect.width > 0) {
-    containerWidth.value = rect.width
-  }
-  if (rect.height > 0) {
-    containerHeight.value = rect.height
-  }
-})
-
-const columnCountFallback = computed(() =>
-  Math.max(
-    1,
-    Math.floor(
-      (containerWidth.value + comicGridDensity.value.gapPxEstimate) /
-        (comicGridDensity.value.minTrackPx + comicGridDensity.value.gapPxEstimate),
-    ),
-  ),
-)
-
-/** 首块布局后从 getComputedStyle 读取，与 auto-fill 真实列数对齐。 */
-const measuredGridColumns = ref(0)
-
-/** 把块网格节点的真实列数写回，后续分块容量跟随实测列数。 */
-function onChunkGridRef(el: unknown) {
-  const node =
-    el && typeof el === "object" && el !== null && "$el" in el
-      ? (el as { $el: unknown }).$el
-      : el
-  if (!node || !(node instanceof HTMLElement)) return
-  void nextTick(() => {
-    const n = parseBookGridColumnCount(node)
-    if (n > 0 && measuredGridColumns.value !== n) {
-      measuredGridColumns.value = n
-    }
-  })
-}
-
-const effectiveColumnCount = computed(() =>
-  measuredGridColumns.value > 0 ? measuredGridColumns.value : columnCountFallback.value,
-)
-
-const chunkCapacity = computed(() =>
-  Math.max(1, effectiveColumnCount.value * BOOK_VIRTUAL_ROWS_PER_CHUNK),
-)
-
-const estimatedChunkHeight = computed(() =>
-  estimateVirtualMovieChunkHeight({
-    containerWidth: containerWidth.value,
-    columnCount: effectiveColumnCount.value,
-    rowsPerChunk: BOOK_VIRTUAL_ROWS_PER_CHUNK,
-    gapPx: comicGridDensity.value.gapPxEstimate,
-  }),
-)
+const {
+  gridChunkStyle, cardFrameStyle, onChunkGridRef,
+  chunkCapacity, estimatedChunkHeight, posterLoadPolicyForChunk,
+} = useBookGrid(computed(() => props.scrollPreserveKey ?? ""))
 
 /** 用 id / 收藏 / 标签数组成测量缓存键，避免无关重渲染反复测高。 */
 function comicChunkSizeKey(comic: ComicBook): string {
@@ -151,26 +68,6 @@ function getChunk(value: unknown): BookVirtualChunk<ComicBook> {
       }
 }
 
-const focusChunkIndex = computed(() =>
-  getVirtualMovieFocusChunkIndex({
-    scrollTop: scrollTop.value,
-    viewportHeight: containerHeight.value,
-    chunkHeight: estimatedChunkHeight.value,
-  }),
-)
-
-/** 按块与焦点距离决定封面 loading / fetchpriority。 */
-function posterLoadPolicyForChunk(index: number) {
-  return resolveVirtualMoviePosterLoadPolicy(index, focusChunkIndex.value)
-}
-
-/** 记录滚动位置，供焦点块海报策略使用。 */
-function onScrollerScroll(event: Event) {
-  const target = event.target
-  if (target instanceof HTMLElement) {
-    scrollTop.value = target.scrollTop
-  }
-}
 </script>
 
 <template>
@@ -187,7 +84,7 @@ function onScrollerScroll(event: Event) {
       :buffer="BOOK_VIRTUAL_BUFFER_PX"
       :pool-size="BOOK_VIRTUAL_BUFFER_CHUNKS * 2 + 7"
       class="h-full min-h-0 page-scroll-inset overflow-y-auto"
-      @scroll="onScrollerScroll"
+      ref="scroller"
     >
       <template #default="{ item, index, active }">
         <DynamicScrollerItem
@@ -201,7 +98,7 @@ function onScrollerScroll(event: Event) {
             data-virtual-comic-grid
             class="grid w-full overflow-x-hidden"
             :ref="(el) => onChunkGridRef(el)"
-            :style="comicGridChunkStyle"
+            :style="gridChunkStyle"
           >
             <div
               v-for="comic in getChunk(item).items"
@@ -212,7 +109,7 @@ function onScrollerScroll(event: Event) {
               <div
                 data-comic-card-frame
                 class="w-full min-w-0"
-                :style="comicCardFrameStyle"
+                :style="cardFrameStyle"
               >
                 <BookCardContextMenu :disabled="props.batchMode" :can-organize="props.canOrganize" @organize="emit('organize', comic)" @open-details="emit('openDetails', comic.id)">
                   <ComicCard
@@ -243,7 +140,7 @@ function onScrollerScroll(event: Event) {
       <div
         data-virtual-comic-grid
         class="grid w-full overflow-x-hidden"
-        :style="comicGridChunkStyle"
+        :style="gridChunkStyle"
       />
     </div>
   </div>

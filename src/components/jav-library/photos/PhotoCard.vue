@@ -65,7 +65,7 @@ function openDetails() {
   <Card
     data-photo-card
     :data-photo-card-id="photo.id"
-    class="group gap-0 overflow-hidden rounded-[1.2rem] bg-card/80 py-0 shadow-md shadow-black/5 transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
+    class="group gap-0 overflow-hidden rounded-[1.2rem] py-0 transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
     :class="props.batchChecked ? 'border-0 ring-2 ring-inset ring-primary shadow-lg shadow-primary/20' : 'border-0 hover:ring-1 hover:ring-inset hover:ring-primary/50 hover:shadow-lg'"
   >
     <button
@@ -98,12 +98,6 @@ function openDetails() {
           >
             <Images class="size-10" />
           </div>
-
-          <div
-            v-if="coverSrc"
-            class="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-t from-black/50 via-transparent to-black/25"
-            aria-hidden="true"
-          />
 
           <div
             v-if="progressPercent > 0"
