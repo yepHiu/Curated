@@ -80,7 +80,8 @@ if (-not $repositoryRoot) {
 Set-Location -LiteralPath $repositoryRoot
 $requirementsPath = Join-Path $repositoryRoot 'docs/prd/requirements.csv'
 $versionPath = Join-Path $repositoryRoot 'scripts/release/version.json'
-$requirements = @(Import-Csv -LiteralPath $requirementsPath)
+$hasRequirements = Test-Path -LiteralPath $requirementsPath -PathType Leaf
+$requirements = @(if ($hasRequirements) { Import-Csv -LiteralPath $requirementsPath })
 $statusCounts = [ordered]@{}
 foreach ($row in $requirements) {
   if (-not $statusCounts.Contains($row.status)) {
@@ -107,6 +108,7 @@ $recentCommitText = Invoke-GitText -Arguments @('log', 'master..HEAD', '--date=s
 $snapshot = [ordered]@{
   collectedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss K')
   requirements = [ordered]@{
+    available = $hasRequirements
     total = $requirements.Count
     statusCounts = $statusCounts
     inProgress = @($requirements | Where-Object { $_.status -eq 'in_progress' } | Select-Object id, title, priority, status, progress, detail_doc, updated_at)
