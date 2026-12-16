@@ -213,7 +213,7 @@ function handleKey(event: KeyboardEvent) {
                 <span class="block truncate font-medium">{{ item.label || item.title }}</span>
                 <span v-if="item.title && item.label" class="block truncate text-xs text-muted-foreground">{{ item.title }}</span>
               </span>
-              <span v-if="item.fc2" class="text-xs text-muted-foreground">FC2</span>
+              <span v-if="item.fc2" class="text-xs text-muted-foreground">{{ t('nav.fc2') }}</span>
               <span v-if="item.count != null" class="text-xs text-muted-foreground">{{ t('shell.searchCount', { count: item.count }) }}</span>
               <CornerDownLeft class="size-4 shrink-0 text-primary" :class="{ invisible: i !== active }" aria-hidden="true" />
             </button>

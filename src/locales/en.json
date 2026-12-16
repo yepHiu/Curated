@@ -104,7 +104,7 @@
     "reload": "Reload app"
   },
   "nav": {
-    "fc2": "FC2",
+    "fc2": "Original",
     "browse": "Browse",
     "yours": "Yours",
     "home": "Home",
@@ -796,7 +796,7 @@
     "curatedFramesCount": "Curated frames"
   },
   "library": {
-    "fc2EmptyDescription": "No FC2 titles yet.",
+    "fc2EmptyDescription": "No titles in Original yet.",
     "recentEmptyDescription": "New additions to your collection will appear here.",
     "favoritesEmptyDescription": "Favorite a movie you love and find it here.",
     "emptyDescription": "Add your first movie to start your collection.",
