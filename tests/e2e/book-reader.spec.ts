@@ -112,3 +112,27 @@ test("retries a failed image in place and cancels the picker on browser back", a
   await expect(page.locator("[data-reader-stitch]")).toBeFocused()
   await expect(page.locator("[data-book-reader-chrome]")).toContainText("8 / ")
 })
+
+for (const kind of ["photos", "comics"] as const) {
+  test(kind + " returns to a selected preview and resumes at the last turn", async ({ page }) => {
+    await openReader(page, kind)
+    const photo = kind === "photos"
+    const detail = base + "/" + kind + "/mock-" + (photo ? "photo" : "comic") + "-1"
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto(detail)
+    const start = page.locator(photo ? "[data-photo-start-browsing]" : "[data-comic-start-reading]")
+    await expect(start).toBeInViewport({ ratio: 1 })
+    await page.locator("[data-preview-next]").click()
+    const tile = page.locator("[data-preview-index]").first()
+    const anchor = Number(await tile.getAttribute("data-preview-index"))
+    expect(anchor).toBeGreaterThan(0)
+    await tile.click()
+    await page.locator("[data-reader-next]").click()
+    await page.locator("[data-reader-hud-top] a, [data-photo-viewer-hud-top] a").click()
+    await expect(page).toHaveURL(detail)
+    await expect(page.locator('[data-preview-index="' + anchor + '"]')).toBeFocused()
+    await expect(start).toContainText(String(anchor + 2))
+    await start.click()
+    await expect(page.locator("[data-book-reader-chrome]")).toContainText((anchor + 2) + " / ")
+  })
+}

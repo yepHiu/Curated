@@ -198,7 +198,8 @@ describe("ComicDetailPanel", () => {
     expect(wrapper.find("[data-comic-detail-rating-card]").exists()).toBe(true)
     expect(wrapper.text()).not.toContain("comics.detailRatingLabel")
     expect(wrapper.text()).not.toContain("comics.noRating")
-    expect(wrapper.text()).not.toContain("comics.pageCount")
+    expect(wrapper.get("[data-comic-detail-info-column]").text()).toContain("comics.pageCount")
+    expect(wrapper.get("[data-comic-detail-media-column]").text()).not.toContain("comics.pageCount")
     expect(wrapper.text()).not.toContain("comics.favoriteOff")
     expect(wrapper.text()).not.toContain("1 / 32")
   })
@@ -327,7 +328,7 @@ describe("ComicDetailPanel", () => {
     })
 
     expect(wrapper.get("[data-comic-detail-panel]").classes()).toEqual(
-      expect.arrayContaining(["rounded-3xl", "bg-card/85"]),
+      expect.arrayContaining(["rounded-3xl", "py-0"]),
     )
     expect(wrapper.get("[data-comic-detail-content]").classes()).toEqual(
       expect.arrayContaining([
@@ -358,12 +359,12 @@ describe("ComicDetailPanel", () => {
     expect(wrapper.get("[data-comic-detail-media-column]").classes()).not.toContain("lg:mx-auto")
     expect(wrapper.get("[data-comic-detail-cover-frame]").classes()).not.toContain("mx-auto")
     expect(wrapper.get("[data-comic-detail-info-column]").classes()).toEqual(
-      expect.arrayContaining(["justify-start", "gap-4"])
+      expect.arrayContaining(["justify-start", "gap-3", "sm:gap-4"])
     )
     expect(wrapper.get("[data-comic-detail-info-column]").classes()).not.toContain("justify-center")
     expect(wrapper.get("[data-comic-detail-info-column]").classes()).not.toContain("lg:py-2")
     expect(wrapper.get("[data-comic-detail-title]").classes()).toEqual(
-      expect.arrayContaining(["pr-12", "text-2xl", "sm:pr-14", "sm:text-3xl"]),
+      expect.arrayContaining(["[overflow-wrap:anywhere]", "text-2xl", "sm:pr-14", "sm:text-3xl"]),
     )
     expect(wrapper.get("[data-comic-detail-title]").classes()).toContain("sm:text-3xl")
     // 评分卡跟在标签后面，不跟在封面下面。

@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from "vue"
 import { RouterLink, useRoute } from "vue-router"
 import { useI18n } from "vue-i18n"
+import { rememberPhotoPosition } from "@/lib/photo-session-position"
 import PhotoViewer from "@/components/jav-library/photos/PhotoViewer.vue"
 import type { PhotoBook, PhotoViewerSettings } from "@/domain/photo/types"
 import { resolveNavigationBackLink } from "@/lib/navigation-intent"
@@ -32,6 +33,12 @@ const initialPageIndex = computed(() => {
 function saveViewerPreferences(prefs: PhotoViewerSettings) {
   return photoService.patchPhotoViewer(prefs)
 }
+
+function recordPosition(index: number) {
+  if (photo.value) rememberPhotoPosition(photo.value, index)
+}
+
+watch([photo, initialPageIndex], () => recordPosition(initialPageIndex.value))
 
 watch(
   () => photoId.value,
@@ -76,6 +83,7 @@ watch(
       :viewer-defaults="photoService.photoViewer.value"
       :initial-page-index="initialPageIndex"
       :save-preferences="saveViewerPreferences"
+      @turn="recordPosition"
       :back-to="backIntent.to"
       :back-label="t(backIntent.labelKey)"
     />

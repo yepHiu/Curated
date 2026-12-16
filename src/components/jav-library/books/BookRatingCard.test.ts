@@ -37,11 +37,10 @@ describe("BookRatingCard", () => {
     expect(wrapper.get("[data-book-rating-clear]").attributes("disabled")).toBeDefined()
   })
 
-  it("keeps the card at a fixed 250px width", () => {
-    // 评分卡固定 250px，避免在详情信息列里拉满整行。
+  it("wraps rating actions in the available column", () => {
     const wrapper = mount(BookRatingCard, { props: { rating: 4 } })
     expect(wrapper.get("[data-book-rating-card]").classes()).toEqual(
-      expect.arrayContaining(["w-[250px]", "max-w-full"]),
+      expect.arrayContaining(["flex-wrap", "max-w-full"]),
     )
   })
 

@@ -73,22 +73,22 @@ function browseByTag(tag: string) {
 <template>
   <Card
     data-photo-detail-panel
-    class="min-w-0 w-full rounded-3xl border-border/70 bg-card/85 py-0 shadow-xl shadow-black/10"
+    class="min-w-0 w-full rounded-3xl py-0"
   >
     <CardContent
       data-photo-detail-content
-      class="relative grid w-full min-w-0 items-start justify-items-start gap-6 overflow-x-hidden p-5 sm:p-6 lg:justify-start sm:grid-cols-[fit-content(14rem)_minmax(0,1fr)] lg:grid-cols-[fit-content(18rem)_minmax(0,1fr)] xl:grid-cols-[fit-content(20rem)_minmax(0,1fr)]"
+      class="relative grid w-full min-w-0 items-start justify-items-start gap-4 p-4 sm:gap-6 sm:p-6 lg:justify-start sm:grid-cols-[fit-content(14rem)_minmax(0,1fr)] lg:grid-cols-[fit-content(18rem)_minmax(0,1fr)] xl:grid-cols-[fit-content(20rem)_minmax(0,1fr)]"
     >
       <div
         data-photo-detail-media-column
-        class="w-fit min-w-0 max-w-full overflow-hidden"
+        class="w-fit min-w-0 max-w-full max-sm:max-w-[calc(100%-3.25rem)]"
       >
         <div
           data-photo-detail-cover-frame
           class="overflow-hidden rounded-[1.5rem] border border-border/60 bg-muted/40"
           :class="coverSrc
-            ? 'relative isolate flex w-fit max-h-[min(56vh,24rem)] max-w-full'
-            : 'relative isolate flex aspect-[358/537] w-56 max-w-full lg:w-72 xl:w-80'"
+            ? 'relative isolate flex w-fit max-h-[min(56vh,24rem)] max-sm:max-h-[35svh] max-w-full'
+            : 'relative isolate flex aspect-[358/537] w-56 max-w-full max-sm:max-h-[35svh] lg:w-72 xl:w-80'"
         >
           <button type="button" class="absolute inset-0 z-[2] rounded-[1.5rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" :aria-label="t('photos.startBrowsing')" :disabled="busy || photo.pageCount === 0" @click="emit('startBrowsing', 0)" />
           <img
@@ -96,7 +96,7 @@ function browseByTag(tag: string) {
             data-photo-detail-cover
             :src="coverSrc"
             :alt="photo.title"
-            class="relative z-0 block h-auto max-h-[min(56vh,24rem)] w-auto max-w-full object-contain"
+            class="relative z-0 block h-auto max-h-[min(56vh,24rem)] max-sm:max-h-[35svh] w-auto max-w-full object-contain"
             decoding="async"
             loading="eager"
             fetchpriority="high"
@@ -108,41 +108,36 @@ function browseByTag(tag: string) {
           >
             <Images class="size-12" />
           </div>
-          <div
-            v-if="coverSrc"
-            class="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-t from-black/50 via-transparent to-black/20"
-            aria-hidden="true"
-          />
         </div>
       </div>
 
       <div
         data-photo-detail-info-column
-        class="flex min-w-0 max-w-full flex-col justify-start gap-4"
+        class="flex w-full min-w-0 max-w-full flex-col justify-start gap-3 sm:gap-4"
       >
         <div class="min-w-0 max-w-full">
-          <CardTitle data-photo-detail-title class="break-words pr-12 text-2xl leading-snug sm:pr-14 sm:text-3xl">
+          <CardTitle data-photo-detail-title class="[overflow-wrap:anywhere] text-2xl leading-snug sm:pr-14 sm:text-3xl">
             {{ photo.title }}
           </CardTitle>
-          <BookMetadataFacts :metadata="photo.metadata" browseable @browse-by-tag="browseByTag" />
+          <BookDetailFacts kind="photos" :page-count="photo.pageCount" :added-at="photo.addedAt" />
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
           <Button
             type="button"
-            class="min-h-11 rounded-full lg:min-h-9"
+            class="min-h-11 max-w-full rounded-full whitespace-normal"
             data-photo-start-browsing
             :disabled="busy || photo.pageCount === 0"
             @click="emit('startBrowsing', photo.currentPageIndex)"
           >
             <BookOpen data-icon="inline-start" aria-hidden="true" />
-            {{ photo.currentPageIndex > 0 ? t('bookBrowser.continueAt', { page: Math.min(photo.pageCount, photo.currentPageIndex + 1) }) : t("photos.startBrowsing") }}
+            {{ photo.currentPageIndex > 0 ? t('photos.continueAt', { page: Math.min(photo.pageCount, photo.currentPageIndex + 1) }) : t("photos.startBrowsing") }}
           </Button>
         </div>
 
-        <BookDetailFacts :page-count="photo.pageCount" :added-at="photo.addedAt" />
+        <BookMetadataFacts :metadata="photo.metadata" browseable @browse-by-tag="browseByTag" />
 
-        <div data-photo-detail-tags class="flex flex-col gap-3">
+        <div data-photo-detail-tags class="flex flex-col gap-2">
           <p class="text-sm font-medium">{{ t("photos.detailTagsLabel") }}</p>
           <div class="flex flex-wrap items-center gap-2">
             <Badge
@@ -182,7 +177,7 @@ function browseByTag(tag: string) {
       <div data-photo-more-actions-zone class="absolute right-4 top-4 sm:right-6 sm:top-6">
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button type="button" variant="ghost" size="icon" class="shrink-0 rounded-xl" :disabled="busy" data-photo-more-actions :aria-label="t('photos.moreActions')">
+            <Button type="button" variant="ghost" size="icon" class="size-11 shrink-0 rounded-xl" :disabled="busy" data-photo-more-actions :aria-label="t('photos.moreActions')">
               <MoreVertical />
             </Button>
           </DropdownMenuTrigger>

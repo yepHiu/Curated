@@ -1,46 +1,78 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { useElementSize } from "@vueuse/core"
+import { useElementSize, useWindowSize } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
 import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-vue-next"
 import { PaginationRoot, PaginationList, PaginationListItem, PaginationEllipsis, PaginationPrev, PaginationNext } from "reka-ui"
 import { Button } from "@/components/ui/button"
-import { previewColumns, previewStart } from "@/lib/book-preview"
+import { previewBatchStarts, rememberPreview, takePreviewReturn } from "@/lib/book-preview"
 import BookPreviewTile from "./BookPreviewTile.vue"
-const props = defineProps<{ bookId: string; pages: readonly { index: number; thumbUrl?: string; imageUrl?: string }[]; total: number; kind: "comics" | "photos" }>()
+const props = defineProps<{ bookId: string; current?: number; pages: readonly { index: number; width?: number; height?: number; thumbUrl?: string; imageUrl?: string }[]; total: number; kind: "comics" | "photos" }>()
 const emit = defineEmits<{ open: [index: number] }>()
 const { t } = useI18n()
 const container = ref<HTMLElement | null>(null)
 const { width } = useElementSize(container)
-const columns = computed(() => previewColumns(width.value))
-const size = computed(() => columns.value * 2)
+const { width: viewport } = useWindowSize()
+const height = computed(() => viewport.value >= 1280 ? 192 : viewport.value >= 640 ? 176 : 160)
+const measured = ref(new Map<number, number>())
+const key = computed(() => props.kind + '/' + props.bookId)
 const anchor = ref(0)
-watch(() => props.bookId, () => { anchor.value = 0 }, { immediate: true })
-const start = computed(() => previewStart(anchor.value, size.value, props.pages.length))
-const pages = computed(() => props.pages.slice(start.value, start.value + size.value))
-const currentBatch = computed(() => Math.floor(start.value / size.value) + 1)
+const grid = ref<HTMLElement>()
+let restore: number | undefined
+watch(key, (id) => {
+  measured.value.clear()
+  restore = takePreviewReturn(id)
+  anchor.value = restore ?? props.current ?? 0
+}, { immediate: true })
+
+const ratios = computed(() => props.pages.map(page => measured.value.get(page.index)
+  ?? (page.width && page.height ? page.width / page.height : 2 / 3)))
+const starts = computed(() => previewBatchStarts(width.value, height.value, ratios.value))
+const currentBatch = computed(() => {
+  const end = starts.value.findIndex(start => start > anchor.value)
+  return end === -1 ? starts.value.length : end
+})
+const start = computed(() => starts.value[currentBatch.value - 1]!)
+const pages = computed(() => props.pages.slice(start.value, starts.value[currentBatch.value]))
+
 function selectBatch(batch: number) {
-  anchor.value = previewStart((batch - 1) * size.value, size.value, props.pages.length)
+  anchor.value = starts.value[batch - 1] ?? 0
 }
+
+function open(index: number) {
+  rememberPreview(key.value, index)
+  emit('open', index)
+}
+
+// 等到容器完成实际测量再恢复焦点，避免先滚到占位批次。
+watch([width, pages, grid], () => {
+  if (restore == null || !width.value) return
+  const tile = grid.value?.querySelector<HTMLElement>('[data-preview-index="' + restore + '"]')
+  if (!tile) return
+  restore = undefined
+  tile.focus({ preventScroll: true })
+  tile.scrollIntoView?.({ block: 'center' })
+}, { flush: 'post' })
 </script>
 <template>
-  <section ref="container" data-book-page-preview class="flex min-w-0 flex-col gap-4 rounded-3xl border border-border/70 bg-card/85 p-5 sm:p-6">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+  <section data-book-page-preview class="glass-card flex min-w-0 flex-col gap-4 rounded-3xl border p-4 sm:p-6">
+    <div ref="container" class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-lg font-semibold">{{ t(`${kind}.previewTitle`) }}</h2>
-      <p class="text-xs tabular-nums text-muted-foreground" aria-live="polite">{{ t('bookBrowser.previewRange', { start: pages.length ? pages[0]!.index + 1 : 0, end: pages.length ? pages[pages.length - 1]!.index + 1 : 0, total }) }}</p>
+      <p class="text-xs tabular-nums text-muted-foreground" aria-live="polite">{{ t(kind === 'photos' ? 'photos.previewRange' : 'bookBrowser.previewRange', { start: pages.length ? pages[0]!.index + 1 : 0, end: pages.length ? pages[pages.length - 1]!.index + 1 : 0, total }) }}</p>
     </div>
-    <div v-if="pages.length" data-book-preview-grid class="flex min-w-0 flex-wrap items-start gap-3">
-      <BookPreviewTile v-for="page in pages" :key="`${bookId}:${page.index}`" :src="page.thumbUrl || page.imageUrl"
+    <div v-if="pages.length" ref="grid" data-book-preview-grid class="flex min-w-0 flex-wrap items-start gap-[12px]" :style="{ '--preview-height': height + 'px' }">
+      <BookPreviewTile v-for="(page, i) in pages" :key="`${bookId}:${page.index}`" :src="page.thumbUrl || page.imageUrl"
         :label="t(`${kind}.previewPageAlt`, { page: page.index + 1 })" :page-number="page.index + 1" :retry-label="t('bookBrowser.retryImage')"
         :data-comic-page-preview="kind === 'comics' ? '' : undefined" :data-photo-page-preview="kind === 'photos' ? '' : undefined"
-        @open="emit('open', page.index)" />
+        :data-preview-index="page.index" :current="page.index === current" :ratio="ratios[start + i]"
+        @measure="measured.set(page.index, $event)" @open="open(page.index)" />
     </div>
     <p v-else class="py-6 text-sm text-muted-foreground">{{ t(`${kind}.previewEmpty`) }}</p>
     <PaginationRoot
       v-if="pages.length"
       :page="currentBatch"
-      :items-per-page="size"
-      :total="props.pages.length"
+      :items-per-page="1"
+      :total="starts.length"
       :sibling-count="width < 480 ? 0 : 1"
       show-edges
       :aria-label="t('bookBrowser.previewPagination')"

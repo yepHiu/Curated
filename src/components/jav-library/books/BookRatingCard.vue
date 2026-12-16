@@ -39,16 +39,16 @@ function clearRating() {
 <template>
   <div
     data-book-rating-card
-    class="w-[250px] max-w-full rounded-2xl border border-border/70 bg-background/50 p-3"
+    class="flex max-w-full flex-wrap items-center gap-x-4 gap-y-2"
   >
-    <p class="text-xs text-muted-foreground">{{ t("detailPanel.rating") }}</p>
-    <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+    <p class="text-sm font-medium">{{ t("detailPanel.rating") }}</p>
+    <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
       <Star class="size-4 shrink-0 text-primary" aria-hidden="true" />
       <span :class="hasRating ? undefined : 'font-normal text-muted-foreground'">
         {{ combinedLabel }}
       </span>
     </p>
-    <div class="mt-2 flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <span class="text-xs text-muted-foreground">{{ t("detailPanel.myRating") }}</span>
       <MovieRatingStars
         :model-value="starValue"

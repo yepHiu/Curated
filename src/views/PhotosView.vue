@@ -17,6 +17,7 @@ import {
 } from "@/lib/book-library-query"
 import { filterPhotos } from "@/lib/photo-search"
 import { sortPhotos } from "@/lib/photo-sort"
+import { withPhotoPosition } from "@/lib/photo-session-position"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
 
 const bookAI = ref<InstanceType<typeof BookOrganizationConfirmDialog>>()
@@ -43,7 +44,7 @@ const visiblePhotos = computed(() =>
       tag: browse.value.tag,
     }),
     browse.value.sort,
-  ),
+  ).map(withPhotoPosition),
 )
 const hasConstraints = computed(() => photoLibraryHasConstraints(browse.value))
 

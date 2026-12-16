@@ -149,7 +149,7 @@ describe("PhotoDetailPanel", () => {
     expect(
       wrapper.get("[data-photo-detail-media-column]").find("[data-photo-detail-rating]").exists(),
     ).toBe(false)
-    expect(wrapper.text()).toContain("bookBrowser.continueAt")
+    expect(wrapper.text()).toContain("photos.continueAt")
     expect(wrapper.get("[data-photo-detail-cover]").attributes("src")).toBe(
       "https://example.com/photo-cover.jpg",
     )

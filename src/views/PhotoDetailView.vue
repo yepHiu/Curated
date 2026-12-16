@@ -7,6 +7,7 @@ import PhotoDetailPanel from "@/components/jav-library/photos/PhotoDetailPanel.v
 import PhotoPagePreviewGrid from "@/components/jav-library/photos/PhotoPagePreviewGrid.vue"
 import BookCommentSection from "@/components/jav-library/books/BookCommentSection.vue"
 import type { PhotoBook } from "@/domain/photo/types"
+import { withPhotoPosition } from "@/lib/photo-session-position"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
 
 const route = useRoute()
@@ -19,6 +20,7 @@ const photoId = computed(() =>
 )
 
 const detailPhoto = shallowRef<PhotoBook | undefined>()
+const positionedPhoto = computed(() => detailPhoto.value && withPhotoPosition(detailPhoto.value))
 const detailLoading = ref(false)
 const patchBusy = ref(false)
 const errorText = ref("")
@@ -145,7 +147,7 @@ async function reloadPhoto() {
       <Skeleton class="aspect-[2/3] rounded-2xl" /><div class="flex flex-col gap-4"><Skeleton class="h-10 w-3/4" /><Skeleton class="h-40 w-full" /><Skeleton class="h-11 w-36 rounded-full" /></div>
     </div>
 
-    <template v-else-if="detailPhoto">
+    <template v-else-if="detailPhoto && positionedPhoto">
       <div class="flex min-w-0 flex-col gap-6">
         <p
           v-if="errorText"
@@ -157,7 +159,7 @@ async function reloadPhoto() {
 
         <PhotoDetailPanel
           :key="detailPhoto.id"
-          :photo="detailPhoto"
+          :photo="positionedPhoto"
           :busy="patchBusy"
           @add-tag="addTag"
           @start-browsing="openViewer"
@@ -168,7 +170,7 @@ async function reloadPhoto() {
         />
 
         <PhotoPagePreviewGrid
-          :photo="detailPhoto"
+          :photo="positionedPhoto"
           @open-viewer="openViewer"
         />
 

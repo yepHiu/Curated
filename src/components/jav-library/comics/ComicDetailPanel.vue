@@ -126,22 +126,22 @@ function commitRating(value: number | null) {
 <template>
   <Card
     data-comic-detail-panel
-    class="min-w-0 w-full rounded-3xl border-border/70 bg-card/85 py-0 shadow-xl shadow-black/10"
+    class="min-w-0 w-full rounded-3xl py-0"
   >
     <CardContent
       data-comic-detail-content
-      class="relative grid w-full min-w-0 items-start justify-items-start gap-6 overflow-x-hidden p-5 sm:p-6 lg:justify-start sm:grid-cols-[fit-content(14rem)_minmax(0,1fr)] lg:grid-cols-[fit-content(18rem)_minmax(0,1fr)] xl:grid-cols-[fit-content(20rem)_minmax(0,1fr)]"
+      class="relative grid w-full min-w-0 items-start justify-items-start gap-4 p-4 sm:gap-6 sm:p-6 lg:justify-start sm:grid-cols-[fit-content(14rem)_minmax(0,1fr)] lg:grid-cols-[fit-content(18rem)_minmax(0,1fr)] xl:grid-cols-[fit-content(20rem)_minmax(0,1fr)]"
     >
       <div
         data-comic-detail-media-column
-        class="w-fit min-w-0 max-w-full overflow-hidden"
+        class="w-fit min-w-0 max-w-full max-sm:max-w-[calc(100%-3.25rem)]"
       >
         <div
           data-comic-detail-cover-frame
           class="overflow-hidden rounded-[1.5rem] border border-border/60 bg-muted/40"
           :class="coverSrc
-            ? 'relative isolate flex w-fit max-h-[min(56vh,24rem)] max-w-full'
-            : 'relative isolate flex aspect-[358/537] w-56 max-w-full lg:w-72 xl:w-80'"
+            ? 'relative isolate flex w-fit max-h-[min(56vh,24rem)] max-sm:max-h-[35svh] max-w-full'
+            : 'relative isolate flex aspect-[358/537] w-56 max-w-full max-sm:max-h-[35svh] lg:w-72 xl:w-80'"
         >
           <button type="button" class="absolute inset-0 z-[2] rounded-[1.5rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" :aria-label="t('comics.startReading')" :disabled="busy || comic.pageCount === 0" @click="emit('startReading', 0)" />
           <img
@@ -149,7 +149,7 @@ function commitRating(value: number | null) {
             data-comic-detail-cover
             :src="coverSrc"
             :alt="comic.title"
-            class="relative z-0 block h-auto max-h-[min(56vh,24rem)] w-auto max-w-full object-contain"
+            class="relative z-0 block h-auto max-h-[min(56vh,24rem)] max-sm:max-h-[35svh] w-auto max-w-full object-contain"
             decoding="async"
             loading="eager"
             fetchpriority="high"
@@ -161,28 +161,24 @@ function commitRating(value: number | null) {
           >
             <BookOpen class="size-12" />
           </div>
-          <div
-            class="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-t from-black/55 via-transparent to-black/25"
-            aria-hidden="true"
-          />
         </div>
       </div>
 
       <div
         data-comic-detail-info-column
-        class="flex min-w-0 max-w-full flex-col justify-start gap-4"
+        class="flex w-full min-w-0 max-w-full flex-col justify-start gap-3 sm:gap-4"
       >
         <div class="min-w-0 max-w-full">
-          <CardTitle data-comic-detail-title class="break-words pr-12 text-2xl leading-snug sm:pr-14 sm:text-3xl">
+          <CardTitle data-comic-detail-title class="[overflow-wrap:anywhere] text-2xl leading-snug sm:pr-14 sm:text-3xl">
             {{ comic.title }}
           </CardTitle>
-          <BookMetadataFacts :metadata="comic.metadata" browseable @browse-by-tag="browseByTagLabel" />
+          <BookDetailFacts kind="comics" :page-count="comic.pageCount" :added-at="comic.addedAt" />
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
           <Button
             type="button"
-            class="min-h-11 rounded-full lg:min-h-9"
+            class="min-h-11 max-w-full rounded-full whitespace-normal"
             data-comic-start-reading
             :disabled="busy || comic.pageCount === 0"
             @click="emit('startReading', comic.currentPageIndex)"
@@ -192,9 +188,9 @@ function commitRating(value: number | null) {
           </Button>
         </div>
 
-        <BookDetailFacts :page-count="comic.pageCount" :added-at="comic.addedAt" />
+        <BookMetadataFacts :metadata="comic.metadata" browseable @browse-by-tag="browseByTagLabel" />
 
-        <div data-comic-detail-tags class="flex flex-col gap-3">
+        <div data-comic-detail-tags class="flex flex-col gap-2">
           <p class="text-sm font-medium">{{ t("comics.detailTagsLabel") }}</p>
           <div class="flex flex-wrap items-center gap-2">
             <Badge
@@ -254,7 +250,7 @@ function commitRating(value: number | null) {
               type="button"
               variant="ghost"
               size="icon"
-              class="shrink-0 rounded-xl" :disabled="busy"
+              class="size-11 shrink-0 rounded-xl" :disabled="busy"
               data-comic-more-actions
               :aria-label="t('comics.moreActions')"
             >
