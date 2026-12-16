@@ -968,6 +968,16 @@ Remote uploads continue to use the configured Server destination. Directory read
 
 `POST /api/settings/logs/reveal` 无请求参数，成功返回 `204`，远端返回 `403 SERVER_SETTINGS_READ_ONLY`，系统目录打开失败返回 `500`；本机判定复用 `isDirectLocalRequest`，依赖实际连接地址而非客户端声称的来源。本机 Web 仅提供策略设置，不显示打开目录按钮。
 
+#### 从一次操作追到写入结果
+
+在网络面板找到响应头 `X-Request-ID`，在当天的 Server 日志中搜索这个值。异步操作再用 `task.created` 中的 `taskId` 继续查。HTTP `202` 只说明请求已受理。后台任务可能在 HTTP 响应前启动，也可能在响应之后继续执行。
+
+- **导入与扫描**。沿导入任务的 `scanTaskId` 找到扫描。查看 `scan.library completed` 的 `skipReasons` 区分已入库、无法识别、整理失败和写入失败。用 `parentScanTaskId` 找关联刮削，用 `parentTaskId` 找后续资源下载。命中愿望资料会记录 `scrape.wishlist.reused`。
+- **删除与回滚**。`movie.records_deleted` 表示数据库删除已提交，文件删除数量与失败数另见 `movie.file_cleanup`。设置批量保存失败时，查看 `settings.apply_failed` 和随后是否有 `settings.rolled_back` 或 `settings.rollback_failed`。
+- **迁移与合并**。启动升级查 `db.migration.committed` 和 `db.migration.failed`。离线路径迁移按 `operationId` 查预检、备份验证和事务提交。路径迁移及演员合并的 `auditId` 可关联各自的审计记录。
+
+默认 `info` 可查看这些业务结果。成功的常规读取、播放进度上报和分块上传请求降至 `debug`，HTTP 失败保留在 `warn`。访问日志的 `path` 使用路由模板，路由匹配前被拒的请求显示 `unmatched`。分享前仍要检查媒体标识、设备地址、既有路径和错误信息。详见[业务日志与验证范围](plan/2026-09-29-default-server-logging.md#业务操作追踪)。
+
 ### Remote settings access
 
 Server administration must be performed through `localhost` / loopback on the Server computer. Remote clients hide metadata, AI administration, maintenance/backup, server networking/proxy/plugin controls, startup and automatic updates, PIN administration and trusted devices, server logs, library automation, Beta toggles/cache controls, and server-wide playback/reader/capture-export defaults. Existing directory and installer protections still apply. The network page remains available in Desktop for local connection management; a remote browser has no network tab. Unavailable settings deep links return to Overview after connection verification.
