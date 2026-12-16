@@ -129,16 +129,6 @@ function fsnotifyScanNoChange(task: TaskDTO): boolean {
 }
 
 /** Polls GET /api/tasks/recent and shows toasts for fsnotify-driven scan + linked scrape completions. */
-/** 仅处理本会话开始后结束的任务，避免首次拉 recent 时对历史 asset.download 全员 bump */
-let libraryWatchAppMountedAtMs = 0
-
-function taskFinishedAfterSessionStart(task: TaskDTO): boolean {
-  const raw = task.finishedAt?.trim()
-  if (!raw) return false
-  const ms = Date.parse(raw)
-  return Number.isFinite(ms) && ms >= libraryWatchAppMountedAtMs
-}
-
 export function useLibraryWatchToasts() {
   const { t } = useI18n()
   const libraryService = useLibraryService()
@@ -150,6 +140,7 @@ export function useLibraryWatchToasts() {
   let polling = false
   let catchUp = false
   let gap = false
+  let mountedAtMs = 0
   let hasRecentSnapshot = false
   let lastRecentHead: string | undefined
   const seenToastIds = readSeenToastIds()
@@ -240,8 +231,16 @@ export function useLibraryWatchToasts() {
   /** 合并扫描、刮削及资源更新，同一批次仅发出一次刷新请求。 */
   function processTasks(
     tasks: TaskDTO[],
-    { invalidate = false, silent = false }: { invalidate?: boolean; silent?: boolean } = {},
+    { invalidate = false, initial = false }: { invalidate?: boolean; initial?: boolean } = {},
   ) {
+    // 首次快照仅提醒能确认在本次挂载后完成的任务。实时事件和后续补查按 ID 去重。
+    const receivedAtMs = Date.now()
+    function shouldNotify(task: TaskDTO) {
+      if (!initial) return true
+      const finishedAtMs = taskFinishedMs(task)
+      return finishedAtMs > mountedAtMs && finishedAtMs <= receivedAtMs
+    }
+
     for (const task of tasks) {
       if (isTerminalStatus(task.status) && isMovieFsnotifyScan(task)) {
         rememberChangedFsnotifyScan(task)
@@ -265,7 +264,7 @@ export function useLibraryWatchToasts() {
       }
       markToastSeen(task.taskId)
       if (!isUnchangedMovieScan(task)) needsMovieReload = true
-      if (silent && !taskFinishedAfterSessionStart(task)) continue
+      if (!shouldNotify(task)) continue
       const scanFailed = task.status === "failed"
       pushAppToast(libraryWatchScanToastMessage(task), {
         variant: taskTerminalToastVariant(task.status),
@@ -293,7 +292,7 @@ export function useLibraryWatchToasts() {
       }
       markToastSeen(task.taskId)
       needsComicReload = true
-      if (silent && !taskFinishedAfterSessionStart(task)) continue
+      if (!shouldNotify(task)) continue
       pushAppToast(comicLibraryWatchScanToastMessage(task), {
         variant: taskTerminalToastVariant(task.status),
         notification: {
@@ -329,7 +328,7 @@ export function useLibraryWatchToasts() {
       } else {
         needsMovieReload = true
       }
-      if (!isFsnotifyLinkedScrape(task) || (silent && !taskFinishedAfterSessionStart(task))) {
+      if (!isFsnotifyLinkedScrape(task) || !shouldNotify(task)) {
         continue
       }
       const code = taskMetaString(task, "number").trim()
@@ -373,7 +372,8 @@ export function useLibraryWatchToasts() {
         continue
       }
       if (bumpedAssetDownloadTaskIds.has(task.taskId)) continue
-      if (!taskFinishedAfterSessionStart(task)) continue
+      // 图片缓存保留原有 15 秒回溯窗口，避免漏掉启动前刚下载的图片。
+      if (taskFinishedMs(task) < mountedAtMs - 15_000) continue
       const mid = movieId(task)
       if (!mid) continue
       bumpedAssetDownloadTaskIds.add(task.taskId)
@@ -412,8 +412,7 @@ export function useLibraryWatchToasts() {
       // 上次最新的任务仍在窗口内时，即使历史已满也能补齐其后的所有终态。
       const lostHistory = recovering && tasks.length >= RECENT_LIMIT &&
         !tasks.some(/* 按 ID 区分同秒结束的任务。 */ task => task.taskId === lastRecentHead)
-      // 重启后 sessionStorage 可能为空。首次成功拉取只同步资料库和去重记录，实时事件照常提醒。
-      processTasks(tasks, { invalidate: lostHistory, silent: !hasRecentSnapshot })
+      processTasks(tasks, { invalidate: lostHistory, initial: !hasRecentSnapshot })
       hasRecentSnapshot = true
       lastRecentHead = tasks[0]?.taskId
     } catch {
@@ -438,7 +437,7 @@ export function useLibraryWatchToasts() {
   onMounted(() => {
     // Mock 模式无需连接或轮询。
     if (!USE_WEB) return
-    libraryWatchAppMountedAtMs = Date.now() - 15_000
+    mountedAtMs = Date.now()
     document.addEventListener("visibilitychange", checkVisibility)
     backendEventsSubscription = subscribeBackendEvents({
       /** 初次连接复用挂载时的补查，重连后主动补齐。 */

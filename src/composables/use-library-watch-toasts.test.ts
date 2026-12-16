@@ -179,15 +179,18 @@ describe("useLibraryWatchToasts", () => {
 
   it("announces a task completed after startup even when it is in the first snapshot", async () => {
     vi.useFakeTimers()
-    const fresh = makeFsnotifyScanTask({
-      taskId: "fresh-scan",
-      finishedAt: new Date().toISOString(),
+    vi.setSystemTime(new Date("2026-12-17T00:00:01.500Z"))
+    const recent = makeComicFsnotifyScanTask({ finishedAt: "2026-12-17T00:00:01Z" })
+    const fresh = makeFsnotifyScanTask({ finishedAt: "2026-12-17T00:00:02Z" })
+    mocks.getRecentTasks.mockImplementationOnce(async () => {
+      vi.setSystemTime(new Date("2026-12-17T00:00:02.500Z"))
+      return { tasks: [fresh, recent] }
     })
-    mocks.getRecentTasks.mockResolvedValueOnce({ tasks: [fresh] })
 
     const wrapper = await mountLibraryWatchHarness()
     await flushPromises()
     expect(mocks.pushAppToast).toHaveBeenCalledTimes(1)
+    expect(mocks.pushAppToast).toHaveBeenCalledWith("toasts.libraryWatchScanDoneNoChanges", expect.anything())
     wrapper.unmount()
   })
 
