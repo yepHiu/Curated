@@ -11,7 +11,8 @@ import (
 
 type statusRecorder struct {
 	http.ResponseWriter
-	status int
+	status    int
+	errorCode string
 }
 
 func (s *statusRecorder) WriteHeader(code int) {
@@ -23,6 +24,21 @@ func (s *statusRecorder) Flush() {
 	if flusher, ok := s.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+// Repeated progress writes can otherwise dominate the log during playback or uploads.
+func quietAccess(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	}
+	switch r.Pattern {
+	case "PUT /api/import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}",
+		"PUT /api/playback/progress/{movieId}", "POST /api/playback/watch-time/daily",
+		"PUT /api/library/comics/books/{comicId}/progress":
+		return true
+	}
+	return false
 }
 
 // WithAccessLog keeps routine reads at Debug and correlates writes and failures with business events.
@@ -41,7 +57,7 @@ func WithAccessLog(logger *zap.Logger, next http.Handler) http.Handler {
 		switch {
 		case sr.status >= 400:
 			level = zap.WarnLevel
-		case r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions:
+		case quietAccess(r):
 			level = zap.DebugLevel
 		}
 		if entry := logger.Check(level, "http_access"); entry != nil {
@@ -53,12 +69,16 @@ func WithAccessLog(logger *zap.Logger, next http.Handler) http.Handler {
 			if path == "" {
 				path = "unmatched"
 			}
-			entry.Write(
+			fields := []zap.Field{
 				zap.String("requestId", id), zap.String("method", r.Method),
 				zap.String("path", path), zap.Int("status", sr.status),
 				zap.Int64("duration_ms", time.Since(start).Milliseconds()),
 				zap.String("remote", r.RemoteAddr),
-			)
+			}
+			if sr.errorCode != "" {
+				fields = append(fields, zap.String("errorCode", sr.errorCode))
+			}
+			entry.Write(fields...)
 		}
 	})
 }

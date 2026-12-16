@@ -129,3 +129,23 @@ func TestBusinessRequestCorrelation(t *testing.T) {
 		}
 	}
 }
+
+func TestProgressFailuresKeepCodeWithoutPayload(t *testing.T) {
+	core, logs := observer.New(zap.InfoLevel)
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT /api/playback/progress/{movieId}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("movieId") == "missing" {
+			writeAppError(w, 404, "COMMON_NOT_FOUND", "private")
+			return
+		}
+		w.WriteHeader(204)
+	})
+	h := WithAccessLog(zap.New(core), withMovieFileSelection(mux))
+	for _, id := range []string{"ok", "missing"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("PUT", "/api/playback/progress/"+id, nil))
+	}
+	entries := logs.All()
+	if len(entries) != 1 || entries[0].Level != zap.WarnLevel || entries[0].ContextMap()["errorCode"] != "COMMON_NOT_FOUND" || entries[0].ContextMap()["message"] != nil {
+		t.Fatalf("logs: %v", entries)
+	}
+}

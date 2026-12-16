@@ -3959,6 +3959,9 @@ func writeAppError(w http.ResponseWriter, status int, code string, message strin
 }
 
 func writeAppErrorWithDetails(w http.ResponseWriter, status int, code string, message string, details map[string]any) {
+	if recorder, ok := w.(*statusRecorder); ok {
+		recorder.errorCode = code
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(contracts.AppError{
