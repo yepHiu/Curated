@@ -9,7 +9,7 @@ pnpm code:atlas
 Open `http://127.0.0.1:8795`. Requires installed project dependencies, Git, and Go. The tool starts its own Node service; it does not use the product server or database. `--port 8796` selects another loopback port.
 
 - **Refresh:** a Worker scans the current working directory, including uncommitted files. One scan runs at a time. Failed refreshes preserve the previous successful result; scans never write a report automatically.
-- **Export:** download the current successful snapshot from the UI, or run `pnpm code:atlas:export` to regenerate `docs/reference/code-atlas.html`.
+- **Export:** download the current successful snapshot from the UI, or run `pnpm code:atlas:export` to regenerate the shared report at `docs/reference/code-atlas.html`. The CLI reads working copies of tracked files only and omits raw diagnostics. Review the report before committing it. Browser downloads include local drafts and stay local.
 - **Build:** `pnpm code:atlas:build` writes `.workspace/code-atlas-dist/`; `pnpm code:atlas:preview` serves that build with the same live APIs.
 - **Check:** `pnpm code:atlas:check` runs Vue type checking and Node tests. No additional dependencies or package manager lockfiles.
 

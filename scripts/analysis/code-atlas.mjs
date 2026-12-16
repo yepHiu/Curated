@@ -271,15 +271,18 @@ function git(...args) {
   });
 }
 
-export function scanRepository({ onProgress = () => {} } = {}) {
+export function inventory(trackedOnly, run = git) {
+  const args = ["ls-files", "-z", "--cached"];
+  if (!trackedOnly) args.push("--others", "--exclude-standard");
+  return [...new Set(run(...args).split("\0").filter(Boolean))].sort();
+}
+
+export function scanRepository({
+  onProgress = () => {},
+  trackedOnly = false,
+} = {}) {
   onProgress({ phase: "inventory", message: "读取 Git 文件清单" });
-  const paths = [
-    ...new Set(
-      git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
-        .split("\0")
-        .filter(Boolean),
-    ),
-  ].sort();
+  const paths = inventory(trackedOnly);
   const files = [],
     functions = [],
     warnings = [],
@@ -477,7 +480,12 @@ export function renderOfflineHtml(data) {
 }
 
 export function generate() {
-  const data = scanRepository();
+  // CLI exports are shared. Parser errors can include absolute paths and source text.
+  const data = scanRepository({ trackedOnly: true });
+  data.warnings = data.warnings.map(({ path }) => ({
+    path,
+    message: "解析失败，请在本地代码地图中查看详情",
+  }));
   fs.writeFileSync(path.join(root, output), renderOfflineHtml(data));
   console.log(
     JSON.stringify(

@@ -42,6 +42,7 @@ function Get-WorktreeRecords {
     return @()
   }
 
+  $index = 0
   $records = foreach ($block in ($raw -split "(?:`r?`n){2,}")) {
     $fields = $block -split "`r?`n"
     $path = ($fields | Where-Object { $_ -like 'worktree *' } | Select-Object -First 1) -replace '^worktree ', ''
@@ -57,15 +58,16 @@ function Get-WorktreeRecords {
     $untracked = @($porcelain | Where-Object { $_.StartsWith('?? ') }).Count
     $changed = @($porcelain | Where-Object { -not $_.StartsWith('?? ') }).Count
 
+    $index++
     [pscustomobject]@{
-      path = $path
+      label = "worktree-$index"
       isMain = ($path -eq $RepositoryRoot)
       head = if ($head) { $head.Substring(0, [Math]::Min(8, $head.Length)) } else { $null }
       branch = if ($branchRef) { $branchRef } elseif ($isDetached) { $null } else { $null }
       detached = $isDetached
       changedFiles = $changed
       untrackedFiles = $untracked
-      lastCommit = Invoke-GitText -Arguments @('log', '-1', '--date=iso-strict', '--pretty=format:%h|%ad|%s') -WorkingDirectory $path
+      lastCommit = Invoke-GitText -Arguments @('log', '-1', '--date=iso-strict', '--pretty=format:%h|%ad') -WorkingDirectory $path
     }
   }
 
@@ -103,7 +105,7 @@ $version = Get-Content -Raw -LiteralPath $versionPath | ConvertFrom-Json
 $branch = Invoke-GitText -Arguments @('branch', '--show-current')
 $statusPorcelainText = Invoke-GitText -Arguments @('status', '--porcelain=v1')
 $statusPorcelain = @($statusPorcelainText -split "`r?`n" | Where-Object { $_ })
-$recentCommitText = Invoke-GitText -Arguments @('log', 'master..HEAD', '--date=short', '--pretty=format:%h|%ad|%s', '-n', '12')
+$recentCommitText = Invoke-GitText -Arguments @('log', 'master..HEAD', '--date=short', '--pretty=format:%h|%ad', '-n', '12')
 
 $snapshot = [ordered]@{
   collectedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss K')
@@ -118,13 +120,13 @@ $snapshot = [ordered]@{
   git = [ordered]@{
     branch = $branch
     head = Invoke-GitText -Arguments @('rev-parse', '--short', 'HEAD')
-    headDetail = Invoke-GitText -Arguments @('log', '-1', '--date=iso-strict', '--pretty=format:%h|%ad|%s')
+    headDetail = Invoke-GitText -Arguments @('log', '-1', '--date=iso-strict', '--pretty=format:%h|%ad')
     upstream = $upstream
     aheadOfMaster = $ahead
     behindMaster = $behind
-    origin = Invoke-GitText -Arguments @('remote', 'get-url', 'origin')
     releaseVersion = "$($version.current.major).$($version.current.minor).$($version.current.patch)"
-    statusPorcelain = $statusPorcelain
+    changedFiles = @($statusPorcelain | Where-Object { -not $_.StartsWith('?? ') }).Count
+    untrackedFiles = @($statusPorcelain | Where-Object { $_.StartsWith('?? ') }).Count
     recentCommits = @($recentCommitText -split "`r?`n" | Where-Object { $_ })
   }
   worktrees = Get-WorktreeRecords -RepositoryRoot $repositoryRoot

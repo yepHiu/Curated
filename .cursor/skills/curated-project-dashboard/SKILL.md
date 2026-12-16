@@ -11,7 +11,7 @@ The dashboard is a **static, timestamped snapshot**. It must say when it was col
 
 ## Gather authoritative inputs first
 
-1. Read available local and shared inputs including `docs/plan/README.md`, `docs/prd/requirements.csv`, `.cursor/rules/project-facts.mdc`, and `.cursor/rules/architecture-boundaries.mdc`.
+1. Read `docs/plan/README.md`, `docs/prd/requirements.csv`, `.cursor/rules/project-facts.mdc`, and `.cursor/rules/architecture-boundaries.mdc`.
 2. Run the read-only collector from the repository root:
 
    ```powershell
@@ -20,7 +20,7 @@ The dashboard is a **static, timestamped snapshot**. It must say when it was col
 
 3. Treat `requirements.csv` as the only source for requirement status and progress. A plan file is historical unless the plan status rules and PRD support calling it active.
 4. Treat the current code and `project-facts.mdc` as implementation truth. Keep implemented, target, and deliberately deferred capabilities separate.
-5. If a local dashboard exists, read it before editing so its existing presentation structure, sources, and any user-authored changes are preserved.
+5. Read the tracked dashboard before editing so its existing presentation structure, sources, and any user-authored changes are preserved.
 
 ## Update the snapshot deliberately
 
@@ -34,6 +34,6 @@ The dashboard is a **static, timestamped snapshot**. It must say when it was col
 ## Safety and completion
 
 - Begin with `git status --short --branch`. Never reset, clean, stash, switch branches, or alter unrelated worktree files.
-- Keep this generated dashboard local. Preserve existing edits and leave it out of Git and shared indexes. When the local ledger is missing, label requirements unavailable.
+- Share the sanitized dashboard in Git. Use worktree labels and numeric change counts. Omit paths, private URLs, machine and account names, untracked file names and raw log text. Review branch labels and summaries before committing. Preserve any existing edits.
 - Confirm the rendered content includes all six dashboard sections.
 - Finish by linking the dashboard, giving its snapshot timestamp, identifying the sources refreshed, and disclosing any unavailable or stale-after-commit Git information.
