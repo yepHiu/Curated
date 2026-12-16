@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"curated-backend/internal/config"
 	"curated-backend/internal/contracts"
@@ -2963,9 +2964,10 @@ func TestHandlePatchSettings_RollsBackEarlierChangesWhenLaterPatchFails(t *testi
 		v:   contracts.BackendLogSettingsDTO{LogLevel: "info"},
 		err: errors.New("boom"),
 	}
+	core, logs := observer.New(zap.InfoLevel)
 	h := NewHandler(Deps{
 		Cfg:                config.Config{Player: config.PlayerConfig{HardwareDecode: true}},
-		Logger:             zap.NewNop(),
+		Logger:             zap.New(core),
 		Store:              store,
 		OrganizeLibraryCtl: organizeCtl,
 		BackendLogCtl:      logCtl,
@@ -2987,6 +2989,10 @@ func TestHandlePatchSettings_RollsBackEarlierChangesWhenLaterPatchFails(t *testi
 	if resp.StatusCode != http.StatusBadRequest {
 		b, _ := io.ReadAll(resp.Body)
 		t.Fatalf("status = %d body=%s", resp.StatusCode, string(b))
+	}
+	rolled := logs.FilterMessage("settings.rolled_back").All()
+	if len(rolled) != 1 || rolled[0].ContextMap()["requestId"] != resp.Header.Get("X-Request-ID") || fmt.Sprint(rolled[0].ContextMap()["fields"]) != "[organizeLibrary]" || logs.FilterMessage("settings.saved").Len() != 0 {
+		t.Fatalf("logs: %v", logs.All())
 	}
 	if organizeCtl.v {
 		t.Fatal("organizeLibrary should roll back when a later setting fails")

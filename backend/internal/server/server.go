@@ -29,6 +29,7 @@ import (
 	"curated-backend/internal/config"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/diskutil"
+	"curated-backend/internal/logging"
 	"curated-backend/internal/movieimages"
 	"curated-backend/internal/proxyenv"
 	"curated-backend/internal/scraper/metatube"
@@ -2271,16 +2272,16 @@ type settingsPatchOperation struct {
 	failure  settingsPatchFailure
 }
 
-func rollbackSettingsPatchOperations(ops []settingsPatchOperation, applied int) error {
+func rollbackSettingsPatchOperations(ops []settingsPatchOperation, applied int) (string, error) {
 	for i := applied - 1; i >= 0; i-- {
 		if ops[i].rollback == nil {
 			continue
 		}
 		if err := ops[i].rollback(); err != nil {
-			return fmt.Errorf("%s rollback failed: %w", ops[i].name, err)
+			return ops[i].name, err
 		}
 	}
-	return nil
+	return "", nil
 }
 
 func boolPtr(v bool) *bool       { return &v }
@@ -3096,21 +3097,26 @@ func (h *Handler) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	logger := logging.ForRequest(r.Context(), h.logger)
+	applied := make([]string, 0, len(ops))
 	for i, op := range ops {
 		if err := op.apply(); err != nil {
-			if h.logger != nil {
-				h.logger.Warn("settings patch apply failed", zap.String("field", op.name), zap.Error(err))
-			}
-			if rollbackErr := rollbackSettingsPatchOperations(ops, i); rollbackErr != nil {
-				if h.logger != nil {
-					h.logger.Error("settings patch rollback failed", zap.Error(rollbackErr), zap.String("field", op.name))
-				}
+			logger.Warn("settings.apply_failed", zap.String("field", op.name), zap.String("errorCode", op.failure.code), zap.Strings("appliedFields", applied))
+			if failedField, rollbackErr := rollbackSettingsPatchOperations(ops, i); rollbackErr != nil {
+				logger.Error("settings.rollback_failed", zap.String("applyFailedAt", op.name), zap.String("rollbackFailedAt", failedField), zap.Strings("appliedFields", applied))
 				writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to roll back settings after patch error")
 				return
+			}
+			if len(applied) > 0 {
+				logger.Warn("settings.rolled_back", zap.Strings("fields", applied))
 			}
 			writeAppError(w, op.failure.status, op.failure.code, op.failure.userMessage(err))
 			return
 		}
+		applied = append(applied, op.name)
+	}
+	if len(applied) > 0 {
+		logger.Info("settings.saved", zap.Strings("fields", applied))
 	}
 
 	dto, err := h.buildSettingsDTO(r.Context())
