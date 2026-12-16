@@ -150,6 +150,7 @@ export function useLibraryWatchToasts() {
   let polling = false
   let catchUp = false
   let gap = false
+  let hasRecentSnapshot = false
   let lastRecentHead: string | undefined
   const seenToastIds = readSeenToastIds()
   const fsnotifyScanParents = new Set<string>()
@@ -237,7 +238,10 @@ export function useLibraryWatchToasts() {
   }
 
   /** 合并扫描、刮削及资源更新，同一批次仅发出一次刷新请求。 */
-  function processTasks(tasks: TaskDTO[], invalidate = false) {
+  function processTasks(
+    tasks: TaskDTO[],
+    { invalidate = false, silent = false }: { invalidate?: boolean; silent?: boolean } = {},
+  ) {
     for (const task of tasks) {
       if (isTerminalStatus(task.status) && isMovieFsnotifyScan(task)) {
         rememberChangedFsnotifyScan(task)
@@ -261,6 +265,7 @@ export function useLibraryWatchToasts() {
       }
       markToastSeen(task.taskId)
       if (!isUnchangedMovieScan(task)) needsMovieReload = true
+      if (silent && !taskFinishedAfterSessionStart(task)) continue
       const scanFailed = task.status === "failed"
       pushAppToast(libraryWatchScanToastMessage(task), {
         variant: taskTerminalToastVariant(task.status),
@@ -288,6 +293,7 @@ export function useLibraryWatchToasts() {
       }
       markToastSeen(task.taskId)
       needsComicReload = true
+      if (silent && !taskFinishedAfterSessionStart(task)) continue
       pushAppToast(comicLibraryWatchScanToastMessage(task), {
         variant: taskTerminalToastVariant(task.status),
         notification: {
@@ -323,7 +329,7 @@ export function useLibraryWatchToasts() {
       } else {
         needsMovieReload = true
       }
-      if (!isFsnotifyLinkedScrape(task)) {
+      if (!isFsnotifyLinkedScrape(task) || (silent && !taskFinishedAfterSessionStart(task))) {
         continue
       }
       const code = taskMetaString(task, "number").trim()
@@ -406,7 +412,9 @@ export function useLibraryWatchToasts() {
       // 上次最新的任务仍在窗口内时，即使历史已满也能补齐其后的所有终态。
       const lostHistory = recovering && tasks.length >= RECENT_LIMIT &&
         !tasks.some(/* 按 ID 区分同秒结束的任务。 */ task => task.taskId === lastRecentHead)
-      processTasks(tasks, lostHistory)
+      // 重启后 sessionStorage 可能为空。首次成功拉取只同步资料库和去重记录，实时事件照常提醒。
+      processTasks(tasks, { invalidate: lostHistory, silent: !hasRecentSnapshot })
+      hasRecentSnapshot = true
       lastRecentHead = tasks[0]?.taskId
     } catch {
       gap = true

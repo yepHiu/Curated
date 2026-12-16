@@ -134,15 +134,82 @@ async function mountLibraryWatchHarness() {
   return mount(Harness)
 }
 
+async function pollAfterEmptySnapshot(tasks: TaskDTO[]) {
+  mocks.getRecentTasks.mockResolvedValueOnce({ tasks: [] }).mockResolvedValueOnce({ tasks })
+  const wrapper = await mountLibraryWatchHarness()
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(2000)
+  return wrapper
+}
+
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.clearAllMocks()
+  mocks.getRecentTasks.mockReset()
   vi.unstubAllEnvs()
   sessionStorage.clear()
 })
 
 describe("useLibraryWatchToasts", () => {
+  it("silently syncs history after a restart and still announces new linked scrapes", async () => {
+    vi.useFakeTimers()
+    const history = [makeLinkedScrapeTask(), makeComicFsnotifyScanTask(), makeFsnotifyScanTask()]
+    const next = { ...makeLinkedScrapeTask(), taskId: "scrape-2" }
+    mocks.getRecentTasks.mockResolvedValueOnce({ tasks: history })
+      .mockResolvedValueOnce({ tasks: [next, ...history] })
+
+    const wrapper = await mountLibraryWatchHarness()
+    await flushPromises()
+    expect(mocks.pushAppToast).not.toHaveBeenCalled()
+    expect(mocks.reloadComicsFromApi).toHaveBeenCalledTimes(1)
+    expect(mocks.reloadMoviesFromApi).toHaveBeenCalledWith(["movie-1"])
+
+    const stream = mocks.subscribeBackendEvents.mock.calls[0][0]
+    stream.onResync()
+    await flushPromises()
+    stream.onTaskUpdated(next)
+    expect(mocks.pushAppToast).toHaveBeenCalledTimes(1)
+    expect(mocks.pushAppToast).toHaveBeenCalledWith(
+      "toasts.libraryWatchScrapeDoneGeneric",
+      expect.objectContaining({ variant: "success" }),
+    )
+    wrapper.unmount()
+  })
+
+  it("announces a task completed after startup even when it is in the first snapshot", async () => {
+    vi.useFakeTimers()
+    const fresh = makeFsnotifyScanTask({
+      taskId: "fresh-scan",
+      finishedAt: new Date().toISOString(),
+    })
+    mocks.getRecentTasks.mockResolvedValueOnce({ tasks: [fresh] })
+
+    const wrapper = await mountLibraryWatchHarness()
+    await flushPromises()
+    expect(mocks.pushAppToast).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it("keeps live events active while retrying the first snapshot", async () => {
+    vi.useFakeTimers()
+    const live = makeComicFsnotifyScanTask()
+    const tasks = [live, makeFsnotifyScanTask({ status: "failed" })]
+    mocks.getRecentTasks.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ tasks })
+      .mockResolvedValueOnce({ tasks })
+
+    const wrapper = await mountLibraryWatchHarness()
+    await flushPromises()
+    const stream = mocks.subscribeBackendEvents.mock.calls[0][0]
+    stream.onTaskUpdated(live)
+    expect(mocks.pushAppToast).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(mocks.getRecentTasks).toHaveBeenCalledTimes(3)
+    expect(mocks.pushAppToast).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   it("handles fsnotify scan completion from backend events", async () => {
     vi.useFakeTimers()
     mocks.getRecentTasks.mockResolvedValueOnce({ tasks: [] })
@@ -180,10 +247,7 @@ describe("useLibraryWatchToasts", () => {
 
   it("summarizes fsnotify scan completion without exposing the raw backend message", async () => {
     vi.useFakeTimers()
-    mocks.getRecentTasks.mockResolvedValueOnce({ tasks: [makeFsnotifyScanTask()] })
-
-    const wrapper = await mountLibraryWatchHarness()
-    await flushPromises()
+    const wrapper = await pollAfterEmptySnapshot([makeFsnotifyScanTask()])
 
     expect(mocks.pushAppToast).toHaveBeenCalledWith(
       "toasts.libraryWatchScanDoneNoChanges",
@@ -200,10 +264,7 @@ describe("useLibraryWatchToasts", () => {
 
   it("reloads comics when a comic fsnotify scan completes", async () => {
     vi.useFakeTimers()
-    mocks.getRecentTasks.mockResolvedValueOnce({ tasks: [makeComicFsnotifyScanTask()] })
-
-    const wrapper = await mountLibraryWatchHarness()
-    await flushPromises()
+    const wrapper = await pollAfterEmptySnapshot([makeComicFsnotifyScanTask()])
 
     expect(mocks.pushAppToast).toHaveBeenCalledWith(
       "toasts.comicLibraryWatchScanDoneWithChanges",
@@ -241,10 +302,7 @@ describe("useLibraryWatchToasts", () => {
         scanSkipped: 2,
       },
     })
-    mocks.getRecentTasks.mockResolvedValueOnce({ tasks: [noChange, changed] })
-
-    const wrapper = await mountLibraryWatchHarness()
-    await flushPromises()
+    const wrapper = await pollAfterEmptySnapshot([noChange, changed])
 
     expect(mocks.pushAppToast).toHaveBeenCalledTimes(1)
     expect(mocks.pushAppToast).toHaveBeenCalledWith(
@@ -261,10 +319,7 @@ describe("useLibraryWatchToasts", () => {
 
   it("reloads the library when a linked scrape completion appears without its parent scan", async () => {
     vi.useFakeTimers()
-    mocks.getRecentTasks.mockResolvedValueOnce({ tasks: [makeLinkedScrapeTask()] })
-
-    const wrapper = await mountLibraryWatchHarness()
-    await flushPromises()
+    const wrapper = await pollAfterEmptySnapshot([makeLinkedScrapeTask()])
 
     expect(mocks.reloadMoviesFromApi).toHaveBeenCalledWith(["movie-1"])
     expect(mocks.bumpMovieImageVersion).toHaveBeenCalledWith("movie-1")
