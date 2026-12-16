@@ -515,6 +515,18 @@ html[data-window-chrome="macos"] {
     -webkit-app-region: no-drag;
   }
 
+  /* The reader replaces the sidebar toggle beside the native window buttons. */
+  html[data-window-chrome="macos"] :is([data-reader-hud-top], [data-photo-viewer-hud-top]) {
+    left: var(--app-window-toggle-left);
+    max-width: calc(100% - var(--app-window-toggle-left) - 0.75rem);
+    top: calc(var(--app-window-controls-height) / 2);
+    transform: translateY(-50%);
+  }
+
+  html[data-window-chrome="macos"] :is([data-reader-hud-top], [data-photo-viewer-hud-top]) a {
+    -webkit-app-region: no-drag;
+  }
+
   html[data-window-chrome="macos"] [data-shell-header] {
     /* Balance the 1px bottom border (or padding in the floating header). */
     padding-top: 1px;

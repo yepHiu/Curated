@@ -16,6 +16,21 @@ async function openBooks(page: Page, kind: string) {
 }
 
 for (const [kind, item, tag] of [["comics", "comic", "cyberpunk"], ["photos", "photo", "portrait"]] as const) {
+  test(`${kind} reader back link clears the macOS window buttons`, async ({ page }) => {
+    await page.addInitScript(() => { window.javLibrary = { windowChrome: "macos" } })
+    await openBooks(page, kind)
+    const action = kind === "comics" ? "read" : "view"
+    await page.goto(`${base}/${kind}/mock-${item}-1/${action}/5`)
+    const back = page.locator("[data-reader-hud-top] a, [data-photo-viewer-hud-top] a")
+    await expect(back).toBeVisible()
+    const bounds = (await back.boundingBox())!
+    expect(bounds.x).toBeGreaterThan(80)
+    expect(bounds.y + bounds.height / 2).toBe(27)
+    await expect(back).toHaveCSS("-webkit-app-region", "no-drag")
+    await back.click()
+    await expect(page).toHaveURL(`${base}/${kind}`)
+  })
+
   test(`${kind} keeps filters, sort and batch controls in the header`, /* 通过真实菜单切换条件并批量选择当前结果。 */ async ({ page }) => {
     await openBooks(page, kind)
     const header = page.locator("[data-shell-header]")
