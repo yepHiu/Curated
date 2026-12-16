@@ -41,6 +41,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Toggle } from "@/components/ui/toggle"
+import CardAddTagHint from "@/components/jav-library/CardAddTagHint.vue"
 import MediaStill from "@/components/jav-library/MediaStill.vue"
 import {
   getProgress,
@@ -81,7 +82,7 @@ const { t } = useI18n()
 type CardTagEntry = { text: string; source: "user" | "metadata" }
 
 /**
- * 先铺用户标签（去重），剩余位置再用 NFO/元数据标签补足。
+ * 忽略空白标签，先铺用户标签（去重），剩余位置再用 NFO/元数据标签补足。
  * 槽位用尽后未展示的标签计入 overflow（含多出来的用户标签与元数据标签）。
  */
 const cardTagsDisplay = computed(() => {
@@ -93,6 +94,7 @@ const cardTagsDisplay = computed(() => {
   let overflow = 0
 
   for (const t of user) {
+    if (!t.trim()) continue
     if (slots <= 0) {
       overflow++
       continue
@@ -103,7 +105,7 @@ const cardTagsDisplay = computed(() => {
     slots--
   }
   for (const t of meta) {
-    if (occupied.has(t)) continue
+    if (!t.trim() || occupied.has(t)) continue
     if (slots <= 0) {
       overflow++
       continue
@@ -291,6 +293,7 @@ const handleFavoriteChange = (nextValue: boolean) => {
 
         <!-- Badge 默认含 py-0.5 + 边框，高度常 > h-5；勿用固定矮行 + overflow-hidden 以免裁切 -->
         <div data-movie-tag-row class="flex min-h-6 min-w-0 items-center gap-1 overflow-hidden">
+          <CardAddTagHint v-if="!cardTagsDisplay.tags.length && !cardTagsDisplay.overflow" />
           <Badge
             v-for="(item, i) in cardTagsDisplay.tags"
             :key="`${i}-${item.text}`"

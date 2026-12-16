@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
-import { useI18n } from "vue-i18n"
-import { Plus, Star } from "lucide-vue-next"
+import { Star } from "lucide-vue-next"
+import CardAddTagHint from "@/components/jav-library/CardAddTagHint.vue"
 import { Badge } from "@/components/ui/badge"
 
 const props = defineProps<{
@@ -9,7 +9,6 @@ const props = defineProps<{
   tags: string[]
 }>()
 
-const { t } = useI18n()
 const displayTags = computed(/* 空白标签不占用展示名额，也不阻止显示添加提示。 */ () => {
   const tags = props.tags.filter(/* 保留原始标签文字。 */ tag => tag.trim())
   const visible = tags.slice(0, 3)
@@ -27,15 +26,7 @@ const displayTags = computed(/* 空白标签不占用展示名额，也不阻止
       <Star class="size-3 fill-current" aria-hidden="true" />
       {{ rating }}
     </Badge>
-    <Badge
-      v-if="!displayTags.visible.length"
-      as="span"
-      variant="outline"
-      class="rounded-full border-dashed border-muted-foreground/50 px-1.5 text-[10px] leading-tight text-muted-foreground"
-    >
-      <Plus class="size-3" aria-hidden="true" />
-      {{ t("common.addTag") }}
-    </Badge>
+    <CardAddTagHint v-if="!displayTags.visible.length" />
     <Badge
       v-for="tag in displayTags.visible"
       :key="tag"

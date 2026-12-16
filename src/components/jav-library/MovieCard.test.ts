@@ -80,6 +80,26 @@ describe("MovieCard", () => {
     expect(second.find(".bg-gradient-to-t").exists()).toBe(true)
   })
 
+  it("shows the add hint only when both tag sources are empty", /* 两类标签都为空时沿用整卡的详情入口。 */ async () => {
+    const wrapper = mount(MovieCard, { props: { movie: makeMovie() } })
+    const row = wrapper.get("[data-movie-tag-row]")
+    expect(row.text()).toBe("common.addTag")
+    const hint = row.get('[data-slot="badge"]')
+    expect(hint.classes()).toContain("border-dashed")
+    expect(hint.find("svg").exists()).toBe(true)
+    await hint.trigger("click")
+    expect(wrapper.emitted("openDetails")).toEqual([["movie-card-1"]])
+
+    await wrapper.setProps({ movie: makeMovie({ userTags: [" "], tags: [""] }) })
+    expect(row.text()).toBe("common.addTag")
+    await wrapper.setProps({ movie: makeMovie({ tags: ["drama"] }) })
+    expect(row.text()).toBe("drama")
+    await wrapper.setProps({ movie: makeMovie({ userTags: ["favorite"] }) })
+    expect(row.text()).toBe("favorite")
+    await wrapper.setProps({ maxTags: 0 })
+    expect(row.text()).toBe("+1")
+  })
+
   it("reserves visible space for the tag overflow badge on narrow cards", async () => {
     const wrapper = mount(MovieCard, {
       props: {
