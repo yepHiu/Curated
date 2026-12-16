@@ -3,7 +3,7 @@ import { computed, inject, nextTick, ref, watch } from "vue"
 import { useEventListener } from "@vueuse/core"
 import { onBeforeRouteLeave, RouterLink, routerKey, type RouteLocationRaw } from "vue-router"
 import { useI18n } from "vue-i18n"
-import { ArrowLeft, LoaderCircle, RotateCcw } from "lucide-vue-next"
+import { LayoutDashboard, LoaderCircle, RotateCcw } from "lucide-vue-next"
 import type { ComicBook, ComicReaderSettings } from "@/domain/comic/types"
 import type { PhotoBook } from "@/domain/photo/types"
 import { clampComicPageIndex, resolveReaderKeyStep, resolveStitchPairDisplayOrder } from "@/lib/comic-reader-controls"
@@ -185,12 +185,19 @@ watch([pages, shown], ([items, current], _, cleanup) => {
           class="absolute top-0 z-10 w-[18%] cursor-pointer bg-transparent disabled:cursor-default" :class="[i ? 'right-0' : 'left-0', visible ? 'bottom-0' : 'bottom-[max(6rem,calc(env(safe-area-inset-bottom)+5rem))]']"
           :aria-label="side.label" :disabled="side.disabled" @click.stop="turn(side.step)" />
       </template>
-      <div v-bind="mark('hud-top')" :inert="!visible" class="glass-media absolute left-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full py-0.5 pr-4 text-white transition motion-reduce:transition-none"
-        :class="[!visible && 'pointer-events-none -translate-y-3 opacity-0', !backTo && 'px-4 py-2']" @click.stop>
-        <Button v-if="backTo" as-child variant="ghost" size="icon" class="size-11 rounded-full hover:bg-white/15 hover:text-white">
-          <RouterLink :to="backTo" :aria-label="backLabel || t('shell.backPrevious')" :title="backLabel || t('shell.backPrevious')"><ArrowLeft /></RouterLink>
+      <div v-bind="mark('hud-top')" :inert="!visible"
+        class="absolute left-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-3 transition motion-reduce:transition-none"
+        :class="!visible && 'pointer-events-none -translate-y-3 opacity-0'" @click.stop>
+        <Button v-if="backTo" as-child variant="secondary" class="h-11 rounded-full lg:h-9">
+          <RouterLink :to="backTo">
+            <LayoutDashboard data-icon="inline-start" aria-hidden="true" />
+            <span>{{ backLabel || t('shell.backPrevious') }}</span>
+          </RouterLink>
         </Button>
-        <h1 v-bind="mark('title')" class="min-w-0 truncate text-sm font-medium" :title="book.title">{{ book.title }}</h1>
+        <h1 v-bind="mark('title')" :title="book.title"
+          class="min-w-0 truncate text-base font-medium text-shadow-[0_0_2px_var(--background),0_0_5px_var(--background)]">
+          {{ book.title }}
+        </h1>
       </div>
       <div v-bind="{ ...mark('chrome-overlay'), ...mark('chrome-visible', String(visible)) }" :inert="!visible"
         class="pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex justify-center px-1 transition motion-reduce:transition-none"

@@ -21,9 +21,15 @@ for (const [kind, item, tag] of [["comics", "comic", "cyberpunk"], ["photos", "p
     await openBooks(page, kind)
     const action = kind === "comics" ? "read" : "view"
     await page.goto(`${base}/${kind}/mock-${item}-1/${action}/5`)
-    const back = page.locator("[data-reader-hud-top] a, [data-photo-viewer-hud-top] a")
-    await expect(back).toBeVisible()
+    const header = page.locator("[data-reader-hud-top], [data-photo-viewer-hud-top]")
+    const back = header.getByRole("link")
+    const title = header.getByRole("heading")
+    await expect(back).toHaveText(`Back to ${kind}`)
+    await expect(back).toHaveAttribute("data-variant", "secondary")
+    await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+    await expect(title).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
     const bounds = (await back.boundingBox())!
+    expect((await title.boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width)
     expect(bounds.x).toBeGreaterThan(80)
     expect(bounds.y + bounds.height / 2).toBe(27)
     await expect(back).toHaveCSS("-webkit-app-region", "no-drag")
