@@ -35,8 +35,8 @@ onBeforeUnmount(() => observer?.disconnect())
 <style scoped>
 .frame-row {
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-  /* Reserve the 16:9 thumbnail and metadata even when the row is virtualized. */
+  /* Match the 16:9 thumbnail inside the 1px border and the h-11 metadata strip. */
   --cell-width: calc((100cqi - (var(--columns) - 1) * var(--spacing) * 4) / var(--columns));
-  min-height: calc(var(--cell-width) * 9 / 16 + var(--frame-row-extra, 44px));
+  min-height: calc((var(--cell-width) - 2px) * 9 / 16 + var(--spacing) * 11 + 2px);
 }
 </style>

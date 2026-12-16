@@ -27,7 +27,7 @@ const selected = computed(() => {
     type="button"
     size="icon"
     :variant="selected ? 'default' : 'outline'"
-    class="size-11 lg:size-9"
+    class="size-full"
     :disabled="!items.length"
     :aria-label="label"
     :title="label"

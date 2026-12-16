@@ -43,10 +43,10 @@ function onCardClick(event: MouseEvent) {
 
 <template>
   <div
-    class="@container relative min-w-0 overflow-hidden rounded-2xl glass-card transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
+    class="@container relative min-w-0 overflow-hidden rounded-2xl border glass-card transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
     :class="batchMode && selected
-      ? 'border-2 border-primary shadow-lg shadow-primary/20'
-      : ['border hover:border-primary/40 hover:shadow-lg', nearDuplicate ? 'border-warning/70' : 'border-border/70']"
+      ? 'border-primary ring-1 ring-primary shadow-lg shadow-primary/20'
+      : ['hover:border-primary/40 hover:shadow-lg', nearDuplicate ? 'border-warning/70' : 'border-border/70']"
     @mouseenter="setMotionActive(true)"
     @mouseleave="setMotionActive(false)"
     @contextmenu.prevent="emit('contextmenu', $event, row, sectionActor || undefined)"
@@ -106,22 +106,15 @@ function onCardClick(event: MouseEvent) {
           decoding="async"
         />
       </div>
-      <div v-if="!batchMode" class="p-3">
-        <p class="flex gap-1 text-xs text-muted-foreground">
-          <span class="truncate" :title="row.code">{{ row.code }}</span>
-          <span class="shrink-0 whitespace-nowrap"> · {{ positionLabel }}</span>
-        </p>
-      </div>
       <span
-        v-else
         class="flex h-11 items-center gap-1 px-2 text-xs sm:px-3"
-        :class="selected ? 'bg-primary/10 text-primary' : 'text-muted-foreground'"
+        :class="batchMode && selected ? 'bg-primary/10 text-primary' : 'text-muted-foreground'"
       >
         <span class="flex min-w-0 gap-1 @max-[11rem]:flex-col @max-[11rem]:gap-0">
           <span class="truncate" :title="row.code">{{ row.code }}</span>
           <span class="shrink-0 whitespace-nowrap"><span class="@max-[11rem]:hidden"> · </span>{{ positionLabel }}</span>
         </span>
-        <span v-if="selected" class="ml-auto shrink-0 font-medium">{{ t('curated.batchSelectedFrame') }}</span>
+        <span v-if="batchMode && selected" class="ml-auto shrink-0 font-medium">{{ t('curated.batchSelectedFrame') }}</span>
       </span>
     </button>
   </div>

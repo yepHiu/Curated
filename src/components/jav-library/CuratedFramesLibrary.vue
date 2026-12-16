@@ -851,7 +851,7 @@ defineExpose({
       <div data-page-results class="min-h-0 flex-1">
         <div
           ref="rowsScrollRoot"
-          class="curated-frames-scroll page-scroll h-full min-h-0 overflow-y-auto"
+          class="curated-frames-scroll page-scroll h-full min-h-0 overflow-y-auto [scrollbar-gutter:stable]"
           :data-scrolling="scrollbarVisible"
           @scroll.passive="onRowsScroll"
         >

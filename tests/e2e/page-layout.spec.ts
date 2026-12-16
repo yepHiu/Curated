@@ -358,6 +358,41 @@ test("curated frame actions stay reachable on a narrow screen and at the gallery
   await expect(menu).toBeHidden()
 })
 
+test("curated frame rows stay in place when entering and leaving batch mode", async ({ page }) => {
+  await openFrameGallery(page, true)
+  const gallery = page.locator(".curated-frames-scroll")
+  const image = gallery.locator("img").first()
+  // Offscreen rows keep their space while their images are unmounted.
+  const layout = async () => ({
+    thumbnail: await image.boundingBox(),
+    rows: await gallery.locator("h2, .frame-row").evaluateAll(elements => elements.map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return [x, y, width, height]
+    })),
+  })
+  await expect(image).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1280, 640, 375]) {
+    await page.setViewportSize({ width, height: 920 })
+    const tabs = page.locator("[data-shell-frame-tabs]").getByRole("tab")
+    await expect(tabs).toHaveCount(3)
+    for (const tab of await tabs.all()) {
+      await tab.click()
+      await expect(image).toBeVisible()
+      const before = await layout()
+      await page.locator("[data-curated-batch-trigger]").click()
+      await expect(page.getByRole("toolbar")).toBeVisible()
+      expect(await layout()).toEqual(before)
+      await image.click()
+      await expect(gallery.locator("[data-frame-batch-toggle]").first()).toHaveAttribute("aria-pressed", "true")
+      expect(await layout()).toEqual(before)
+      await page.locator("[data-library-batch-actions] button").last().click()
+      await expect(page.getByRole("toolbar")).toBeHidden()
+      expect(await layout()).toEqual(before)
+    }
+  }
+})
+
 test("curated frame images toggle selection in batch mode and open details after exit", async ({ page }) => {
   await openFrameGallery(page)
   await page.locator("[data-curated-batch-trigger]").click()
@@ -369,7 +404,7 @@ test("curated frame images toggle selection in batch mode and open details after
   await image.click()
   await expect(dialog).toBeHidden()
   await expect(toggle).toHaveAttribute("aria-pressed", "true")
-  await expect(toggle.locator("..")).toHaveCSS("border-top-width", "2px")
+  await expect(toggle.locator("..")).toHaveCSS("border-top-width", "1px")
   await page.setViewportSize({ width: 320, height: 640 })
   await expect.poll(() => toggle.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
   await image.click({ position: { x: 22, y: 22 } })

@@ -40,7 +40,7 @@ describe("CuratedFrameCard", () => {
     expect(wrapper.text()).toContain("curated.duplicateReviewBadge")
     expect(wrapper.find("input[type='checkbox']").exists()).toBe(false)
     expect(wrapper.get("[data-frame-batch-toggle]").attributes("aria-pressed")).toBe("true")
-    expect(wrapper.classes()).toEqual(expect.arrayContaining(["border-2", "border-primary", "shadow-lg", "shadow-primary/20"]))
+    expect(wrapper.classes()).toEqual(expect.arrayContaining(["border", "border-primary", "ring-1", "ring-primary", "shadow-lg", "shadow-primary/20"]))
     expect(wrapper.classes()).not.toContain("border-warning/70")
   })
 

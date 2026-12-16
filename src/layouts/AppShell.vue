@@ -491,7 +491,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 @media (width < 23.5rem) {
-  .batch-only-header, .frames-header:has([data-library-batch-actions]) { padding-inline: 8px; }
+  .batch-only-header, .frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) { padding-inline: 8px; }
 }
 
 @media (width < 23.25rem) {
@@ -526,10 +526,21 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 [data-shell-frame-tools] {
-  &:has([data-library-batch-actions]) { min-width: var(--batch-actions-width); }
-  &:has([data-library-batch-actions]):has([data-page-search-chip]) { min-width: calc(var(--batch-actions-width) + 52px); }
   [data-library-batch-actions] { flex-shrink: 0; }
   [data-page-search-chip] { min-width: 44px; flex-shrink: 1; }
+}
+
+/* Keep the same wrapping threshold when the trigger and its gap disappear. */
+.frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) [data-shell-frame-tools] {
+  --trigger-space: 0px;
+  --search-space: 0px;
+  min-width: calc(var(--batch-actions-width) + var(--search-space) - var(--trigger-space));
+  &:has([data-page-search-chip]) { --search-space: 52px; }
+  &:not(:has([data-library-batch-actions])) {
+    --trigger-space: 52px;
+    @media (width < 30rem) { --trigger-space: 46px; }
+    @media (width >= 64rem) { --trigger-space: 44px; }
+  }
 }
 
 /* Reserve space for selection controls and the search chip beside the gallery views. */
@@ -542,9 +553,9 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 @media (width < 30rem) {
-  .frames-header:has([data-library-batch-actions]) {
+  .frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) {
     column-gap: 4px;
-    [data-shell-frame-tabs] > *, [data-shell-actions] { order: 1; }
+    [data-shell-frame-tools], [data-shell-actions] { order: 1; }
     [data-shell-actions] { gap: 2px; }
   }
 }

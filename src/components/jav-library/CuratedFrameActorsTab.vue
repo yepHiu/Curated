@@ -49,15 +49,17 @@ function forwardContextMenu(
   <div class="flex flex-col gap-8">
     <section v-for="[actor, items] in actorGroups" :key="actor">
       <div class="mb-3 flex items-center gap-2.5">
-        <CuratedFrameGroupToggle
-          v-if="batchMode"
-          :items="items"
-          :selected-ids="selectedIds"
-          :max="batchExportMax"
-          :label="selectGroupAriaLabel"
-          @toggle="emit('groupSelectionChange', actor, items, $event)"
-        />
         <h2 class="min-w-0 text-lg font-semibold leading-snug">{{ actor }}</h2>
+        <div class="size-11 shrink-0 lg:size-9">
+          <CuratedFrameGroupToggle
+            v-if="batchMode"
+            :items="items"
+            :selected-ids="selectedIds"
+            :max="batchExportMax"
+            :label="selectGroupAriaLabel"
+            @toggle="emit('groupSelectionChange', actor, items, $event)"
+          />
+        </div>
       </div>
       <CuratedFrameGrid
         :items="items"
