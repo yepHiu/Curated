@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	_ "github.com/glebarez/go-sqlite"
+	"go.uber.org/zap"
 )
 
 //go:embed migrations/*.sql
@@ -29,6 +31,7 @@ type streamPathEntry struct {
 
 // SQLiteStore is the primary persistence store backed by a SQLite database.
 type SQLiteStore struct {
+	logger               *zap.Logger
 	db                   *sql.DB
 	wishlistJobsReady    chan struct{}
 	wishlistLinksChanged chan struct{}
@@ -40,6 +43,14 @@ type SQLiteStore struct {
 
 // NewSQLiteStore opens the SQLite database at path, creates parent directories, and verifies connectivity.
 func NewSQLiteStore(path string) (*SQLiteStore, error) {
+	return NewSQLiteStoreWithLogger(path, zap.NewNop())
+}
+
+// NewSQLiteStoreWithLogger enables structured events for committed changes and migration failures.
+func NewSQLiteStoreWithLogger(path string, logger *zap.Logger) (*SQLiteStore, error) {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -61,7 +72,7 @@ func NewSQLiteStore(path string) (*SQLiteStore, error) {
 		return nil, err
 	}
 
-	return &SQLiteStore{db: db, wishlistJobsReady: make(chan struct{}, 1), wishlistLinksChanged: make(chan struct{}, 1)}, nil
+	return &SQLiteStore{db: db, logger: logger, wishlistJobsReady: make(chan struct{}, 1), wishlistLinksChanged: make(chan struct{}, 1)}, nil
 }
 
 // sqliteDataSource 把每次新建连接都要生效的 PRAGMA 放进 DSN。
@@ -172,7 +183,25 @@ func (s *SQLiteStore) MigrateForStartup(ctx context.Context) error {
 	return s.migrate(ctx, false)
 }
 
-func (s *SQLiteStore) migrate(ctx context.Context, verifyFKOnNoop bool) error {
+func (s *SQLiteStore) migrate(ctx context.Context, verifyFKOnNoop bool) (runErr error) {
+	started := time.Now()
+	stage, migration := "read_history", ""
+	appliedNew := 0
+	defer func() {
+		if runErr == nil {
+			return
+		}
+		fields := []zap.Field{zap.String("stage", stage), zap.Int("applied", appliedNew), zap.Int64("duration_ms", time.Since(started).Milliseconds())}
+		if migration != "" {
+			fields = append(fields, zap.String("migration", migration))
+		}
+		var sqliteErr interface{ Code() int }
+		if errors.As(runErr, &sqliteErr) {
+			fields = append(fields, zap.Int("sqliteCode", sqliteErr.Code()))
+		}
+		s.logger.Error("db.migration.failed", fields...)
+	}()
+
 	if _, err := s.db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			name TEXT PRIMARY KEY,
@@ -213,22 +242,32 @@ func (s *SQLiteStore) migrate(ctx context.Context, verifyFKOnNoop bool) error {
 		return entries[i].Name() < entries[j].Name()
 	})
 
-	appliedNew := 0
+	// Summarize fresh installs at Info.
+	level := zap.InfoLevel
+	if existingMigrations == 0 {
+		level = zap.DebugLevel
+	}
 	for _, entry := range entries {
 		if _, ok := appliedSet[entry.Name()]; ok {
 			continue
 		}
 
+		migration = entry.Name()
+		stage = "read_script"
+		stepStarted := time.Now()
+		s.logger.Log(level, "db.migration.started", zap.String("migration", migration))
 		statement, err := migrationFiles.ReadFile(filepath.ToSlash(filepath.Join("migrations", entry.Name())))
 		if err != nil {
 			return err
 		}
 
+		stage = "begin"
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
 
+		stage = "execute"
 		if _, err := tx.ExecContext(ctx, string(statement)); err != nil {
 			_ = tx.Rollback()
 			return err
@@ -247,26 +286,42 @@ func (s *SQLiteStore) migrate(ctx context.Context, verifyFKOnNoop bool) error {
 				}
 			}
 		}
+		stage = "record"
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (name) VALUES (?)`, entry.Name()); err != nil {
 			_ = tx.Rollback()
 			return err
 		}
+		stage = "commit"
 		if err := tx.Commit(); err != nil {
 			return err
 		}
 		appliedNew++
+		s.logger.Log(level, "db.migration.committed", zap.String("migration", migration), zap.Int64("duration_ms", time.Since(stepStarted).Milliseconds()))
 	}
+	migration = ""
+	stage = "actor_names"
 	if err := s.backfillActorNormalizedNames(ctx); err != nil {
 		return fmt.Errorf("backfill normalized actor names: %w", err)
 	}
+	stage = "actor_feedback"
 	if err := s.backfillActorFeedbackNormalizedTargets(ctx); err != nil {
 		return fmt.Errorf("backfill normalized actor feedback targets: %w", err)
 	}
 
-	if appliedNew == 0 && !verifyFKOnNoop {
-		return nil
+	checkFK := appliedNew > 0 || verifyFKOnNoop
+	if checkFK {
+		stage = "foreign_key_check"
+		if err := s.verifyForeignKeyIntegrity(ctx); err != nil {
+			return err
+		}
 	}
-	return s.verifyForeignKeyIntegrity(ctx)
+	level = zap.InfoLevel
+	if appliedNew == 0 {
+		level = zap.DebugLevel
+	}
+	s.logger.Log(level, "db.migration.completed", zap.Int("previouslyApplied", existingMigrations), zap.Int("applied", appliedNew),
+		zap.Bool("foreignKeysChecked", checkFK), zap.Int64("duration_ms", time.Since(started).Milliseconds()))
+	return nil
 }
 
 func (s *SQLiteStore) verifyForeignKeyIntegrity(ctx context.Context) error {

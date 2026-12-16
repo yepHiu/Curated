@@ -212,7 +212,7 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 	}
 	logger.Info("Curated backend starting", startupFields...)
 
-	store, err := storage.NewSQLiteStore(cfg.DatabasePath)
+	store, err := storage.NewSQLiteStoreWithLogger(cfg.DatabasePath, logger)
 	if err != nil {
 		_ = dataLock.Release()
 		_ = logger.Sync()

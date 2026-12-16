@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"curated-backend/internal/contracts"
+	"go.uber.org/zap"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 )
@@ -138,7 +139,11 @@ func (s *SQLiteStore) backfillActorNormalizedNames(ctx context.Context) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.logger.Info("db.backfill.actor_names", zap.Int("updated", len(updates)))
+	return nil
 }
 
 func (s *SQLiteStore) backfillActorFeedbackNormalizedTargets(ctx context.Context) error {
@@ -212,5 +217,9 @@ func (s *SQLiteStore) backfillActorFeedbackNormalizedTargets(ctx context.Context
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.logger.Info("db.backfill.actor_feedback", zap.Int("updated", len(updateNormalized)), zap.Int("duplicatesRemoved", len(duplicateIDs)))
+	return nil
 }
