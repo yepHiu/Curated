@@ -1,6 +1,6 @@
 # 百炼日语转写与翻译演示
 
-2026-10-15 的本地实验脚本。用百炼把日语音频转成带时间码的原文，再译成简体中文。
+2026-10-15 的本地实验脚本。用百炼把日语音频转成带时间码的原文，再译成简体中文。实验结论在 [调研记录](../../plan/2026-10-15-realtime-translation-asr.md) 的「今晚实验记录」。
 
 在仓库根目录运行。需要 Node.js 和 FFmpeg。密钥文件保持为 `.workspace/qwen-asr.env`，至少包含 `DASHSCOPE_API_KEY`。脚本只读取它，不会把密钥写进本目录。
 
@@ -17,7 +17,7 @@
 示例：
 
 ```bash
-node docs/demos/qwen-asr/filetrans.mjs --file .workspace/qwen-asr-demo/work/ebwh-273-42-45.wav --offset-sec 2520 --language ja
+node docs/demos/qwen-asr/filetrans.mjs --file .workspace/qwen-asr-demo/work/demo-311-42-45.wav --offset-sec 2520 --language ja
 node docs/demos/qwen-asr/translate.mjs --file .workspace/qwen-asr-demo/work/filetrans-42-45.txt
 ```
 

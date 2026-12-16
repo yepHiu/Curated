@@ -83,7 +83,7 @@ This supersedes earlier Full release plans below. New production releases use on
 ## 根目录政策（阶段 1）
 
 - **主要 tracked 根目录**：`src/`、`backend/`、`docs/`、`scripts/`、`public/`、`icon/`、`.cursor/`
-- **GitHub 跟踪边界（2026-12-16）**：共享源码、测试、依赖锁、字体、许可证、手册、代码规范和发版记录。设计、原型、需求、评审、项目看板、代码地图快照和播放实测数据仅保留本地。`backend/frontend-dist/`、`.claude/settings.local.json`、`.agents/` 只留本机。CI 用 `git ls-files -ci --exclude-standard` 拦截被忽略却仍被跟踪的文件；取消跟踪用 `git rm --cached` 保留本地副本，不清除历史提交。详见 `docs/guide.md` 的 Repository tracking policy。
+- **GitHub 跟踪边界（2026-12-17）**：共享源码、测试、依赖锁、字体、许可证、手册、规范、发版记录和脱敏后的 PRD、方案、原型、设计、项目看板与代码地图。评审目录、原始播放实测、个人配置与本地产物仍忽略。提交前核对 `git ls-files -ci --exclude-standard` 无输出，详见 `docs/guide.md`。
 - **固定保留在根目录的本地目录**：
   - `videos_test/`：测试素材目录，保留原位，不纳入目录重排
   - `config/`：资料库级运行配置目录，暂时继续保留在 repo root，不并入 `backend/internal/config`

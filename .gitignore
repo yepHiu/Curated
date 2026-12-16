@@ -188,18 +188,12 @@ openspec/
 # Repo-local caches (e.g. Go build cache when GOCACHE points here)
 .cache/
 
-# Private working documents, design prototypes, requirements and reviews.
-/docs/plan/
-/docs/prd/
-/docs/product/
+# Share sanitized plans, requirements, prototypes and named project snapshots.
+# One-off reviews, incident logs and downloaded working copies remain local.
 /docs/review/
-/docs/features/*-connected-clients.md
-/docs/ops/2026-03-26-*.md
-/docs/ops/2026-03-31-settings-page-uiux-improvements.md
+/docs/ops/2026-03-26-backend*.md
 /docs/ops/2026-04-09-Jellyin的播放链路实现.md
 /docs/ops/*-playback-qa.json
-
-# Local snapshots can include worktrees, file paths and uncommitted changes.
-/project-overview-dashboard.html
-/docs/reference/code-atlas.html
+/docs/plan/2026-10-07-production-playback-incident.md
+/docs/plan/2026-10-07-release-upload-recovery.md
 /curated-code-atlas*.html
