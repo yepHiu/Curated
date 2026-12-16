@@ -23,44 +23,51 @@ it("hides the card in browsers and on Desktop shells without the proxy bridge", 
   expect(render().find("[data-desktop-proxy]").exists()).toBe(false)
 })
 
-it("opens the local editor and distinguishes active and pending settings on return", async () => {
-  const getDesktopProxyStatus = vi.fn().mockResolvedValue({ active: "system", saved: "system", restartRequired: false })
-  const openDesktopProxySettings = vi.fn()
+it("edits the shared proxy inline and updates when the launcher saves", async () => {
+  const manual = { active: "system", proxyMode: "manual", proxyUrl: "http://localhost:7890", restartRequired: true }
+  const getDesktopProxyStatus = vi.fn().mockResolvedValue(manual)
+  const saveDesktopProxy = vi.fn().mockResolvedValue({ ...manual, proxyUrl: "socks5://localhost:1080" })
   const unsubscribe = vi.fn()
   const onDesktopProxyChanged = vi.fn<(callback: () => void) => () => void>().mockReturnValue(unsubscribe)
-  window.javLibrary = { getDesktopProxyStatus, openDesktopProxySettings, onDesktopProxyChanged }
+  const openServerConnections = vi.fn()
+  window.javLibrary = { getDesktopProxyStatus, saveDesktopProxy, onDesktopProxyChanged, openServerConnections }
   const wrapper = render()
   await flushPromises()
   expect(wrapper.text()).toContain("桌面端代理设置")
   expect(wrapper.find('[data-scope="desktop"]').exists()).toBe(true)
-  expect(wrapper.text()).toContain("系统代理")
-  expect(wrapper.text()).not.toContain("重新打开")
-  await wrapper.get("button").trigger("click")
-  expect(openDesktopProxySettings).toHaveBeenCalledWith()
-  getDesktopProxyStatus.mockResolvedValue({ active: "system", saved: "direct", restartRequired: true })
-  const notify = onDesktopProxyChanged.mock.calls[0]![0]
-  notify()
+  const input = wrapper.get<HTMLInputElement>("#desktop-proxy-url")
+  expect(input.element.value).toBe(manual.proxyUrl)
+  await input.setValue("socks5://localhost")
+  await wrapper.get("form").trigger("submit")
   await flushPromises()
-  expect(wrapper.text()).toContain("系统代理")
-  expect(wrapper.get('[role="status"]').text()).toContain("不使用代理")
-  getDesktopProxyStatus.mockResolvedValue({ active: "manual", saved: "manual", restartRequired: true })
-  notify()
+  expect(saveDesktopProxy).toHaveBeenCalledWith({ proxyMode: "manual", proxyUrl: "socks5://localhost" })
+  expect(input.element.value).toBe("socks5://localhost:1080")
+  expect(openServerConnections).not.toHaveBeenCalled()
+  expect(wrapper.get('[role="status"]').text()).toContain("系统代理")
+  getDesktopProxyStatus.mockResolvedValue({ active: "direct", proxyMode: "direct", proxyUrl: "", restartRequired: false })
+  onDesktopProxyChanged.mock.calls[0]![0]()
   await flushPromises()
-  expect(wrapper.get('[role="status"]').text()).toContain("重新打开 Desktop")
+  expect(wrapper.find("#desktop-proxy-url").exists()).toBe(false)
+  expect(wrapper.find('[role="status"]').exists()).toBe(false)
   wrapper.unmount()
   expect(unsubscribe).toHaveBeenCalledOnce()
 })
 
-it("reports failures without displaying internal error details", async () => {
+it("allows retrying reads and preserves a failed draft without disclosing IPC errors", async () => {
   window.javLibrary = {
-    getDesktopProxyStatus: vi.fn().mockRejectedValue(new Error("private path")),
-    openDesktopProxySettings: vi.fn().mockRejectedValue(new Error("private path")),
+    getDesktopProxyStatus: vi.fn().mockRejectedValueOnce(new Error("private path")).mockResolvedValue({ active: "manual", proxyMode: "manual", proxyUrl: "http://localhost:7890", restartRequired: false }),
+    saveDesktopProxy: vi.fn().mockRejectedValue(new Error("private path")),
   }
   const wrapper = render()
   await flushPromises()
   expect(wrapper.text()).toContain("无法读取")
   await wrapper.get("button").trigger("click")
   await flushPromises()
-  expect(wrapper.text()).toContain("无法打开")
+  const input = wrapper.get<HTMLInputElement>("#desktop-proxy-url")
+  await input.setValue("invalid")
+  await wrapper.get("form").trigger("submit")
+  await flushPromises()
+  expect(wrapper.text()).toContain("未能保存")
+  expect(input.element.value).toBe("invalid")
   expect(wrapper.text()).not.toContain("private path")
 })

@@ -516,13 +516,36 @@ function registerDesktopIpc(): void {
     assertSender(event)
     return desktopProxyStatus(runningPreferences, preferencesStore.read())
   })
-  ipcMain.handle("curated:open-desktop-proxy", event => {
+  const saveProxy = (before: DesktopPreferences, next: DesktopPreferences, other?: BrowserWindow) => {
+    if (before.proxyMode === next.proxyMode && before.proxyUrl === next.proxyUrl) return
+    preferencesStore.write(next)
+    if (other && !other.isDestroyed()) other.webContents.send("curated:desktop-proxy-changed")
+  }
+  // Server 页面只能修改本机代理。远程页面更改代理前由本机确认目标。
+  ipcMain.handle("curated:save-desktop-proxy", async (event, value: unknown) => {
     assertSender(event)
-    if (event.sender.id !== mainWindow?.webContents.id) throw new Error("Invalid Desktop window")
-    const contents = showConnections().webContents
-    const open = () => contents.send("curated:show-device-settings")
-    if (contents.isLoadingMainFrame() || contents.getURL() !== connectionPageUrl) contents.once("did-finish-load", open)
-    else open()
+    const owner = mainWindow
+    if (!owner || event.sender !== owner.webContents || !currentServerUrl) throw new Error("Invalid Desktop window")
+    const preferences = validatePreferences(value)
+    const before = preferencesStore.read()
+    if (before.proxyMode === preferences.proxyMode && before.proxyUrl === preferences.proxyUrl) {
+      return desktopProxyStatus(runningPreferences, before)
+    }
+    const host = new URL(currentServerUrl).hostname
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) {
+      const mode = preferences.proxyMode === "manual" ? preferences.proxyUrl : preferences.proxyMode === "direct" ? "不使用代理" : "跟随系统"
+      const answer = await dialog.showMessageBox(owner, {
+        type: "question", message: "更改此电脑的 Desktop 代理？", detail: mode,
+        buttons: ["取消", "保存"], cancelId: 0, defaultId: 0,
+      })
+      if (answer.response !== 1) return null
+      assertSender(event)
+      if (owner !== mainWindow) throw new Error("Desktop window changed")
+      const latest = preferencesStore.read()
+      if (latest.proxyMode !== before.proxyMode || latest.proxyUrl !== before.proxyUrl) return desktopProxyStatus(runningPreferences, latest)
+    }
+    saveProxy(before, preferences, connectionWindow)
+    return desktopProxyStatus(runningPreferences, preferences)
   })
   const loginOptions = () => ({ path: process.execPath, args: !app.isPackaged && process.platform === "win32" ? [app.getAppPath()] : [] })
   const readSettings = () => {
@@ -544,8 +567,7 @@ function registerDesktopIpc(): void {
         app.setLoginItemSettings({ ...loginOptions(), openAtLogin: launchAtLogin })
         if (app.getLoginItemSettings(loginOptions()).openAtLogin !== launchAtLogin) throw new Error("系统未应用登录启动设置。")
       }
-      preferencesStore.write(preferences)
-      mainWindow?.webContents.send("curated:desktop-proxy-changed")
+      saveProxy(before, preferences, mainWindow)
       return readSettings()
     } catch (error) {
       if (before.loginSupported) app.setLoginItemSettings({ ...loginOptions(), openAtLogin: before.launchAtLogin })
@@ -679,12 +701,12 @@ function handleWindowsSessionShutdown(window: BrowserWindow): void {
 }
 
 /** 打开服务器管理窗口，已有窗口最小化时先恢复，再显示并聚焦。 */
-function showConnections(): BrowserWindow {
+function showConnections(): void {
   if (connectionWindow && !connectionWindow.isDestroyed()) {
     if (connectionError) connectionWindow.webContents.send("curated:connection-error", connectionError)
     if (connectionWindow.isMinimized()) connectionWindow.restore()
     connectionWindow.show(); connectionWindow.focus()
-    return connectionWindow
+    return
   }
   connectionWindow = new BrowserWindow({
     width: 520, height: 740, minWidth: 520, minHeight: 540,
@@ -705,7 +727,6 @@ function showConnections(): BrowserWindow {
     if (!mainWindow && !connecting && !appTray) app.quit()
   })
   void connectionWindow.loadFile(path.join(__dirname, "launcher", "index.html"))
-  return connectionWindow
 }
 
 function installApplicationMenu(): void {

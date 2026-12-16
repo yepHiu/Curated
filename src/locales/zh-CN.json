@@ -1326,12 +1326,9 @@
     "desktopProxy": {
       "title": "桌面端代理设置",
       "hint": "用于这台电脑上的服务器连接和 Desktop 更新检查。更改后需完全退出并重新打开 Desktop。",
-      "active": "当前代理模式",
-      "edit": "编辑代理",
-      "restart": "已保存。完全退出并重新打开 Desktop 后生效。",
-      "pending": "已保存「{mode}」。完全退出并重新打开 Desktop 后生效。",
+      "restart": "当前使用「{active}」。完全退出并重新打开 Desktop 后，已保存的代理设置才会生效。",
       "loadError": "无法读取桌面端代理设置。",
-      "openError": "无法打开此设备设置，请重试。"
+      "saveError": "未能保存，请检查代理地址后重试。"
     },
     "proxyTitle": "服务端代理设置",
     "proxyMode": "代理模式",

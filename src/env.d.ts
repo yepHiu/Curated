@@ -11,7 +11,7 @@ interface Window {
     getServerConnections?: () => Promise<import("../electron/desktop-contract").DesktopServerConnections>
     getDesktopProxyStatus?: () => Promise<import("../electron/desktop-contract").DesktopProxyStatus>
     onDesktopProxyChanged?: (callback: () => void) => () => void
-    openDesktopProxySettings?: () => Promise<void>
+    saveDesktopProxy?: (input: import("../electron/desktop-contract").DesktopProxyPreferences) => Promise<import("../electron/desktop-contract").DesktopProxyStatus | null>
     readonly windowChrome?: "macos" | "native"
     getDesktopInfo?: () => Promise<import("../electron/desktop-contract").DesktopInfo>
     checkDesktopUpdate?: () => Promise<import("../electron/desktop-contract").DesktopUpdateResult>

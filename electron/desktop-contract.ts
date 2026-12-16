@@ -1,8 +1,11 @@
-/** Only mode names cross into the Server-hosted UI. */
+/** Desktop proxy preferences exclude login and Server settings. */
 export type DesktopProxyMode = "system" | "direct" | "manual"
-export interface DesktopProxyStatus {
+export interface DesktopProxyPreferences {
+  proxyMode: DesktopProxyMode
+  proxyUrl: string
+}
+export interface DesktopProxyStatus extends DesktopProxyPreferences {
   active: DesktopProxyMode
-  saved: DesktopProxyMode
   restartRequired: boolean
 }
 

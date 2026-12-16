@@ -19,7 +19,6 @@ import type { DesktopSettingsAPI } from "./settings-contract"
 interface Connection { url: string; name: string; serverId: string }
 interface Discovered { serverId: string; name: string; version: string; urls: string[]; expiresAt: number }
 interface ConnectionAPI extends DesktopSettingsAPI, DesktopDebugAPI {
-  onShowSettings?(callback: () => void): () => void
   onError?(callback: (message: string) => void): () => void
   platform?: string
   updateTitleBar?(colors: { background: string; foreground: string }): Promise<void>
@@ -45,11 +44,6 @@ const updateMessage = ref("")
 const updating = ref(false)
 const settingsOpen = ref(false)
 const debugOpen = ref(false)
-const removeSettingsListener = api?.onShowSettings?.(() => {
-  debugOpen.value = false
-  settingsOpen.value = true
-})
-onUnmounted(() => removeSettingsListener?.())
 const found = ref<Discovered[]>([])
 const scanning = ref(false)
 const discoveryError = ref("")

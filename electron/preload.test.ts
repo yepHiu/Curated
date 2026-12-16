@@ -46,8 +46,8 @@ describe("Electron preload bridge", () => {
 
     expect(Object.keys(exposed)).toEqual(["javLibrary"])
 
-    const api = exposed.javLibrary as { onDesktopProxyChanged: (callback: () => void) => () => void; getDesktopProxyStatus: () => Promise<unknown>; openDesktopProxySettings: () => Promise<void>; playback: DesktopPlaybackBridge; addServer: (input: { name: string; url: string }) => Promise<unknown>; windowChrome: string; getServerConnections: () => Promise<unknown>; openServerConnections: (serverId?: string) => Promise<unknown>; pickDirectory: () => Promise<unknown>; getDesktopInfo: () => Promise<unknown>; checkDesktopUpdate: () => Promise<unknown> }
-    expect(Object.keys(api).sort()).toEqual(["addServer", "checkDesktopUpdate", "getDesktopInfo", "getDesktopProxyStatus", "getServerConnections", "onDesktopProxyChanged", "openDesktopProxySettings", "openServerConnections", "pickDirectory", "playback", "windowChrome"])
+    const api = exposed.javLibrary as { onDesktopProxyChanged: (callback: () => void) => () => void; getDesktopProxyStatus: () => Promise<unknown>; saveDesktopProxy: (input: unknown) => Promise<unknown>; playback: DesktopPlaybackBridge; addServer: (input: { name: string; url: string }) => Promise<unknown>; windowChrome: string; getServerConnections: () => Promise<unknown>; openServerConnections: (serverId?: string) => Promise<unknown>; pickDirectory: () => Promise<unknown>; getDesktopInfo: () => Promise<unknown>; checkDesktopUpdate: () => Promise<unknown> }
+    expect(Object.keys(api).sort()).toEqual(["addServer", "checkDesktopUpdate", "getDesktopInfo", "getDesktopProxyStatus", "getServerConnections", "onDesktopProxyChanged", "openServerConnections", "pickDirectory", "playback", "saveDesktopProxy", "windowChrome"])
     expect(api.windowChrome).toBe(platform === "darwin" ? "macos" : "native")
     await expect(api.pickDirectory()).resolves.toEqual({ path: "D:/Media" })
     await api.getDesktopInfo()
@@ -58,9 +58,10 @@ describe("Electron preload bridge", () => {
     expect(invokedArgs.at(-1)).toEqual(["saved-server-id"])
     expect(invokedChannels).toEqual([pickDirectoryChannel, "curated:desktop-info", "curated:desktop-check-update", "curated:add-server", "curated:server-connections", "curated:open-servers"])
     await api.getDesktopProxyStatus()
-    await api.openDesktopProxySettings()
-    expect(invokedChannels.slice(-2)).toEqual(["curated:desktop-proxy-status", "curated:open-desktop-proxy"])
-    expect(invokedArgs.slice(-2)).toEqual([[], []])
+    const draft = { proxyMode: "direct", proxyUrl: "" }
+    await api.saveDesktopProxy(draft)
+    expect(invokedChannels.slice(-2)).toEqual(["curated:desktop-proxy-status", "curated:save-desktop-proxy"])
+    expect(invokedArgs.slice(-2)).toEqual([[], [draft]])
     const notifications: unknown[][] = []
     const stop = api.onDesktopProxyChanged((...args) => notifications.push(args))
     listeners.get("curated:desktop-proxy-changed")?.({ sensitiveIpcEvent: true })

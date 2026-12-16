@@ -1,15 +1,15 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import type { DesktopProxyMode, DesktopProxyStatus } from "./desktop-contract.js"
+import type { DesktopProxyPreferences, DesktopProxyStatus } from "./desktop-contract.js"
 
-export interface DesktopPreferences { proxyMode: DesktopProxyMode; proxyUrl: string }
+export type DesktopPreferences = DesktopProxyPreferences
 export interface DesktopSettings extends DesktopPreferences { launchAtLogin: boolean; loginSupported: boolean; restartRequired: boolean }
 export const defaultPreferences: DesktopPreferences = { proxyMode: "system", proxyUrl: "" }
 
-/** 手动地址变更也需要重启，地址本身仅留在本地设置窗口。 */
+/** 只返回两端表单共用的代理字段和生效状态。 */
 export function desktopProxyStatus(running: DesktopPreferences, saved: DesktopPreferences): DesktopProxyStatus {
   return {
-    active: running.proxyMode, saved: saved.proxyMode,
+    active: running.proxyMode, proxyMode: saved.proxyMode, proxyUrl: saved.proxyUrl,
     restartRequired: running.proxyMode !== saved.proxyMode || running.proxyUrl !== saved.proxyUrl,
   }
 }
@@ -18,8 +18,8 @@ export function desktopProxyStatus(running: DesktopPreferences, saved: DesktopPr
 export function validatePreferences(value: unknown): DesktopPreferences {
   if (!value || typeof value !== "object") throw new Error("无效的 Desktop 设置。")
   const input = value as Record<string, unknown>
-  if (!["system", "direct", "manual"].includes(String(input.proxyMode)) || typeof input.proxyUrl !== "string" || input.proxyUrl.length > 2048) throw new Error("无效的代理设置。")
-  const mode = input.proxyMode as DesktopPreferences["proxyMode"]
+  if ((input.proxyMode !== "system" && input.proxyMode !== "direct" && input.proxyMode !== "manual") || typeof input.proxyUrl !== "string" || input.proxyUrl.length > 2048) throw new Error("无效的代理设置。")
+  const mode = input.proxyMode
   const raw = input.proxyUrl.trim()
   if (!raw) {
     if (mode === "manual") throw new Error("请输入代理地址。")

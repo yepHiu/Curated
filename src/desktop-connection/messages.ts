@@ -3,8 +3,6 @@ export const connectionMessages = {
   "zh-CN": {
     reload: "重新加载",
     openSettings: "打开设置", deviceSettings: "此设备设置", deviceSettingsScope: "仅影响这台电脑上的 Desktop。",
-    proxyMode: "代理", proxySystem: "跟随系统", proxyDirect: "不使用代理", proxyManual: "手动代理", proxyAddress: "代理地址",
-    proxyHint: "支持 HTTP、HTTPS、SOCKS5，无账号密码。本机与局域网地址直连。",
     launchAtLogin: "开机自启动", loginHint: "登录系统后启动 Desktop", loginUnsupported: "此平台暂不支持登录启动",
     settingsLoading: "正在读取设置…", settingsSaving: "正在保存…", settingsSaved: "设置已保存。", proxyRestart: "设置已保存，代理将在重启 Desktop 后生效。",
     close: "关闭", save: "保存",
@@ -24,8 +22,6 @@ export const connectionMessages = {
   en: {
     reload: "Reload",
     openSettings: "Open settings", deviceSettings: "This device", deviceSettingsScope: "Applies only to Desktop on this computer.",
-    proxyMode: "Proxy", proxySystem: "Use system proxy", proxyDirect: "No proxy", proxyManual: "Manual proxy", proxyAddress: "Proxy address",
-    proxyHint: "HTTP, HTTPS or SOCKS5 without credentials. Local and private network addresses connect directly.",
     launchAtLogin: "Start automatically", loginHint: "Launch Desktop when you sign in", loginUnsupported: "Login startup is not supported on this platform",
     settingsLoading: "Loading settings…", settingsSaving: "Saving…", settingsSaved: "Settings saved.", proxyRestart: "Settings saved. Restart Desktop to apply the proxy.",
     close: "Close", save: "Save",
@@ -45,8 +41,6 @@ export const connectionMessages = {
   ja: {
     reload: "再読み込み",
     openSettings: "設定を開く", deviceSettings: "このデバイスの設定", deviceSettingsScope: "このパソコンの Desktop のみに適用します。",
-    proxyMode: "プロキシ", proxySystem: "システム設定を使用", proxyDirect: "使用しない", proxyManual: "手動設定", proxyAddress: "プロキシアドレス",
-    proxyHint: "認証なしの HTTP・HTTPS・SOCKS5 に対応。ローカル・プライベートネットワークへは直接接続します。",
     launchAtLogin: "自動起動", loginHint: "ログイン時に Desktop を起動", loginUnsupported: "この環境はログイン起動に未対応です",
     settingsLoading: "設定を読み込み中…", settingsSaving: "保存中…", settingsSaved: "設定を保存しました。", proxyRestart: "保存しました。プロキシは Desktop の再起動後に適用されます。",
     close: "閉じる", save: "保存",

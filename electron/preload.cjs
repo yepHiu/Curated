@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld("javLibrary", {
     ipcRenderer.on("curated:desktop-proxy-changed", listener)
     return () => ipcRenderer.removeListener("curated:desktop-proxy-changed", listener)
   },
-  openDesktopProxySettings: () => ipcRenderer.invoke("curated:open-desktop-proxy"),
+  saveDesktopProxy: input => ipcRenderer.invoke("curated:save-desktop-proxy", input),
   windowChrome: process.platform === "darwin" ? "macos" : "native",
   getDesktopInfo: () => ipcRenderer.invoke("curated:desktop-info"),
   checkDesktopUpdate: () => ipcRenderer.invoke("curated:desktop-check-update"),

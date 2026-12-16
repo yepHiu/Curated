@@ -38,11 +38,11 @@ it("persists local preferences and surfaces damaged configuration", () => {
   expect(() => store.read()).toThrow()
 })
 
-it("reports pending mode or address changes without exposing local proxy URLs", () => {
+it("reports pending mode or address changes and supplies the saved proxy fields to both editors", () => {
   const active = { proxyMode: "manual", proxyUrl: "http://localhost:7890" } as const
-  expect(desktopProxyStatus(active, active)).toEqual({ active: "manual", saved: "manual", restartRequired: false })
+  expect(desktopProxyStatus(active, active)).toEqual({ active: "manual", ...active, restartRequired: false })
   expect(desktopProxyStatus(active, { ...active, proxyUrl: "http://localhost:7891" }))
-    .toEqual({ active: "manual", saved: "manual", restartRequired: true })
+    .toEqual({ active: "manual", proxyMode: "manual", proxyUrl: "http://localhost:7891", restartRequired: true })
   expect(desktopProxyStatus(active, { proxyMode: "direct", proxyUrl: "" }))
-    .toEqual({ active: "manual", saved: "direct", restartRequired: true })
+    .toEqual({ active: "manual", proxyMode: "direct", proxyUrl: "", restartRequired: true })
 })

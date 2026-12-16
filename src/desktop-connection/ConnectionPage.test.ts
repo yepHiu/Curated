@@ -107,18 +107,3 @@ it("shows local debug tools only for a development Desktop", async () => {
   await development.wrapper.get("[data-connection-debug-trigger]").trigger("click")
   expect(development.wrapper.getComponent({ name: "DesktopDebugDialog" }).props("open")).toBe(true)
 })
-
-it("opens the local settings dialog on request from Network and removes the listener on unmount", async () => {
-  const remove = vi.fn()
-  const onShowSettings = vi.fn<(show: () => void) => () => void>().mockReturnValue(remove)
-  const readSettings = vi.fn().mockResolvedValue({ proxyMode: "direct", proxyUrl: "", loginSupported: false, launchAtLogin: false, restartRequired: false })
-  const { wrapper } = render({ onShowSettings, readSettings })
-  await flushPromises()
-  expect(readSettings).not.toHaveBeenCalled()
-  onShowSettings.mock.calls[0]![0]()
-  await flushPromises()
-  expect(readSettings).toHaveBeenCalledOnce()
-  expect(document.querySelector("#desktop-proxy-mode")).toBeTruthy()
-  wrapper.unmount()
-  expect(remove).toHaveBeenCalledOnce()
-})
