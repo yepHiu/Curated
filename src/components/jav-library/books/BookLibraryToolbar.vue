@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { ArrowUpDown, Check, Filter, X } from "lucide-vue-next"
+import { ArrowUpDown, Check, Filter } from "lucide-vue-next"
 import type { ComicReadStatus } from "@/domain/comic/types"
 import type { BookLibrarySortValue } from "@/lib/book-library-query"
+import type { TagCountEntry } from "@/lib/library-stats"
+import LibraryBatchActions from "@/components/jav-library/LibraryBatchActions.vue"
+import LibraryBatchToggle from "@/components/jav-library/LibraryBatchToggle.vue"
+import LibraryFilterChips, { type FilterChip } from "@/components/jav-library/LibraryFilterChips.vue"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Separator } from "@/components/ui/separator"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -19,21 +24,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-type BookLibraryKind = "photos" | "comics"
-
-type FilterChip = {
-  key: string
-  label: string
-  clear: () => void
-}
-
 const props = withDefaults(
   defineProps<{
-    kind: BookLibraryKind
+    kind: "photos" | "comics"
     count: number
     sort: BookLibrarySortValue
     searchQuery?: string
     tag?: string
+    tagOptions?: readonly TagCountEntry[]
     favorite?: boolean
     readStatus?: ComicReadStatus | "all"
     batchMode?: boolean
@@ -41,173 +39,151 @@ const props = withDefaults(
   {
     searchQuery: "",
     tag: "",
-    favorite: false,
     readStatus: "all",
-    batchMode: false,
   },
 )
 
 const emit = defineEmits<{
   sort: [value: BookLibrarySortValue]
   clearSearch: []
-  clearTag: []
+  updateTag: [value: string]
   updateFavorite: [value: boolean]
   updateReadStatus: [value: ComicReadStatus | "all"]
+  enterBatchMode: []
+  selectVisible: []
+  exitBatchMode: []
 }>()
 
 const { t } = useI18n()
+const sortOptions = { addedAt: "sortByAdded", fileName: "sortByFileName" } as const
+const readStatusOptions = {
+  all: "comics.filterAll",
+  unread: "comics.filterUnread",
+  reading: "comics.filterReading",
+  read: "comics.filterRead",
+} as const
 
-const sortOptions: { value: BookLibrarySortValue; labelKey: string }[] = [
-  { value: "addedAt", labelKey: "sortByAdded" },
-  { value: "fileName", labelKey: "sortByFileName" },
-]
-
-const readStatusOptions: { value: ComicReadStatus | "all"; labelKey: string }[] = [
-  { value: "all", labelKey: "comics.filterAll" },
-  { value: "unread", labelKey: "comics.filterUnread" },
-  { value: "reading", labelKey: "comics.filterReading" },
-  { value: "read", labelKey: "comics.filterRead" },
-]
-
-const sortLabel = computed(() => t(`${props.kind}.${sortOptions.find((option) => option.value === props.sort)?.labelKey ?? "sortByAdded"}`))
-const filterCount = computed(() => {
-  let count = 0
-  if (props.kind === "comics" && props.favorite) count += 1
-  if (props.kind === "comics" && props.readStatus !== "all") count += 1
-  return count
-})
+/** 每个条件只清除自己，保留同一地址中的其他筛选项。 */
 const chips = computed<FilterChip[]>(() => {
   const next: FilterChip[] = []
   const query = props.searchQuery.trim()
   if (query) {
-    next.push({
-      key: "q",
-      label: query,
-      clear: () => emit("clearSearch"),
-    })
+    next.push({ key: "q", label: query, clear: /* 清除关键词。 */ () => emit("clearSearch") })
   }
-  const tag = props.tag.trim()
-  if (tag) {
-    next.push({
-      key: "tag",
-      label: tag,
-      clear: () => emit("clearTag"),
-    })
+  if (props.tag) {
+    next.push({ key: "tag", label: props.tag, clear: /* 清除精确标签。 */ () => emit("updateTag", "") })
   }
   if (props.kind === "comics" && props.favorite) {
     next.push({
       key: "favorite",
       label: t("comics.filterFavorite"),
-      clear: () => emit("updateFavorite", false),
+      clear: /* 取消仅看收藏。 */ () => emit("updateFavorite", false),
     })
   }
   if (props.kind === "comics" && props.readStatus !== "all") {
-    const option = readStatusOptions.find((item) => item.value === props.readStatus)
     next.push({
       key: "readStatus",
-      label: t(option?.labelKey ?? "comics.filterAll"),
-      clear: () => emit("updateReadStatus", "all"),
+      label: t(readStatusOptions[props.readStatus]),
+      clear: /* 恢复全部阅读状态。 */ () => emit("updateReadStatus", "all"),
     })
   }
   return next
 })
 
-/** 只接受书库已声明的排序值。 */
-function selectSort(value: unknown) {
-  if (value === "addedAt" || value === "fileName") {
-    emit("sort", value)
-  }
-}
+/** 角标只统计菜单里的筛选条件，关键词不计入。 */
+const filterCount = computed(() => chips.value.length - (props.searchQuery.trim() ? 1 : 0))
 
-/** 切换漫画墙是否只看收藏。 */
-function toggleFavorite(checked: boolean) {
-  emit("updateFavorite", checked)
-}
-
-/** 切换漫画墙阅读状态筛选。 */
+/** 只接受漫画墙支持的阅读状态。 */
 function selectReadStatus(value: unknown) {
   if (value === "unread" || value === "reading" || value === "read" || value === "all") {
     emit("updateReadStatus", value)
   }
 }
-
-/** 清空当前 chip 对应的约束。 */
-function clearChip(chip: FilterChip) {
-  chip.clear()
-}
 </script>
 
 <template>
-  <header class="flex min-w-0 w-full flex-wrap items-center justify-end gap-1.5">
-    <h1 class="sr-only">{{ t(`nav.${kind}`) }}</h1>
-    <p v-if="!batchMode" data-page-count class="mr-auto min-w-0 text-sm tabular-nums text-muted-foreground">
-      {{ t("bookBrowser.bookCount", { count }) }}
-    </p>
-    <div
-      v-if="!batchMode && chips.length > 0"
-      data-book-filter-chips
-      class="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto"
-    >
-      <Badge
-        v-for="chip in chips"
-        :key="chip.key"
-        as-child
-        variant="secondary"
-      >
-        <button
-          type="button"
-          class="min-h-11 max-w-[10rem] sm:min-h-8"
-          :data-book-filter-chip="chip.key"
-          :aria-label="t('library.savedViewClearChipAria', { label: chip.label })"
-          @click="clearChip(chip)"
-        >
-          <span class="min-w-0 truncate">{{ chip.label }}</span>
-          <X data-icon="inline-end" aria-hidden="true" />
-        </button>
-      </Badge>
-    </div>
-    <template v-if="!batchMode">
-      <DropdownMenu v-if="kind === 'comics'">
+  <h1 class="sr-only">{{ t(`nav.${kind}`) }}</h1>
+  <Teleport defer to="[data-shell-movie-tools]">
+    <LibraryBatchActions
+      v-if="batchMode"
+      :select-visible-disabled="!count"
+      @select-visible="emit('selectVisible')"
+      @exit="emit('exitBatchMode')"
+    />
+    <LibraryFilterChips v-else-if="chips.length" :chips="chips" />
+  </Teleport>
+  <Teleport v-if="!batchMode && (count || chips.length)" defer to="[data-shell-movie-actions]">
+    <div data-book-actions class="flex shrink-0 items-center gap-[inherit]">
+      <DropdownMenu v-if="kind === 'comics' || tagOptions?.length || tag">
         <DropdownMenuTrigger as-child>
           <Button
             type="button"
             data-book-filter-trigger
-            class="min-h-11 max-w-[13rem] shrink-0 rounded-full px-3 sm:min-h-8"
-            :variant="filterCount > 0 ? 'secondary' : 'outline'"
+            variant="ghost"
+            size="icon"
+            class="relative size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-pressed:text-primary lg:size-9"
             :aria-label="t('library.savedViewFilters')"
+            :title="t('library.savedViewFilters')"
             :aria-pressed="filterCount > 0"
           >
-            <Filter data-icon="inline-start" aria-hidden="true" />
-            <span class="min-w-0 truncate">{{ t("library.savedViewFilters") }}</span>
-            <Badge v-if="filterCount > 0" variant="secondary">{{ filterCount }}</Badge>
+            <Filter class="size-5" aria-hidden="true" />
+            <Badge v-if="filterCount" class="absolute top-0 right-0 h-4 min-w-4 px-1 py-0 text-[10px] tabular-nums">
+              {{ filterCount }}
+            </Badge>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-56 rounded-2xl border-border/70" data-book-filter-menu>
-          <DropdownMenuLabel class="font-normal text-muted-foreground">
+        <DropdownMenuContent align="end" class="w-64 max-w-[calc(100vw-1rem)] border-border/70" data-book-filter-menu>
+          <DropdownMenuLabel class="flex items-center justify-between font-normal text-muted-foreground">
             {{ t("library.savedViewFilters") }}
+            <span data-page-count class="text-xs tabular-nums">{{ t("bookBrowser.bookCount", { count }) }}</span>
           </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuCheckboxItem
-            data-book-filter-favorite
-            :checked="favorite"
-            @update:checked="toggleFavorite"
-          >
-            {{ t("comics.filterFavorite") }}
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel class="font-normal text-muted-foreground">
-            {{ t("comics.filterReadStatus") }}
-          </DropdownMenuLabel>
-          <DropdownMenuRadioGroup :model-value="readStatus" @update:model-value="selectReadStatus">
-            <DropdownMenuRadioItem
-              v-for="option in readStatusOptions"
-              :key="option.value"
-              :value="option.value"
-              :data-book-filter-read-status="option.value"
+          <template v-if="kind === 'comics'">
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              data-book-filter-favorite
+              class="min-h-11 lg:min-h-8"
+              :model-value="favorite"
+              @select.prevent
+              @update:model-value="emit('updateFavorite', $event === true)"
             >
-              {{ t(option.labelKey) }}
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
+              {{ t("comics.filterFavorite") }}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel class="font-normal text-muted-foreground">
+              {{ t("comics.filterReadStatus") }}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup :model-value="readStatus" @update:model-value="selectReadStatus">
+              <DropdownMenuRadioItem
+                v-for="(label, value) in readStatusOptions"
+                :key="value"
+                :value="value"
+                class="min-h-11 lg:min-h-8"
+                :data-book-filter-read-status="value"
+              >
+                {{ t(label) }}
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </template>
+          <template v-if="tagOptions?.length || tag">
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel class="font-normal text-muted-foreground">{{ t("library.savedViewTag") }}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup :model-value="tag" class="max-h-60 overflow-y-auto">
+              <DropdownMenuRadioItem value="" class="min-h-11 lg:min-h-8" @select="emit('updateTag', '')">
+                {{ t("comics.filterAll") }}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem
+                v-for="option in tagOptions"
+                :key="option.tag"
+                :data-book-filter-tag="option.tag"
+                :value="option.tag"
+                class="min-h-11 lg:min-h-8"
+                @select="emit('updateTag', option.tag)"
+              >
+                <span class="min-w-0 flex-1 truncate" :title="option.tag">{{ option.tag }}</span>
+                <span class="text-xs tabular-nums text-muted-foreground">{{ option.count }}</span>
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </template>
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>
@@ -215,36 +191,39 @@ function clearChip(chip: FilterChip) {
           <Button
             type="button"
             data-book-sort-trigger
-            class="min-h-11 max-w-[13rem] shrink-0 rounded-full px-3 sm:min-h-8"
-            :variant="sort !== 'addedAt' ? 'secondary' : 'outline'"
+            variant="ghost"
+            size="icon"
+            class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-pressed:text-primary lg:size-9"
             :aria-label="t('library.savedViewSort')"
+            :title="t(`${kind}.${sortOptions[sort]}`)"
             :aria-pressed="sort !== 'addedAt'"
           >
-            <ArrowUpDown data-icon="inline-start" aria-hidden="true" />
-            <span class="min-w-0 truncate">{{ sortLabel }}</span>
+            <ArrowUpDown class="size-5" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-56 rounded-2xl border-border/70" data-book-sort-menu>
-          <DropdownMenuLabel class="font-normal text-muted-foreground">
+        <DropdownMenuContent align="end" class="w-56 border-border/70" data-book-sort-menu>
+          <DropdownMenuLabel class="flex items-center justify-between font-normal text-muted-foreground">
             {{ t("library.savedViewSort") }}
+            <span data-page-count class="text-xs tabular-nums">{{ t("bookBrowser.bookCount", { count }) }}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem
-              v-for="option in sortOptions"
-              :key="option.value"
-              :data-comic-sort-option="kind === 'comics' ? option.value : undefined"
-              :data-photo-sort-option="kind === 'photos' ? option.value : undefined"
-              @select="selectSort(option.value)"
+              v-for="(label, value) in sortOptions"
+              :key="value"
+              class="min-h-11 lg:min-h-8"
+              :data-book-sort-option="value"
+              @select="emit('sort', value)"
             >
-              <Check v-if="sort === option.value" aria-hidden="true" />
+              <Check v-if="sort === value" aria-hidden="true" />
               <ArrowUpDown v-else aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate">{{ t(`${kind}.${option.labelKey}`) }}</span>
+              <span class="min-w-0 flex-1 truncate">{{ t(`${kind}.${label}`) }}</span>
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-    </template>
-    <slot />
-  </header>
+      <LibraryBatchToggle v-if="count" @click="emit('enterBatchMode')" />
+    </div>
+    <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+  </Teleport>
 </template>

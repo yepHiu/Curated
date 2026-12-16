@@ -6,6 +6,7 @@ import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOrganizationConfirmDialog.vue"
 import MediaBatchActionBar from "@/components/jav-library/MediaBatchActionBar.vue"
 import ComicLibraryPage from "@/components/jav-library/comics/ComicLibraryPage.vue"
+import { bookTagCounts } from "@/lib/book-metadata"
 import { pushAppToast } from "@/composables/use-app-toast"
 import type { ComicReadStatus } from "@/domain/comic/types"
 import {
@@ -29,6 +30,8 @@ const BATCH_SELECT_VISIBLE_MAX = 100
 
 const browse = computed(() => parseComicLibraryBrowse(route.query))
 const searchQuery = computed(() => browse.value.q)
+/** 使用全库标签，切换筛选时仍可直接选择其他标签。 */
+const tagOptions = computed(() => bookTagCounts(comicService.comics.value, "authors"))
 const activeSort = computed(() => browse.value.sort)
 const visibleComics = computed(() =>
   sortComics(
@@ -84,9 +87,9 @@ function updateSort(value: BookLibrarySortValue) {
   replaceBrowseQuery({ sort: value })
 }
 
-/** 清除精确标签筛选。 */
-function clearTag() {
-  replaceBrowseQuery({ tag: "" })
+/** 切换或清除精确标签，保留搜索和排序。 */
+function updateTag(tag: string) {
+  replaceBrowseQuery({ tag })
 }
 
 /** 切换是否只看收藏。 */
@@ -290,6 +293,7 @@ async function runBatchDeleteComics() {
         :active-sort="activeSort"
         :search-query="searchQuery"
         :tag="browse.tag"
+        :tag-options="tagOptions"
         :favorite="browse.favorite"
         :read-status="browse.readStatus"
         :has-constraints="hasConstraints"
@@ -299,7 +303,7 @@ async function runBatchDeleteComics() {
         :batch-selected-ids="batchSelectedIdsList"
         @retry="reloadLibrary"
         @update-search="updateSearch"
-        @clear-tag="clearTag"
+        @update-tag="updateTag"
         @update-favorite="updateFavorite"
         @update-read-status="updateReadStatus"
         @clear-filters="clearFilters"

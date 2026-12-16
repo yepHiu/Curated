@@ -3,6 +3,7 @@ import { computed } from "vue"
 import { useI18n } from "vue-i18n"
 import { Check, Images, Star } from "lucide-vue-next"
 import type { PhotoBook } from "@/domain/photo/types"
+import { bookDisplayTags } from "@/lib/book-metadata"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -51,10 +52,8 @@ const progressPercent = computed(() => {
 const ratingLabel = computed(() =>
   props.photo.rating == null ? t("photos.noRating") : String(props.photo.rating),
 )
-const cardTags = computed(() => [...new Set([
-  ...(props.photo.metadata?.models?.map(model => model.name) ?? []),
-  ...props.photo.tags,
-])])
+/** 与库页筛选使用同一组已确认人物名称和个人标签。 */
+const cardTags = computed(() => bookDisplayTags(props.photo, "models"))
 const visibleTags = computed(() => cardTags.value.slice(0, 3))
 const hiddenTagCount = computed(() => Math.max(0, cardTags.value.length - visibleTags.value.length))
 

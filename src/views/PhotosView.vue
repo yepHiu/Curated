@@ -5,6 +5,7 @@ import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOrganizationConfirmDialog.vue"
 import MediaBatchActionBar from "@/components/jav-library/MediaBatchActionBar.vue"
 import PhotoLibraryPage from "@/components/jav-library/photos/PhotoLibraryPage.vue"
+import { bookTagCounts } from "@/lib/book-metadata"
 import { pushAppToast } from "@/composables/use-app-toast"
 import { useRoute, useRouter } from "vue-router"
 import {
@@ -32,6 +33,8 @@ const batchSelectedCount = computed(() => batchSelectedIds.value.size)
 
 const browse = computed(() => parsePhotoLibraryBrowse(route.query))
 const searchQuery = computed(() => browse.value.q)
+/** 使用全库标签，切换筛选时仍可直接选择其他标签。 */
+const tagOptions = computed(() => bookTagCounts(photoService.photos.value, "models"))
 const activeSort = computed(() => browse.value.sort)
 const visiblePhotos = computed(() =>
   sortPhotos(
@@ -80,9 +83,9 @@ function updateSort(value: BookLibrarySortValue) {
   replaceBrowseQuery({ sort: value })
 }
 
-/** 清除精确标签筛选。 */
-function clearTag() {
-  replaceBrowseQuery({ tag: "" })
+/** 切换或清除精确标签，保留搜索和排序。 */
+function updateTag(tag: string) {
+  replaceBrowseQuery({ tag })
 }
 
 /** 清空搜索和标签，保留当前排序。 */
@@ -191,6 +194,7 @@ function runBatchDeletePhotos() {
         :active-sort="activeSort"
         :search-query="searchQuery"
         :tag="browse.tag"
+        :tag-options="tagOptions"
         :has-constraints="hasConstraints"
         :loading="!photoService.photosLoaded.value"
         :load-error="photoService.loadError.value ?? ''"
@@ -198,7 +202,7 @@ function runBatchDeletePhotos() {
         :batch-selected-ids="batchSelectedIdsList"
         @retry="reloadLibrary"
         @update-search="updateSearch"
-        @clear-tag="clearTag"
+        @update-tag="updateTag"
         @clear-filters="clearFilters"
         @update:sort="updateSort"
         @open-details="openDetails"

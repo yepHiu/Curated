@@ -1,0 +1,82 @@
+import { expect, test, type Page } from "@playwright/test"
+
+const base = "http://127.0.0.1:4173/#"
+
+/** 通过设置启用对应的 Mock 库，带上助手入口验证最窄的工具条。 */
+async function openBooks(page: Page, kind: string) {
+  await page.addInitScript(/* 在页面启动时开启助手。 */ () => {
+    localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true }))
+  })
+  await page.goto(`${base}/settings?section=${kind}`)
+  const enable = page.getByRole("switch", { name: `Enable ${kind}` })
+  await enable.click()
+  await expect(enable).toBeChecked()
+  await page.goto(`${base}/${kind}`)
+  await expect(page.locator("[data-book-actions]")).toBeVisible()
+}
+
+for (const [kind, item, tag] of [["comics", "comic", "cyberpunk"], ["photos", "photo", "portrait"]] as const) {
+  test(`${kind} keeps filters, sort and batch controls in the header`, /* 通过真实菜单切换条件并批量选择当前结果。 */ async ({ page }) => {
+    await openBooks(page, kind)
+    const header = page.locator("[data-shell-header]")
+    const filter = header.locator("[data-book-filter-trigger]")
+    const sort = header.locator("[data-book-sort-trigger]")
+    const toggle = header.locator("[data-library-batch-toggle]")
+    const actions = header.locator("[data-library-batch-actions] button")
+    const cards = page.locator(`[data-${item}-card]`)
+    await expect(page.locator("[data-page-toolbar]")).toHaveCount(0)
+    await expect(cards).toHaveCount(3)
+    await expect(header.locator("[data-agent-entry]")).toBeVisible()
+    const top = (await cards.first().boundingBox())!.y
+    expect(top - (await header.boundingBox())!.height).toBe(8)
+    await sort.click()
+    await expect(page.locator("[data-book-sort-menu] [data-page-count]")).toContainText("3")
+    await page.locator('[data-book-sort-option="fileName"]').click()
+    await expect(sort).toHaveAttribute("aria-pressed", "true")
+    await filter.click()
+    await page.locator(`[data-book-filter-tag="${tag}"]`).click()
+    await expect(cards).toHaveCount(1)
+    await expect(filter).toHaveText("1")
+    const chip = header.locator('[data-library-filter-chip="tag"]')
+    await expect(chip).toHaveText(tag)
+    for (const width of [1280, 600, 414, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(header.locator("[data-theme-toggle]")).toBeInViewport({ ratio: 1 })
+      await expect(filter).toBeInViewport({ ratio: 1 })
+      if (width < 1024) await expect(toggle).toHaveCSS("width", "44px")
+      const before = (await cards.first().boundingBox())!.y
+      await toggle.click()
+      await expect(actions).toHaveCount(2)
+      await expect(header.locator('[data-slot="separator"]')).toHaveCount(0)
+      expect((await cards.first().boundingBox())!.y).toBe(before)
+      await actions.first().click()
+      const bar = page.getByRole("toolbar")
+      await expect(bar.getByRole("status")).toContainText("1 / 1")
+      await bar.locator("[data-batch-clear]").click()
+      await expect(bar.getByRole("status")).toContainText("0 / 1")
+      await actions.last().click()
+      await expect(bar).toHaveCount(0)
+      await expect(chip).toHaveText(tag)
+    }
+    await chip.click()
+    await expect(page).toHaveURL(`${base}/${kind}?sort=fileName`)
+    await expect(cards).toHaveCount(3)
+  })
+}
+
+test("comic favorites and reading state can be changed independently", /* 验证勾选状态、筛选交集和无结果恢复。 */ async ({ page }) => {
+  await openBooks(page, "comics")
+  const filter = page.locator("[data-book-filter-trigger]")
+  await filter.click()
+  const favorite = page.locator("[data-book-filter-favorite]")
+  await favorite.click()
+  await expect(favorite).toHaveAttribute("aria-checked", "true")
+  await expect(page.locator("[data-comic-card]")).toHaveCount(1)
+  await page.locator('[data-book-filter-read-status="reading"]').click()
+  await expect(filter).toHaveText("2")
+  await expect(page.locator("[data-media-empty-state]")).toBeVisible()
+  await expect(page.locator("[data-library-batch-toggle]")).toHaveCount(0)
+  await page.locator('[data-library-filter-chip="favorite"]').click()
+  await expect(page).toHaveURL(`${base}/comics?readStatus=reading`)
+  await expect(page.locator("[data-library-batch-toggle]")).toBeVisible()
+})

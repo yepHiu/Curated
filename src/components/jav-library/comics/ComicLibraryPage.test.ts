@@ -1,5 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ComicBook } from "@/domain/comic/types"
 import ComicLibraryPage from "./ComicLibraryPage.vue"
 
@@ -37,6 +37,13 @@ function makeComic(id: string, title: string): ComicBook {
   }
 }
 
+const header = document.createElement("header")
+beforeEach(/* 使用与 AppShell 一致的顶栏挂载位置。 */ () => {
+  header.innerHTML = '<div data-shell-movie-tools></div><div data-shell-movie-actions></div>'
+  document.body.append(header)
+})
+afterEach(/* 清理当前用例投影的按钮和条件。 */ () => header.remove())
+
 describe("ComicLibraryPage", () => {
   it("omits the page title and description from the comic wall header", () => {
     const wrapper = mount(ComicLibraryPage, {
@@ -66,7 +73,7 @@ describe("ComicLibraryPage", () => {
     expect(wrapper.text()).toContain("Rain Garden")
   })
 
-  it("keeps content toolbar aligned with movie tabs and leaves search to the shell", () => {
+  it("puts icon actions and removable filters in the shared header", /* 验证工具不再占用封面上方的第二行。 */ () => {
     const wrapper = mount(ComicLibraryPage, {
       props: {
         comics: [makeComic("comic-1", "Glass City Notebook")],
@@ -75,15 +82,17 @@ describe("ComicLibraryPage", () => {
       },
     })
 
-    expect(wrapper.get("[data-comic-library-toolbar]").classes()).toContain("justify-end")
-    expect(wrapper.get("[data-comic-library-toolbar]").classes()).not.toContain("justify-between")
-    expect(wrapper.get("[data-comic-library-toolbar]").classes()).not.toContain("pb-1")
-    expect(wrapper.find("[data-book-sort-trigger]").exists()).toBe(true)
-    expect(wrapper.find("[data-book-filter-trigger]").exists()).toBe(true)
-    expect(wrapper.find("[data-comic-library-toolbar] input").exists()).toBe(false)
-    expect(wrapper.text()).not.toContain("comics.searchPlaceholder")
-    expect(wrapper.get("[data-book-sort-trigger]").text()).toBe("comics.sortByAdded")
-    expect(wrapper.get("[data-book-filter-chip=\"q\"]").text()).toContain("rain")
+    expect(wrapper.find("[data-page-toolbar]").exists()).toBe(false)
+    expect(wrapper.find("[data-book-actions]").exists()).toBe(false)
+    const sort = header.querySelector("[data-shell-movie-actions] [data-book-sort-trigger]")
+    expect(sort?.textContent).toBe("")
+    expect(sort?.getAttribute("title")).toBe("comics.sortByAdded")
+    expect(sort?.getAttribute("aria-label")).toBe("library.savedViewSort")
+    expect(header.querySelector("[data-book-filter-trigger]")).not.toBeNull()
+    header.querySelector<HTMLButtonElement>("[data-shell-movie-tools] [data-library-filter-chip=q]")!.click()
+    expect(wrapper.emitted("updateSearch")).toEqual([[""]])
+    wrapper.unmount()
+    expect(header.querySelector("button")).toBeNull()
   })
 
   it("uses the same scroll gutter as the movie grid area", () => {
@@ -115,7 +124,7 @@ describe("ComicLibraryPage", () => {
     expect(wrapper.emitted("update:sort")?.[0]).toEqual(["fileName"])
   })
 
-  it("renders movie-style batch management controls for the comic wall", async () => {
+  it("renders movie-style batch management controls for the comic wall", /* 进入和退出共用的批量选择态。 */ async () => {
     const wrapper = mount(ComicLibraryPage, {
       props: {
         comics: [makeComic("comic-1", "Glass City Notebook")],
@@ -123,10 +132,7 @@ describe("ComicLibraryPage", () => {
       },
     })
 
-    expect(wrapper.text()).toContain("comics.batchManage")
-
-    await wrapper.get("[data-comic-enter-batch]").trigger("click")
-
+    header.querySelector<HTMLButtonElement>("[data-library-batch-toggle]")!.click()
     expect(wrapper.emitted("enterBatchMode")).toHaveLength(1)
 
     await wrapper.setProps({
@@ -134,16 +140,13 @@ describe("ComicLibraryPage", () => {
       batchSelectedIds: ["comic-1"],
     })
 
-    expect(wrapper.text()).toContain("comics.batchSelectVisible")
-    expect(wrapper.text()).toContain("comics.batchExitToolbar")
     expect(wrapper.get("[data-virtual-comic-grid]").attributes("data-batch-mode")).toBe("true")
     expect(wrapper.get("[data-virtual-comic-grid]").attributes("data-selected")).toBe("comic-1")
-    expect(wrapper.find("[data-book-sort-trigger]").exists()).toBe(false)
-    expect(wrapper.find("[data-book-filter-trigger]").exists()).toBe(false)
-    expect(wrapper.find("[data-page-count]").exists()).toBe(false)
-
-    await wrapper.get("[data-comic-select-visible]").trigger("click")
-    await wrapper.get("[data-comic-exit-batch]").trigger("click")
+    expect(header.querySelector("[data-shell-movie-actions] *")).toBeNull()
+    const actions = header.querySelectorAll<HTMLButtonElement>("[data-library-batch-actions] button")
+    expect(actions).toHaveLength(2)
+    actions[0]!.click()
+    actions[1]!.click()
     await wrapper.get("[data-comic-select]").trigger("click")
 
     expect(wrapper.emitted("selectAllVisibleInBatch")).toHaveLength(1)
@@ -153,10 +156,15 @@ describe("ComicLibraryPage", () => {
 })
 
 it("distinguishes an empty collection, filtered results, loading and errors", async () => {
+  // 空库隐藏所有工具，无匹配结果时仍可解除筛选。
   const wrapper = mount(ComicLibraryPage, { props: { comics: [], activeSort: "addedAt" } })
+  expect(header.querySelector("[data-shell-movie-actions] *")).toBeNull()
   expect(wrapper.text()).toContain("mediaEmpty.title")
   expect(wrapper.text()).toContain("comics.emptyDesc")
-  await wrapper.setProps({ hasConstraints: true })
+  await wrapper.setProps({ hasConstraints: true, tag: "missing" })
+  expect(header.querySelector("[data-library-batch-toggle]")).toBeNull()
+  header.querySelector<HTMLButtonElement>("[data-library-filter-chip=tag]")!.click()
+  expect(wrapper.emitted("updateTag")).toEqual([[""]])
   expect(wrapper.text()).toContain("mediaEmpty.noResultsTitle")
   const action = wrapper.findAll("button").find(button => button.text().includes("bookBrowser.clearFilters"))!
   await action.trigger("click")

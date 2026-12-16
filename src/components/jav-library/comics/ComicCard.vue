@@ -3,6 +3,7 @@ import { computed } from "vue"
 import { useI18n } from "vue-i18n"
 import { BookOpen, Star } from "lucide-vue-next"
 import type { ComicBook } from "@/domain/comic/types"
+import { bookDisplayTags } from "@/lib/book-metadata"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -54,10 +55,8 @@ const progressPercent = computed(() => {
 const ratingLabel = computed(() =>
   props.comic.rating == null ? t("comics.noRating") : String(props.comic.rating),
 )
-const cardTags = computed(() => [...new Set([
-  ...(props.comic.metadata?.authors?.map(author => author.name) ?? []),
-  ...props.comic.tags,
-])])
+/** 与库页筛选使用同一组已确认人物名称和个人标签。 */
+const cardTags = computed(() => bookDisplayTags(props.comic, "authors"))
 const visibleTags = computed(() => cardTags.value.slice(0, 3))
 const hiddenTagCount = computed(() => Math.max(0, cardTags.value.length - visibleTags.value.length))
 

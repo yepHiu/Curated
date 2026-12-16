@@ -147,11 +147,13 @@ const isBookReaderRoute = computed(
 )
 const isTrashRoute = computed(() => isLibraryRoute.value && resolveLibraryMode(route) === "trash")
 const isHistoryRoute = computed(() => route.name === "history")
-const hasMovieTools = computed(() => isLibraryRoute.value || isHistoryRoute.value)
-const showPageActions = computed(() => hasMovieTools.value || isActorsRoute.value || isFramesRoute.value)
+/** 书库列表使用紧凑顶栏，阅读器和详情保留各自布局。 */
+const isBookLibraryRoute = computed(() => isComicsRoute.value || isPhotosRoute.value)
+/** 这些列表共用顶栏的筛选条件、批量操作和图标区。 */
+const hasLibraryTools = computed(() => isLibraryRoute.value || isHistoryRoute.value || isBookLibraryRoute.value)
+const showPageActions = computed(/* 有页面工具时允许窄屏按组换行。 */ () => hasLibraryTools.value || isActorsRoute.value || isFramesRoute.value)
 const pageSearch = computed(() => getPageSearch(route))
 const showSpotlight = computed(() => isHomeRoute.value || (isLibraryRoute.value && !isTrashRoute.value) || !!pageSearch.value)
-const isBookLibraryRoute = computed(() => isComicsRoute.value || isPhotosRoute.value)
 const isPrimaryBrowseRoute = computed(
   () =>
     isHomeRoute.value ||
@@ -251,7 +253,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
           <div
             v-if="!isBookReaderRoute"
             data-shell-header
-            :class="{ 'batch-only-header': isTrashRoute || isHistoryRoute, 'frames-header': isFramesRoute }"
+            :class="{ 'batch-only-header': isTrashRoute || isHistoryRoute, 'frames-header': isFramesRoute, 'books-header': isBookLibraryRoute }"
             class="flex min-h-[var(--app-header-min-height)] flex-wrap items-center justify-between gap-3 border-b border-transparent px-[var(--app-header-px)] py-[var(--app-header-py)] sm:px-[var(--app-header-px-sm)] lg:px-[var(--app-header-px-lg)] lg:py-0"
           >
             <div class="flex flex-wrap items-center gap-2">
@@ -293,7 +295,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
             </div>
 
             <div
-              v-if="hasMovieTools"
+              v-if="hasLibraryTools"
               data-shell-movie-tools
               class="flex min-w-0 flex-1 items-center justify-end"
             />
@@ -302,7 +304,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               :data-shell-frame-tools="isFramesRoute ? '' : undefined"
               class="flex min-w-0 flex-1 items-center justify-end gap-2 has-[button]:min-w-11"
             >
-              <Badge v-if="pageSearch?.keyword && !isBookLibraryRoute" as-child variant="secondary">
+              <Badge v-if="pageSearch?.keyword" as-child variant="secondary">
                 <button
                   type="button" data-page-search-chip class="min-h-11 max-w-[min(100%,10rem)] lg:min-h-8"
                   :title="pageSearch.keyword" :aria-label="t('library.savedViewClearChipAria', { label: pageSearch.keyword })"
@@ -325,7 +327,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 class="glass-control -my-[3px] -mr-[3px] flex shrink-0 items-center gap-2 rounded-full p-[3px]"
                 :class="{ 'max-md:ml-auto': showPageActions }"
               >
-                <div v-if="hasMovieTools" data-shell-movie-actions class="contents gap-[inherit]" />
+                <div v-if="hasLibraryTools" data-shell-movie-actions class="contents gap-[inherit]" />
                 <div v-else-if="isActorsRoute" data-shell-actor-actions class="contents gap-[inherit]" />
                 <div v-else-if="isFramesRoute" data-shell-frame-actions class="contents gap-[inherit]" />
                 <div data-shell-global-actions class="flex items-center gap-[inherit]">
@@ -461,6 +463,15 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
   [data-shell-movie-tools]:has([data-library-batch-actions]) { min-width: 6rem; }
 }
 
+/* 窄屏时将工具胶囊固定在第二行，避免切换批量模式或清除条件时封面跳动。 */
+@media (width < 38rem) {
+  .books-header:has([data-book-actions], [data-library-batch-actions]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    [data-shell-actions] { grid-column: 1 / -1; }
+  }
+}
+
 @media (width < 30rem) {
   .batch-only-header {
     column-gap: 4px;
@@ -472,7 +483,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 @media (width < 26rem) {
-  [data-shell-actions]:has([data-library-saved-view-actions], [data-shell-actor-actions], [data-shell-frame-actions]) {
+  [data-shell-actions]:has([data-library-saved-view-actions], [data-book-actions], [data-shell-actor-actions], [data-shell-frame-actions]) {
     gap: 4px;
   }
 }
@@ -487,7 +498,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     > div:first-child { column-gap: 4px; }
   }
 
-  [data-shell-actions]:has([data-library-saved-view-actions], [data-shell-actor-actions], [data-shell-frame-actions]) {
+  [data-shell-actions]:has([data-library-saved-view-actions], [data-book-actions], [data-shell-actor-actions], [data-shell-frame-actions]) {
     gap: 2px;
   }
 }
@@ -603,7 +614,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
       padding-top: var(--page-toolbar-top);
     }
 
-    :is([data-page-overlay="movies"], [data-page-overlay="frames"]) {
+    :is([data-page-overlay="movies"], [data-page-overlay="frames"], [data-page-overlay="books"]) {
       --page-toolbar-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--spacing) * 2));
       --page-toolbar-height: 0px;
       --page-toolbar-gap: 0px;

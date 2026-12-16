@@ -316,13 +316,15 @@ describe("AppShell library search route sync", () => {
     ["photos", "q", "beach"],
     ["curated-frames", "cfq", "frame"],
     ["wishlist", "q", "wish"],
-  ])("opens the shared search with the current %s query", (name, key, value) => {
+  ])("opens the shared search with the current %s query", /* 核对各库的搜索范围与工具挂载点。 */ (name, key, value) => {
     Object.assign(routerMocks.route, { name, path: `/${name}`, fullPath: `/${name}?${key}=${value}`, query: { [key]: value } })
     const wrapper = shallowMount(AppShell)
     expect(wrapper.getComponent({ name: "LibrarySpotlight" }).props("page")).toMatchObject({ scope: name, keyword: value })
     expect(wrapper.find("[data-shell-header] input").exists()).toBe(false)
     expect(wrapper.find("[data-shell-actions] [data-shell-actor-actions]").exists()).toBe(name === "actors")
-    expect(wrapper.find("[data-shell-movie-actions]").exists()).toBe(false)
+    const isBookLibrary = name === "comics" || name === "photos"
+    expect(wrapper.find("[data-shell-movie-actions]").exists()).toBe(isBookLibrary)
+    expect(wrapper.find("[data-shell-movie-tools]").exists()).toBe(isBookLibrary)
   })
 
   it("treats actor detail as an owned page with actor-library back navigation", () => {

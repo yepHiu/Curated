@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue"
-import { useMediaQuery, useResizeObserver } from "@vueuse/core"
+import { useMediaQuery } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
 import {
@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-vue-next"
 import type { SavedViewDTO, SavedViewFiltersV1 } from "@/api/types"
+import LibraryFilterChips, { type FilterChip } from "@/components/jav-library/LibraryFilterChips.vue"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -380,8 +381,9 @@ function clearAdvancedFilters() {
   })
 }
 
+/** 将生效的影片条件转换为顶栏中可独立清除的按钮。 */
 const activeFilterChips = computed(() => {
-  const chips: { key: string; label: string; clear: () => void }[] = []
+  const chips: FilterChip[] = []
   const query = currentFilters.value.q
   if (query) {
     chips.push({
@@ -476,24 +478,6 @@ const activeFilterChips = computed(() => {
   }
   return chips
 })
-
-const chipStrip = ref<HTMLElement | null>(null)
-const chipButtons = ref<HTMLButtonElement[]>([])
-const leftFade = ref(0)
-const rightFade = ref(0)
-
-function updateChipFades() {
-  const strip = chipStrip.value
-  if (!strip) return
-  const { scrollLeft, scrollWidth, clientWidth } = strip
-  // Ease each fade out over the last few pixels without obscuring narrow labels.
-  const limit = Math.min(24, clientWidth * 0.15)
-  const fade = (hidden: number) => hidden <= 1 ? 0 : Math.min(limit, hidden)
-  leftFade.value = fade(scrollLeft)
-  rightFade.value = fade(scrollWidth - clientWidth - scrollLeft)
-}
-
-useResizeObserver(() => [chipStrip.value, ...chipButtons.value], updateChipFades)
 
 function focusCreateNameInput() {
   createFormRef.value?.focus()
@@ -625,35 +609,7 @@ function filterSummary(filters: SavedViewFiltersV1): string {
 </script>
 
 <template>
-  <div
-    v-if="mode !== 'trash' && activeFilterChips.length > 0"
-    ref="chipStrip"
-    data-library-filter-chips
-    class="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto"
-    :class="{ 'fade-edges': leftFade || rightFade }"
-    :style="{ '--fade-left': `${leftFade}px`, '--fade-right': `${rightFade}px` }"
-    @scroll.passive="updateChipFades"
-  >
-    <Badge
-      v-for="chip in activeFilterChips"
-      :key="chip.key"
-      as-child
-      variant="secondary"
-    >
-      <button
-        ref="chipButtons"
-        type="button"
-        class="min-h-11 max-w-[10rem] lg:min-h-8"
-        :title="chip.label"
-        :data-library-filter-chip="chip.key"
-        :aria-label="t('library.savedViewClearChipAria', { label: chip.label })"
-        @click="chip.clear"
-      >
-        <span class="min-w-0 truncate">{{ chip.label }}</span>
-        <X data-icon="inline-end" aria-hidden="true" />
-      </button>
-    </Badge>
-  </div>
+  <LibraryFilterChips v-if="mode !== 'trash' && activeFilterChips.length" :chips="activeFilterChips" />
 
   <Teleport defer to="[data-shell-movie-actions]">
     <div data-library-saved-view-actions class="flex shrink-0 items-center gap-[inherit]">
@@ -1169,12 +1125,3 @@ function filterSummary(filters: SavedViewFiltersV1): string {
     </DialogContent>
   </Dialog>
 </template>
-
-<style scoped>
-@media (forced-colors: none) and (prefers-contrast: no-preference) {
-  .fade-edges {
-    mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
-    scroll-padding-inline: min(24px, 15%);
-  }
-}
-</style>
