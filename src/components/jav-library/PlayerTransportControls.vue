@@ -7,6 +7,8 @@ import { createSliderPointerDrag, type SliderPointerScale } from "@/lib/slider-p
 
 const props = defineProps<{
   disabled?: boolean
+  /** 播完后仅播放键可重播，跳转和音量仍需活动的引擎。 */
+  canReplay?: boolean
   playing: boolean
   volumeValues: number[]
   volumePercent: number
@@ -142,7 +144,7 @@ onScopeDispose(releaseVolumePointerDrag)
         <Button :variant="inGlassPanel ? 'ghost' : 'secondary'" size="icon" data-player-seek class="shrink-0 rounded-full text-white" :class="!inGlassPanel && 'glass-media hover:bg-black/70'" :disabled="disabled" :aria-label="labels.seekBack" @click="emit('seekBack')">
           <Rewind />
         </Button>
-        <Button size="icon-lg" class="rounded-full" :disabled="disabled" :aria-label="playing ? labels.pause : labels.play" @click="emit('toggle')">
+        <Button size="icon-lg" class="rounded-full" :disabled="disabled && !canReplay" :aria-label="playing ? labels.pause : labels.play" @click="emit('toggle')">
           <Pause v-if="playing" />
           <Play v-else />
         </Button>

@@ -118,10 +118,28 @@ app.whenReady().then(async () => {
   await until(() => playback.snapshot().state.diagnostics?.videoOutput === "libmpv")
   const state = playback.snapshot().state
   assert.ok(rangeRequests >= 2)
+  const surfaceColor = () => player.webContents.executeJavaScript('getComputedStyle(document.querySelector("main")).backgroundColor')
+  const playingColor = await surfaceColor()
+  assert.notEqual(playingColor, "rgb(0, 0, 0)")
+  // Let mpv reach EOF and remove its Cocoa view while the controls remain open.
+  const session = playback.snapshot().sessionId
+  await command({ action: "seek", value: 29 })
+  await until(() => playback.snapshot().state.status === "ended")
+  await until(() => !readdirSync("/tmp").some(name => name.startsWith(socketPrefix)))
+  assert.equal(await surfaceColor(), "rgb(0, 0, 0)")
+  await until(() => player.webContents.executeJavaScript(
+    '["header", "footer"].every(tag => getComputedStyle(document.querySelector(tag)).opacity === "1")'))
+  await player.webContents.executeJavaScript('document.querySelector("[data-player-replay]").click()')
+  await until(() => playback.snapshot().sessionId !== session && playback.snapshot().state.status === "playing")
+  await until(() => playback.snapshot().state.positionSec > 0)
+  assert.equal(playback.snapshot().state.fileId, "p2")
+  assert.ok(playback.snapshot().state.positionSec < 2, "replay must start before the saved resume point")
+  await until(async () => await surfaceColor() === playingColor)
+  const beforeClose = requests.length
   player.close() // Native red close button uses the same close event and final progress write.
   await until(() => !playback.snapshot().windowOpen)
   assert.ok(player.isDestroyed())
-  await until(() => requests.some(item => item.path.includes("/api/playback/progress/qa?fileId=p2")))
+  await until(() => requests.slice(beforeClose).some(item => item.path.includes("/api/playback/progress/qa?fileId=p2")))
   await until(() => !readdirSync("/tmp").some(name => name.startsWith(socketPrefix)))
   writeFileSync(path.join(directory, "result.json"), JSON.stringify({ state, rangeRequests, progressSaved: true, socketsRemoved: true, closed: true }))
   main.destroy(); server.closeAllConnections(); server.close(); clearTimeout(limit); app.exit(0)

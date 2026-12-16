@@ -62,6 +62,9 @@ const clipFeedback = capture.clipFeedback
 const state = computed(() => snapshot.value?.state)
 const playing = computed(() => state.value?.status === "playing")
 const active = computed(() => state.value?.status === "playing" || state.value?.status === "paused")
+const ended = computed(() => state.value?.status === "ended")
+const replayable = computed(() => ended.value || state.value?.status === "stopped" || state.value?.status === "error")
+const timelineSec = computed(() => ended.value && state.value?.durationSec ? state.value.durationSec : draft.value ?? positionSec.value)
 const bufferedAheadStyle = computed(() => {
   const total = state.value?.durationSec ?? 0
   const position = positionSec.value
@@ -77,7 +80,7 @@ const immersive = usePlayerImmersiveChrome({ hasPlayback: active, isPlaying: pla
 const chromeShown = computed(() => immersive.chromeVisible.value || diagnostics.value || settings.value || subtitleSettings.value || focusedControl.value || busy.value || capture.busy.value || Boolean(clipFeedback.value) || Boolean(capture.receipt.value) || capture.previewOpen.value || Boolean(error.value))
 const files = computed(() => snapshot.value?.movie?.files.map((file, index) => ({ ...file, partIndex: index + 1 })) ?? [])
 const queueIndex = computed(() => snapshot.value?.queue.indexOf(snapshot.value?.movie?.id ?? "") ?? -1)
-const labels = computed(() => ({ play: t("resume"), pause: t("pause"), seekBack: t("seekBack"), seekForward: t("seekForward"),
+const labels = computed(() => ({ play: t(replayable.value ? "replay" : "resume"), pause: t("pause"), seekBack: t("seekBack"), seekForward: t("seekForward"),
   volume: t("volume"), mute: t("mute"), unmute: t("unmute") }))
 let unsubscribe: (() => void) | undefined
 let clickTimer: ReturnType<typeof setTimeout> | undefined
@@ -92,6 +95,8 @@ function receive(next: DesktopPlaybackSnapshot) {
     previous.revision = next.revision
     return
   }
+  if (previous?.sessionId !== next.sessionId || previous?.state.status !== next.state.status) clearTimeout(clickTimer)
+  if (previous?.sessionId !== next.sessionId || next.state.status === "ended") draft.value = undefined
   snapshot.value = next
   positionSec.value = next.state.positionSec
   locale.value = lang.value
@@ -141,6 +146,7 @@ function time(value: number) {
   return `${total >= 3600 ? `${Math.floor(total / 3600)}:` : ""}${String(Math.floor(total / 60) % 60).padStart(total >= 3600 ? 2 : 1, "0")}:${String(total % 60).padStart(2, "0")}`
 }
 async function toggle() {
+  if (!active.value && !replayable.value) return
   await command(active.value ? { action: playing.value ? "pause" : "resume" } : { action: "replay" })
   immersive.revealChrome()
 }
@@ -172,6 +178,7 @@ function keydown(event: KeyboardEvent) {
     return
   }
   const key = event.key.toLowerCase()
+  if (!active.value && ["arrowleft", "arrowright", "arrowup", "arrowdown", "j", "l", "m"].includes(key)) return
   const action = key === " " || key === "k" ? toggle : key === "arrowleft" || key === "j" ? () => seek(-10)
     : key === "arrowright" || key === "l" ? () => seek(10) : key === "m" ? mute
     : key === "f" ? () => command({ action: "fullscreen" }) : key === "escape" && snapshot.value?.fullscreen ? () => command({ action: "fullscreen" })
@@ -221,9 +228,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main ref="surface" class="native-player-surface dark relative h-screen overflow-hidden text-white" @pointermove="immersive.revealChrome" @focusin="focusIn" @focusout="focusOut">
+  <main ref="surface" class="dark relative h-screen overflow-hidden text-white" :class="active ? 'native-player-surface' : 'bg-black'" @pointermove="immersive.revealChrome" @focusin="focusIn" @focusout="focusOut">
     <div v-if="macChrome" class="mac-player-drag absolute inset-x-0 top-0 z-20 h-9" aria-hidden="true" />
-    <button type="button" tabindex="-1" class="absolute inset-0 outline-none" :aria-label="playing ? t('pause') : t('resume')" @click="click" @dblclick="doubleClick" />
+    <button type="button" tabindex="-1" class="absolute inset-0 outline-none" :disabled="!active && !replayable" :aria-label="playing ? labels.pause : labels.play" @click="click" @dblclick="doubleClick" />
     <PlayerGlassHeader
       :title="snapshot?.movie?.title" :code="snapshot?.movie?.code" :files="files" :file-id="state?.fileId"
       :visible="chromeShown" :mac-chrome="macChrome" :diagnostics="diagnostics" :disabled="busy"
@@ -237,8 +244,9 @@ onBeforeUnmount(() => {
     <div v-if="immersive.feedback.value && !chromeShown" class="pointer-events-none absolute inset-0 flex items-center justify-center">
       <span class="player-glass glass-media rounded-full border border-white/15 px-6 py-3 text-xl tabular-nums">{{ immersive.feedback.value.label }}</span>
     </div>
-    <div v-if="state && ['ended', 'stopped', 'error'].includes(state.status)" class="absolute inset-0 flex items-center justify-center">
-      <Button variant="ghost" size="lg" class="player-glass glass-media border border-white/15" @click="toggle" :tooltip="t('replay')"><RotateCcw aria-hidden="true" />{{ t('replay') }}</Button>
+    <div v-if="replayable" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4">
+      <p v-if="ended" role="status" class="text-xl font-medium">{{ t('ended') }}</p>
+      <Button data-player-replay size="lg" class="pointer-events-auto" :disabled="busy" @click="toggle"><RotateCcw aria-hidden="true" />{{ t('replay') }}</Button>
     </div>
     <NativePlaybackInfo v-if="diagnostics" :state="state" :lang="lang" :busy="infoBusy" :feedback="infoFeedback"
       :style="{ bottom: `${feedbackClearance}px` }" @close="closeDiagnostics" @copy="exportDiagnostics('copy')" @save="exportDiagnostics('save')" />
@@ -257,11 +265,11 @@ onBeforeUnmount(() => {
     </Dialog>
     <footer ref="footer" class="absolute inset-x-0 bottom-0 mx-auto flex max-w-[70rem] flex-col gap-3 px-4 pb-4 transition-opacity motion-reduce:transition-none sm:px-5 sm:pb-5" :class="chromeShown ? 'opacity-100' : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'">
       <Alert v-if="error || state?.error || state?.progressError" variant="destructive" class="rounded-2xl"><AlertTitle>{{ error || state?.error || t('saveFailed') }}</AlertTitle></Alert>
-      <PlayerControlPanel :elapsed="time(draft ?? positionSec)" :duration="time(state?.durationSec ?? 0)">
+      <PlayerControlPanel :elapsed="time(timelineSec)" :duration="time(state?.durationSec ?? 0)">
         <template #timeline>
           <!-- 禁用时整条时间轴一起淡出，避免 Slider 单独形成堆叠上下文，把滑块压到刻度下方。 -->
           <div class="relative isolate min-w-0 flex-1" :class="{ 'opacity-50': !active || busy }">
-            <Slider :model-value="[draft ?? positionSec]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" class="data-[disabled]:opacity-100 [&_[data-slot=slider-thumb]]:z-20" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
+            <Slider :model-value="[timelineSec]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" class="data-[disabled]:opacity-100 [&_[data-slot=slider-thumb]]:z-20" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
             <div v-if="bufferedAheadStyle" class="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-1.5 -translate-y-1/2 overflow-hidden rounded-full" aria-hidden="true">
               <div data-slot="native-player-buffered-ahead" class="absolute inset-y-0 rounded-full bg-white/26" :style="bufferedAheadStyle" />
             </div>
@@ -270,7 +278,7 @@ onBeforeUnmount(() => {
               :class="{ '[&_button]:pointer-events-none': !chromeShown || busy }" @seek="command({ action: 'seek', value: $event })" />
           </div>
         </template>
-        <PlayerTransportControls in-glass-panel follow-volume-pointer :playing="playing" :disabled="!active || busy" :volume-values="[nativeVolume.percent.value]" :volume-percent="nativeVolume.percent.value" :muted="nativeVolume.percent.value === 0" :labels="labels" @toggle="toggle" @seek-back="seek(-10)" @seek-forward="seek(10)" @mute="mute" @volume="nativeVolume.update">
+        <PlayerTransportControls in-glass-panel follow-volume-pointer :playing="playing" :disabled="!active || busy" :can-replay="ended && !busy" :volume-values="[nativeVolume.percent.value]" :volume-percent="nativeVolume.percent.value" :muted="nativeVolume.percent.value === 0" :labels="labels" @toggle="toggle" @seek-back="seek(-10)" @seek-forward="seek(10)" @mute="mute" @volume="nativeVolume.update">
           <template #previous><Button variant="ghost" size="icon" class="rounded-full" :disabled="queueIndex <= 0 || busy" :aria-label="extra.previous" @click="command({ action: 'movie', movieId: snapshot!.queue[queueIndex - 1]! })"><SkipBack /></Button></template>
           <template #next><Button variant="ghost" size="icon" class="rounded-full" :disabled="queueIndex < 0 || queueIndex >= (snapshot?.queue.length ?? 0) - 1 || busy" :aria-label="extra.next" @click="command({ action: 'movie', movieId: snapshot!.queue[queueIndex + 1]! })"><SkipForward /></Button></template>
           <Button data-player-capture variant="ghost" size="icon" class="rounded-full" :disabled="!capture.available.value || busy" :aria-label="captureLabel" :title="captureLabel" @pointerdown="startCapture" @pointerup="capture.finishPress" @pointercancel="capture.cancelPress" @click="captureClick"><Loader2 v-if="capture.busy.value" class="animate-spin motion-reduce:animate-none" /><Camera v-else /></Button>
