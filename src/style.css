@@ -144,6 +144,7 @@
   --app-sidebar-collapsed-width: 4.75rem;
   --app-sidebar-mobile-width: min(272px, 88vw);
   --app-page-scrollbar-width: 4px;
+  --frames-max-width: 120rem;
   --app-header-min-height: 4.5rem;
   --app-header-px: 1rem;
   --app-header-px-sm: 1.25rem;
@@ -280,7 +281,7 @@
 }
 
 @layer components {
-  [data-router-view-frame] {
+  [data-router-view-frame], .frames-header {
     --app-page-gutter: var(--app-page-px);
     @variant sm { --app-page-gutter: var(--app-page-px-sm); }
     @variant lg { --app-page-gutter: var(--app-page-px-lg); }
@@ -490,6 +491,7 @@ html[data-window-chrome="macos"] {
     --app-page-top-gap: 12px;
     --app-window-toggle-left: 94px;
     --app-window-toggle-size: 36px;
+    --app-window-search-left: calc(var(--app-window-toggle-left) + var(--app-window-toggle-size) + var(--spacing) * 2);
     position: relative;
   }
 
@@ -530,9 +532,17 @@ html[data-window-chrome="macos"] {
   html[data-window-chrome="macos"] [data-shell-header] {
     /* Balance the 1px bottom border (or padding in the floating header). */
     padding-top: 1px;
+  }
+
+  html[data-window-chrome="macos"] [data-shell-header]:not(.frames-header) {
     /* 100vw - 100% is the current sidebar width, including mid-transition. */
     padding-left: calc(var(--app-header-px-lg) + max(0px,
       var(--app-window-toggle-left) + var(--app-window-toggle-size) - (100vw - 100%)));
+  }
+
+  /* 侧栏收起时，返回按钮仍需避开固定在窗口左上角的搜索键。 */
+  html[data-window-chrome="macos"] .frames-header {
+    --frames-controls-inset: calc(var(--app-window-search-left) + var(--app-window-toggle-size) + var(--spacing) * 2 - (100vw - 100%));
   }
 
   html[data-window-chrome="macos"] :is([data-home-hero-shell], [data-homepage-empty-state], [data-history-content]) {

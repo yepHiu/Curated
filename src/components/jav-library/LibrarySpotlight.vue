@@ -240,7 +240,7 @@ function handleKey(event: KeyboardEvent) {
 /* Desktop macOS pins the sidebar toggle next to the window controls. Reserve
    the trigger's space in the header so the back link also clears both icons. */
 @container style(--app-window-toggle-left) {
-  [data-shell-header] > div:has(> [data-library-search-trigger])::before {
+  [data-shell-header]:not(.frames-header) > div:has(> [data-library-search-trigger])::before {
     content: "";
     width: var(--app-window-toggle-size);
   }
@@ -248,7 +248,7 @@ function handleKey(event: KeyboardEvent) {
   [data-library-search-trigger] {
     position: fixed;
     top: calc((var(--app-window-controls-height) - var(--app-window-toggle-size)) / 2);
-    left: calc(var(--app-window-toggle-left) + var(--app-window-toggle-size) + var(--spacing) * 2);
+    left: var(--app-window-search-left);
     -webkit-app-region: no-drag;
   }
 }

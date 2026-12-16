@@ -288,6 +288,9 @@ test("curated frame header supports keyboard grouping and multi-tag filters in m
   await expect(header).toHaveCSS("height", "54px")
   const image = page.locator(".curated-frames-scroll img").first()
   await expect(image).toBeVisible()
+  const back = header.locator("[data-header-back]")
+  const row = page.locator(".curated-frames-scroll .frame-row").first()
+  expect((await back.boundingBox())!.x).toBe((await row.boundingBox())!.x)
   expect((await image.boundingBox())!.y).toBeGreaterThanOrEqual(66)
   await tabs.first().press("ArrowRight")
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true")
@@ -484,7 +487,7 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
     expect(await toolbar.boundingBox()).toEqual(controls)
     await gallery.evaluate(el => { el.scrollTop = 0 })
   }
-  for (const width of [1440, 375]) {
+  for (const width of [2560, 1440, 375]) {
     await page.setViewportSize({ width, height: 812 })
     const outer = (await frame.boundingBox())!
     const tabs = toolbar.getByRole("tab")
@@ -502,6 +505,7 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
       expect(bounds.x + bounds.width).toBeLessThan(outer.x + outer.width)
       expect(await gallery.boundingBox()).toMatchObject({ x: outer.x, width: outer.width })
       const panel = (await gallery.getByRole("tabpanel").boundingBox())!
+      expect((await toolbar.locator("[data-header-back]").boundingBox())!.x).toBe(panel.x)
       expect(panel.x).toBeGreaterThan(outer.x)
       expect(panel.x + panel.width).toBeLessThan(outer.x + outer.width)
       expect(Math.abs(bounds.x + bounds.width / 2 - outer.x - outer.width / 2)).toBeLessThan(1)
@@ -620,7 +624,8 @@ test("macOS keeps the sidebar toggle beside the native window buttons", async ({
     else await expect.poll(() => sidebar.evaluate(el => el.offsetWidth)).toBeLessThan(80)
     expect((await sidebar.boundingBox())!.y).toBeGreaterThan(bounds.y + bounds.height)
     expect(await toggle.boundingBox()).toEqual(bounds)
-    expect((await back.boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width)
+    const search = (await page.locator("[data-library-search-trigger]").boundingBox())!
+    expect((await back.boundingBox())!.x).toBeGreaterThan(search.x + search.width)
   }
   await page.setViewportSize({ width: 960, height: 700 })
   await expect(toggle).toHaveCount(0)

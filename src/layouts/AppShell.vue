@@ -491,7 +491,8 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 }
 
 @media (width < 23.5rem) {
-  .batch-only-header, .frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) { padding-inline: 8px; }
+  .batch-only-header { padding-inline: 8px; }
+  .frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) { padding-right: 8px; }
 }
 
 @media (width < 23.25rem) {
@@ -523,6 +524,14 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     [data-tool-label] { display: none; }
   }
   [data-shell-header]:has([data-library-search-trigger], [data-shell-movie-tools]) [data-header-back] { height: 44px; }
+}
+
+/* 返回按钮与首列共用页边距，超宽窗口还要计入图库居中的留白。 */
+.frames-header {
+  --frames-margin: max(0px, (100% - var(--app-page-scrollbar-width) - var(--frames-max-width)) / 2);
+  padding-left: max(var(--frames-controls-inset, 0px), var(--app-page-gutter) + var(--frames-margin));
+
+  [data-header-back] { order: -1; }
 }
 
 [data-shell-frame-tools] {
