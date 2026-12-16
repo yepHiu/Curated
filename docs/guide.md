@@ -1125,9 +1125,17 @@ Android HLS 播放必须按 descriptor.mode 使用 Media3 的 application/x-mpeg
 
 <a id="server-outbound-proxy-modes"></a>
 
-## Server 出站代理模式（2026-11-24）
+## 网络与设备中的代理设置
 
-设置 → 网络 → 出站 HTTP 代理提供「系统代理」「手动配置」「不使用代理」。选择后点击「保存代理设置」；系统/手动模式保存后会测试连通性，也可单独测试 Google / JavBus。设置影响 Server 的刮削、图片下载、AI 请求及更新检查，与 Desktop 的本机代理设置独立。需要升级 Server 与前端；保存后后续请求生效，已建立的下载或流式连接继续使用原连接。
+### 桌面端代理设置
+
+在 Curated Desktop 的「设置 → 网络与设备 → 桌面端代理设置」查看当前模式。点击「编辑代理」打开本机的「此设备设置」，可选择「跟随系统」「不使用代理」或「手动代理」。代理用于本机 Desktop 连接服务器和检查客户端更新。保存后卡片会提示待生效的更改，完全退出并重新打开 Desktop 后生效。若代理导致无法连接服务器，仍可从连接页直接打开「此设备设置」。
+
+连接远程 Server 时也能修改本机代理。主界面只读取当前模式、已保存模式和重启状态，手动代理地址由本地窗口管理。新卡片需要同时更新 Desktop 和 Server 提供的 Web 界面，浏览器和缺少对应接口的旧 Desktop 隐藏此卡片。
+
+### 服务端代理设置
+
+「设置 → 网络与设备 → 服务端代理设置」提供「系统代理」「手动配置」「不使用代理」。选择后点击「保存代理设置」；系统/手动模式保存后会测试连通性，也可单独测试 Google / JavBus。设置影响 Server 的刮削、图片下载、AI 请求及更新检查，与 Desktop 的本机代理设置独立。需要升级 Server 与前端；保存后后续请求生效，已建立的下载或流式连接继续使用原连接。
 
 - 系统代理：读取运行 Server 的账户，而不是浏览器或远程 Desktop 所在机器。Windows 使用 Internet Options，支持 HTTP/HTTPS 分协议地址、SOCKS、绕过列表、PAC 与 WPAD；未配置代理时直连，显式 PAC 解析失败时报告错误，不自动绕过。作为服务运行时应配置服务账户的代理。
 - macOS 系统模式读取活动网络服务的 HTTP/HTTPS/SOCKS 与绕过设置；自动配置脚本/自动发现暂不支持，会明确报错，可改用手动配置。
@@ -1135,4 +1143,4 @@ Android HLS 播放必须按 descriptor.mode 使用 Media3 的 application/x-mpeg
 - 手动配置：填写 HTTP 或 SOCKS5 地址、端口和可选认证。模式不借用系统代理；不使用代理模式直接连接。回环地址保持直连。
 - 旧配置未包含 mode 时，enabled=true 对应手动配置，false/缺省对应直连；升级不会自行开启系统代理。新配置以 mode 为准，enabled 继续返回给旧客户端。切换到系统/直连并保存会移除手动地址和认证字段。
 
-现有 GET/PATCH /api/settings 与 POST /api/proxy/ping-google、/api/proxy/ping-javbus 的 proxy 对象增加可选 mode（system/manual/direct）；不新增公共端点。远程连接继续只读展示 Server 范围设置，不允许更改或探测服务器出站代理。
+现有 GET/PATCH /api/settings 与 POST /api/proxy/ping-google、/api/proxy/ping-javbus 的 proxy 对象增加可选 mode（system/manual/direct）；不新增公共端点。仅在确认直连本机 Server 时显示「服务端代理设置」。远程连接无法更改或探测服务端代理。
