@@ -1929,7 +1929,7 @@ async function runFullScan() {
     v-model="activeSlug"
     :class="
       cn(
-        'flex h-full min-h-0 w-full flex-col gap-6 pb-2 pl-[var(--app-page-px)] sm:pl-[var(--app-page-px-sm)] lg:flex-row lg:items-stretch lg:gap-6 lg:pl-[max(var(--app-page-px-lg),calc((100%-80rem)/2))] xl:pl-[max(var(--app-page-px-xl),calc((100%-80rem)/2))]',
+        'flex h-full min-h-0 w-full flex-col gap-6 pl-[var(--app-page-px)] sm:pl-[var(--app-page-px-sm)] lg:flex-row lg:items-stretch lg:gap-6 lg:pl-[max(var(--app-page-px-lg),calc((100%-80rem)/2))] xl:pl-[max(var(--app-page-px-xl),calc((100%-80rem)/2))]',
         SETTINGS_CONTROL_H32_CLASS,
         SETTINGS_LIBRARY_PATH_ACTION_ICONS_CLASS,
       )
@@ -1987,7 +1987,7 @@ async function runFullScan() {
     <div
       :id="SETTINGS_SCROLL_ROOT_ID"
       :ref="bindSettingsScrollRoot"
-      class="min-h-0 min-w-0 flex flex-1 flex-col overflow-x-hidden shell-scroll page-scroll overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
+      class="min-h-0 min-w-0 flex flex-1 flex-col overflow-x-hidden shell-scroll page-scroll overflow-y-auto overscroll-contain pb-[var(--app-page-py)] lg:pb-[var(--app-page-py-lg)] [overflow-anchor:none] [scrollbar-gutter:stable]"
     >
     <div class="w-full min-w-0 max-w-[64.5rem] pr-[var(--app-page-px)] sm:pr-[var(--app-page-px-sm)] lg:pr-[var(--app-page-px-lg)] xl:pr-[var(--app-page-px-xl)]">
     <TabsContent

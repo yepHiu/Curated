@@ -73,6 +73,20 @@ test("empty curated frames keep equal gutters outside the border", async ({ page
   }
 })
 
+test("settings content scrolls to the window edge with space after the last card", async ({ page }) => {
+  await page.goto(`${MOCK_BASE_URL}/#/settings?section=maintenance`, { waitUntil: "domcontentloaded" })
+  const root = page.locator("#settings-scroll-root")
+  const section = page.locator("#settings-section-maintenance")
+  await expect(section).toBeVisible()
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 700 })
+    await expect.poll(() => root.evaluate(el => el.getBoundingClientRect().bottom)).toBe(700)
+    await root.evaluate(el => { el.scrollTop = el.scrollHeight })
+    expect(await root.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    expect(await section.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(700)
+  }
+})
+
 test("settings navigation stays scrollable without a visible scrollbar", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 580 })
   await page.goto(`${MOCK_BASE_URL}/#/settings`, { waitUntil: "domcontentloaded" })

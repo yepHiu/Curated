@@ -199,7 +199,7 @@ const routerViewFrameClass = computed(() =>
   useFlushWorkspaceFrame.value
     ? "flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
     : route.name === "settings"
-      ? "flex h-full min-h-0 min-w-0 flex-col overflow-hidden py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
+      ? "flex h-full min-h-0 min-w-0 flex-col overflow-hidden pt-[var(--app-page-py)] lg:pt-[var(--app-page-py-lg)]"
     : "flex h-full min-h-0 min-w-0 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]",
 )
 
