@@ -1,3 +1,11 @@
+/** Only mode names cross into the Server-hosted UI. */
+export type DesktopProxyMode = "system" | "direct" | "manual"
+export interface DesktopProxyStatus {
+  active: DesktopProxyMode
+  saved: DesktopProxyMode
+  restartRequired: boolean
+}
+
 export interface DesktopInfo {
   /** Actual backend origin selected by main; absent on older Desktop versions. */
   serverOrigin?: string

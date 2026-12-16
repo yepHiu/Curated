@@ -1,9 +1,18 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import type { DesktopProxyMode, DesktopProxyStatus } from "./desktop-contract.js"
 
-export interface DesktopPreferences { proxyMode: "system" | "direct" | "manual"; proxyUrl: string }
+export interface DesktopPreferences { proxyMode: DesktopProxyMode; proxyUrl: string }
 export interface DesktopSettings extends DesktopPreferences { launchAtLogin: boolean; loginSupported: boolean; restartRequired: boolean }
 export const defaultPreferences: DesktopPreferences = { proxyMode: "system", proxyUrl: "" }
+
+/** 手动地址变更也需要重启，地址本身仅留在本地设置窗口。 */
+export function desktopProxyStatus(running: DesktopPreferences, saved: DesktopPreferences): DesktopProxyStatus {
+  return {
+    active: running.proxyMode, saved: saved.proxyMode,
+    restartRequired: running.proxyMode !== saved.proxyMode || running.proxyUrl !== saved.proxyUrl,
+  }
+}
 
 /** 校验主进程收到的代理配置，不接受凭据、PAC、规则注入或额外路径。 */
 export function validatePreferences(value: unknown): DesktopPreferences {

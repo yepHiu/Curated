@@ -21,6 +21,13 @@ contextBridge.exposeInMainWorld("javLibrary", {
   openServerConnections: (serverId) => ipcRenderer.invoke("curated:open-servers", serverId),
   addServer: (input) => ipcRenderer.invoke("curated:add-server", input),
   getServerConnections: () => ipcRenderer.invoke("curated:server-connections"),
+  getDesktopProxyStatus: () => ipcRenderer.invoke("curated:desktop-proxy-status"),
+  onDesktopProxyChanged: callback => {
+    const listener = () => callback()
+    ipcRenderer.on("curated:desktop-proxy-changed", listener)
+    return () => ipcRenderer.removeListener("curated:desktop-proxy-changed", listener)
+  },
+  openDesktopProxySettings: () => ipcRenderer.invoke("curated:open-desktop-proxy"),
   windowChrome: process.platform === "darwin" ? "macos" : "native",
   getDesktopInfo: () => ipcRenderer.invoke("curated:desktop-info"),
   checkDesktopUpdate: () => ipcRenderer.invoke("curated:desktop-check-update"),

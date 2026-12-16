@@ -9,6 +9,9 @@ interface Window {
     openServerConnections?: (serverId?: string) => Promise<void>
     addServer?: (input: { name: string; url: string }) => Promise<void>
     getServerConnections?: () => Promise<import("../electron/desktop-contract").DesktopServerConnections>
+    getDesktopProxyStatus?: () => Promise<import("../electron/desktop-contract").DesktopProxyStatus>
+    onDesktopProxyChanged?: (callback: () => void) => () => void
+    openDesktopProxySettings?: () => Promise<void>
     readonly windowChrome?: "macos" | "native"
     getDesktopInfo?: () => Promise<import("../electron/desktop-contract").DesktopInfo>
     checkDesktopUpdate?: () => Promise<import("../electron/desktop-contract").DesktopUpdateResult>

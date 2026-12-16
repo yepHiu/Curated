@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, expect, it } from "vitest"
-import { DesktopPreferencesStore, proxyConfiguration, validatePreferences } from "./settings"
+import { DesktopPreferencesStore, desktopProxyStatus, proxyConfiguration, validatePreferences } from "./settings"
 
 const directories: string[] = []
 // 每例清理独立目录，不碰现有客户端设置。
@@ -36,4 +36,13 @@ it("persists local preferences and surfaces damaged configuration", () => {
   expect(new DesktopPreferencesStore(directory).read().proxyUrl).toBe("http://localhost:7890")
   writeFileSync(path.join(directory, "desktop-settings.json"), "broken")
   expect(() => store.read()).toThrow()
+})
+
+it("reports pending mode or address changes without exposing local proxy URLs", () => {
+  const active = { proxyMode: "manual", proxyUrl: "http://localhost:7890" } as const
+  expect(desktopProxyStatus(active, active)).toEqual({ active: "manual", saved: "manual", restartRequired: false })
+  expect(desktopProxyStatus(active, { ...active, proxyUrl: "http://localhost:7891" }))
+    .toEqual({ active: "manual", saved: "manual", restartRequired: true })
+  expect(desktopProxyStatus(active, { proxyMode: "direct", proxyUrl: "" }))
+    .toEqual({ active: "manual", saved: "direct", restartRequired: true })
 })

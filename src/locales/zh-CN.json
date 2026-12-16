@@ -1323,7 +1323,17 @@
     "lanAccessSwitch": "允许局域网访问",
     "lanAccessRestartHint": "完全退出 Curated 后重新打开才会改监听地址。只关窗口不会生效。",
     "lanAccessMockHint": "当前为 Mock / 未连后端，无法开放局域网访问。",
-    "proxyTitle": "出站 HTTP 代理",
+    "desktopProxy": {
+      "title": "桌面端代理设置",
+      "hint": "用于这台电脑上的服务器连接和 Desktop 更新检查。更改后需完全退出并重新打开 Desktop。",
+      "active": "当前代理模式",
+      "edit": "编辑代理",
+      "restart": "已保存。完全退出并重新打开 Desktop 后生效。",
+      "pending": "已保存「{mode}」。完全退出并重新打开 Desktop 后生效。",
+      "loadError": "无法读取桌面端代理设置。",
+      "openError": "无法打开此设备设置，请重试。"
+    },
+    "proxyTitle": "服务端代理设置",
     "proxyMode": "代理模式",
     "proxyModeSystem": "系统代理",
     "proxyModeManual": "手动配置",

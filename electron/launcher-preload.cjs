@@ -7,6 +7,11 @@ contextBridge.exposeInMainWorld("curatedConnection", {
   openDebugDevTools: () => ipcRenderer.invoke("curated:connection-debug-devtools"),
   // 设置通道仅暴露给随包本地连接页。
   readSettings: () => ipcRenderer.invoke("curated:settings-read"),
+  onShowSettings: callback => {
+    const listener = () => callback()
+    ipcRenderer.on("curated:show-device-settings", listener)
+    return () => ipcRenderer.removeListener("curated:show-device-settings", listener)
+  },
   // 主进程重新校验所有输入，不信任 renderer 的表单约束。
   saveSettings: (value) => ipcRenderer.invoke("curated:settings-save", value),
   checkUpdate: () => ipcRenderer.invoke("curated:desktop-update"),

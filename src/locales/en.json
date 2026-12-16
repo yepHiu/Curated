@@ -1323,7 +1323,17 @@
     "lanAccessSwitch": "Allow LAN access",
     "lanAccessRestartHint": "Fully quit Curated and reopen it to change the listener. Closing the window is not enough.",
     "lanAccessMockHint": "Mock mode cannot expose the real HTTP server to the LAN.",
-    "proxyTitle": "Outbound HTTP proxy",
+    "desktopProxy": {
+      "title": "Desktop proxy settings",
+      "hint": "Used for server connections and Desktop update checks on this computer. Quit and reopen Desktop to apply changes.",
+      "active": "Active proxy mode",
+      "edit": "Edit proxy",
+      "restart": "Saved. Quit and reopen Desktop to apply changes.",
+      "pending": "Saved “{mode}”. Quit and reopen Desktop to apply changes.",
+      "loadError": "Could not read Desktop proxy settings.",
+      "openError": "Could not open device settings. Try again."
+    },
+    "proxyTitle": "Server proxy settings",
     "proxyMode": "Proxy mode",
     "proxyModeSystem": "System proxy",
     "proxyModeManual": "Manual configuration",

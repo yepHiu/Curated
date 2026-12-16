@@ -15,7 +15,7 @@ import { probeServer as probeIdentity, localServerSuggestion, connectionPartitio
 import { discoverServers } from "./discovery.js"
 import { installDesktopPlayback } from "./playback-desktop.js"
 import { shouldUsePrebuiltFrontend, startPrebuiltFrontend, type PrebuiltFrontend } from "./prebuilt-frontend.js"
-import { DesktopPreferencesStore, proxyConfiguration, validatePreferences, type DesktopPreferences } from "./settings.js"
+import { DesktopPreferencesStore, desktopProxyStatus, proxyConfiguration, validatePreferences, type DesktopPreferences } from "./settings.js"
 import path from "node:path"
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -512,12 +512,24 @@ function registerDesktopIpc(): void {
       connectionWindow?.setBackgroundColor(background)
     }
   })
+  ipcMain.handle("curated:desktop-proxy-status", event => {
+    assertSender(event)
+    return desktopProxyStatus(runningPreferences, preferencesStore.read())
+  })
+  ipcMain.handle("curated:open-desktop-proxy", event => {
+    assertSender(event)
+    if (event.sender.id !== mainWindow?.webContents.id) throw new Error("Invalid Desktop window")
+    const contents = showConnections().webContents
+    const open = () => contents.send("curated:show-device-settings")
+    if (contents.isLoadingMainFrame() || contents.getURL() !== connectionPageUrl) contents.once("did-finish-load", open)
+    else open()
+  })
   const loginOptions = () => ({ path: process.execPath, args: !app.isPackaged && process.platform === "win32" ? [app.getAppPath()] : [] })
   const readSettings = () => {
     const preferences = preferencesStore.read()
     const loginSupported = ["win32", "darwin"].includes(process.platform)
     return { ...preferences, loginSupported, launchAtLogin: loginSupported && app.getLoginItemSettings(loginOptions()).openAtLogin,
-      restartRequired: JSON.stringify(preferences) !== JSON.stringify(runningPreferences) }
+      restartRequired: desktopProxyStatus(runningPreferences, preferences).restartRequired }
   }
   ipcMain.handle("curated:settings-read", event => { requireLauncher(event); return readSettings() })
   ipcMain.handle("curated:settings-save", (event, value: unknown) => {
@@ -533,6 +545,7 @@ function registerDesktopIpc(): void {
         if (app.getLoginItemSettings(loginOptions()).openAtLogin !== launchAtLogin) throw new Error("系统未应用登录启动设置。")
       }
       preferencesStore.write(preferences)
+      mainWindow?.webContents.send("curated:desktop-proxy-changed")
       return readSettings()
     } catch (error) {
       if (before.loginSupported) app.setLoginItemSettings({ ...loginOptions(), openAtLogin: before.launchAtLogin })
@@ -666,12 +679,12 @@ function handleWindowsSessionShutdown(window: BrowserWindow): void {
 }
 
 /** 打开服务器管理窗口，已有窗口最小化时先恢复，再显示并聚焦。 */
-function showConnections(): void {
+function showConnections(): BrowserWindow {
   if (connectionWindow && !connectionWindow.isDestroyed()) {
     if (connectionError) connectionWindow.webContents.send("curated:connection-error", connectionError)
     if (connectionWindow.isMinimized()) connectionWindow.restore()
     connectionWindow.show(); connectionWindow.focus()
-    return
+    return connectionWindow
   }
   connectionWindow = new BrowserWindow({
     width: 520, height: 740, minWidth: 520, minHeight: 540,
@@ -692,6 +705,7 @@ function showConnections(): void {
     if (!mainWindow && !connecting && !appTray) app.quit()
   })
   void connectionWindow.loadFile(path.join(__dirname, "launcher", "index.html"))
+  return connectionWindow
 }
 
 function installApplicationMenu(): void {

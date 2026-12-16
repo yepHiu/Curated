@@ -1323,7 +1323,17 @@
     "lanAccessSwitch": "LAN アクセスを許可",
     "lanAccessRestartHint": "待ち受けを変更するには Curated を完全に終了して開き直してください。ウィンドウを閉じるだけでは不十分です。",
     "lanAccessMockHint": "Mock / バックエンド未接続では LAN 公開できません。",
-    "proxyTitle": "外向き HTTP プロキシ",
+    "desktopProxy": {
+      "title": "デスクトップのプロキシ設定",
+      "hint": "この端末でのサーバー接続と Desktop の更新確認に使用します。変更は Desktop を完全に終了して再起動すると反映されます。",
+      "active": "現在のプロキシモード",
+      "edit": "プロキシを編集",
+      "restart": "保存しました。Desktop を完全に終了して再起動すると反映されます。",
+      "pending": "「{mode}」を保存しました。Desktop を完全に終了して再起動すると反映されます。",
+      "loadError": "デスクトップのプロキシ設定を読み込めませんでした。",
+      "openError": "このデバイスの設定を開けませんでした。もう一度お試しください。"
+    },
+    "proxyTitle": "サーバーのプロキシ設定",
     "proxyMode": "プロキシモード",
     "proxyModeSystem": "システムプロキシ",
     "proxyModeManual": "手動設定",
