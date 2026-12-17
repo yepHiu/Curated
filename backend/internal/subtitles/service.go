@@ -394,60 +394,102 @@ func (s *Service) update(ctx context.Context, r *storage.SubtitleRecord, stage s
 }
 func (s *Service) loop(ctx context.Context) {
 	defer close(s.done)
-	tick := time.NewTicker(time.Minute)
-	defer tick.Stop()
-	for {
-		records, e := s.opt.Store.ListSubtitleRecords(ctx, "")
-		if e == nil {
-			s.cleanupOrphans(records)
-			// Oldest queued task first; only this worker invokes paid provider operations.
-			for i := len(records) - 1; i >= 0; i-- {
-				r := records[i]
-				if ctx.Err() != nil {
-					return
-				}
-				if active(r.Job.State) {
-					s.run(ctx, r)
-				} else if r.Job.State == "completed" {
-					_ = os.RemoveAll(s.dir(checkpointID(r)))
-				} else if r.Job.ExpiresAt != "" {
-					if expiry, e := time.Parse(time.RFC3339Nano, r.Job.ExpiresAt); e == nil && time.Now().After(expiry) {
-						_ = os.RemoveAll(s.dir(checkpointID(r)))
-					}
-				}
+	for ctx.Err() == nil {
+		// Keep restart/retry from changing checkpoint ownership during cleanup.
+		s.mu.Lock()
+		records, err := s.opt.Store.ListSubtitleRecords(ctx, "")
+		var next time.Time
+		if err == nil {
+			next = s.cleanupCheckpoints(records, time.Now())
+		} else {
+			next = time.Now().Add(time.Minute)
+		}
+		s.mu.Unlock()
+		ran := false
+		for i := len(records) - 1; i >= 0 && ctx.Err() == nil; i-- {
+			if active(records[i].Job.State) {
+				s.run(ctx, records[i])
+				ran = true
 			}
+		}
+		if ran && err == nil {
+			// A failed job may just have acquired an expiry. Also retry persistence
+			// failures with a delay if a job unexpectedly remains active.
+			next = time.Now().Add(time.Minute)
+		}
+		var deadline <-chan time.Time
+		var timer *time.Timer
+		if !next.IsZero() {
+			timer = time.NewTimer(time.Until(next))
+			deadline = timer.C
 		}
 		select {
 		case <-ctx.Done():
-			return
 		case <-s.wake:
-		case <-tick.C:
+		case <-deadline:
+		}
+		if timer != nil {
+			timer.Stop()
 		}
 	}
 }
 
-func (s *Service) cleanupOrphans(records []storage.SubtitleRecord) {
-	known := map[string]bool{}
+// Only existing checkpoint directories can require a future cleanup pass.
+func (s *Service) cleanupCheckpoints(records []storage.SubtitleRecord, now time.Time) time.Time {
+	known := make(map[string]storage.SubtitleRecord, len(records))
 	for _, r := range records {
-		known[checkpointID(r)] = true
+		known[checkpointID(r)] = r
 	}
-	entries, e := os.ReadDir(s.opt.Root)
-	if e != nil {
-		return
+	entries, err := os.ReadDir(s.opt.Root)
+	if errors.Is(err, os.ErrNotExist) {
+		return time.Time{}
 	}
+	retry := now.Add(time.Minute)
+	if err != nil {
+		return retry
+	}
+	var next time.Time
 	for _, entry := range entries {
-		if !entry.IsDir() || known[entry.Name()] || len(entry.Name()) != 32 {
+		if !entry.IsDir() {
 			continue
 		}
-		if _, e := hex.DecodeString(entry.Name()); e != nil {
+		var due time.Time
+		r, found := known[entry.Name()]
+		switch {
+		case !found:
+			if len(entry.Name()) != 32 {
+				continue
+			}
+			if _, err := hex.DecodeString(entry.Name()); err != nil {
+				continue
+			}
+			info, err := entry.Info()
+			if err != nil {
+				due = retry
+			} else {
+				due = info.ModTime().Add(24 * time.Hour)
+			}
+		case active(r.Job.State):
 			continue
+		case r.Job.State == "completed":
+			due = now
+		default:
+			due, err = time.Parse(time.RFC3339Nano, r.Job.ExpiresAt)
+			if err != nil {
+				continue
+			}
 		}
-		info, e := entry.Info()
-		if e != nil || time.Since(info.ModTime()) < 24*time.Hour {
-			continue
+		if !due.After(now) {
+			if err := os.RemoveAll(s.dir(entry.Name())); err == nil {
+				continue
+			}
+			due = retry
 		}
-		_ = os.RemoveAll(filepath.Join(s.opt.Root, entry.Name()))
+		if next.IsZero() || due.Before(next) {
+			next = due
+		}
 	}
+	return next
 }
 func (s *Service) run(parent context.Context, r storage.SubtitleRecord) {
 	ctx, cancel := context.WithCancel(parent)
