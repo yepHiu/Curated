@@ -118,10 +118,13 @@ jobs:
           # build/module cache took 7m32s in run 37505997682. Keep the runner's
           # local Go cache, but skip cross-run restore/save on the publish path.
           cache: false
-      - name: Install frontend and Electron dependencies
+      - name: Install locked build tools
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: pnpm install --frozen-lockfile
+      - name: Install Windows Desktop runtime
+        if: needs.prepare.outputs.component != 'server'
         run: |
-          pnpm install --frozen-lockfile
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # pnpm intentionally does not run Electron's install script implicitly.
           node node_modules/electron/install.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

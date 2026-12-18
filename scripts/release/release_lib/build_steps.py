@@ -18,6 +18,7 @@ from .history import (
     build_package_history_change_summary,
     migrate_markdown_history_to_csv,
 )
+from .payloads import stage_web
 from .paths import get_repo_root, resolve_release_path, to_repo_relative_path
 from .versioning import allocate_next_patch_in_file, format_version, read_version_state, set_version_base_in_file
 
@@ -73,20 +74,14 @@ def build_frontend(version: str, output_dir: str = "release/frontend") -> Path:
 
     env = os.environ.copy()
     env["VITE_APP_VERSION"] = version
+    env["VITE_USE_WEB_API"] = "true"
 
     _run(["pnpm", "typecheck"], cwd=repo_root, env=env)
     _run(["pnpm", "exec", "vite", "build", "--configLoader", "native"], cwd=repo_root, env=env)
 
     if resolved_output_dir.exists():
         shutil.rmtree(resolved_output_dir)
-    resolved_output_dir.mkdir(parents=True, exist_ok=True)
-    dist_dir = repo_root / "dist"
-    for child in dist_dir.iterdir():
-        destination = resolved_output_dir / child.name
-        if child.is_dir():
-            shutil.copytree(child, destination, dirs_exist_ok=True)
-        else:
-            shutil.copy2(child, destination)
+    stage_web(repo_root / "dist", resolved_output_dir)
 
     print("Frontend build complete.")
     return resolved_output_dir
@@ -127,13 +122,13 @@ def build_backend(
     env["GOTMPDIR"] = go_tmp_dir
     env["GOTELEMETRY"] = "off"
     ldflags = (
-        "-H=windowsgui "
+        "-H=windowsgui -s -w "
         f"-X curated-backend/internal/version.BuildStamp={build_stamp} "
         f"-X curated-backend/internal/version.InstallerVersion={version} "
         f"-X curated-backend/internal/version.Distribution={distribution}"
     )
     _run(
-        ["go", "build", "-tags", "release", "-ldflags", ldflags, "-o", str(binary_path), "./cmd/curated"],
+        ["go", "build", "-trimpath", "-tags", "release", "-ldflags", ldflags, "-o", str(binary_path), "./cmd/curated"],
         cwd=backend_root,
         env=env,
     )
@@ -158,7 +153,7 @@ def build_electron_main(output_dir: str = "electron-dist") -> Path:
     print("==> Building Electron main process")
     print(f"Output: {resolved_output_dir}")
 
-    _run(["pnpm", "build:electron:main"], cwd=repo_root)
+    _run(["pnpm", "build:desktop:release"], cwd=repo_root)
 
     if not (resolved_output_dir / "main.js").is_file():
         raise FileNotFoundError(f"Electron main build did not create {resolved_output_dir / 'main.js'}")

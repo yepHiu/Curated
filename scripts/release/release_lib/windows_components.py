@@ -13,6 +13,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from .build_steps import (build_frontend, build_backend, build_electron_main,
                          _bundle_ffmpeg_runtime, _find_iscc, _run, utc_build_stamp)
+from .payloads import stage_electron
 from .components import artifact_name, component_plan
 from .git_utils import resolve_commit
 from .native_player import stage_native_player, validate_native_bundle, stage_native_sources
@@ -62,7 +63,7 @@ def stage_desktop(root: Path, destination: Path, version: str, stamp: str, *, so
     (destination / 'electron.exe').rename(destination / 'Curated Desktop.exe')
     (destination / 'resources/default_app.asar').unlink(missing_ok=True)
     payload = destination / 'resources/app'
-    shutil.copytree(root / 'electron-dist', payload / 'electron-dist')
+    stage_electron(root / 'electron-dist', payload / 'electron-dist', 'windows')
     stage_native_player(payload, required=True, source_asset=source_asset)
     (payload / 'package.json').write_text(json.dumps({'name': 'curated-desktop', 'productName': 'Curated Desktop',
         'version': version, 'main': 'electron-dist/main.js', 'type': 'module'}) + '\n')
@@ -121,7 +122,7 @@ def package_windows(root: Path, output: Path, component: str = 'full', *, releas
     with tempfile.TemporaryDirectory(prefix='curated-components-') as temporary:
         work = Path(temporary)
         helper = work / 'curated-migrate.exe'
-        _run(['go', 'build', '-tags', 'release', '-o', str(helper), './cmd/curated-migrate'], cwd=root / 'backend')
+        _run(['go', 'build', '-trimpath', '-tags', 'release', '-ldflags=-s -w', '-o', str(helper), './cmd/curated-migrate'], cwd=root / 'backend')
         for c in selected:
             from .component_channels import reuse_assets
             entries = reuse_assets(c, current[c], 'windows', 'x64', output)

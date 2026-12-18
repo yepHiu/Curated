@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from .build_steps import _run, utc_build_stamp
+from .payloads import stage_electron
 from .components import artifact_name
 from .git_utils import resolve_commit
 from .versioning import format_version, read_version_state
@@ -37,13 +38,7 @@ def stage_app(root: Path, app: Path, version: str, stamp: str) -> None:
     resources = contents / 'Resources'
     payload = resources / 'app'
     payload.mkdir()
-    compiled = root / 'electron-dist'
-    for required in ('launcher/index.html', 'launcher-preload.cjs', 'main.js', 'preload.cjs', 'connections.html', 'connections-preload.cjs',
-                     'connections-ui.js', 'connections.css', 'connections-tokens.css',
-                     'native-player-macos.node', 'playback-preload.cjs', 'player/index.html'):
-        if not (compiled / required).is_file():
-            raise FileNotFoundError(f'Missing Desktop build asset: {required}')
-    shutil.copytree(compiled, payload / 'electron-dist', ignore=shutil.ignore_patterns('*.map'))
+    stage_electron(root / 'electron-dist', payload / 'electron-dist', 'macos')
     native = stage_native(payload, root / LOCK)
     metadata = {'schema': 1, 'version': version, 'buildStamp': stamp,
                 'distribution': 'desktop', 'updateFeed': 'https://raw.githubusercontent.com/yepHiu/Curated/release-channels/desktop.json'}
@@ -157,7 +152,7 @@ def package_macos_desktop(root: Path, output: Path) -> Path:
     except ImportError as error:
         raise RuntimeError('Install macOS packaging dependencies in this Python environment: '
                            'python -m pip install -r scripts/release/macos/requirements.txt') from error
-    _run(['pnpm', 'build:electron:main'], cwd=root)
+    _run(['pnpm', 'build:desktop:release'], cwd=root)
     stamp = utc_build_stamp()
     with tempfile.TemporaryDirectory(prefix='curated-desktop-macos-') as temporary:
         work = Path(temporary)
