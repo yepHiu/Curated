@@ -649,7 +649,7 @@ describe("api endpoint response validation", () => {
         },
       }),
     )
-    expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_1/commit")
+    expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_1/commit?async=1")
     expect(postForm).not.toHaveBeenCalled()
     expect(onUploadProgress).toHaveBeenLastCalledWith({ loaded: 8, total: 8, percent: 100 })
   })
@@ -727,7 +727,20 @@ describe("api endpoint response validation", () => {
       "/import/movies/uploads/upload_retry/files/file_retry/chunks/1?ack=minimal",
       "/import/movies/uploads/upload_retry/files/file_retry/chunks/1?ack=minimal",
     ])
-    expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_retry/commit")
+    expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_retry/commit?async=1")
+  })
+
+  it("recovers a lost commit response without sending the file again", async () => {
+    const task = { taskId: "import.movies-1", status: "completed" }
+    const get = vi.spyOn(httpClient, "get")
+      .mockResolvedValueOnce({ uploadId: "u", state: "committing" })
+      .mockResolvedValueOnce({ uploadId: "u", state: "committed", task })
+    const post = vi.spyOn(httpClient, "post").mockRejectedValueOnce(new TypeError("offline"))
+    const put = vi.spyOn(httpClient, "putBinaryWithProgress")
+    await expect(api.importMovies([], { resumeUploadId: "u" })).resolves.toEqual(task)
+    expect(post).toHaveBeenCalledWith("/import/movies/uploads/u/commit?async=1")
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(put).not.toHaveBeenCalled()
   })
 
   it("resumes an interrupted upload and only sends missing chunks", async () => {
@@ -798,7 +811,7 @@ describe("api endpoint response validation", () => {
       }),
     )
     expect(post).toHaveBeenCalledTimes(1)
-    expect(post).toHaveBeenCalledWith("/import/movies/uploads/upload_resume/commit")
+    expect(post).toHaveBeenCalledWith("/import/movies/uploads/upload_resume/commit?async=1")
     // 进度基线从服务端已接收的 4 字节起算
     expect(onUploadProgress).toHaveBeenLastCalledWith({ loaded: 8, total: 8, percent: 100 })
   })

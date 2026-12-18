@@ -303,6 +303,19 @@ async function uploadMovieFileChunks(
   }
 }
 
+async function commitMovieImport(uploadId: string): Promise<TaskDTO> {
+  const path = `/import/movies/uploads/${encodeURIComponent(uploadId)}`
+  try {
+    return await httpClient.post<TaskDTO>(`${path}/commit?async=1`)
+  } catch (error) {
+    // The response may be lost after Server persisted the commit intent.
+    if (!(error instanceof TypeError) && !isRetryableUploadError(error)) throw error
+    const current = await httpClient.get<MovieImportUploadDTO>(path).catch(() => null)
+    if (current?.state === "committed" || current?.state === "committing") return current.task
+    throw error
+  }
+}
+
 async function resumeMovieImportUpload(
   uploadId: string,
   files: File[],
@@ -311,6 +324,8 @@ async function resumeMovieImportUpload(
   const upload = await httpClient.get<MovieImportUploadDTO>(
     `/import/movies/uploads/${encodeURIComponent(uploadId)}`,
   )
+  if (upload.state === "committed") return upload.task
+  if (upload.state === "committing") return commitMovieImport(upload.uploadId)
   if (upload.state !== "uploading") {
     throw new Error(`Upload session ${uploadId} is no longer accepting chunks`)
   }
@@ -319,9 +334,7 @@ async function resumeMovieImportUpload(
     chunkMaxAttempts: options.resumableChunkMaxAttempts,
     chunkRetryDelayMs: options.resumableChunkRetryDelayMs,
   })
-  return httpClient.post<TaskDTO>(
-    `/import/movies/uploads/${encodeURIComponent(uploadId)}/commit`,
-  )
+  return commitMovieImport(uploadId)
 }
 
 export const api = {
@@ -682,9 +695,7 @@ export const api = {
             chunkMaxAttempts: options?.resumableChunkMaxAttempts,
             chunkRetryDelayMs: options?.resumableChunkRetryDelayMs,
           })
-          return httpClient.post<TaskDTO>(
-            `/import/movies/uploads/${encodeURIComponent(upload.uploadId)}/commit`,
-          )
+          return commitMovieImport(upload.uploadId)
         })
     }
 

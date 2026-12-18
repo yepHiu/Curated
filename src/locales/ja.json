@@ -1060,6 +1060,7 @@
     "files": "ファイル",
     "copiedBytes": "コピー済み",
     "failedFiles": "失敗",
+    "finishCommit": "再選択せずに確定",
     "resumableTitle": "再開できるアップロード",
     "resumableSummary": "{count} 個のファイル · {size}",
     "resumableProgress": "受信済み {percent}%",

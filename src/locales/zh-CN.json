@@ -1060,6 +1060,7 @@
     "files": "文件",
     "copiedBytes": "已复制",
     "failedFiles": "失败",
+    "finishCommit": "继续提交（无需重选）",
     "resumableTitle": "可继续的上传",
     "resumableSummary": "{count} 个文件 · {size}",
     "resumableProgress": "已接收 {percent}%",

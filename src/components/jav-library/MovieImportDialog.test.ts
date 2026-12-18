@@ -224,6 +224,20 @@ describe("MovieImportDialog", () => {
     expect(wrapper.text()).toContain("import.storageUnavailable")
   })
 
+  it("can finish a committing session without selecting the files again", async () => {
+    serviceState.listResumableMovieImports.mockResolvedValueOnce([
+      { uploadId: "u", committing: true, files: [], totalBytes: 7, bytesReceived: 7 },
+    ])
+    serviceState.importMovies.mockResolvedValueOnce({ taskId: "pending" })
+    const wrapper = mount(MovieImportDialog)
+    await openDialogAndLoadSessions(wrapper)
+    expect(wrapper.find("[data-import-resumable-abandon]").exists()).toBe(false)
+    await wrapper.get("[data-import-finish-commit]").trigger("click")
+    await flushPromises()
+    expect(serviceState.importMovies).toHaveBeenCalledWith([], { resumeUploadId: "u" })
+    expect(tracker.start).toHaveBeenCalledWith("pending")
+  })
+
   it("lists resumable sessions when the dialog opens", async () => {
     serviceState.listResumableMovieImports.mockResolvedValueOnce([
       {

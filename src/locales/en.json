@@ -1060,6 +1060,7 @@
     "files": "Files",
     "copiedBytes": "Copied",
     "failedFiles": "Failed",
+    "finishCommit": "Finish without reselecting files",
     "resumableTitle": "Resumable uploads",
     "resumableSummary": "{count} files · {size}",
     "resumableProgress": "{percent}% received",

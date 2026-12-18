@@ -81,6 +81,7 @@ func (s *movieImportUploadSessionStore) refreshUnavailable(ctx context.Context, 
 	session.bytesReceived = recovered.bytesReceived
 	session.recoveryStatus = recovered.recoveryStatus
 	session.recoveryError = recovered.recoveryError
+	session.published = recovered.published
 	session.files = recovered.files
 	session.fileOrder = recovered.fileOrder
 	s.tasks.Restore(recoveredMovieImportUploadTask(session))
@@ -146,6 +147,10 @@ func (s *movieImportUploadSessionStore) reconcileRecord(
 	}
 	session.bytesReceived = totalBytes
 	session.updatedAt = now
+	if record.State == movieImportUploadStateCommitting && record.DiagnosticCode == publishedMovieUpload && totalBytes == record.TotalBytes {
+		session.published = true
+		return session, nil
+	}
 	if err := s.persistence.ReconcileMovieImportUploadCounters(ctx, session.uploadID, fileBytes,
 		totalBytes, now, session.expiresAt); err != nil {
 		return nil, err
@@ -676,6 +681,9 @@ func (s *movieImportUploadSessionStore) runJanitorOnce(ctx context.Context) {
 
 func (s *movieImportUploadSessionStore) runJanitor(ctx context.Context) error {
 	now := s.currentTime()
+	if err := s.persistence.PurgeMovieUploadReceipts(ctx, now); err != nil {
+		return err
+	}
 	candidates, err := s.persistence.ListMovieImportUploadCleanupCandidates(ctx, now)
 	if err != nil {
 		return err
@@ -686,10 +694,21 @@ func (s *movieImportUploadSessionStore) runJanitor(ctx context.Context) error {
 		}
 		if (candidate.State == movieImportUploadStateUploading || candidate.State == movieImportUploadStateCommitting) &&
 			movieImportUploadTimeDue(candidate.ExpiresAt, now) {
+			session, exists := s.get(candidate.UploadID)
+			if exists {
+				session.mu.Lock()
+				if session.commitActive {
+					session.mu.Unlock()
+					continue
+				}
+			}
 			previousState := candidate.State
 			if err := s.persistence.ExpireMovieImportUploadSession(ctx, candidate.UploadID,
 				previousState, now, now.Add(s.terminalCleanupDelay), "upload_expired",
 				"upload session expired before completion; committed destination files are never deleted by the upload janitor"); err != nil {
+				if exists {
+					session.mu.Unlock()
+				}
 				if errors.Is(err, storage.ErrMovieImportUploadStateConflict) || errors.Is(err, storage.ErrMovieImportUploadNotFound) ||
 					errors.Is(err, storage.ErrMovieImportUploadNotDue) {
 					continue
@@ -700,8 +719,7 @@ func (s *movieImportUploadSessionStore) runJanitor(ctx context.Context) error {
 			candidate.DiagnosticCode = "upload_expired"
 			candidate.DiagnosticMessage = "upload session expired before completion; committed destination files are never deleted by the upload janitor"
 			candidate.CleanupAfter = formatUploadRuntimeTime(now.Add(s.terminalCleanupDelay))
-			if session, ok := s.get(candidate.UploadID); ok {
-				session.mu.Lock()
+			if exists {
 				session.state = movieImportUploadStateExpired
 				session.recoveryStatus = movieImportUploadRecoveryUnrecoverable
 				session.recoveryError = candidate.DiagnosticMessage

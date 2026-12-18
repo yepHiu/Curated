@@ -1112,14 +1112,16 @@ function createWebLibraryService(): LibraryService {
 
     async importMovies(files, options) {
       const selected = files.filter((file) => file.size >= 0)
-      if (selected.length === 0) {
+      if (selected.length === 0 && !options?.resumeUploadId?.trim()) {
         return null
       }
       const resumeUploadId = options?.resumeUploadId?.trim()
       if (resumeUploadId) {
         // 成功（含 commit 完成）才移除账本；失败保留条目供下次继续
         const task = await api.importMovies(selected, options)
-        removeMovieImportUploadLedgerEntry(resumeUploadId)
+        if (task.status === "completed" || task.status === "partial_failed") {
+          removeMovieImportUploadLedgerEntry(resumeUploadId)
+        }
         return task
       }
       return await api.importMovies(selected, {
@@ -1144,13 +1146,14 @@ function createWebLibraryService(): LibraryService {
           const dto = await api.getMovieImportUpload(entry.uploadId)
           const expiresAtMs = dto.expiresAt ? Date.parse(dto.expiresAt) : Number.NaN
           const expired = Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()
-          if (dto.state !== "uploading" || expired) {
+          if ((dto.state !== "uploading" && dto.state !== "committing") || expired) {
             removeMovieImportUploadLedgerEntry(entry.uploadId)
             continue
           }
           touchMovieImportUploadLedgerEntry(entry.uploadId)
           sessions.push({
             uploadId: entry.uploadId,
+            committing: dto.state === "committing",
             files: entry.files,
             totalBytes: dto.totalBytes,
             bytesReceived: dto.bytesReceived,

@@ -447,9 +447,6 @@ func NewHandler(deps Deps) *Handler {
 				deps.Logger.Error("recover movie import upload sessions failed", zap.Error(err))
 			}
 		}
-		if deps.RuntimeContext != nil {
-			importUploads.startJanitor(deps.RuntimeContext)
-		}
 	}
 	if deps.Store != nil && deps.RuntimeContext != nil {
 		if err := deps.Store.InterruptLibraryHealthRepairRuns(deps.RuntimeContext, time.Now()); err != nil && deps.Logger != nil {
@@ -517,6 +514,10 @@ func NewHandler(deps Deps) *Handler {
 	}
 	if deps.RuntimeContext != nil {
 		h.startMovieClipArtifactJanitor(deps.RuntimeContext)
+		if deps.Tasks != nil && deps.Store != nil && importUploads.initErr == nil {
+			h.resumeMovieCommits()
+			importUploads.startJanitor(deps.RuntimeContext)
+		}
 	}
 	return h
 }
@@ -3878,6 +3879,17 @@ func (h *Handler) handleGetTaskStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	task, ok := h.tasks.Get(taskID)
+	if !ok && h.store != nil {
+		if strings.HasPrefix(taskID, contracts.TaskTypeImportMovies+"-") {
+			if receipt, err := h.store.MovieUploadReceipt(r.Context(), "", taskID, h.importUploads.currentTime()); err == nil {
+				task, ok = receipt.Task, true
+			}
+		} else if strings.HasPrefix(taskID, "scan.") && strings.Contains(taskID, "-import.") {
+			if persisted, err := h.store.ScanTask(r.Context(), taskID); err == nil {
+				task, ok = persisted, true
+			}
+		}
+	}
 	if !ok {
 		writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "task not found")
 		return
