@@ -59,6 +59,12 @@ func TestMovieImportUploadRecoversProgressAndCommitsAfterHandlerRestart(t *testi
 		t.Fatalf("preallocated staging size=%v err=%v", info, err)
 	}
 
+	// Simulate a process exit after the other range was synced but before its
+	// SQLite transaction. Its bytes must neither count nor block replacement.
+	var elapsed time.Duration
+	if _, err := writeMovieImportChunk(persisted.Files[0].StagingPath, strings.NewReader("lost"), 4, 4, 4, &elapsed); err != nil {
+		t.Fatal(err)
+	}
 	restartedTasks := tasks.NewManager()
 	restartedHandler := NewHandler(Deps{
 		Cfg:                         config.Config{},
@@ -74,7 +80,7 @@ func TestMovieImportUploadRecoversProgressAndCommitsAfterHandlerRestart(t *testi
 	if status.BytesReceived != 4 || status.RecoveryStatus != movieImportUploadRecoveryReady || status.Task.TaskID != created.Task.TaskID {
 		t.Fatalf("recovered status=%+v", status)
 	}
-	if status.Files[0].BytesReceived != 4 || status.Files[0].Complete {
+	if status.Files[0].BytesReceived != 4 || status.Files[0].Complete || len(status.Files[0].Chunks) != 1 || status.Files[0].Chunks[0].Index != 0 {
 		t.Fatalf("recovered file=%+v", status.Files[0])
 	}
 	if restoredTask, ok := restartedTasks.Get(created.Task.TaskID); !ok || restoredTask.Progress != 50 {
