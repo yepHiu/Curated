@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 )
 
 func TestImportCopyBuffers(t *testing.T) {
@@ -31,7 +32,7 @@ func TestImportCopyBuffers(t *testing.T) {
 						if err := createSizedStagingFile(path, 0); err != nil {
 							t.Fatal(err)
 						}
-						return writeMovieImportChunk(path, r, 0, 0, 1<<20)
+						return writeMovieImportChunk(path, r, 0, 0, 1<<20, new(time.Duration))
 					default:
 						return copyImportPartToFile(path, r, nil)
 					}
@@ -63,7 +64,7 @@ func BenchmarkMovieImportChunk(b *testing.B) {
 	b.ReportAllocs()
 	b.SetBytes(size)
 	for b.Loop() {
-		if _, err := writeMovieImportChunk(path, bytes.NewReader(payload), 0, size, size); err != nil {
+		if _, err := writeMovieImportChunk(path, bytes.NewReader(payload), 0, size, size, new(time.Duration)); err != nil {
 			b.Fatal(err)
 		}
 	}

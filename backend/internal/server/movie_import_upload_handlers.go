@@ -126,6 +126,7 @@ type movieImportUploadedChunk struct {
 }
 
 func (h *Handler) handleCreateMovieImportUpload(w http.ResponseWriter, r *http.Request) {
+	timing := newImportTiming("create")
 	if h.store == nil || h.tasks == nil || h.importUploads == nil || h.importUploads.available() != nil {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "movie import runtime not available")
 		return
@@ -226,6 +227,8 @@ func (h *Handler) handleCreateMovieImportUpload(w http.ResponseWriter, r *http.R
 	task := h.tasks.Create(contracts.TaskTypeImportMovies, session.taskMetadata("uploading"))
 	task = h.tasks.Start(task.TaskID, "Uploading movies")
 	session.taskID = task.TaskID
+	timing.bytes = session.totalBytes
+	defer timing.log(h.logger, task.Type, task.TaskID)
 	if err := h.importUploads.persistNew(r.Context(), session); err != nil {
 		_ = os.RemoveAll(stagingDir)
 		h.tasks.Fail(task.TaskID, contracts.ErrorCodeImportUploadPersistFailed, "failed to persist upload session")
@@ -236,6 +239,7 @@ func (h *Handler) handleCreateMovieImportUpload(w http.ResponseWriter, r *http.R
 		return
 	}
 	h.saveTaskSnapshot(r.Context(), task)
+	timing.outcome = "created"
 	h.importUploads.put(session)
 
 	writeJSON(w, http.StatusCreated, session.dto(task))
@@ -279,7 +283,11 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 	}
 
 	minimal := r.URL.Query().Get("ack") == "minimal"
+	timing := newImportTiming("chunk")
+	timing.chunkIndex = chunkIndex
 	session.mu.Lock()
+	timing.lockWait = time.Since(timing.started)
+	defer timing.log(h.logger, contracts.TaskTypeImportMovies, session.taskID)
 	if session.recoveryStatus != movieImportUploadRecoveryReady {
 		_ = h.importUploads.refreshUnavailable(r.Context(), session)
 	}
@@ -310,6 +318,7 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 			writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "chunk index already uploaded with different range")
 			return
 		}
+		timing.outcome = "duplicate"
 		if minimal {
 			session.mu.Unlock()
 			w.WriteHeader(http.StatusNoContent)
@@ -328,7 +337,10 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		return
 	}
 
-	written, err := writeMovieImportChunk(file.stagingPath, r.Body, offset, declaredSize, file.size-offset)
+	start := time.Now()
+	written, err := writeMovieImportChunk(file.stagingPath, r.Body, offset, declaredSize, file.size-offset, &timing.syncTime)
+	timing.copyTime = time.Since(start) - timing.syncTime
+	timing.bytes = written
 	if err != nil {
 		session.mu.Unlock()
 		if errors.Is(err, errMovieImportUploadChunkInvalid) {
@@ -339,9 +351,11 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		return
 	}
 	now := h.importUploads.currentTime()
+	start = time.Now()
 	persisted, err := h.store.RecordMovieImportUploadChunk(r.Context(), session.uploadID, file.fileID,
 		storage.MovieImportUploadChunkRecord{ChunkIndex: chunkIndex, Offset: offset, Size: written},
 		now, now.Add(h.importUploads.activeTTL))
+	timing.ledger = time.Since(start)
 	if err != nil {
 		session.mu.Unlock()
 		switch {
@@ -365,6 +379,7 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 	progress := importProgressPercent(session.bytesReceived, session.totalBytes)
 	task := h.tasks.ProgressWithMetadata(session.taskID, progress, "Uploading movies", session.taskMetadata("uploading"))
 	h.saveTaskSnapshot(r.Context(), task)
+	timing.outcome = "stored"
 	if minimal {
 		session.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
@@ -383,7 +398,11 @@ func (h *Handler) handleCommitMovieImportUpload(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	timing := newImportTiming("commit")
 	session.mu.Lock()
+	timing.lockWait = time.Since(timing.started)
+	timing.bytes = session.totalBytes
+	defer timing.log(h.logger, contracts.TaskTypeImportMovies, session.taskID)
 	if session.recoveryStatus != movieImportUploadRecoveryReady {
 		_ = h.importUploads.refreshUnavailable(r.Context(), session)
 	}
@@ -443,7 +462,10 @@ func (h *Handler) handleCommitMovieImportUpload(w http.ResponseWriter, r *http.R
 
 	for _, fileID := range session.fileOrder {
 		file := session.files[fileID]
-		if err := h.commitMovieImportUploadFile(r.Context(), session, file); err != nil {
+		start := time.Now()
+		err := h.commitMovieImportUploadFile(r.Context(), session, file)
+		timing.publish += time.Since(start)
+		if err != nil {
 			session.mu.Unlock()
 			if os.IsExist(err) || errors.Is(err, os.ErrExist) {
 				writeAppError(w, http.StatusConflict, contracts.ErrorCodeImportConflict, "target file already exists")
@@ -478,7 +500,11 @@ func (h *Handler) handleCommitMovieImportUpload(w http.ResponseWriter, r *http.R
 
 	responseTask := task
 	if h.scanStarter != nil {
-		if scanTask, err := h.scanStarter.StartScan(r.Context(), []string{targetRoot}); err == nil && scanTask.TaskID != "" {
+		start := time.Now()
+		scanTask, err := h.scanStarter.StartScan(r.Context(), []string{targetRoot})
+		timing.scanStart = time.Since(start)
+		if err == nil && scanTask.TaskID != "" {
+			timing.scanTaskID = scanTask.TaskID
 			finalPatch["scanTaskId"] = scanTask.TaskID
 		} else if err != nil {
 			finalPatch["scanError"] = err.Error()
@@ -495,6 +521,7 @@ func (h *Handler) handleCommitMovieImportUpload(w http.ResponseWriter, r *http.R
 	if err := h.importUploads.cleanupPersistedSession(r.Context(), cleanupCandidate, "session_committed"); err != nil && h.logger != nil {
 		h.logger.Warn("defer committed upload cleanup to janitor", zap.String("uploadId", uploadID), zap.Error(err))
 	}
+	timing.outcome = responseTask.Status
 	writeJSON(w, http.StatusAccepted, responseTask)
 }
 
@@ -610,7 +637,7 @@ func createSizedStagingFile(path string, size int64) error {
 	return file.Close()
 }
 
-func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSize int64, maxSize int64) (int64, error) {
+func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSize int64, maxSize int64, syncTime *time.Duration) (int64, error) {
 	file, err := os.OpenFile(path, os.O_WRONLY, 0o644)
 	if err != nil {
 		return 0, err
@@ -653,7 +680,10 @@ func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSiz
 	if written <= 0 {
 		return 0, fmt.Errorf("%w: body is empty", errMovieImportUploadChunkInvalid)
 	}
-	if err := file.Sync(); err != nil {
+	start := time.Now()
+	err = file.Sync()
+	*syncTime = time.Since(start)
+	if err != nil {
 		return written, err
 	}
 	if err := file.Close(); err != nil {

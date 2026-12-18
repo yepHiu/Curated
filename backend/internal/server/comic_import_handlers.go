@@ -17,6 +17,7 @@ import (
 )
 
 func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
+	timing := newImportTiming("multipart")
 	if r.Method != http.MethodPost {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
@@ -89,6 +90,12 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 		unsupportedAny  bool
 		copyFailureAny  bool
 	)
+
+	defer func() {
+		timing.outcome = task.Status
+		timing.bytes = copiedBytes
+		timing.log(h.logger, task.Type, task.TaskID)
+	}()
 
 	progressPatch := func(extra map[string]any) map[string]any {
 		patch := map[string]any{
@@ -200,6 +207,7 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 		}
 
 		tempPath := destPath + "." + task.TaskID + ".tmp"
+		start := time.Now()
 		n, err := copyImportPartToFile(tempPath, part, func(delta int64) {
 			copiedBytes += delta
 			publish, save := throttle.due(time.Now(), copiedBytes)
@@ -211,6 +219,7 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 				h.saveTaskSnapshot(r.Context(), task)
 			}
 		})
+		timing.copyTime += time.Since(start)
 		_ = part.Close()
 		if err != nil {
 			_ = os.Remove(tempPath)
@@ -222,7 +231,10 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 			h.saveTaskSnapshot(r.Context(), task)
 			continue
 		}
-		if err := os.Rename(tempPath, destPath); err != nil {
+		start = time.Now()
+		err = os.Rename(tempPath, destPath)
+		timing.publish += time.Since(start)
+		if err != nil {
 			_ = os.Remove(tempPath)
 			copiedBytes -= n
 			if copiedBytes < 0 {
@@ -256,8 +268,11 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 	var scanErr error
 	if copiedAny {
 		var scanTask contracts.TaskDTO
+		start := time.Now()
 		scanTask, scanErr = h.startComicScan(r.Context(), []contracts.ComicLibraryPathDTO{target})
+		timing.scanStart = time.Since(start)
 		if scanErr == nil && scanTask.TaskID != "" {
+			timing.scanTaskID = scanTask.TaskID
 			finalPatch["scanTaskId"] = scanTask.TaskID
 		}
 	}
