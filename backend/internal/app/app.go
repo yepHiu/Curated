@@ -131,6 +131,8 @@ type App struct {
 	appCtx          context.Context
 	writeMu         sync.Mutex
 	scanning        atomic.Bool
+	importQueue     importScanQueue
+	importWatch     importWatch
 	httpHandlerOnce sync.Once
 	httpHandler     http.Handler
 
@@ -263,6 +265,7 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 
 	app.startSubtitles()
 	app.startWishlistWorker()
+	app.restoreImportScans()
 	// 无待恢复任务时不创建常驻整理 goroutine；首次显式请求再启动。
 	if jobs, err := store.ListTagOrganizations(ctx, true); err == nil && len(jobs) > 0 {
 		app.startTagOrganizationWorker()
@@ -319,6 +322,7 @@ func (a *App) HTTPHandler() http.Handler {
 			Store:                            a.store,
 			Tasks:                            a.tasks,
 			ScanStarter:                      a,
+			ImportScanner:                    a,
 			OrganizeLibraryCtl:               a,
 			AutoLibraryWatchCtl:              a,
 			AutoActorProfileScrapeCtl:        a,

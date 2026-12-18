@@ -492,16 +492,19 @@ func (h *Handler) handleCommitMovieImportUpload(w http.ResponseWriter, r *http.R
 	finalPatch := session.taskMetadata("completed")
 	task := h.tasks.ProgressWithMetadata(session.taskID, 100, "Movie import completed", finalPatch)
 	h.saveTaskSnapshot(r.Context(), task)
-	targetRoot := session.targetRoot
+	batch := contracts.ImportScan{Type: "scan.library", ImportTaskID: session.taskID, LibraryID: session.targetLibraryPathID, Root: session.targetRoot}
+	for _, id := range session.fileOrder {
+		batch.Files = append(batch.Files, session.files[id].finalPath)
+	}
 	uploadID := session.uploadID
 	cleanupCandidate := session.cleanupCandidate(formatUploadRuntimeTime(cleanupAfter))
 	session.mu.Unlock()
 	h.importUploads.delete(uploadID)
 
 	responseTask := task
-	if h.scanStarter != nil {
+	if h.importScanner != nil || h.scanStarter != nil {
 		start := time.Now()
-		scanTask, err := h.scanStarter.StartScan(r.Context(), []string{targetRoot})
+		scanTask, err := h.scanPublished(r.Context(), batch)
 		timing.scanStart = time.Since(start)
 		if err == nil && scanTask.TaskID != "" {
 			timing.scanTaskID = scanTask.TaskID

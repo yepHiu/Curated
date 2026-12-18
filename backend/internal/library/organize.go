@@ -22,31 +22,11 @@ var (
 // If parent folder is already named {number}, only renames to {number}{ext} inside it.
 func OrganizeVideoFile(absPath, number string) (string, error) {
 	absPath = filepath.Clean(absPath)
-	number = strings.TrimSpace(number)
-	if absPath == "" || number == "" {
-		return "", ErrOrganizeInvalid
+	destFile, err := OrganizedVideoPath(absPath, number)
+	if err != nil {
+		return "", err
 	}
-
-	ext := filepath.Ext(absPath)
-	if ext == "" {
-		return "", fmt.Errorf("%w: missing extension", ErrOrganizeInvalid)
-	}
-
-	parent := filepath.Dir(absPath)
-
-	var destDir string
-	if strings.EqualFold(filepath.Base(parent), number) {
-		destDir = parent
-	} else {
-		destDir = filepath.Join(parent, number)
-	}
-
-	fileName := number + ext
-	if part := moviecode.ExtractPartIndex(absPath, number); part > 0 {
-		fileName = fmt.Sprintf("%s-CD%d%s", number, part, ext)
-	}
-	destFile := filepath.Join(destDir, fileName)
-
+	destDir := filepath.Dir(destFile)
 	if strings.EqualFold(filepath.Clean(absPath), filepath.Clean(destFile)) {
 		return destFile, nil
 	}
@@ -112,4 +92,35 @@ func copyFile(dst, src string) error {
 		return err
 	}
 	return out.Sync()
+}
+
+// OrganizedVideoPath computes the publication path without touching the filesystem.
+func OrganizedVideoPath(absPath, number string) (string, error) {
+	absPath = filepath.Clean(absPath)
+	number = strings.TrimSpace(number)
+	if absPath == "" || number == "" {
+		return "", ErrOrganizeInvalid
+	}
+
+	ext := filepath.Ext(absPath)
+	if ext == "" {
+		return "", fmt.Errorf("%w: missing extension", ErrOrganizeInvalid)
+	}
+
+	parent := filepath.Dir(absPath)
+
+	var destDir string
+	if strings.EqualFold(filepath.Base(parent), number) {
+		destDir = parent
+	} else {
+		destDir = filepath.Join(parent, number)
+	}
+
+	fileName := number + ext
+	if part := moviecode.ExtractPartIndex(absPath, number); part > 0 {
+		fileName = fmt.Sprintf("%s-CD%d%s", number, part, ext)
+	}
+	destFile := filepath.Join(destDir, fileName)
+
+	return destFile, nil
 }

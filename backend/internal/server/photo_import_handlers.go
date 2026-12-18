@@ -92,7 +92,7 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 		declaredBytes   int64
 		pendingRelPath  string
 		errorItems      []map[string]any
-		copiedAny       bool
+		published       []string
 		lastCurrentName string
 		conflictAny     bool
 		unsupportedAny  bool
@@ -244,7 +244,7 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		start = time.Now()
-		err = publishPhotoImport(root, tempPath, relativeDestination)
+		err = h.publishImport(contracts.TaskTypeScanPhotos, destPath, func() error { return publishPhotoImport(root, tempPath, relativeDestination) })
 		timing.publish += time.Since(start)
 		if err != nil {
 			_ = root.Remove(tempPath)
@@ -261,7 +261,7 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		completedFiles++
-		copiedAny = true
+		published = append(published, destPath)
 		task = h.tasks.ProgressWithMetadata(task.TaskID, importProgressPercent(copiedBytes, declaredBytes), "Copied photo archive "+fileName, progressPatch(nil))
 		h.saveTaskSnapshot(r.Context(), task)
 	}
@@ -278,10 +278,10 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var scanErr error
-	if copiedAny {
+	if len(published) > 0 {
 		var scanTask contracts.TaskDTO
 		start := time.Now()
-		scanTask, scanErr = h.startPhotoScan(r.Context(), []contracts.PhotoLibraryPathDTO{target})
+		scanTask, scanErr = h.scanPublished(r.Context(), contracts.ImportScan{Type: contracts.TaskTypeScanPhotos, ImportTaskID: task.TaskID, LibraryID: target.ID, Root: targetRoot, Files: published})
 		timing.scanStart = time.Since(start)
 		if scanErr == nil && scanTask.TaskID != "" {
 			timing.scanTaskID = scanTask.TaskID

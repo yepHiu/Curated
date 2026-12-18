@@ -84,7 +84,7 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 		declaredBytes   int64
 		pendingRelPath  string
 		errorItems      []map[string]any
-		copiedAny       bool
+		published       []string
 		lastCurrentName string
 		conflictAny     bool
 		unsupportedAny  bool
@@ -232,7 +232,7 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		start = time.Now()
-		err = os.Rename(tempPath, destPath)
+		err = h.publishImport(contracts.TaskTypeScanComics, destPath, func() error { return os.Rename(tempPath, destPath) })
 		timing.publish += time.Since(start)
 		if err != nil {
 			_ = os.Remove(tempPath)
@@ -249,7 +249,7 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		completedFiles++
-		copiedAny = true
+		published = append(published, destPath)
 		task = h.tasks.ProgressWithMetadata(task.TaskID, importProgressPercent(copiedBytes, declaredBytes), "Copied comic archive "+fileName, progressPatch(nil))
 		h.saveTaskSnapshot(r.Context(), task)
 	}
@@ -266,10 +266,10 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var scanErr error
-	if copiedAny {
+	if len(published) > 0 {
 		var scanTask contracts.TaskDTO
 		start := time.Now()
-		scanTask, scanErr = h.startComicScan(r.Context(), []contracts.ComicLibraryPathDTO{target})
+		scanTask, scanErr = h.scanPublished(r.Context(), contracts.ImportScan{Type: contracts.TaskTypeScanComics, ImportTaskID: task.TaskID, LibraryID: target.ID, Root: targetRoot, Files: published})
 		timing.scanStart = time.Since(start)
 		if scanErr == nil && scanTask.TaskID != "" {
 			timing.scanTaskID = scanTask.TaskID

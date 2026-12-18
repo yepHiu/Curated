@@ -567,7 +567,7 @@ func (h *Handler) commitMovieImportUploadFile(
 		if err := syncMovieImportStagingFile(file.stagingPath); err != nil {
 			return err
 		}
-		if err := commitMovieImportStagingFile(file.stagingPath, file.finalPath); err != nil {
+		if err := h.publishImport("scan.library", file.finalPath, func() error { return commitMovieImportStagingFile(file.stagingPath, file.finalPath) }); err != nil {
 			return err
 		}
 	case !stagingExists && finalExists:

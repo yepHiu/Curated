@@ -617,3 +617,19 @@ describe("useScanTaskTracker", () => {
     wrapper.unmount()
   })
 })
+
+it("follows the queued import scan before reloading the library", async () => {
+  mocks.subscribeBackendEvents.mockReturnValue({ close: vi.fn() })
+  mocks.getTaskStatus.mockResolvedValueOnce({ ...makeImportTask("completed"), metadata: { scanTaskId: "queued" } })
+    .mockResolvedValueOnce({ ...makeTask("pending"), taskId: "queued" })
+  const wrapper = mount(defineComponent({ setup() {
+    useScanTaskTracker().start("task-1")
+    return () => null
+  } }))
+  await flushPromises()
+  expect(mocks.getTaskStatus).toHaveBeenLastCalledWith("queued")
+  expect(mocks.reloadMoviesFromApi).not.toHaveBeenCalled()
+  mocks.subscribeBackendEvents.mock.calls[0][0].onTaskUpdated({ ...makeTask("completed"), taskId: "queued", metadata: { trigger: "import" } })
+  expect(mocks.reloadMoviesFromApi).toHaveBeenCalledTimes(1)
+  wrapper.unmount()
+})

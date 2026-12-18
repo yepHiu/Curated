@@ -325,6 +325,7 @@ type Handler struct {
 	logger                         *zap.Logger
 	store                          *storage.SQLiteStore
 	tasks                          *tasks.Manager
+	importScanner                  ImportScanner
 	scanStarter                    ScanStarter
 	organizeLibraryCtl             OrganizeLibraryController
 	autoLibraryWatchCtl            AutoLibraryWatchController
@@ -384,6 +385,7 @@ type Deps struct {
 	Logger                           *zap.Logger
 	Store                            *storage.SQLiteStore
 	Tasks                            *tasks.Manager
+	ImportScanner                    ImportScanner
 	ScanStarter                      ScanStarter
 	ComicScanStarter                 ComicScanStarter
 	PhotoScanStarter                 PhotoScanStarter
@@ -471,6 +473,7 @@ func NewHandler(deps Deps) *Handler {
 		logger:                         deps.Logger,
 		store:                          deps.Store,
 		tasks:                          deps.Tasks,
+		importScanner:                  deps.ImportScanner,
 		scanStarter:                    deps.ScanStarter,
 		organizeLibraryCtl:             deps.OrganizeLibraryCtl,
 		autoLibraryWatchCtl:            deps.AutoLibraryWatchCtl,
@@ -3171,7 +3174,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		declaredBytes   int64
 		pendingRelPath  string
 		errorItems      []map[string]any
-		copiedAny       bool
+		published       []string
 		lastCurrentName string
 	)
 
@@ -3318,7 +3321,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		start = time.Now()
-		err = os.Rename(tempPath, destPath)
+		err = h.publishImport("scan.library", destPath, func() error { return os.Rename(tempPath, destPath) })
 		timing.publish += time.Since(start)
 		if err != nil {
 			_ = os.Remove(tempPath)
@@ -3334,7 +3337,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		completedFiles++
-		copiedAny = true
+		published = append(published, destPath)
 		task = h.tasks.ProgressWithMetadata(task.TaskID, importProgressPercent(copiedBytes, declaredBytes), "Copied "+fileName, progressPatch(nil))
 		h.saveTaskSnapshot(r.Context(), task)
 	}
@@ -3351,10 +3354,10 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var scanErr error
-	if copiedAny && h.scanStarter != nil {
+	if len(published) > 0 {
 		var scanTask contracts.TaskDTO
 		start := time.Now()
-		scanTask, scanErr = h.scanStarter.StartScan(r.Context(), []string{targetRoot})
+		scanTask, scanErr = h.scanPublished(r.Context(), contracts.ImportScan{Type: "scan.library", ImportTaskID: task.TaskID, LibraryID: target.ID, Root: targetRoot, Files: published})
 		timing.scanStart = time.Since(start)
 		if scanErr == nil && scanTask.TaskID != "" {
 			timing.scanTaskID = scanTask.TaskID

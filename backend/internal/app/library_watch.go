@@ -340,11 +340,12 @@ func (a *App) EnsureLibraryWatchRunning() error {
 	}
 	if a.libWatch == nil {
 		lw, err := librarywatch.New(librarywatch.Options{
-			Enabled:  true,
-			Debounce: a.cfg.LibraryWatchDebounce(),
-			Logger:   a.logger,
-			Lister:   a.store,
-			Queue:    a,
+			IgnoreFile: a.ignoreImportedFile("scan.library"),
+			Enabled:    true,
+			Debounce:   a.cfg.LibraryWatchDebounce(),
+			Logger:     a.logger,
+			Lister:     a.store,
+			Queue:      a,
 		})
 		if err != nil {
 			a.libWatchMu.Unlock()
@@ -405,11 +406,12 @@ func (a *App) EnsureComicLibraryWatchRunning() error {
 	}
 	if a.comicWatch == nil {
 		cw, err := comicwatch.New(comicwatch.Options{
-			Enabled:  true,
-			Debounce: a.cfg.LibraryWatchDebounce(),
-			Logger:   a.logger,
-			Lister:   a.store,
-			Queue:    a,
+			IgnoreFile: a.ignoreImportedFile(contracts.TaskTypeScanComics),
+			Enabled:    true,
+			Debounce:   a.cfg.LibraryWatchDebounce(),
+			Logger:     a.logger,
+			Lister:     a.store,
+			Queue:      a,
 		})
 		if err != nil {
 			a.comicWatchMu.Unlock()
@@ -474,11 +476,12 @@ func (a *App) EnsurePhotoLibraryWatchRunning() error {
 	}
 	if a.photoWatch == nil {
 		pw, err := photowatch.New(photowatch.Options{
-			Enabled:  true,
-			Debounce: a.cfg.LibraryWatchDebounce(),
-			Logger:   a.logger,
-			Lister:   a.store,
-			Queue:    a,
+			IgnoreFile: a.ignoreImportedFile(contracts.TaskTypeScanPhotos),
+			Enabled:    true,
+			Debounce:   a.cfg.LibraryWatchDebounce(),
+			Logger:     a.logger,
+			Lister:     a.store,
+			Queue:      a,
 		})
 		if err != nil {
 			a.photoWatchMu.Unlock()
