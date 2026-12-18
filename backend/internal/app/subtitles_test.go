@@ -126,3 +126,27 @@ func TestSubtitleUsageIncludesTranslationValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestSubtitleTranslationSurvivesActionPolicyChange(t *testing.T) {
+	a := governanceTestApp(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Toggle the specialist-action switch while a subtitle request is in flight.
+		settings := a.AIGovernanceSettings()
+		settings.Enabled = false
+		if err := a.SetAIGovernanceSettings(settings); err != nil {
+			t.Error(err)
+		}
+		fmt.Fprintf(w, `{"choices":[{"finish_reason":"stop","message":{"content":%q}}]}`, `[{"id":1,"translation":"你好"}]`)
+	}))
+	defer server.Close()
+	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: server.URL, Model: "fixture"}
+	record := storage.SubtitleRecord{TextBaseURL: server.URL, TextModel: "fixture", Job: contracts.SubtitleJob{ID: "independent", TranslationModel: "configured-ai"}}
+	result, err := a.translateSubtitleCues(context.Background(), record, []subtitles.Cue{{ID: 1, Text: "こんにちは"}})
+	if err != nil || len(result) != 1 || result[0].Translation != "你好" {
+		t.Fatalf("translation lost: %+v %v", result, err)
+	}
+	report, err := a.GetAIReport(context.Background(), contracts.AIReportQuery{Days: 30, Limit: 10, Channel: "subtitle"})
+	if err != nil || len(report.Items) != 1 || report.Items[0].Status != "completed" {
+		t.Fatalf("subtitle accounting: %+v %v", report, err)
+	}
+}

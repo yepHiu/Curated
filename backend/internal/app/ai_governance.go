@@ -112,16 +112,22 @@ func (a *App) beginAIRun(ctx context.Context, channel, action string) (context.C
 	r.row.StartedAt = r.started.UTC().Format(time.RFC3339Nano)
 	r.logger = a.logger
 	ctx, cancel := context.WithCancel(context.WithValue(ctx, aiRunContextKey{}, r))
-	a.aiRT.runsMu.Lock()
-	if a.aiRT.activeRuns == nil {
-		a.aiRT.activeRuns = map[string]context.CancelFunc{}
-	}
-	a.aiRT.activeRuns[r.row.ID] = cancel
-	a.aiRT.runsMu.Unlock()
-	finish := func(err error) {
+	// Subtitle translation shares usage reporting, but its job context and
+	// subtitle settings own cancellation independently of action permissions.
+	if channel != "subtitle" {
 		a.aiRT.runsMu.Lock()
-		delete(a.aiRT.activeRuns, r.row.ID)
+		if a.aiRT.activeRuns == nil {
+			a.aiRT.activeRuns = map[string]context.CancelFunc{}
+		}
+		a.aiRT.activeRuns[r.row.ID] = cancel
 		a.aiRT.runsMu.Unlock()
+	}
+	finish := func(err error) {
+		if channel != "subtitle" {
+			a.aiRT.runsMu.Lock()
+			delete(a.aiRT.activeRuns, r.row.ID)
+			a.aiRT.runsMu.Unlock()
+		}
 		defer cancel()
 		if err != nil {
 			r.row.Status = "failed"

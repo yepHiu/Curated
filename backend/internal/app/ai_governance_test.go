@@ -113,7 +113,7 @@ func TestDisabledActionsCannotReachProvider(t *testing.T) {
 
 func TestAIObservationsAggregateMissingUsageAndCancellation(t *testing.T) {
 	a := governanceTestApp(t)
-	ctx, r, finish := a.beginAIRun(context.Background(), "chat", "")
+	ctx, r, finish := a.beginAIRun(context.Background(), "action", "polish_comment")
 	r.observe(llm.Observation{Usage: &llm.Usage{PromptTokens: 5, CompletionTokens: 2, TotalTokens: 7}})
 	r.observe(llm.Observation{})
 	value := a.AIGovernanceSettings()
