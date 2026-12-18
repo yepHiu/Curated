@@ -18,6 +18,8 @@ import (
 )
 
 const (
+	ActionChatExport       = "chat-export"
+	ActionChatClear        = "chat-clear"
 	ActionBackupCreate     = "backup-create"
 	ActionBackupVerify     = "backup-verify"
 	ActionBackupPreflight  = "backup-preflight"
@@ -40,6 +42,8 @@ type Options struct {
 	LibraryConfigPath    string
 	AppVersion           string
 	AppChannel           string
+	ChatPath             string
+	ConfirmChatClear     bool
 	ConfirmRestore       bool
 	PathFrom             string
 	PathTo               string
@@ -53,6 +57,8 @@ func Run(ctx context.Context, options Options, output io.Writer) error {
 	action := strings.TrimSpace(options.Action)
 
 	switch action {
+	case ActionChatExport, ActionChatClear:
+		return runChatArchive(ctx, options, output, action)
 	case ActionBackupCreate:
 		absBackupPath, err := requiredAbsolutePath("-backup-path", options.BackupPath)
 		if err != nil {
