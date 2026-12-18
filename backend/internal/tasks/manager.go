@@ -3,6 +3,7 @@ package tasks
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -125,6 +126,8 @@ func (m *Manager) ProgressWithMetadata(taskID string, progress int, message stri
 		task.Status = contracts.TaskRunning
 		task.Progress = progress
 		task.Message = message
+		// Previously emitted snapshots can still be encoded by SSE or HTTP readers.
+		task.Metadata = maps.Clone(task.Metadata)
 		if task.Metadata == nil {
 			task.Metadata = map[string]any{}
 		}
@@ -154,6 +157,8 @@ func (m *Manager) PartialFail(taskID, code, message string, patch map[string]any
 		task.ErrorMessage = message
 		task.Message = message
 		task.FinishedAt = nowUTC()
+		// Previously emitted snapshots can still be encoded by SSE or HTTP readers.
+		task.Metadata = maps.Clone(task.Metadata)
 		if task.Metadata == nil {
 			task.Metadata = map[string]any{}
 		}

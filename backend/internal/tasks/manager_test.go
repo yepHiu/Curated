@@ -206,3 +206,13 @@ func TestRestorePreservesPersistedSnapshotWithoutPublishing(t *testing.T) {
 		t.Fatal("Restore accepted empty snapshot")
 	}
 }
+
+func TestTaskImportSnapshotsKeepTheirOriginalStage(t *testing.T) {
+	m := NewManager()
+	created := m.Create(contracts.TaskTypeImportMovies, map[string]any{"stage": "uploading"})
+	running := m.ProgressWithMetadata(created.TaskID, 99, "", map[string]any{"stage": "committing"})
+	m.PartialFail(created.TaskID, "code", "error", map[string]any{"stage": "failed"})
+	if created.Metadata["stage"] != "uploading" || running.Metadata["stage"] != "committing" {
+		t.Fatal("later progress changed a published snapshot")
+	}
+}
