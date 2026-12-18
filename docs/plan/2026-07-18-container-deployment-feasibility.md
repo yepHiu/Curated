@@ -2,7 +2,78 @@
 
 状态：proposed
 
-> **最新复核：2026-10-04。目标主机尚未确定，可能为通用 Linux，也可能为飞牛 fnOS。用户明确只讨论方案与路线图，不授权实施。优先阅读本次更新；此前章节保留为历史资料，不能将旧目标、估算或测试结果视为当前承诺。**
+> **最新复核 2026-12-18**。本文讨论 Curated Server 的 Linux 原生交付和 Docker 快速部署。本次仅做方案研究和构建验证，没有发布 Linux 安装包或镜像。以下首节为当前建议，后续历史调研中的硬件、工期与示例均不作为本次承诺。
+
+## 2026-12-18 更新：Linux 服务端与 Docker 快速部署
+
+**建议先做可在无桌面设备上独立管理的 Server，首个用户交付物选官方预构建镜像和 Compose 模板。** Linux 原生包复用同一套程序、Web 管理和数据格式。有裸机需求时再分发压缩包与 systemd 服务。首版按单机、单实例、可信局域网设计，客户端沿用浏览器和独立 Desktop。
+
+### 本次验证与尚未解决的问题
+
+基于本地 `164fac4b`，在 macOS 的 `backend/` 分别以 `GOOS=linux`、`GOARCH=amd64` 或 `arm64`、`CGO_ENABLED=0` 执行 `go build -mod=readonly -tags release -o <临时输出路径> ./cmd/curated`。两个目标都生成了对应架构的静态 ELF。交叉编译只覆盖 Go 程序，未在 Linux、Docker 或 NAS 上启动，未验证随包前端、媒体依赖和硬件加速。
+
+本机 `go test -tags release ./internal/config ./internal/webui ./internal/processlock ./internal/storagehealth` 中后三包通过。配置包的 `log_defaults_release_test.go` 将 Windows 的 `LOCALAPPDATA` 预期用于所有平台，在 macOS 失败。应分别覆盖 Windows、macOS、Linux XDG 目录和 `CURATED_DATA_DIR` 覆盖规则。现有 Ubuntu CI 的普通 Go 测试还要补正式构建标签下的测试。
+
+| 现有实现 | 对部署的影响与待做工作 |
+|---|---|
+| `backend/cmd/curated/main.go` 有 HTTP 模式、SIGTERM 处理、数据库锁及维护命令，`internal/webui/handler.go` 支持同源页面 | 复用单进程运行方式，随包附带 `VITE_USE_WEB_API=true` 构建的完整 `frontend-dist`。在转码中停止服务，检查子进程、数据库关闭和重启 |
+| `internal/config/default_http_addr_release.go` 默认 `127.0.0.1:8081`，`network_security.go` 在 LAN 关闭时强制回环 | 提供明确的无桌面部署配置。容器内启用 LAN 并监听 `0.0.0.0:8081`，宿主机只发布到选定地址。处理 `library-config.cfg` 合并优先级，避免重启后失联。保留现有桌面默认值 |
+| `internal/server/local_management.go` 要求直接本机访问，`src/composables/use-server-local-access.ts` 也判断连接目标 | 设置 PIN、加库、备份等需要单独的管理员授权。按会话返回可用操作，服务端逐项鉴权。保留本机专属操作的限制，禁止用全局“视为本机”代替授权 |
+| `internal/config/config.go` 默认开启自动整理，`internal/subtitles/service.go` 在影片旁写 `sub/` | 快速部署默认只读，关闭自动整理。扫描、刮削缓存与播放要能在只读库完成。整理、上传、删除、NFO 和字幕写回逐库检查权限，禁用时说明原因 |
+| `internal/storagehealth/probe_other.go` 主要检查路径与可读性 | 区分挂载丢失、空目录与权限不足。无法确认原盘在线时暂停清理和破坏性同步，保留索引。验证 inotify、网络盘漏报和定时重扫 |
+| `internal/playback/encoder_probe.go` 当前仅列 Windows/macOS 硬编方案 | 先测直放、拖动、HLS 转封装、字幕和软转码。低功耗 NAS 如依赖转码，需提前实测 VAAPI/QSV、设备组、驱动和失败回退。映射 `/dev/dri` 只解决设备可见性 |
+
+### 两种交付分别增加的工作
+
+| 交付 | 需要提供 | 验收重点 |
+|---|---|---|
+| Linux 原生 | 分架构 `tar.gz`、校验和、FFmpeg/ffprobe 版本说明或配套二进制、非特权账号、systemd 示例。程序放 `/opt/curated`，示例数据根 `/var/lib/curated` | 开机启动、媒体挂载依赖、日志、停机、替换程序并保留数据。无图形环境时隐藏托盘、打开目录及 Windows 安装器操作 |
+| Docker | 多阶段构建，运行镜像带 Go Server、Web、FFmpeg/ffprobe、证书、时区及必要字体和运行库。非 root 运行，记录媒体组件许可。提供健康检查、停止宽限期、启动诊断和重启策略 | 在无编译器的干净主机拉取并启动。重建后保留配置、库、服务标识和进度。检查权限不足、端口冲突、媒体掉盘和磁盘耗尽时的提示 |
+
+### 快速部署的用户流程
+
+1. **选择入口。** 发布页提供固定版本的 `compose.yaml` 与 NAS 可直接粘贴的单文件模板，镜像地址和版本已填好。可用一个静态表单选择主机地址、端口、数据目录和媒体目录，在浏览器本地生成 YAML。高级选项再展开 UID/GID、附加组、多媒体目录和硬件加速。无需克隆源码、编译、配置外部数据库或安装 Electron。
+2. **启动。** 命令行用户在模板目录运行 `docker compose up -d`，NAS 用户在支持 Compose 的管理界面导入并启动。预先创建本地可写数据目录，检查运行账号对媒体目录有读取与遍历权限。启动失败时明确指出路径和所需权限。无需特权容器或挂载 Docker socket。
+3. **认领。** 首次启动仅开放向导和最小健康信息。建议将短时一次性配对码存入仅部署账号可读的数据目录文件，可通过 NAS 受控文件管理器读取，另支持只读挂载的初始化凭据。用户打开主机地址，输入配对码、创建管理员并设置日常访问保护。配对成功后作废并清理凭据，未完成前拒绝媒体和普通业务访问。避免日志明文、共享默认密码、局域网抢先注册，提供主机侧恢复方式。涉及不可信网络时先配置 HTTPS。
+4. **添加媒体。** 管理员在 Web 中选择已授权的 `/media` 或子目录，选择影片、漫画或写真类型，检查读写状态后扫描。限制路径和符号链接解析范围。新增宿主机目录由部署者修改挂载。客户端使用主机地址连接，避免展示容器内部 IP，首版无需依赖 SSDP。
+
+以下仅展示模板生成结果的形态，**当前不可直接部署**。`image` 为占位符，示例 IP、路径及用户组需要按主机生成。拟由镜像入口应用上述无桌面监听、初始化和只读策略，当前仅设置 `CURATED_DATA_DIR` 无法开启这些能力。
+
+```yaml
+services:
+  curated:
+    image: "<官方镜像>:<固定的Server版本>"
+    user: "1000:1000"
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "192.168.1.20:8081:8081"
+    environment:
+      CURATED_DATA_DIR: /data
+    volumes:
+      - type: bind
+        source: /srv/curated
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /mnt/library
+        target: /media
+        read_only: true
+        bind:
+          create_host_path: false
+```
+
+`create_host_path: false` 防止路径拼错时自动创建目录，仍需处理挂载点存在但底层磁盘离线的情况。SQLite 和完整 `/data` 留在本地持久盘，SMB/NFS 媒体可由主机先挂载。需要写回时由部署者明确开放对应挂载，再由管理员启用功能。备份另存，避免只保留同盘副本。
+
+### 建议的发布顺序及验收
+
+1. **Linux 运行验证。** 用独立测试库在真实 Linux 验证页面、API、扫描、直放、转码和停机。先覆盖目标机架构。补齐无桌面向导、权限隔离和只读访问后再开放给普通用户试用。
+2. **Docker 快速部署。** 在空白 Linux 和至少一台目标 NAS 上分别跑命令行与图形导入。验收目标是用户从模板到播放第一部影片，全程无需进入容器或改内部配置。验证未认领、普通会话和管理员的权限差异。`/api/health` 用于检查进程响应，另测首页静态资源、数据库和媒体状态。
+3. **正式发布与恢复。** 随 Server 发布批次推送已验收架构的同名多架构镜像，提供版本标签、digest 与对应模板。备份并校验后切换模板版本，执行 `docker compose pull` 和 `docker compose up -d`。数据库不向下兼容时，停服并同时恢复匹配的旧镜像和升级前数据。迁移 Windows 旧库先在副本上跑离线路径迁移预检。原生包、GPU 专用模板和 NAS 应用商店包按需求扩展。
+
+---
 
 ## 2026-10-04 更新：Linux / 飞牛共用的 Docker 部署路线
 
