@@ -332,7 +332,7 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 		summary.FilesUpdated,
 		summary.FilesSkipped,
 	)
-	task := a.tasks.Complete(taskID, taskMessage)
+	task := a.finishScan(taskID, taskMessage)
 	if saveErr := a.store.SaveTask(ctx, task); saveErr != nil {
 		a.logger.Error("failed to persist completed task", zap.Error(saveErr), zap.String("taskId", taskID))
 	}
@@ -421,7 +421,7 @@ func (a *App) runComicScanTask(ctx context.Context, taskID string, paths []contr
 		return
 	}
 	task := a.tasks.ProgressWithMetadata(taskID, 100, "Comic scan complete", metadata)
-	task = a.tasks.Complete(taskID, "Comic scan complete")
+	task = a.finishScan(taskID, "Comic scan complete")
 	a.saveTaskSnapshot(ctx, task)
 }
 
@@ -508,7 +508,7 @@ func (a *App) runPhotoScanTask(ctx context.Context, taskID string, paths []contr
 		return
 	}
 	task := a.tasks.ProgressWithMetadata(taskID, 100, "Photo scan complete", metadata)
-	task = a.tasks.Complete(taskID, "Photo scan complete")
+	task = a.finishScan(taskID, "Photo scan complete")
 	a.saveTaskSnapshot(ctx, task)
 }
 

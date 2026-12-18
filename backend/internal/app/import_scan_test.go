@@ -55,13 +55,13 @@ func TestImportScanQueueRestartAndScope(t *testing.T) {
 	a := makeApp()
 	defer a.Close()
 	a.restoreImportScans()
-	wait := func(job contracts.TaskDTO) contracts.TaskDTO {
+	wait := func(job contracts.TaskDTO, want string) contracts.TaskDTO {
 		t.Helper()
 		until := time.Now().Add(5 * time.Second)
 		for time.Now().Before(until) {
 			task, ok := a.tasks.Get(job.TaskID)
 			if ok && task.FinishedAt != "" && !a.scanGate(job.Type).Load() {
-				if task.Status != contracts.TaskCompleted {
+				if task.Status != want {
 					t.Fatalf("scan failed: %+v", task)
 				}
 				return task
@@ -72,7 +72,7 @@ func TestImportScanQueueRestartAndScope(t *testing.T) {
 		return contracts.TaskDTO{}
 	}
 	for _, job := range jobs {
-		if task := wait(job); task.Metadata["scanTotal"] != 1 {
+		if task := wait(job, contracts.TaskCompleted); task.Metadata["scanTotal"] != 1 {
 			t.Fatalf("unexpected scan scope %+v", task)
 		}
 	}
@@ -129,11 +129,21 @@ func TestImportScanQueueRestartAndScope(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			task := wait(job)
+			task := wait(job, contracts.TaskCompleted)
 			if task.Metadata["filesDiscovered"] != 1 || task.Metadata["updated"] != 0 {
 				t.Fatalf("old pages touched %+v", task)
 			}
 		}
+	}
+	job, err := a.StartImportScan(ctx, contracts.ImportScan{
+		ImportTaskID: "partial", Type: "scan.library", LibraryID: lib.ID, Root: root,
+		Files: []string{filepath.Join(root, "missing.mp4"), filepath.Join(root, "XYZ-555.mp4")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task := wait(job, contracts.TaskPartialFailed); task.Metadata["unavailableFiles"] != 1 || task.Metadata["scanImported"] != 1 {
+		t.Fatalf("missing file prevented sibling scan: %+v", task)
 	}
 	if pending, err := store.PendingImportScans(ctx); err != nil || len(pending) != 0 {
 		t.Fatalf("unfinished jobs %+v %v", pending, err)

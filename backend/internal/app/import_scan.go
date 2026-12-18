@@ -144,32 +144,59 @@ func (a *App) runImportScan(job storage.PendingImportScan) {
 		fail()
 		return
 	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		fail()
+		return
+	}
+	defer dir.Close()
+	var movies []string
 	var comics []contracts.ComicLibraryPathDTO
 	var photos []contracts.PhotoLibraryPathDTO
+	missing := 0
 	for _, path := range b.Files {
 		rel, err := filepath.Rel(root, path)
 		if err != nil || !filepath.IsLocal(rel) {
 			fail()
 			return
 		}
-		info, err := os.Lstat(path)
+		info, err := dir.Lstat(rel)
 		if err != nil || !info.Mode().IsRegular() {
-			fail()
-			return
+			missing++
+			continue
 		}
 		switch b.Type {
+		case "scan.library":
+			movies = append(movies, path)
 		case contracts.TaskTypeScanComics:
 			comics = append(comics, contracts.ComicLibraryPathDTO{ID: b.LibraryID, Path: path})
 		case contracts.TaskTypeScanPhotos:
 			photos = append(photos, contracts.PhotoLibraryPathDTO{ID: b.LibraryID, Path: path})
 		}
 	}
+	if missing == len(b.Files) {
+		fail()
+		return
+	}
+	if missing > 0 {
+		a.tasks.ProgressWithMetadata(id, 0, "Scanning available files", map[string]any{"unavailableFiles": missing})
+	}
 	switch b.Type {
 	case "scan.library":
-		a.runScan(ctx, io.Discard, id, b.Files)
+		a.runScan(ctx, io.Discard, id, movies)
 	case contracts.TaskTypeScanComics:
 		a.runComicScanTask(ctx, id, comics)
 	case contracts.TaskTypeScanPhotos:
 		a.runPhotoScanTask(ctx, id, photos)
 	}
+}
+
+// A file can disappear while an import waits behind a full scan. Report this
+// without dropping the rest of the batch or indexing a guessed replacement.
+func (a *App) finishScan(id, message string) contracts.TaskDTO {
+	task, _ := a.tasks.Get(id)
+	if missing, _ := task.Metadata["unavailableFiles"].(int); missing > 0 {
+		return a.tasks.PartialFail(id, contracts.ErrorCodeScanWalk, "Some imported files are no longer available", nil)
+	}
+	return a.tasks.Complete(id, message)
 }
