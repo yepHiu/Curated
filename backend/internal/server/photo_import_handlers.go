@@ -124,12 +124,18 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 		return patch
 	}
 
+	interrupted := false
 	for {
 		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) {
+		// Only a clean final boundary returns bare EOF. A truncated stream can wrap EOF.
+		if err == io.EOF {
 			break
 		}
 		if err != nil {
+			if len(published) > 0 {
+				interrupted = true
+				break
+			}
 			task = h.tasks.ProgressWithMetadata(task.TaskID, task.Progress, "Failed to read photo import payload", progressPatch(nil))
 			h.saveTaskSnapshot(r.Context(), task)
 			task = h.tasks.Fail(task.TaskID, contracts.ErrorCodeImportSourceUnavailable, "failed to read photo import payload")
@@ -277,28 +283,21 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var scanErr error
-	if len(published) > 0 {
-		var scanTask contracts.TaskDTO
-		start := time.Now()
-		scanTask, scanErr = h.scanPublished(r.Context(), contracts.ImportScan{Type: contracts.TaskTypeScanPhotos, ImportTaskID: task.TaskID, LibraryID: target.ID, Root: targetRoot, Files: published})
-		timing.scanStart = time.Since(start)
-		if scanErr == nil && scanTask.TaskID != "" {
-			timing.scanTaskID = scanTask.TaskID
-			finalPatch["scanTaskId"] = scanTask.TaskID
-		}
+	batch := contracts.ImportScan{Type: contracts.TaskTypeScanPhotos, ImportTaskID: task.TaskID, LibraryID: target.ID, Root: targetRoot, Files: published}
+	scanErr := h.queueMultipartScan(r.Context(), batch, finalPatch, &timing)
+	if interrupted {
+		task = h.interruptedImport(r.Context(), task.TaskID, finalPatch)
+		writeJSON(w, http.StatusAccepted, task)
+		return
 	}
-	if scanErr != nil {
-		finalPatch["scanError"] = scanErr.Error()
-		if failedFiles == 0 {
-			finalPatch["stage"] = "partial_failed"
-			task = h.tasks.ProgressWithMetadata(task.TaskID, 100, "Photos copied, but scan could not start", finalPatch)
-			h.saveTaskSnapshot(r.Context(), task)
-			task = h.tasks.PartialFail(task.TaskID, contracts.ErrorCodeImportScanFailed, "photos copied, but scan could not start", finalPatch)
-			h.saveTaskSnapshot(r.Context(), task)
-			writeJSON(w, http.StatusAccepted, task)
-			return
-		}
+	if scanErr != nil && failedFiles == 0 {
+		finalPatch["stage"] = "partial_failed"
+		task = h.tasks.ProgressWithMetadata(task.TaskID, 100, "Photos copied, but scan could not start", finalPatch)
+		h.saveTaskSnapshot(r.Context(), task)
+		task = h.tasks.PartialFail(task.TaskID, contracts.ErrorCodeImportScanFailed, "photos copied, but scan could not start", finalPatch)
+		h.saveTaskSnapshot(r.Context(), task)
+		writeJSON(w, http.StatusAccepted, task)
+		return
 	}
 
 	if failedFiles > 0 {
