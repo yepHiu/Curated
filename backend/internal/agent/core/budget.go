@@ -7,36 +7,13 @@ import (
 
 type budgetTracker struct {
 	mu     sync.Mutex
-	steps  map[string]int
 	writes map[string][]time.Time
 }
 
 func newBudgetTracker() *budgetTracker {
 	return &budgetTracker{
-		steps:  map[string]int{},
 		writes: map[string][]time.Time{},
 	}
-}
-
-func (b *budgetTracker) resetSteps(sessionID string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	key := sessionID
-	if key == "" {
-		key = "_"
-	}
-	delete(b.steps, key)
-}
-
-func (b *budgetTracker) addStep(sessionID string) int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	key := sessionID
-	if key == "" {
-		key = "_"
-	}
-	b.steps[key]++
-	return b.steps[key]
 }
 
 func (b *budgetTracker) writeCount(sessionID string, now time.Time) int {

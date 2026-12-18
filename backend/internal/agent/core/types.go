@@ -1,4 +1,4 @@
-// Package core is the Agent tool gateway: registry, permission, confirm tokens,
+// Package core implements the MCP and action tool gateway: registry, permission, confirm tokens,
 // rate limits, projection, and audit. It must not import business packages.
 package core
 
@@ -24,13 +24,9 @@ const (
 	PresentMoviesName               = "present_movies"
 	PresentComicsName               = "present_comics"
 	PresentPhotosName               = "present_photos"
-	PresentMoviesMaxItems           = 6
-	PresentBooksMaxItems            = 6
+	SubmitAnswerName                = "submit_answer"
 	SearchProviderTitlesName        = "search_provider_titles"
 	GetSourcePageName               = "get_source_page"
-	ProviderSearchDefaultLimit      = 15
-	ProviderSearchMaxLimit          = 25
-	MaxSourcePageBytes              = 32 * 1024
 	SaveMovieCommentName            = "save_movie_comment"
 	SaveComicCommentName            = "save_comic_comment"
 	SavePhotoCommentName            = "save_photo_comment"
@@ -40,7 +36,6 @@ const (
 	CreateSavedViewName             = "create_saved_view"
 	MaxMovieSummaryBytes            = 120_000
 
-	ChannelChat   = "chat"
 	ChannelAction = "action"
 	ChannelMCP    = "mcp"
 
@@ -55,7 +50,6 @@ const (
 	SanitizeMinimal   = "minimal"
 
 	DefaultListLimit   = 50
-	DefaultStepLimit   = 0 // Unlimited unless the user opts into a limit.
 	DefaultWritePerMin = 10000
 	DefaultBatchLimit  = 25
 	ReadTimeout        = 10 * time.Second
@@ -116,17 +110,15 @@ func (e *ToolError) Error() string { return e.Message }
 
 // Result is the unified tool envelope.
 type Result struct {
-	Answer        *AnswerSubmission `json:"-"`
-	AnswerRefs    []AnswerRefHint   `json:"answerRefs,omitempty"`
-	Preconditions []Change          `json:"-"`
-	OK            bool              `json:"ok"`
-	Data          any               `json:"data,omitempty"`
-	Error         *ToolError        `json:"error,omitempty"`
-	Truncated     bool              `json:"truncated,omitempty"`
-	NextCursor    string            `json:"nextCursor,omitempty"`
-	Changes       []Change          `json:"changes,omitempty"`
-	ConfirmToken  string            `json:"confirmToken,omitempty"`
-	ExpiresAt     string            `json:"expiresAt,omitempty"`
+	Preconditions []Change   `json:"-"`
+	OK            bool       `json:"ok"`
+	Data          any        `json:"data,omitempty"`
+	Error         *ToolError `json:"error,omitempty"`
+	Truncated     bool       `json:"truncated,omitempty"`
+	NextCursor    string     `json:"nextCursor,omitempty"`
+	Changes       []Change   `json:"changes,omitempty"`
+	ConfirmToken  string     `json:"confirmToken,omitempty"`
+	ExpiresAt     string     `json:"expiresAt,omitempty"`
 	// ConfirmArgs is the JSON hashed into the preview token. Not sent to the model.
 	ConfirmArgs json.RawMessage `json:"-"`
 }
@@ -149,24 +141,14 @@ type AuditSink interface {
 }
 
 // Settings controls permission overlay switches. Zero value is the safe default:
-// writes disabled, preview still allowed, MCP disabled and read-only.
+// action writes require confirmation or a task grant. MCP is disabled.
 type Settings struct {
-	Disabled           bool
-	ReadOnly           bool
-	GlobalWriteLimit   bool
-	WriteEnabled       bool
-	LowRiskDirectWrite bool
-	MCPEnabled         bool
-	MCPWriteExposed    bool
-	StepLimit          int
-	WritePerMinute     int
-}
-
-func (s Settings) stepLimit() int {
-	if s.StepLimit > 0 {
-		return s.StepLimit
-	}
-	return DefaultStepLimit
+	Disabled         bool
+	ReadOnly         bool
+	GlobalWriteLimit bool
+	MCPEnabled       bool
+	MCPWriteExposed  bool
+	WritePerMinute   int
 }
 
 func (s Settings) writePerMinute() int {

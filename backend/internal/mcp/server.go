@@ -1,7 +1,5 @@
-// Package mcp exposes Curated's strictly read-only agent tools, resources, and
-// prompts over the MCP Streamable HTTP JSON-RPC 2.0 protocol.
-// Every tool invocation passes through agent/core.Gateway with ChannelMCP and
-// non-full sanitization; write tools are never advertised or callable.
+// Package mcp exposes local queries and optional snapshot-backed writes over
+// Streamable HTTP. All tool calls use the MCP channel and redacted projections.
 package mcp
 
 import (
@@ -35,9 +33,7 @@ var supportedProtocolVersions = map[string]bool{
 	"2024-11-05": true,
 }
 
-// Tools excluded from MCP even though they are registered with PermissionRead:
-// - UI card/finalization helpers belong only to Curated's internal chat window.
-// - External scraper/URL fetch tools are withheld by default to avoid unexpected outbound traffic.
+// Keep retired chat and external lookup names blocked even if a future registry reuses them.
 var mcpExcludedReadTools = map[string]bool{
 	core.PresentMoviesName:        true,
 	core.PresentComicsName:        true,

@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -61,17 +60,6 @@ func RegisterBookQueryTools(reg *core.Registry, query BookLibraryQuery) error {
 		}
 	}
 	return nil
-}
-
-// RegisterBookPresentTools adds comic and photo chat cards bound to this-turn book refs.
-func RegisterBookPresentTools(reg *core.Registry, refs *core.BookRefStore) error {
-	if refs == nil {
-		return nil
-	}
-	if err := reg.Register(presentBooks(refs, "comic", core.PresentComicsName, "comicId")); err != nil {
-		return err
-	}
-	return reg.Register(presentBooks(refs, "photo", core.PresentPhotosName, "photoId"))
 }
 
 // RegisterBookWriteTools adds comic and photo note preview/apply tools.
@@ -184,9 +172,9 @@ func getComicDetail(q BookLibraryQuery) core.ToolDefinition {
 // searchPhotos 在写真 Beta 开启时按标题、文件名和标签检索本地写真。
 func searchPhotos(q BookLibraryQuery) core.ToolDefinition {
 	schema := object(map[string]core.Schema{
-		"q":     strField("Free-text query over photo-book title, file name, and tags"),
-		"tag":   strField("Exact photo tag"),
-		"limit": intField("Page size, max 50", 1, 50),
+		"q":      strField("Free-text query over photo-book title, file name, and tags"),
+		"tag":    strField("Exact photo tag"),
+		"limit":  intField("Page size, max 50", 1, 50),
 		"offset": intField("Page offset", 0, 100000),
 	})
 	return core.ToolDefinition{
@@ -262,76 +250,6 @@ func getPhotoDetail(q BookLibraryQuery) core.ToolDefinition {
 				}
 			}
 			return core.Result{OK: true, Data: wrapSource(payload)}, nil
-		},
-	}
-}
-
-// presentBooks 把本轮已读取的漫画或写真投影为聊天卡片，最多 6 张。
-func presentBooks(refs *core.BookRefStore, kind, name, idField string) core.ToolDefinition {
-	itemSchema := object(map[string]core.Schema{
-		idField: strField("Book id from search or detail in this turn"),
-	}, idField)
-	schema := object(map[string]core.Schema{
-		"items": {
-			Type:        "array",
-			Description: "Books to show the user as cards, max 6. IDs must already have been retrieved.",
-			MinItems:    1,
-			MaxItems:    core.PresentBooksMaxItems,
-			Items:       &itemSchema,
-		},
-	}, "items")
-	searchName := "search_comics"
-	detailName := "get_comic_detail"
-	if kind == "photo" {
-		searchName = "search_photos"
-		detailName = "get_photo_detail"
-	}
-	return core.ToolDefinition{
-		Name: name,
-		Description: fmt.Sprintf("Show up to 6 %s cards in the chat UI. %s needs a local read from %s or %s in this request; page IDs alone are insufficient. Never invent IDs.",
-			kind, idField, searchName, detailName),
-		ParamsSchema: schema,
-		Permission:   core.PermissionRead,
-		Domain:       core.DomainPresent,
-		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
-			// 页面 ID 单独不够；必须本轮 search/detail 读过标题或封面。
-			args := decodeArgs(call.Args)
-			ids := presentBookIDs(args["items"], idField)
-			if len(ids) == 0 {
-				return core.Result{OK: false, Error: &core.ToolError{
-					Code:    "AI_TOOL_INVALID_ARGS",
-					Message: idField + " is required",
-				}}, nil
-			}
-			found, missing := refs.Lookup(call.SessionID, kind, ids)
-			if len(missing) > 0 {
-				return core.Result{OK: false, Error: &core.ToolError{
-					Code:    "AI_TOOL_INVALID_ARGS",
-					Message: fmt.Sprintf("unknown %s ids: %s; retrieve them with %s or %s first", kind, strings.Join(missing, ", "), searchName, detailName),
-				}}, nil
-			}
-			cards := make([]map[string]any, 0, len(found))
-			for _, ref := range found {
-				if strings.TrimSpace(ref.Title) == "" && strings.TrimSpace(ref.CoverURL) == "" {
-					return core.Result{OK: false, Error: &core.ToolError{
-						Code:    "AI_TOOL_INVALID_ARGS",
-						Message: fmt.Sprintf("read %s with %s or %s before presenting a card", kind, searchName, detailName),
-					}}, nil
-				}
-				card := map[string]any{
-					"kind":     ref.Kind,
-					"title":    ref.Title,
-					"coverUrl": ref.CoverURL,
-					"tags":     ref.Tags,
-				}
-				if kind == "comic" {
-					card["comicId"] = ref.ID
-				} else {
-					card["photoId"] = ref.ID
-				}
-				cards = append(cards, card)
-			}
-			return core.Result{OK: true, Data: wrapSource(map[string]any{"items": cards})}, nil
 		},
 	}
 }
@@ -647,29 +565,6 @@ func photoDetailCard(detail contracts.PhotoBookDetailDTO) map[string]any {
 	card["currentPageIndex"] = detail.CurrentPageIndex
 	card["sourceFileName"] = detail.SourceFileName
 	return card
-}
-
-// presentBookIDs 从 present 参数中提取去重后的漫画或写真 ID。
-func presentBookIDs(raw any, idField string) []string {
-	arr, ok := raw.([]any)
-	if !ok {
-		return nil
-	}
-	ids := make([]string, 0, len(arr))
-	seen := map[string]bool{}
-	for _, item := range arr {
-		obj, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		id := strArg(obj, idField)
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		ids = append(ids, id)
-	}
-	return ids
 }
 
 // disabledBookResult 在对应 Beta 关闭时返回稳定的库禁用错误。

@@ -76,6 +76,7 @@ func TestSearchMoviesProjectsCardsWithoutLocation(t *testing.T) {
 	}
 	gateway := core.NewGateway(reg, nil, nil, nil)
 	result := gateway.Invoke(context.Background(), core.Call{
+		Channel:  core.ChannelAction,
 		Name:     "search_movies",
 		Args:     json.RawMessage(`{"q":"ABC","limit":20}`),
 		Sanitize: core.SanitizeSanitized,

@@ -49,7 +49,8 @@ func TestBookDetailPrivacyProjection(t *testing.T) {
 					t.Fatal(err)
 				}
 				result := core.NewGateway(reg, nil, nil, nil).Invoke(context.Background(), core.Call{
-					Name: "get_" + kind + "_detail", Args: args, Sanitize: level,
+					Channel: core.ChannelAction,
+					Name:    "get_" + kind + "_detail", Args: args, Sanitize: level,
 				})
 				if !result.OK {
 					t.Fatalf("detail failed: %+v", result)
@@ -118,8 +119,9 @@ func TestSearchComicsOmitsLocationAndDisabledLibrary(t *testing.T) {
 	}
 	gateway := core.NewGateway(reg, nil, nil, nil)
 	shown := gateway.Invoke(context.Background(), core.Call{
-		Name: "search_comics",
-		Args: json.RawMessage(`{"q":"Sample","limit":20}`),
+		Channel: core.ChannelAction,
+		Name:    "search_comics",
+		Args:    json.RawMessage(`{"q":"Sample","limit":20}`),
 	})
 	if !shown.OK {
 		t.Fatalf("search comics = %+v", shown)
@@ -134,59 +136,12 @@ func TestSearchComicsOmitsLocationAndDisabledLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	denied := core.NewGateway(closed, nil, nil, nil).Invoke(context.Background(), core.Call{
-		Name: "search_comics",
-		Args: json.RawMessage(`{"q":"Sample"}`),
+		Channel: core.ChannelAction,
+		Name:    "search_comics",
+		Args:    json.RawMessage(`{"q":"Sample"}`),
 	})
 	if denied.OK || denied.Error == nil || denied.Error.Code != contracts.ErrorCodeComicLibraryDisabled {
 		t.Fatalf("disabled comic library = %+v", denied)
-	}
-}
-
-func TestPresentComicsRequiresThisTurnRead(t *testing.T) {
-	t.Parallel()
-	reg := core.NewRegistry()
-	query := stubBookQuery{
-		comicEnabled: true,
-		comics: contracts.ComicBooksPageDTO{
-			Total: 1,
-			Items: []contracts.ComicBookListItemDTO{{ID: "comic-1", Title: "Sample Comic", CoverURL: "/cover"}},
-		},
-	}
-	if err := RegisterBookQueryTools(reg, query); err != nil {
-		t.Fatal(err)
-	}
-	gateway := core.NewGateway(reg, nil, nil, nil)
-	if err := RegisterBookPresentTools(reg, gateway.BookRefs()); err != nil {
-		t.Fatal(err)
-	}
-	unknown := gateway.Invoke(context.Background(), core.Call{
-		Name:      core.PresentComicsName,
-		Args:      json.RawMessage(`{"items":[{"comicId":"comic-1"}]}`),
-		SessionID: "ses_book",
-	})
-	if unknown.OK {
-		t.Fatalf("present before search should fail: %+v", unknown)
-	}
-	search := gateway.Invoke(context.Background(), core.Call{
-		Name:      "search_comics",
-		Args:      json.RawMessage(`{"q":"Sample"}`),
-		SessionID: "ses_book",
-	})
-	if !search.OK {
-		t.Fatalf("search = %+v", search)
-	}
-	gateway.RememberBookRefs("ses_book", core.ExtractBookRefs(search))
-	shown := gateway.Invoke(context.Background(), core.Call{
-		Name:      core.PresentComicsName,
-		Args:      json.RawMessage(`{"items":[{"comicId":"comic-1"}]}`),
-		SessionID: "ses_book",
-	})
-	if !shown.OK {
-		t.Fatalf("present after search = %+v", shown)
-	}
-	raw, _ := json.Marshal(shown.Data)
-	if !strings.Contains(string(raw), `"kind":"comic"`) || strings.Contains(string(raw), "movieId") {
-		t.Fatalf("book card projection: %s", raw)
 	}
 }
 

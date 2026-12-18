@@ -16,7 +16,7 @@ func TestUserTagTaskGrantIsNarrow(t *testing.T) {
 		}{
 			{"missing", "", "job", ChannelAction, false, false},
 			{"wrong-job", "other", "job", ChannelAction, false, false},
-			{"chat", "job", "job", ChannelChat, false, false},
+			{"chat", "job", "job", "chat", false, false},
 			{"mcp", "job", "job", ChannelMCP, false, false},
 			{"readonly", "job", "job", ChannelAction, true, false},
 			{"worker", "job", "job", ChannelAction, false, true},

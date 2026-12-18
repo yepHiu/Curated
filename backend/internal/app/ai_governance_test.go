@@ -78,7 +78,7 @@ func TestAIGovernancePersistenceAndEnforcement(t *testing.T) {
 	if a.aiProjection("http://127.0.0.1/v1") != core.SanitizeMinimal {
 		t.Fatal("privacy not applied")
 	}
-	preview := a.ensureToolGateway().Invoke(ctx, core.Call{Name: core.SaveMovieCommentName, SessionID: "test", Args: json.RawMessage(`{"movieId":"m1","body":"private"}`)})
+	preview := a.ensureToolGateway().Invoke(ctx, core.Call{Channel: core.ChannelAction, Name: core.SaveMovieCommentName, SessionID: "test", Args: json.RawMessage(`{"movieId":"m1","body":"private"}`)})
 	if preview.OK || preview.Error.Code != "AI_TOOL_PERMISSION_DENIED" {
 		t.Fatalf("read-only bypass: %+v", preview)
 	}

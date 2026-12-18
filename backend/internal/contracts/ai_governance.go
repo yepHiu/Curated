@@ -4,7 +4,7 @@ type AIGovernanceDTO struct {
 	Enabled        bool   `json:"enabled"`
 	ReadOnly       bool   `json:"readOnly"`
 	Privacy        string `json:"privacy"`
-	StepLimit      int    `json:"stepLimit"` // 0 = unlimited; otherwise 1–30 tool calls per turn.
+	StepLimit      int    `json:"stepLimit"` // Preserved for older clients. Ignored by tasks and MCP.
 	WritePerMinute int    `json:"writePerMinute"`
 	RetentionDays  int    `json:"retentionDays"`
 }

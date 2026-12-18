@@ -2,7 +2,7 @@ export interface AIGovernanceSettings {
   enabled: boolean
   readOnly: boolean
   privacy: "auto" | "minimal"
-  stepLimit: number // 0 means unlimited.
+  stepLimit: number // Preserved for older clients. Ignored by tasks and MCP.
   writePerMinute: number
   retentionDays: number
 }
