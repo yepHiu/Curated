@@ -569,9 +569,8 @@ func (h *Handler) commitMovieImportUploadFile(
 		if stagingInfo.Size() != file.size {
 			return fmt.Errorf("staging file size %d does not match %d", stagingInfo.Size(), file.size)
 		}
-		if err := syncMovieImportStagingFile(file.stagingPath); err != nil {
-			return err
-		}
+		// All recorded ranges were synced and closed before acknowledgement.
+		// Publication does not write staging bytes; a fallback copy syncs its own destination.
 		if err := h.publishImport("scan.library", file.finalPath, func() error { return commitMovieImportStagingFile(file.stagingPath, file.finalPath) }); err != nil {
 			return err
 		}
@@ -697,7 +696,7 @@ func (s *movieImportUploadSessionStore) runJanitor(ctx context.Context) error {
 			session, exists := s.get(candidate.UploadID)
 			if exists {
 				session.mu.Lock()
-				if session.commitActive {
+				if session.commitActive || len(session.writes) > 0 {
 					session.mu.Unlock()
 					continue
 				}

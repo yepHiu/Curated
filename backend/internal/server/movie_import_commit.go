@@ -59,6 +59,11 @@ func (h *Handler) handleCommitMovieImportUpload(w http.ResponseWriter, r *http.R
 	}
 	timing := newImportTiming("commit")
 	s.mu.Lock()
+	if err := s.waitForWrites(r.Context(), nil); err != nil {
+		s.mu.Unlock()
+		writeAppError(w, http.StatusRequestTimeout, contracts.ErrorCodeImportCancelled, "commit interrupted")
+		return
+	}
 	timing.lockWait = time.Since(timing.started)
 	timing.bytes = s.totalBytes
 	reject := func(status int, code, message string) {

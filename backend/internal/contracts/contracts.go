@@ -1399,17 +1399,18 @@ type MovieImportUploadFileDTO struct {
 
 // MovieImportUploadDTO reports resumable import upload session state.
 type MovieImportUploadDTO struct {
-	UploadID       string                     `json:"uploadId"`
-	TargetPath     string                     `json:"targetPath"`
-	ChunkSize      int64                      `json:"chunkSize"`
-	BytesReceived  int64                      `json:"bytesReceived"`
-	TotalBytes     int64                      `json:"totalBytes"`
-	State          string                     `json:"state"`
-	ExpiresAt      string                     `json:"expiresAt,omitempty"`
-	RecoveryStatus string                     `json:"recoveryStatus,omitempty"`
-	RecoveryError  string                     `json:"recoveryError,omitempty"`
-	Files          []MovieImportUploadFileDTO `json:"files"`
-	Task           TaskDTO                    `json:"task"`
+	MaxParallelChunks int                        `json:"maxParallelChunks,omitempty"`
+	UploadID          string                     `json:"uploadId"`
+	TargetPath        string                     `json:"targetPath"`
+	ChunkSize         int64                      `json:"chunkSize"`
+	BytesReceived     int64                      `json:"bytesReceived"`
+	TotalBytes        int64                      `json:"totalBytes"`
+	State             string                     `json:"state"`
+	ExpiresAt         string                     `json:"expiresAt,omitempty"`
+	RecoveryStatus    string                     `json:"recoveryStatus,omitempty"`
+	RecoveryError     string                     `json:"recoveryError,omitempty"`
+	Files             []MovieImportUploadFileDTO `json:"files"`
+	Task              TaskDTO                    `json:"task"`
 }
 
 // CreateMovieImportUploadResponse is returned after creating a resumable movie import upload.

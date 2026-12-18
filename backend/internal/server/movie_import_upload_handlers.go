@@ -88,6 +88,8 @@ func (s *movieImportUploadSessionStore) delete(uploadID string) {
 }
 
 type movieImportUploadSession struct {
+	writes              map[chunkKey]movieImportUploadedChunk
+	writesChanged       chan struct{}
 	commitActive        bool
 	published           bool
 	mu                  sync.Mutex
@@ -287,7 +289,13 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 	minimal := r.URL.Query().Get("ack") == "minimal"
 	timing := newImportTiming("chunk")
 	timing.chunkIndex = chunkIndex
+	key := chunkKey{fileID, chunkIndex}
 	session.mu.Lock()
+	if err := session.waitForWrites(r.Context(), &key); err != nil {
+		session.mu.Unlock()
+		writeAppError(w, http.StatusRequestTimeout, contracts.ErrorCodeImportCancelled, "chunk cancelled")
+		return
+	}
 	timing.lockWait = time.Since(timing.started)
 	defer timing.log(h.logger, contracts.TaskTypeImportMovies, session.taskID)
 	if session.recoveryStatus != movieImportUploadRecoveryReady {
@@ -309,7 +317,7 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "chunk offset is outside file bounds")
 		return
 	}
-	if declaredSize > 0 && offset+declaredSize > file.size {
+	if declaredSize > file.size-offset {
 		session.mu.Unlock()
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "chunk exceeds file size")
 		return
@@ -339,10 +347,22 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		return
 	}
 
+	limit, ok := session.reserveWrite(key, file, offset, declaredSize)
+	if !ok {
+		session.mu.Unlock()
+		writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "chunk overlaps another range")
+		return
+	}
+	session.mu.Unlock()
 	start := time.Now()
-	written, err := writeMovieImportChunk(file.stagingPath, r.Body, offset, declaredSize, file.size-offset, &timing.syncTime)
+	written, err := writeMovieImportChunk(file.stagingPath, r.Body, offset, declaredSize, limit, &timing.syncTime)
 	timing.copyTime = time.Since(start) - timing.syncTime
 	timing.bytes = written
+	start = time.Now()
+	session.mu.Lock()
+	timing.lockWait += time.Since(start)
+	// The range stays protected by mu until the ledger and counters agree.
+	session.finishWrite(key)
 	if err != nil {
 		session.mu.Unlock()
 		if errors.Is(err, errMovieImportUploadChunkInvalid) {
@@ -401,6 +421,11 @@ func (h *Handler) handleAbortMovieImportUpload(w http.ResponseWriter, r *http.Re
 		return
 	}
 	session.mu.Lock()
+	if err := session.waitForWrites(r.Context(), nil); err != nil {
+		session.mu.Unlock()
+		writeAppError(w, http.StatusRequestTimeout, contracts.ErrorCodeImportCancelled, "abort interrupted")
+		return
+	}
 	if session.state != movieImportUploadStateUploading {
 		session.mu.Unlock()
 		writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "upload session cannot be aborted while committing")
@@ -560,18 +585,6 @@ func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSiz
 	return written, nil
 }
 
-func syncMovieImportStagingFile(path string) error {
-	file, err := os.OpenFile(path, os.O_RDWR, 0o644)
-	if err != nil {
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		_ = file.Close()
-		return err
-	}
-	return file.Close()
-}
-
 func commitMovieImportStagingFile(stagingPath string, finalPath string) error {
 	if _, err := os.Stat(finalPath); err == nil {
 		return os.ErrExist
@@ -691,17 +704,18 @@ func (s *movieImportUploadSession) dto(task contracts.TaskDTO) contracts.MovieIm
 		})
 	}
 	return contracts.MovieImportUploadDTO{
-		UploadID:       s.uploadID,
-		TargetPath:     s.targetRoot,
-		ChunkSize:      s.chunkSize,
-		BytesReceived:  s.bytesReceived,
-		TotalBytes:     s.totalBytes,
-		State:          s.state,
-		ExpiresAt:      formatUploadRuntimeTime(s.expiresAt),
-		RecoveryStatus: s.recoveryStatus,
-		RecoveryError:  s.recoveryError,
-		Files:          files,
-		Task:           task,
+		MaxParallelChunks: maxMovieChunkWrites,
+		UploadID:          s.uploadID,
+		TargetPath:        s.targetRoot,
+		ChunkSize:         s.chunkSize,
+		BytesReceived:     s.bytesReceived,
+		TotalBytes:        s.totalBytes,
+		State:             s.state,
+		ExpiresAt:         formatUploadRuntimeTime(s.expiresAt),
+		RecoveryStatus:    s.recoveryStatus,
+		RecoveryError:     s.recoveryError,
+		Files:             files,
+		Task:              task,
 	}
 }
 
