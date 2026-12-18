@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -339,6 +340,10 @@ func photoImportFailureCode(conflictAny bool, unsupportedAny bool, copyFailureAn
 	return contracts.ErrorCodeImportCopyFailed
 }
 
+const photoImportBufferSize = 128 << 10
+
+var photoImportBuffers = sync.Pool{New: func() any { return new([photoImportBufferSize]byte) }}
+
 // copyPhotoImportPart confines temporary writes to the opened target root.
 func copyPhotoImportPart(root *os.Root, name string, source io.Reader, progress func(int64)) (int64, error) {
 	file, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
@@ -346,9 +351,10 @@ func copyPhotoImportPart(root *os.Root, name string, source io.Reader, progress 
 		return 0, err
 	}
 	var total int64
-	buffer := make([]byte, 128*1024)
+	buffer := photoImportBuffers.Get().(*[photoImportBufferSize]byte)
+	defer photoImportBuffers.Put(buffer)
 	for {
-		n, readErr := source.Read(buffer)
+		n, readErr := source.Read(buffer[:])
 		if n > 0 {
 			written, writeErr := file.Write(buffer[:n])
 			total += int64(written)

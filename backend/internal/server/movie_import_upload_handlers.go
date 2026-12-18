@@ -617,10 +617,11 @@ func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSiz
 	}
 	defer func() { _ = file.Close() }()
 
-	buf := make([]byte, importCopyBufferSize)
+	buf := importCopyBuffers.Get().(*[importCopyBufferSize]byte)
+	defer importCopyBuffers.Put(buf)
 	var written int64
 	for {
-		nr, er := src.Read(buf)
+		nr, er := src.Read(buf[:])
 		if nr > 0 {
 			if declaredSize > 0 && written+int64(nr) > declaredSize {
 				return written, fmt.Errorf("%w: body exceeds declared size", errMovieImportUploadChunkInvalid)
@@ -707,7 +708,7 @@ func commitMovieImportStagingFile(stagingPath string, finalPath string) error {
 		}
 	}()
 
-	if _, err := io.CopyBuffer(dst, src, make([]byte, importCopyBufferSize)); err != nil {
+	if _, err := io.Copy(dst, src); err != nil {
 		return err
 	}
 	if err := dst.Sync(); err != nil {

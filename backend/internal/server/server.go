@@ -3568,6 +3568,9 @@ func ensureImportDiskSpace(targetRoot string, requiredBytes int64) error {
 	return nil
 }
 
+// Each copy owns its buffer until the final read or write has returned.
+var importCopyBuffers = sync.Pool{New: func() any { return new([importCopyBufferSize]byte) }}
+
 func copyImportPartToFile(tempPath string, src io.Reader, onProgress func(delta int64)) (int64, error) {
 	dst, err := os.OpenFile(tempPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -3575,10 +3578,11 @@ func copyImportPartToFile(tempPath string, src io.Reader, onProgress func(delta 
 	}
 	defer func() { _ = dst.Close() }()
 
-	buf := make([]byte, importCopyBufferSize)
+	buf := importCopyBuffers.Get().(*[importCopyBufferSize]byte)
+	defer importCopyBuffers.Put(buf)
 	var copied int64
 	for {
-		nr, er := src.Read(buf)
+		nr, er := src.Read(buf[:])
 		if nr > 0 {
 			nw, ew := dst.Write(buf[:nr])
 			if nw > 0 {
