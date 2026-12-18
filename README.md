@@ -143,7 +143,7 @@ Build size monitoring allows normal growth, warns on unusual increases, and bloc
 
 - Comic/photo browsing uses adaptive, lazy page previews with full-book page navigation; photos have bounded cached thumbnails, editable tags, and library batch management. See [the guide](docs/guide.md#漫画与写真浏览2026-09-11).
 
-- Add media combines movie, comic and photo import in one dialog. Comic/photo Tabs appear only with their independent Beta switches enabled in the corresponding library settings; see [the guide](docs/guide.md#添加媒体2026-09-11).
+- Add media combines movie, comic and photo import in one dialog. Imports queue only the files just added. Large movie uploads support resumable transfer and background submission. See [the guide](docs/guide.md#添加媒体2026-09-11) for recovery and the comic/photo Beta switches.
 
 - Current phase is web-first with a minimal Electron shell. Windows mpv playback uses a narrow implemented bridge; broader native capabilities remain later work.
 - `docs/film-scanner/` is reference material, not the production module tree.

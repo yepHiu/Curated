@@ -395,7 +395,7 @@ curl http://127.0.0.1:8080/api/library/movies/MOVIE_ID/playback
 1. `POST /import/movies/uploads` 创建上传会话。
 2. 按返回 `chunkSize` 切分文件。
 3. 每片调用 `PUT /import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}`。
-4. 全部完成后 `POST /import/movies/uploads/{uploadId}/commit`。
+4. 全部完成后 `POST /import/movies/uploads/{uploadId}/commit?async=1`。用原任务 ID 跟踪提交，随后按 `metadata.scanTaskId` 跟踪入库。
 5. 用户取消时 `DELETE /import/movies/uploads/{uploadId}`。
 
 ### 3.5 扫描与元数据刷新
@@ -2021,7 +2021,7 @@ Form fields：
 - 携带 `totalBytes` 时会先做磁盘空间预检：目标卷剩余空间不足以容纳声明总量（含安全余量）时，直接返回 `400 IMPORT_NOT_ENOUGH_SPACE`，不开始复制。
 - 后端复制文件到默认库根，不移动或删除客户端源文件。
 - 目标文件已存在则该文件失败，不覆盖。
-- 至少成功复制一个文件时会尝试启动受限扫描。
+- 至少成功复制一个文件时会尝试把已发布文件排入扫描队列。同类扫描忙时子任务可以是 `pending`。漫画、写真也按各自库 ID 和本批已发布文件入队。
 - 成功或部分失败都可能返回 `202 TaskDTO`，客户端要看 `status` 和 `metadata.errorItems`。
 
 导入任务 `metadata` 常见字段：
@@ -2063,6 +2063,7 @@ Body：
   "uploadId": "upload_0123456789abcdef",
   "targetPath": "D:\\Library",
   "chunkSize": 33554432,
+  "maxParallelChunks": 2,
   "bytesReceived": 0,
   "totalBytes": 1234567890,
   "state": "uploading",
@@ -2094,7 +2095,7 @@ Body：
 - manifest 请求体上限为 2 MiB，最多 10,000 个文件；未知字段、尾随 JSON、重复目标路径、空文件和总大小溢出都会返回 `400 COMMON_BAD_REQUEST`。
 - 创建会话前会做磁盘空间预检：目标卷剩余空间不足以容纳 manifest 总量（含安全余量）时，返回 `400 IMPORT_NOT_ENOUGH_SPACE`，不创建暂存文件。
 - migration `0029_movie_import_upload_sessions.sql` 把 session、文件、已接收 chunk 范围和清理审计持久化到 SQLite。活跃会话使用 24 小时滑动有效期，每个成功分片会续期。
-- `GET` 会话状态与每次 `PUT` 分片的响应中，每个文件带 `chunks` 数组（`index` / `offset` / `size`），列出服务端已持久化的分片范围；续传客户端可据此精确跳过已上传分片。
+- 活动会话的 `GET` 和默认 `PUT` 响应中，每个文件带 `chunks` 数组（`index` / `offset` / `size`），列出服务端已持久化的分片范围；续传客户端可据此精确跳过已上传分片。
 - staging 目录：`<target-library-root>/.curated-import/<uploadId>/`。
 - 后端启动时会从 SQLite 恢复 `uploading` / `committing` 会话及原 task ID，并以 chunk 范围账本重新推导字节计数；不会把预分配文件长度当成已上传字节。
 - `recoveryStatus` 为 `ready`、`unavailable` 或 `unrecoverable`。目标盘暂时离线时返回 `unavailable` 并保留会话；盘符恢复后，后续 GET、PUT 或 commit 会重新协调。`recoveryError` 仅在需要诊断时出现。
@@ -2102,7 +2103,7 @@ Body：
 
 #### `GET /api/import/movies/uploads/{uploadId}`
 
-用途：读取上传会话状态。
+用途：读取上传会话状态。`committing` 可继续查询或重复提交，无需再传分片。提交结束后 24 小时内可读取 `committed` 回执，含原 `task` 和汇总字节，`files` 为空数组。过期且会话已清理时返回 404。
 
 成功：`200 MovieImportUploadDTO`
 
@@ -2119,10 +2120,9 @@ Headers：
 | `X-Curated-Offset` | 是 | 本分片写入文件的起始字节 offset |
 | `X-Curated-Chunk-Size` | 否 | 本分片字节数；如果提供，body 实际大小必须一致 |
 
-成功：`200 MovieImportUploadDTO`
+默认成功返回 `200 MovieImportUploadDTO`。带 `?ack=minimal` 时，写入成功及相同范围的重复确认均返回 `204 No Content`。
 
-行为：
-
+- `maxParallelChunks` 为会话允许同时写入的分片数，当前为 2。缺少该字段时客户端串行发送。服务端写入前检查已登记及在途范围，提交和取消等待在途写入结束。
 - `chunkIndex` 必须是非负整数。
 - 重复上传同一 `chunkIndex` 且 offset/size 一致时幂等返回当前状态。
 - 重复上传同一 `chunkIndex` 但范围不同，返回 `409 COMMON_CONFLICT`。
@@ -2132,7 +2132,9 @@ Headers：
 
 #### `POST /api/import/movies/uploads/{uploadId}/commit`
 
-用途：验证所有文件完整，提交 staging 文件到库根，并启动扫描。
+用途：验证所有文件完整，提交 staging 文件到库根，并将成功发布的文件交给扫描队列。
+
+`?async=1` 在提交意图落库后即返回 `202 TaskDTO`，首次返回的任务可能仍为 `running`。默认首次调用等待提交完成。重复请求返回同一任务，提交完成后的回执保留 24 小时。响应丢失时先 GET 会话确认状态，再按需重试。在 `committing` 阶段无法 DELETE。
 
 提交前会对全部目标做不覆盖预检，并先把会话持久化为 `committing`。每个成功移动的文件都有 SQLite committed marker；后端重启后可继续未完成提交，也可识别“文件已移动但 marker 尚未写入”的中断窗口。无法安全协调的会话会标记为 `unrecoverable`，不会覆盖冲突文件。
 
@@ -2141,7 +2143,7 @@ Headers：
 错误：
 
 - `400 COMMON_BAD_REQUEST`：上传不完整。
-- `409 COMMON_CONFLICT`：会话状态不允许提交或目标文件已存在。
+- `409 COMMON_CONFLICT` 表示会话状态不允许提交。预检发现已有目标时返回 `409 IMPORT_CONFLICT`。异步受理后发生的错误请读任务的 `status` 和 `errorCode`。
 
 #### `DELETE /api/import/movies/uploads/{uploadId}`
 
@@ -3354,12 +3356,13 @@ interface TaskEventDTO {
 
 ```ts
 interface MovieImportUploadDTO {
+  maxParallelChunks?: number
   uploadId: string
   targetPath: string
   chunkSize: number
   bytesReceived: number
   totalBytes: number
-  state: "uploading" | "committed" | "aborted" | string
+  state: "uploading" | "committing" | "committed" | "aborted" | string
   files: Array<{
     fileId: string
     relativePath: string
@@ -3530,7 +3533,7 @@ interface ActorMergeValuesSummaryDTO {
 | `POST` | `/api/import/movies/uploads` | `MovieImportUploadDTO` |
 | `GET` | `/api/import/movies/uploads/{uploadId}` | `MovieImportUploadDTO` |
 | `DELETE` | `/api/import/movies/uploads/{uploadId}` | `204` |
-| `PUT` | `/api/import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}` | `MovieImportUploadDTO` |
+| `PUT` | `/api/import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}` | `MovieImportUploadDTO` 或 `?ack=minimal` 返回 `204` |
 | `POST` | `/api/import/movies/uploads/{uploadId}/commit` | `TaskDTO` |
 | `POST` | `/api/library/paths` | `AddLibraryPathResponse` |
 | `GET` | `/api/library/paths/storage-status` | `LibraryPathStorageStatusListDTO` |

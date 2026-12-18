@@ -349,10 +349,10 @@ DELETE /api/library/paths/{id}              # Delete library path (Server-local 
 POST   /api/library/metadata-scrape         # Batch metadata refresh by library paths
 POST   /api/import/movies/code-check        # Preview catalog-code matches for filenames before import
 POST   /api/import/movies                   # Copy uploaded movie files into the configured default library path (returns import.movies task)
-POST   /api/import/movies/uploads           # Create resumable movie import upload session for large browser uploads
-GET    /api/import/movies/uploads/{id}      # Get resumable upload status
+POST   /api/import/movies/uploads           # Create resumable session, maxParallelChunks=2 for disjoint ranges
+GET    /api/import/movies/uploads/{id}      # Active ledger or compact committed receipt for 24 hours
 PUT    /api/import/movies/uploads/{id}/files/{fileId}/chunks/{chunkIndex} # Raw chunk, 200 session JSON by default or 204 with ?ack=minimal (including retries)
-POST   /api/import/movies/uploads/{id}/commit # Commit staged chunks into the library and trigger scan
+POST   /api/import/movies/uploads/{id}/commit # Optional ?async=1 returns original task after durable intent. Follow metadata.scanTaskId for indexing
 DELETE /api/import/movies/uploads/{id}      # Abort resumable upload and remove staging files
 GET    /api/settings                        # Get settings (includes backupDirectory / autoDownloadUpdates / launchAtLogin / launchAtLoginSupported / lanEnabled / lanListening / lanAccessUrls)
 PATCH  /api/settings                        # Partial update (persisted to config/library-config.cfg)
