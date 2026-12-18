@@ -126,15 +126,16 @@ type App struct {
 	metadataMovieProviderChain []string // ordered list of providers to try in sequence
 	librarySettingsPath        string   // JSON file under config/ (organizeLibrary, future keys)
 
-	wishlistCancel  context.CancelFunc
-	wishlistDone    chan struct{}
-	appCtx          context.Context
-	writeMu         sync.Mutex
-	scanning        atomic.Bool
-	importQueue     importScanQueue
-	importWatch     importWatch
-	httpHandlerOnce sync.Once
-	httpHandler     http.Handler
+	wishlistCancel   context.CancelFunc
+	wishlistDone     chan struct{}
+	appCtx           context.Context
+	writeMu          sync.Mutex
+	scanning         atomic.Bool
+	importQueue      importScanQueue
+	importWatch      importWatch
+	httpHandlerOnce  sync.Once
+	httpHandler      http.Handler
+	waitMovieCommits func()
 
 	// scrapeSem limits concurrent scrape.movie / scrape.actor pipelines (network + DB).
 	scrapeSem chan struct{}
@@ -278,6 +279,15 @@ func (a *App) Close() {
 	if a == nil {
 		return
 	}
+	// Queued manifests survive shutdown. Finish current publications and scans
+	// before shutting down the services and database they use.
+	a.importQueue.mu.Lock()
+	a.importQueue.stopped = true
+	a.importQueue.mu.Unlock()
+	if a.waitMovieCommits != nil {
+		a.waitMovieCommits()
+	}
+	a.importQueue.workers.Wait()
 	if a.subtitles != nil {
 		a.subtitles.Close()
 	}
@@ -362,8 +372,9 @@ func (a *App) HTTPHandler() http.Handler {
 			PhotoSettingsCtl:                 a,
 			ComicLibraryWatchReloader:        a,
 			PhotoLibraryWatchReloader:        a,
-		}).Routes()
-		a.httpHandler = webui.WrapHandler(apiHandler)
+		})
+		a.waitMovieCommits = apiHandler.WaitForMovieCommits
+		a.httpHandler = webui.WrapHandler(apiHandler.Routes())
 	})
 	return a.httpHandler
 }

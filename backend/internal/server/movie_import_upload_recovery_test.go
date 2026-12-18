@@ -132,7 +132,7 @@ func TestMovieImportUploadResumesCommitAfterFileMoveBeforeDatabaseMarker(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := commitMovieImportStagingFile(record.Files[0].StagingPath, record.Files[0].FinalPath); err != nil {
+	if err := commitMovieImportStagingFile(t.Context(), record.Files[0].StagingPath, record.Files[0].FinalPath); err != nil {
 		t.Fatalf("simulate file commit: %v", err)
 	}
 

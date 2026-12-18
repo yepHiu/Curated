@@ -52,6 +52,7 @@ type movieImportUploadSessionStore struct {
 	janitorInterval      time.Duration
 	initErr              error
 	janitorOnce          sync.Once
+	commits              sync.WaitGroup
 }
 
 func newMovieImportUploadSessionStore(persistence *storage.SQLiteStore, taskManager *tasks.Manager, logger *zap.Logger) *movieImportUploadSessionStore {
@@ -585,7 +586,7 @@ func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSiz
 	return written, nil
 }
 
-func commitMovieImportStagingFile(stagingPath string, finalPath string) error {
+func commitMovieImportStagingFile(ctx context.Context, stagingPath string, finalPath string) error {
 	if _, err := os.Stat(finalPath); err == nil {
 		return os.ErrExist
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -602,8 +603,17 @@ func commitMovieImportStagingFile(stagingPath string, finalPath string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = src.Close() }()
+	err = copyMovieImportFallback(ctx, src, finalPath)
+	_ = src.Close()
+	if err != nil {
+		return err
+	}
+	return os.Remove(stagingPath)
+}
 
+// A slow cross-volume copy must stop on Server shutdown. Keep staging intact
+// and remove only the destination created by this attempt on failure.
+func copyMovieImportFallback(ctx context.Context, src io.Reader, finalPath string) error {
 	dst, err := os.OpenFile(finalPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		if os.IsExist(err) || errors.Is(err, os.ErrExist) {
@@ -611,25 +621,33 @@ func commitMovieImportStagingFile(stagingPath string, finalPath string) error {
 		}
 		return err
 	}
-	cleanupDst := true
-	defer func() {
-		_ = dst.Close()
-		if cleanupDst {
-			_ = os.Remove(finalPath)
+	buf := importCopyBuffers.Get().(*[importCopyBufferSize]byte)
+	defer importCopyBuffers.Put(buf)
+	for {
+		if err = ctx.Err(); err != nil {
+			break
 		}
-	}()
-
-	if _, err := io.Copy(dst, src); err != nil {
-		return err
+		n, readErr := src.Read(buf[:])
+		if n > 0 {
+			if _, err = dst.Write(buf[:n]); err != nil {
+				break
+			}
+		}
+		if readErr != nil {
+			err = readErr
+			if errors.Is(readErr, io.EOF) {
+				err = dst.Sync()
+			}
+			break
+		}
 	}
-	if err := dst.Sync(); err != nil {
-		return err
+	if closeErr := dst.Close(); err == nil {
+		err = closeErr
 	}
-	if err := dst.Close(); err != nil {
-		return err
+	if err != nil {
+		_ = os.Remove(finalPath)
 	}
-	cleanupDst = false
-	return os.Remove(stagingPath)
+	return err
 }
 
 func (h *Handler) uploadTaskSnapshot(session *movieImportUploadSession) contracts.TaskDTO {

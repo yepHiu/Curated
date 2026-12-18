@@ -47,7 +47,7 @@ func (h *Handler) resumeMovieCommits() {
 	s.mu.RUnlock()
 	for _, session := range pending {
 		session.commitActive = true
-		go h.runMovieCommit(session, newImportTiming("commit"))
+		s.commits.Go(func() { h.runMovieCommit(session, newImportTiming("commit")) })
 	}
 }
 
@@ -122,7 +122,7 @@ func (h *Handler) handleCommitMovieImportUpload(w http.ResponseWriter, r *http.R
 	h.tasks.Restore(task)
 	s.mu.Unlock()
 	if r.URL.Query().Get("async") == "1" {
-		go h.runMovieCommit(s, timing)
+		h.importUploads.commits.Go(func() { h.runMovieCommit(s, timing) })
 		writeJSON(w, http.StatusAccepted, task)
 		return
 	}
@@ -235,4 +235,9 @@ func (h *Handler) runMovieCommit(s *movieImportUploadSession, timing importTimin
 	}
 	timing.outcome = task.Status
 	return task
+}
+
+// WaitForMovieCommits drains background work after HTTP requests have stopped.
+func (h *Handler) WaitForMovieCommits() {
+	h.importUploads.commits.Wait()
 }

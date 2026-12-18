@@ -571,7 +571,7 @@ func (h *Handler) commitMovieImportUploadFile(
 		}
 		// All recorded ranges were synced and closed before acknowledgement.
 		// Publication does not write staging bytes; a fallback copy syncs its own destination.
-		if err := h.publishImport("scan.library", file.finalPath, func() error { return commitMovieImportStagingFile(file.stagingPath, file.finalPath) }); err != nil {
+		if err := h.publishImport("scan.library", file.finalPath, func() error { return commitMovieImportStagingFile(ctx, file.stagingPath, file.finalPath) }); err != nil {
 			return err
 		}
 	case !stagingExists && finalExists:

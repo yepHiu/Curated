@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -122,5 +124,36 @@ func TestMovieImportAsyncCommitReplay(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestMovieImportSlowCopyShutdownAndRetry(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fallback.mp4")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	r, w := io.Pipe()
+	defer r.Close()
+	defer w.Close()
+	done := make(chan error, 1)
+	go func() { done <- copyMovieImportFallback(ctx, r, path) }()
+	if _, err := w.Write([]byte("half")); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyMovieImportFallback(ctx, r, path); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("exclusive destination: %v", err)
+	}
+	cancel()
+	_ = w.CloseWithError(context.Canceled)
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("interrupted copy: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("partial destination left behind: %v", err)
+	}
+	if err := copyMovieImportFallback(t.Context(), strings.NewReader("halfdone"), path); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "halfdone" {
+		t.Fatalf("retried copy: %q %v", data, err)
 	}
 }

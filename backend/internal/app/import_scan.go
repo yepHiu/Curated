@@ -18,6 +18,8 @@ import (
 
 type importScanQueue struct {
 	mu      sync.Mutex
+	stopped bool
+	workers sync.WaitGroup
 	pending map[string][]storage.PendingImportScan
 }
 
@@ -93,6 +95,10 @@ func (a *App) drainImportScans(kind string) bool {
 	q := &a.importQueue
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if q.stopped {
+		// Also suppress a new watch scan when releasing the last active scan.
+		return true
+	}
 	jobs := q.pending[kind]
 	if len(jobs) == 0 || a.appCtx.Err() != nil || !a.scanGate(kind).CompareAndSwap(false, true) {
 		return false
@@ -100,7 +106,10 @@ func (a *App) drainImportScans(kind string) bool {
 	job := jobs[0]
 	jobs[0] = storage.PendingImportScan{}
 	q.pending[kind] = jobs[1:]
-	go func() { defer a.releaseScan(kind); a.runImportScan(job) }()
+	q.workers.Go(func() {
+		defer a.releaseScan(kind)
+		a.runImportScan(job)
+	})
 	return true
 }
 
