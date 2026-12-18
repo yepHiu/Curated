@@ -1,0 +1,7 @@
+{
+  "httpAddr": "0.0.0.0:8081",
+  "lanEnabled": true,
+  "discoveryEnabled": false,
+  "organizeLibrary": false,
+  "libraryPaths": ["/media"]
+}

@@ -13,7 +13,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from .build_steps import (build_frontend, build_backend, build_electron_main,
                          _bundle_ffmpeg_runtime, _find_iscc, _run, utc_build_stamp)
-from .payloads import stage_electron
+from .payloads import stage_electron, stage_web
 from .components import artifact_name, component_plan
 from .git_utils import resolve_commit
 from .native_player import stage_native_player, validate_native_bundle, stage_native_sources
@@ -131,7 +131,13 @@ def package_windows(root: Path, output: Path, component: str = 'full', *, releas
                 continue
             payload = work / c
             if c == 'server':
-                frontend = build_frontend(current[c], str(work / 'frontend'))
+                # Batch CD shares the exact Web build tested in CI with both Linux targets.
+                frontend = work / 'frontend'
+                prebuilt = os.environ.get('CURATED_RELEASE_WEB_DIST')
+                if prebuilt:
+                    stage_web(Path(prebuilt), frontend)
+                else:
+                    build_frontend(current[c], str(frontend))
                 binary = build_backend(current[c], stamp, str(work / 'backend'), distribution='server')
                 payload.mkdir()
                 shutil.copy2(binary, payload / 'curated.exe')

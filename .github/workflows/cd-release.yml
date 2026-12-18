@@ -83,6 +83,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       source_ref: ${{ needs.prepare.outputs.commit }}
+      component: ${{ needs.prepare.outputs.component }}
 
   build:
     name: Build Windows x64 packages
@@ -102,9 +103,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@v4
+        if: needs.prepare.outputs.component != 'server'
         with:
           version: 11.0.0
       - uses: actions/setup-node@v4
+        if: needs.prepare.outputs.component != 'server'
         with:
           node-version: 24
           cache: pnpm
@@ -118,7 +121,14 @@ jobs:
           # build/module cache took 7m32s in run 37505997682. Keep the runner's
           # local Go cache, but skip cross-run restore/save on the publish path.
           cache: false
+      - name: Reuse the verified Web build
+        if: needs.prepare.outputs.component != 'desktop'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.quality.outputs.web_artifact }}
+          path: dist
       - name: Install locked build tools
+        if: needs.prepare.outputs.component != 'server'
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: pnpm install --frozen-lockfile
@@ -176,6 +186,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "CURATED_NATIVE_BUNDLE=$((Resolve-Path '.workspace/native-player-production').Path)" >> $env:GITHUB_ENV
       - name: Build release with the tag version
+        env:
+          CURATED_RELEASE_WEB_DIST: ${{ github.workspace }}/dist
         run: |
           python scripts/release/component_cd.py windows --tag "$env:RELEASE_TAG" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/component-build.log"
           if ($LASTEXITCODE -ne 0) {

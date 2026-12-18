@@ -1,4 +1,5 @@
 """Select runtime files without copying previous builds or CI diagnostics."""
+import json
 from pathlib import Path
 import shutil
 
@@ -6,6 +7,11 @@ import shutil
 def stage_web(source: Path, destination: Path) -> None:
     if not (source / 'index.html').is_file() or not (source / 'assets').is_dir():
         raise ValueError('Missing production Web build')
+    if json.loads((source / 'bundle-analysis.json').read_text(encoding='utf-8')).get('mode') != 'web':
+        raise ValueError('Server requires VITE_USE_WEB_API=true')
+    for asset in (source / 'assets').rglob('*'):
+        if asset.is_symlink() or asset.suffix.lower() in {'.exe', '.dll', '.dylib', '.node', '.asar', '.db', '.sqlite'}:
+            raise ValueError(f'Unexpected Web asset: {asset.name}')
     destination.mkdir(parents=True, exist_ok=False)
     for name in ('index.html', 'Curated-icon.png', 'icons.svg'):
         shutil.copy2(source / name, destination / name)

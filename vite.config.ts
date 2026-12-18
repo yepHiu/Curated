@@ -31,6 +31,8 @@ export default defineConfig({
         },
       },
       output: {
+        // Keep extensionless font licenses valid on Windows and in Actions artifacts.
+        assetFileNames: asset => asset.names.includes('LICENSE') ? 'assets/LICENSE-[hash].txt' : 'assets/[name]-[hash][extname]',
         manualChunks(id) {
           if (!id.includes('node_modules')) return
           if (id.includes('hls.js')) return 'hls-player'
