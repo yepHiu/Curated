@@ -79,13 +79,22 @@ func TestEncoderAvailabilitySnapshotCachesPerCommand(t *testing.T) {
 	manager := New(Config{})
 	t.Cleanup(manager.Close)
 
+	// Keep both probes in flight until their zero-wait assertions finish, even
+	// when a worker gets scheduled before the timer fires.
+	first, second := make(chan struct{}), make(chan struct{})
 	calls := make(chan string, len(hardwareEncoderSpecs())*2)
 	probeEncoderRuntimeFunc = func(cmdName string, encoder string) bool {
-		calls <- encoder
-		return encoder == hardwareEncoderSpecs()[0].Name
+		if cmdName == "ffmpeg-one" {
+			<-first
+		} else {
+			<-second
+		}
+		calls <- cmdName
+		return cmdName == "ffmpeg-one" && encoder == hardwareEncoderSpecs()[0].Name
 	}
-
-	if snapshot := manager.encoderAvailabilitySnapshot("ffmpeg-one", 0); snapshot != nil {
+	snapshot := manager.encoderAvailabilitySnapshot("ffmpeg-one", 0)
+	close(first)
+	if snapshot != nil {
 		t.Fatalf("expected nil snapshot before the probe finishes, got %v", snapshot)
 	}
 
@@ -105,19 +114,22 @@ func TestEncoderAvailabilitySnapshotCachesPerCommand(t *testing.T) {
 	}
 
 	// A finished probe must be reused without re-running the test encodes.
-	probeEncoderRuntimeFunc = func(cmdName string, encoder string) bool {
-		t.Fatalf("unexpected re-probe of %q", encoder)
-		return false
-	}
 	if snapshot := manager.encoderAvailabilitySnapshot("ffmpeg-one", 2*time.Second); snapshot == nil {
 		t.Fatal("expected cached snapshot without re-probing")
 	}
-
-	// A different ffmpeg command gets its own probe state.
-	probeEncoderRuntimeFunc = func(cmdName string, encoder string) bool { return false }
-	if snapshot := manager.encoderAvailabilitySnapshot("ffmpeg-two", 0); snapshot != nil {
+	if len(calls) != len(hardwareEncoderSpecs()) {
+		t.Fatal("unexpected re-probe")
+	}
+	snapshot = manager.encoderAvailabilitySnapshot("ffmpeg-two", 0)
+	close(second)
+	if snapshot != nil {
 		t.Fatalf("expected separate in-flight probe for the second command, got %v", snapshot)
 	}
+	// Join the worker before restoring the shared probe function.
+	if got := manager.encoderAvailabilitySnapshot("ffmpeg-two", 2*time.Second); got == nil || got[hardwareEncoderSpecs()[0].Name] || len(calls) != 2*len(hardwareEncoderSpecs()) {
+		t.Fatalf("second probe = %v", got)
+	}
+
 }
 
 func TestHardwareEncoderSpecsUseRealtimePresets(t *testing.T) {
