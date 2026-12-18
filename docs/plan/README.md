@@ -2,7 +2,7 @@
 
 ## AI 产品方向（2026-12-18）
 
-[转向 MCP，退役内置对话 Agent](2026-08-18-agent-charter.md#2026-12-18-转向-mcp退役内置对话-agent) 为 `proposed`。通用对话由外部客户端负责，Curated 保留 AI 整理、字幕和专项操作。文中列出当前工作区与 OpenCode 版本的依赖差异，尚未下线内置聊天。
+[转向 MCP，退役内置对话 Agent](2026-08-18-agent-charter.md#2026-12-18-转向-mcp退役内置对话-agent) 为 `in-progress`（REQ-0069）。通用对话由外部客户端负责，Curated 保留 AI 整理、字幕和专项操作。文中列出当前工作区与 OpenCode 版本的依赖差异。
 
 ## 通用任务中心（2026-10-17）
 

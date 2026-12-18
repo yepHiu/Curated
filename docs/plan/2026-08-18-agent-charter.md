@@ -1,12 +1,12 @@
 # Curated Agent 接入总纲（Agent Charter）
 
 日期：2026-08-18
-状态：proposed（进入开发前需按 `docs/plan/README.md` 流程登记 REQ-xxxx）
+状态：in-progress（REQ-0069）
 关联需求：REQ-0029～REQ-0044（见 `docs/prd/requirements.csv`；用户侧 PRD 见 [`2026-08-19-agent-user-prd.md`](2026-08-19-agent-user-prd.md)）；基建 B1–B7 与执行里程碑 E1–E5 见第八章
 
 ## 2026-12-18 转向 MCP，退役内置对话 Agent
 
-状态：proposed。用户提出移除内置 Chat 和通用 Agent，保留 AI 整理、字幕等专项功能。本节记录建议的产品边界和迁移顺序。下文 B5、浮窗、Copilot 抽屉及对话里程碑保留为历史设计。本次未下线功能、迁移数据或更改需求台账。
+状态：in-progress。REQ-0069 采用外部 MCP 客户端承载通用对话，保留 AI 整理、字幕等专项功能。下文 B5、浮窗、Copilot 抽屉及对话里程碑保留为历史设计。实施分支 `codex/ai-mcp-migration` 基于本地 master `205702ff`，不混入 `origin/master` 的独立改造。
 
 ### 用户在哪里完成工作
 
