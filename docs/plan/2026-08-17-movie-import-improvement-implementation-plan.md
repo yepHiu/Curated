@@ -159,6 +159,16 @@ File System Access API 的 handle 可存 IndexedDB，重开对话框时重新授
 
 每个单元独立提交。后端运行导入相关测试、竞态检测及静态检查，Web 覆盖分片上传与续传测试、类型和 lint 检查。合成样本只用于比较本地处理开销。Stage 1 不改分片大小、并发、扫描范围或提交恢复策略。
 
+#### Stage 1 验收记录（2026-12-18）
+
+四项已完成本地实现和验证。按顺序对应 `4edbe8f7`、`e49a34d2`、`8004bd32`、`cff75081`。日志字段见 [添加媒体操作说明](../guide.md) 的“排查上传耗时”。
+
+- 后端 `go test ./internal/server -count=1`、`go test -race ./internal/server -run 'Import' -count=1`、server、storage、tasks、三类扫描器与 app 的 `Import|Scan|Progress` 相关测试通过。`go vet ./internal/server ./internal/tasks ./internal/storage` 通过。
+- Web 的 `pnpm typecheck`、`pnpm lint` 及 5 个文件的 113 项 Vitest 测试通过。使用项目 CI 的 `NODE_OPTIONS=--no-experimental-webstorage`，避免 Node 原生存储干扰 jsdom。覆盖 HTTP 200 与 204、重试、跳过已传块、账本和导入对话框。
+- 本机 macOS arm64，Go 1.25.5。对照 `205702ff` 与 `cff75081`，同一 64 MiB 内存 multipart 样本经影片处理器、临时磁盘和 SQLite，关闭扫描，各预热一次再取五次中位数。耗时从 125.13 ms 降到 110.32 ms（约 11.8%）。缓冲池受 GC 和调度影响，优化后单次累计分配约 38 KiB 至 4.06 MiB，原约 15.67 MiB。此次测量独立于调研时的临时试验。
+- `go test ./internal/server -run '^$' -bench '^BenchmarkMovieImportChunk$' -benchmem -benchtime=100x -count=2` 使用 256 KiB 测试片并执行文件同步。复用前每次分配约 4 MiB，最终代码两轮分别为 42,278 和 42,266 字节。该样本只测写入函数，生产分片仍为 32 MiB。
+- 未在 NAS 或真实局域网压测。范围外的增量扫描、提交超时恢复与并发策略保持待实施。
+
 ### Stage 2 缩短入库等待并保障提交恢复
 
 1. 成功发布的文件按媒体类型和库 ID 排队，合并同批监听事件。仅索引本批新文件，手动全量扫描继续校准。验证扫描忙、监听关闭、部分失败及同番号多文件，确认旧图册不重建页表。

@@ -792,6 +792,10 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 在各库配置中设置默认导入目录，再选择文件并开始导入。影片保留断点续传与番号重复提示；漫画和写真支持 ZIP/CBZ，复制后自动扫描各自的库。原始文件保留，重名文件不会覆盖。切换 Tab 保留已选文件；上传中暂时无法切换或关闭弹窗。写真部分失败会保留结果提示，不会显示成功并关闭。
 
+**排查上传耗时**　重启更新后的 Server，在服务端日志中搜索 `media_import_timing`，按 `taskId` 关联同一批次。`duration_us` 和分项耗时均为微秒。普通上传的 `copy_us` 包含读取请求体、写盘和同步，`publish_us` 记录文件发布。大文件可分别查看创建会话（`create`）和提交（`commit`）。`scan_start_us` 只记录启动扫描的耗时，后续入库请跟踪 `scanTaskId`。
+
+排查单个影片分片时，临时使用 Server 的 `debug` 日志级别。`chunk` 记录按 `chunkIndex` 区分分片，`lock_wait_us`、`copy_us`、`sync_us`、`ledger_us` 分别表示等待会话锁、接收并写入、同步文件和登记分片范围。成功写入为 `stored`，重复确认是 `duplicate`。默认 `info` 级别保留任务摘要及进入分片处理后的失败记录。排查结束后可恢复原日志级别。
+
 ## 漫画与写真浏览（2026-09-11）
 
 写真详情页的标签区提供「添加」：输入后点击添加或按 Enter 保存，Esc 取消；保存失败会保留草稿。标签去除首尾空白并去重，最多 64 个，每个最多 64 个 Unicode 字符。Web 模式保存到独立写真 SQLite 表，刷新后仍保留；Mock 模式保存在 `curated-mock-photo-tags` localStorage。保存后同步更新写真库缓存，便于按标签搜索；Agent 没有写真标签写工具。

@@ -351,7 +351,7 @@ POST   /api/import/movies/code-check        # Preview catalog-code matches for f
 POST   /api/import/movies                   # Copy uploaded movie files into the configured default library path (returns import.movies task)
 POST   /api/import/movies/uploads           # Create resumable movie import upload session for large browser uploads
 GET    /api/import/movies/uploads/{id}      # Get resumable upload status
-PUT    /api/import/movies/uploads/{id}/files/{fileId}/chunks/{chunkIndex} # Upload one raw binary chunk
+PUT    /api/import/movies/uploads/{id}/files/{fileId}/chunks/{chunkIndex} # Raw chunk, 200 session JSON by default or 204 with ?ack=minimal (including retries)
 POST   /api/import/movies/uploads/{id}/commit # Commit staged chunks into the library and trigger scan
 DELETE /api/import/movies/uploads/{id}      # Abort resumable upload and remove staging files
 GET    /api/settings                        # Get settings (includes backupDirectory / autoDownloadUpdates / launchAtLogin / launchAtLoginSupported / lanEnabled / lanListening / lanAccessUrls)
