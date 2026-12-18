@@ -127,3 +127,6 @@ func PackageVersion() string {
 	}
 	return ""
 }
+
+// ReleasePageURL is shared with builds without the installer updater.
+const ReleasePageURL = "https://github.com/yepHiu/Curated/releases"

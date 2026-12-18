@@ -11,7 +11,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"curated-backend/internal/appupdate"
 	"curated-backend/internal/assets"
 	"curated-backend/internal/comicwatch"
 	"curated-backend/internal/config"
@@ -19,7 +18,6 @@ import (
 	"curated-backend/internal/devmetrics"
 	"curated-backend/internal/library"
 	"curated-backend/internal/librarywatch"
-	"curated-backend/internal/nativeplayer"
 	"curated-backend/internal/photowatch"
 	"curated-backend/internal/playback"
 	"curated-backend/internal/proxyenv"
@@ -36,6 +34,7 @@ import (
 
 // App is the application container that wires all services, manages settings, and runs background loops.
 type App struct {
+	desktopServices
 	cfg           config.Config
 	logger        *zap.Logger
 	store         *storage.SQLiteStore
@@ -44,10 +43,8 @@ type App struct {
 	scraper       scraper.Service
 	assets        *assets.Service
 	tasks         *tasks.Manager
-	player        *nativeplayer.Launcher
 	streams       *playback.Manager
 	devCPUSampler devmetrics.CPUSampler
-	appUpdate     *appupdate.Service
 	storageHealth *storagehealth.Checker
 
 	// proxyMu guards the persisted proxy configuration exposed to settings and AI clients.
@@ -213,12 +210,6 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 			cfg.Assets.MaxResponseBodyMB,
 		),
 		tasks: tasks.NewManager(),
-		player: nativeplayer.New(nativeplayer.Config{
-			Enabled: cfg.Player.NativePlayerEnabled,
-			Preset:  nativeplayer.NormalizePreset(cfg.Player.NativePlayerPreset, cfg.Player.NativePlayerCommand),
-			Command: cfg.Player.NativePlayerCommand,
-			Args:    cfg.Player.NativePlayerArgs,
-		}),
 		streams: playback.New(playback.Config{
 			Enabled:         cfg.Player.StreamPushEnabled,
 			HardwareDecode:  cfg.Player.HardwareDecode,
@@ -227,7 +218,6 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 			SessionRoot:     cfg.Player.StreamSessionRoot,
 		}),
 		devCPUSampler:                   devmetrics.NewCPUSampler(),
-		appUpdate:                       appupdate.NewService(store, logger),
 		storageHealth:                   storagehealth.NewChecker(storagehealth.NewDefaultProbe(), store),
 		organizeLibrary:                 cfg.OrganizeLibrary,
 		autoLibraryWatch:                cfg.AutoLibraryWatch,
@@ -258,8 +248,7 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 		comicWatchScanPending:           make(map[string]struct{}),
 		photoWatchScanPending:           make(map[string]struct{}),
 	}
-	app.appUpdate.SetCacheDir(cfg.CacheDir)
-	app.appUpdate.SetTaskManager(app.tasks)
+	app.initDesktopServices()
 
 	app.startSubtitles()
 	app.startWishlistWorker()
@@ -343,13 +332,13 @@ func (a *App) HTTPHandler() http.Handler {
 			LibraryWatchReloader:             a,
 			DevPerformanceProvider:           a,
 			PlaybackResolver:                 a,
-			NativePlaybackLauncher:           a,
+			NativePlaybackLauncher:           a.nativeLauncher(),
 			TopicOrganization:                a,
 			HomepageRecommendations:          a,
 			HomepageRecommendationFeedback:   a,
 			ActorMergeProvider:               a,
 			PersonalInsightsProvider:         a,
-			AppUpdateProvider:                a,
+			AppUpdateProvider:                a.updateProvider(),
 			BackupProvider:                   a,
 			LibraryPathStorageStatusProvider: a,
 			ComicScanStarter:                 a,
@@ -362,76 +351,6 @@ func (a *App) HTTPHandler() http.Handler {
 		a.httpHandler = webui.WrapHandler(apiHandler)
 	})
 	return a.httpHandler
-}
-
-// GetAppUpdateStatus returns the cached packaged-app update check result.
-func (a *App) GetAppUpdateStatus(ctx context.Context) (contracts.AppUpdateStatusDTO, error) {
-	if a == nil || a.appUpdate == nil {
-		return contracts.AppUpdateStatusDTO{
-			Supported:    false,
-			Status:       "unsupported",
-			ReleaseURL:   appupdate.DefaultReleasePageURL,
-			Source:       "github-releases",
-			ErrorMessage: "app update service unavailable",
-		}, nil
-	}
-	return a.appUpdate.GetStatus(ctx)
-}
-
-// CheckAppUpdateNow forces a fresh GitHub Release check and returns the result.
-func (a *App) CheckAppUpdateNow(ctx context.Context) (contracts.AppUpdateStatusDTO, error) {
-	if a == nil || a.appUpdate == nil {
-		return contracts.AppUpdateStatusDTO{
-			Supported:    false,
-			Status:       "unsupported",
-			ReleaseURL:   appupdate.DefaultReleasePageURL,
-			Source:       "github-releases",
-			ErrorMessage: "app update service unavailable",
-		}, nil
-	}
-	return a.appUpdate.CheckNow(ctx)
-}
-
-// DownloadAppUpdateInstaller downloads and verifies the latest available installer.
-func (a *App) DownloadAppUpdateInstaller(ctx context.Context) (contracts.AppUpdateStatusDTO, error) {
-	if a == nil || a.appUpdate == nil {
-		return contracts.AppUpdateStatusDTO{
-			Supported:    false,
-			Status:       "unsupported",
-			ReleaseURL:   appupdate.DefaultReleasePageURL,
-			Source:       "github-releases",
-			ErrorMessage: "app update service unavailable",
-		}, nil
-	}
-	return a.appUpdate.DownloadInstaller(ctx)
-}
-
-// InstallAppUpdate launches the verified downloaded installer.
-func (a *App) InstallAppUpdate(ctx context.Context, req contracts.AppUpdateInstallRequest) (contracts.AppUpdateStatusDTO, error) {
-	if a == nil || a.appUpdate == nil {
-		return contracts.AppUpdateStatusDTO{
-			Supported:    false,
-			Status:       "unsupported",
-			ReleaseURL:   appupdate.DefaultReleasePageURL,
-			Source:       "github-releases",
-			ErrorMessage: "app update service unavailable",
-		}, nil
-	}
-	return a.appUpdate.Install(ctx, req)
-}
-
-// ClearDownloadedAppUpdateInstaller removes the cached downloaded installer.
-func (a *App) ClearDownloadedAppUpdateInstaller(ctx context.Context) (contracts.AppUpdateStatusDTO, error) {
-	if a == nil || a.appUpdate == nil {
-		return contracts.AppUpdateStatusDTO{
-			Supported:    false,
-			Status:       "unsupported",
-			ReleaseURL:   appupdate.DefaultReleasePageURL,
-			Source:       "github-releases",
-			ErrorMessage: "app update service unavailable",
-		}, nil
-	}
-	return a.appUpdate.ClearDownloadedInstaller(ctx)
 }
 
 // GetDevPerformanceSummary samples CPU usage for the dev-only performance monitor bar.

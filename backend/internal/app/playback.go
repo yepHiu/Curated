@@ -154,34 +154,6 @@ func (a *App) CreatePlaybackSession(ctx context.Context, movieID string, mode co
 	}
 }
 
-// LaunchNativePlayback launches an external native player for the given movie.
-func (a *App) LaunchNativePlayback(ctx context.Context, movieID string, startPositionSec float64) (contracts.NativePlaybackLaunchDTO, error) {
-	targetPath, err := a.store.ResolvePrimaryVideoPath(ctx, movieID)
-	if err != nil {
-		return contracts.NativePlaybackLaunchDTO{}, err
-	}
-	detail, err := a.store.GetMoviePlaybackDetail(ctx, movieID)
-	if err != nil {
-		return contracts.NativePlaybackLaunchDTO{}, err
-	}
-	title := strings.TrimSpace(detail.Code)
-	if title == "" {
-		title = strings.TrimSpace(detail.Title)
-	}
-	if err := a.player.Launch(context.Background(), targetPath, startPositionSec, title); err != nil {
-		return contracts.NativePlaybackLaunchDTO{}, err
-	}
-	return contracts.NativePlaybackLaunchDTO{
-		OK:        true,
-		Command:   a.player.Command(),
-		Target:    targetPath,
-		Mode:      string(contracts.PlaybackModeNative),
-		Message:   "native player launched",
-		MovieID:   movieID,
-		StartedAt: nowUTC(),
-	}, nil
-}
-
 // ResolvePlaybackSessionFile resolves a file path inside a playback session (e.g. HLS segments).
 func (a *App) ResolvePlaybackSessionFile(sessionID string, name string) (string, error) {
 	return a.streams.ResolveFile(sessionID, name)

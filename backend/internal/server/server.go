@@ -32,7 +32,6 @@ import (
 	"curated-backend/internal/movieimages"
 	"curated-backend/internal/proxyenv"
 	"curated-backend/internal/scraper/metatube"
-	"curated-backend/internal/shellopen"
 	"curated-backend/internal/storage"
 	"curated-backend/internal/subtitles"
 	"curated-backend/internal/tasks"
@@ -43,11 +42,6 @@ const (
 	importCopyBufferSize          = 4 * 1024 * 1024
 	importTaskSnapshotMinBytes    = 64 * 1024 * 1024
 	importTaskSnapshotMinInterval = time.Second
-)
-
-var (
-	openDirectoryFn       = shellopen.OpenDirectory
-	revealInFileManagerFn = shellopen.RevealInFileManager
 )
 
 // ScanStarter starts an async library scan task and returns its task descriptor.

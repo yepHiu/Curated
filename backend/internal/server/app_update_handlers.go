@@ -8,8 +8,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"curated-backend/internal/appupdate"
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/version"
 )
 
 func (h *Handler) handleGetAppUpdateStatus(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +144,7 @@ func unsupportedAppUpdateStatus() contracts.AppUpdateStatusDTO {
 	return contracts.AppUpdateStatusDTO{
 		Supported:    false,
 		Status:       "unsupported",
-		ReleaseURL:   appupdate.DefaultReleasePageURL,
+		ReleaseURL:   version.ReleasePageURL,
 		Source:       "github-releases",
 		ErrorMessage: "app update checker is not configured",
 	}

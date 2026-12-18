@@ -8,13 +8,7 @@ import (
 
 	"curated-backend/internal/config"
 	"curated-backend/internal/contracts"
-	"curated-backend/internal/desktop"
 	"curated-backend/internal/proxyenv"
-)
-
-var (
-	launchAtLoginSupportedFn = desktop.LaunchAtLoginSupported
-	syncLaunchAtLoginFn      = desktop.SyncLaunchAtLogin
 )
 
 // OrganizeLibrary returns whether scan/scrape should move files and write NFO/assets into 番号 folders.

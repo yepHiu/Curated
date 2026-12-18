@@ -31,7 +31,7 @@ const (
 	// DefaultLatestReleaseAPIURL is the GitHub API endpoint for the latest stable release.
 	DefaultLatestReleaseAPIURL = "https://api.github.com/repos/yepHiu/Curated/releases/latest"
 	// DefaultReleasePageURL is the public GitHub Releases page for the repository.
-	DefaultReleasePageURL      = "https://github.com/yepHiu/Curated/releases"
+	DefaultReleasePageURL      = version.ReleasePageURL
 	defaultCacheTTL            = 24 * time.Hour
 	defaultRequestTimeout      = 8 * time.Second
 	defaultDownloadTimeout     = 10 * time.Minute
