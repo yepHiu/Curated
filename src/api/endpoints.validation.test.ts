@@ -730,6 +730,46 @@ describe("api endpoint response validation", () => {
     expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_retry/commit?async=1")
   })
 
+  it.each([
+    { maxParallelChunks: 8, delay: 40, fail: false, expectedPeak: 2 },
+    { maxParallelChunks: 2, delay: 50, fail: true, expectedPeak: 2 },
+    { maxParallelChunks: 2, delay: 39, fail: false, expectedPeak: 1 },
+    { maxParallelChunks: undefined, delay: 50, fail: false, expectedPeak: 1 },
+  ])("bounds upload concurrency and drains active PUTs ($maxParallelChunks, $delay ms, fail=$fail)", async ({ maxParallelChunks, delay, fail, expectedPeak }) => {
+    const post = vi.spyOn(httpClient, "post").mockResolvedValueOnce({
+      uploadId: "slow", chunkSize: 2, maxParallelChunks, totalBytes: 10, bytesReceived: 0,
+      files: [{ fileId: "file", relativePath: "slow.mp4", size: 10 }],
+    }).mockResolvedValueOnce({ taskId: "done" })
+    let clock = 0
+    vi.spyOn(performance, "now").mockImplementation(() => clock)
+    let active = 0
+    let peak = 0
+    const progress: number[] = []
+    const put = vi.spyOn(httpClient, "putBinaryWithProgress").mockImplementation(async (_, body, opts) => {
+      active++
+      peak = Math.max(peak, active)
+      opts?.onUploadProgress?.({ loaded: body.size, total: body.size, percent: 100 })
+      clock += delay
+      await new Promise((resolve) => setTimeout(resolve, opts?.diagnosticContext?.chunkIndex === 2 ? 10 : 0))
+      active--
+      if (fail && opts?.diagnosticContext?.chunkIndex === 1) throw new Error("stopped")
+    })
+    const request = api.importMovies([new File(["0123456789"], "slow.mp4")], {
+      resumableThresholdBytes: 1, onUploadProgress: ({ loaded }) => progress.push(loaded),
+    })
+    if (fail) {
+      await expect(request).rejects.toThrow("stopped")
+      expect(put).toHaveBeenCalledTimes(3)
+      expect(post).toHaveBeenCalledTimes(1)
+    } else {
+      await expect(request).resolves.toEqual({ taskId: "done" })
+      expect(progress.at(-1)).toBe(10)
+    }
+    expect(active).toBe(0)
+    expect(peak).toBe(expectedPeak)
+    expect(progress).toEqual([...progress].sort((a, b) => a - b))
+  })
+
   it("recovers a lost commit response without sending the file again", async () => {
     const task = { taskId: "import.movies-1", status: "completed" }
     const get = vi.spyOn(httpClient, "get")
