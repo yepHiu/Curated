@@ -3,6 +3,10 @@ description: Current implementation vs target desktop architecture boundaries
 alwaysApply: true
 ---
 
+## 按平台构建 · 2026-12-18
+
+无桌面 Server 排除 stdio、托盘、本机播放器启动、文件管理器和安装器升级，保留 HTTP、维护命令与远端 Desktop 播放协议。Docker 仅默认发布宿主机回环端口，未放宽本机管理或提供远程认领。 见 `docs/guide.md` 的 Linux Server and Docker 节。
+
 ## macOS native playback — 2026-10-09
 
 Mac 正式包内置固定版本 libmpv、arm64 dylib 依赖闭包、对应源码/资源、配方/SBOM 与许可；用户无需安装 MPV、Homebrew 或设置环境变量。新 Mac 安装（未保存播放偏好）默认使用原生播放器，已保存选择保留。正式包仅加载 app 内引擎，忽略开发覆盖变量；开发态仍允许 Homebrew/绝对 CURATED_NATIVE_LIBMPV。

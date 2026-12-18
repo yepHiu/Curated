@@ -1,5 +1,9 @@
 # Curated 规划文档状态约定
 
+## Linux 与 Docker 按平台构建（2026-12-18）
+
+[实施记录](2026-07-18-container-deployment-feasibility.md) 关联 REQ-0069，状态 `in-progress`。兼容分支已实现无桌面构建、Docker 测试模板和 Windows/macOS 交付裁剪，真实流水线与发布验收待完成。
+
 ## AI 产品方向（2026-12-18）
 
 [转向 MCP，退役内置对话 Agent](2026-08-18-agent-charter.md#2026-12-18-转向-mcp退役内置对话-agent) 为 `proposed`。通用对话由外部客户端负责，Curated 保留 AI 整理、字幕和专项操作。文中列出当前工作区与 OpenCode 版本的依赖差异，尚未下线内置聊天。

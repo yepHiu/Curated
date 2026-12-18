@@ -1,5 +1,9 @@
 # Agent 构建 / 编译 / 测试范式（Curated）
 
+## 按平台构建（2026-12-18）
+
+仓库根目录 `VITE_USE_WEB_API=true pnpm build` 后执行 `python3 -m scripts.release.release_lib.linux_server --arch amd64`，ARM64 改用 `--arch arm64`。`backend/` 下执行 `CGO_ENABLED=0 go test -tags release,headless ./cmd/curated ./internal/app ./internal/server ./internal/config ./internal/processlock ./internal/storagehealth ./internal/webui`。Windows / macOS Desktop 生产构建用根目录 `pnpm build:desktop:release`，开发仍用 `pnpm build:electron:main`。操作见[手册](../guide.md#linux-server-and-docker)。
+
 ## Code Atlas 内部分析工具（2026-10-18）
 
 仓库根目录运行 `pnpm code:atlas:check`，执行独立 Vue 类型检查及扫描器、服务、完整文件依赖图模型的 Node 测试；`pnpm code:atlas:build` 构建内部页面到 `.workspace/code-atlas-dist/`。`pnpm code:atlas:export` 更新离线快照；网络交互修改需同时验证动态页与导出的离线 HTML。此工具独立于产品前端，启动与画布操作见 guide “Code Atlas”。

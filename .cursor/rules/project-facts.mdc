@@ -5,6 +5,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 按平台构建 · 2026-12-18
+
+Linux Server 与 Docker 共用 `release,headless` Go 产物和 Web 客户端。`linux-server.yml` 由 CI 双架构矩阵调用，生成测试包。Windows Server 复用 Web，Desktop 分平台独立编译。无新 HTTP 路由或库配置字段。 见 `docs/guide.md` 的 Linux Server and Docker 节。
+
 ## 2026-11-29 MCP 服务与事务级行快照回滚（外部 Agent 接口）
 
 - 后端新增零第三方依赖的 MCP Streamable HTTP 服务（`backend/internal/mcp`），暴露 `/api/mcp`（JSON-RPC 2.0，支持 `initialize` / `ping` / `tools/list` / `tools/call` / `resources/list` / `resources/read` / `prompts/list` / `prompts/get`）、`/api/ai/mcp/{settings,token/rotate,token}` 与 `/api/ai/mcp/snapshots*` 管理端点。

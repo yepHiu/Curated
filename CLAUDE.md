@@ -2,6 +2,10 @@
 
 Current Server and Desktop versions, and whether macOS libmpv is bundled, are only in [docs/reference/component-versions.md](docs/reference/component-versions.md). Dated sections below are snapshots. Do not copy their version numbers forward.
 
+## Platform builds — 2026-12-18
+
+Linux and Docker use the `release,headless` Go build and the same Server Web client. HTTP routes are unchanged. `/api/app-update/status` reports unsupported in headless builds. Host desktop actions remain unavailable. Existing direct-local management checks still apply. Windows and macOS Desktop use `pnpm build:desktop:release` for production only. See [build and deployment](docs/guide.md#linux-server-and-docker).
+
 ## Internal Code Atlas — 2026-10-18
 
 `scripts/analysis/` contains the Vue/Vite/shadcn-vue + Node internal analyzer. `pnpm code:atlas` starts loopback port 8795; scan work runs in a Worker, retains last successful results, and coalesces concurrent refreshes. Tool-only APIs: GET `/api/atlas/status`, GET `/api/atlas/snapshot`, POST `/api/atlas/scan` (same origin and `X-Code-Atlas: 1`), GET `/api/atlas/export`. These are not Go product APIs; no database or library-config changes. Build/preview/export/check commands and scope are in guide “Code Atlas”.
