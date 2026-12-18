@@ -143,3 +143,28 @@ File System Access API 的 handle 可存 IndexedDB，重开对话框时重新授
 - M1：`MovieImportDialog.vue`、`MovieImportDialog.test.ts`
 - M2：`contracts.go`、`movie_import_upload_handlers.go`、`movie_import_upload_repository.go`、`server.go`（导入区段 + 空间预检）、`scanner/service.go`、`librarywatch/watcher.go`、对应 `*_test.go`
 - M3：新 `src/lib/movie-import-upload-ledger.ts`、`src/api/endpoints.ts`、`src/api/types.ts`、`src/api/guards.ts`、`MovieImportDialog.vue`、`mock-library-service.ts`、3 个 locale JSON、相关 `*.test.ts`
+
+## 2026-12-18 上传媒体性能优化实施计划
+
+依据 [上传媒体后端复核](2026-08-17-movie-import-optimization-research.md#9-2026-12-18-上传媒体后端复核)，本轮覆盖影片、漫画和写真，保留原有目标库、文件冲突处理和断点续传语义。以下三个阶段与历史 M1～M4 分开跟踪。本次实施范围为 Stage 1。
+
+### Stage 1 降低传输开销并记录耗时
+
+| 单元 | 改动 | 验收 |
+| --- | --- | --- |
+| 1.1 普通上传进度 | 三类 multipart 每次写入均累计字节，每 200 ms 或 8 MiB 更新内存任务。数据库快照独立按 1 秒或 64 MiB 保存 | 阈值边界、频繁小块、文件结束、部分失败和终态均有正确进度 |
+| 1.2 精简分片确认 | Web 在 PUT 显式请求 `?ack=minimal`，成功与幂等重试返回 204。默认仍返回完整 JSON | 旧客户端、旧 Server、重复块、错误响应、重试和 GET 续传明细兼容 |
+| 1.3 复用缓冲区 | 按原尺寸复用影片、漫画、写真和分片写入缓冲；每次复制独占使用，退出时归还 | 验证并行复制、短读、错误退出、文件字节一致性和分配量；保留同步与关闭顺序 |
+| 1.4 阶段耗时 | 使用结构化日志区分普通复制与发布、分片等待与写盘、账本持久化、提交和扫描启动 | 按任务关联，覆盖失败与重复确认，不输出文件名、路径和正文。异步扫描耗时另计 |
+
+每个单元独立提交。后端运行导入相关测试、竞态检测及静态检查，Web 覆盖分片上传与续传测试、类型和 lint 检查。合成样本只用于比较本地处理开销。Stage 1 不改分片大小、并发、扫描范围或提交恢复策略。
+
+### Stage 2 缩短入库等待并保障提交恢复
+
+1. 成功发布的文件按媒体类型和库 ID 排队，合并同批监听事件。仅索引本批新文件，手动全量扫描继续校准。验证扫描忙、监听关闭、部分失败及同番号多文件，确认旧图册不重建页表。
+2. 提交交给可恢复的后台任务。客户端对账 `committing` 和终态，重复提交能找到原任务。模拟慢盘回退复制、超时、重启与响应丢失，验证无需重传和重复扫描。
+
+### Stage 3 按测量结果优化大文件传输
+
+1. 比较本机与 NAS 的锁等待、同步落盘和事务耗时，评估消除重复同步。先保证范围互斥和清理安全，再对比串行与有限并发，验收断电恢复、取消和重复块。
+2. 依据漫画和写真批量导入的失败率与重传成本，评估复用续传会话。保持各自库根及归档格式校验。
