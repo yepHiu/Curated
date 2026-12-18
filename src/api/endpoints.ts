@@ -198,7 +198,7 @@ function waitForUploadRetry(delayMs: number): Promise<void> {
 async function putMovieImportChunkWithRetry(
   path: string,
   chunk: Blob,
-  options: Parameters<typeof httpClient.putBinaryWithProgress<MovieImportUploadDTO>>[2],
+  options: Parameters<typeof httpClient.putBinaryWithProgress<void | MovieImportUploadDTO>>[2],
   retryOptions: {
     maxAttempts: number
     retryDelayMs: number
@@ -207,7 +207,7 @@ async function putMovieImportChunkWithRetry(
   const maxAttempts = Math.max(1, retryOptions.maxAttempts)
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      await httpClient.putBinaryWithProgress<MovieImportUploadDTO>(path, chunk, options)
+      await httpClient.putBinaryWithProgress<void | MovieImportUploadDTO>(path, chunk, options)
       return
     } catch (error) {
       if (attempt >= maxAttempts || !isRetryableUploadError(error)) {
@@ -261,7 +261,7 @@ async function uploadMovieFileChunks(
       }
       const chunk = sourceFile.slice(offset, end)
       await putMovieImportChunkWithRetry(
-        `/import/movies/uploads/${encodeURIComponent(upload.uploadId)}/files/${encodeURIComponent(uploadFile.fileId)}/chunks/${chunkIndex}`,
+        `/import/movies/uploads/${encodeURIComponent(upload.uploadId)}/files/${encodeURIComponent(uploadFile.fileId)}/chunks/${chunkIndex}?ack=minimal`,
         chunk,
         {
           headers: {

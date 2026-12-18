@@ -267,7 +267,10 @@ describe("httpClient", () => {
     })
   })
 
-  it("puts binary bodies with custom headers and upload progress", async () => {
+  it.each([
+    { status: 200, result: { ok: true } },
+    { status: 204, result: undefined },
+  ])("handles binary upload progress and HTTP $status", async ({ status, result }) => {
     let progressHandler: ((event: ProgressEvent) => void) | undefined
     const xhrInstances: FakeXMLHttpRequest[] = []
 
@@ -296,8 +299,8 @@ describe("httpClient", () => {
           loaded: 4,
           total: 8,
         } as ProgressEvent)
-        this.status = 200
-        this.responseText = JSON.stringify({ ok: true })
+        this.status = status
+        this.responseText = JSON.stringify(result) ?? ""
         this.onload?.()
       })
     }
@@ -306,14 +309,14 @@ describe("httpClient", () => {
 
     const onUploadProgress = vi.fn()
     await expect(
-      httpClient.putBinaryWithProgress<{ ok: boolean }>("/import/movies/uploads/u/files/f/chunks/0", new Blob(["chunk"]), {
+      httpClient.putBinaryWithProgress<{ ok: boolean } | void>("/import/movies/uploads/u/files/f/chunks/0", new Blob(["chunk"]), {
         headers: {
           "Content-Type": "application/octet-stream",
           "X-Curated-Offset": "0",
         },
         onUploadProgress,
       }),
-    ).resolves.toEqual({ ok: true })
+    ).resolves.toEqual(result)
 
     expect(xhrInstances[0]?.open).toHaveBeenCalledWith(
       "PUT",

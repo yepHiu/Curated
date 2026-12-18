@@ -856,11 +856,11 @@ func TestHandleImportMovieUploadSession_ExposesChunkRangesForResume(t *testing.T
 		t.Fatal(err)
 	}
 
-	putChunk := func(chunkIndex, offset int, payload string) {
+	putChunk := func(chunkIndex, offset int, payload string, wantStatus int) {
 		t.Helper()
 		chunkReq, err := http.NewRequest(
 			http.MethodPut,
-			srv.URL+"/api/import/movies/uploads/"+created.UploadID+"/files/"+created.Files[0].FileID+"/chunks/"+strconv.Itoa(chunkIndex),
+			srv.URL+"/api/import/movies/uploads/"+created.UploadID+"/files/"+created.Files[0].FileID+"/chunks/"+strconv.Itoa(chunkIndex)+"?ack=minimal",
 			bytes.NewBufferString(payload),
 		)
 		if err != nil {
@@ -874,13 +874,28 @@ func TestHandleImportMovieUploadSession_ExposesChunkRangesForResume(t *testing.T
 			t.Fatal(err)
 		}
 		defer chunkResp.Body.Close()
-		if chunkResp.StatusCode != http.StatusOK {
-			b, _ := io.ReadAll(chunkResp.Body)
-			t.Fatalf("chunk %d status = %d body=%s, want 200", chunkIndex, chunkResp.StatusCode, string(b))
+		body, err := io.ReadAll(chunkResp.Body)
+		if err != nil || chunkResp.StatusCode != wantStatus {
+			t.Fatalf("chunk %d status=%d want=%d body=%s err=%v", chunkIndex, chunkResp.StatusCode, wantStatus, body, err)
+		}
+		if wantStatus == http.StatusNoContent && len(body) != 0 {
+			t.Fatalf("unexpected minimal response: %s", body)
+		}
+		if wantStatus == http.StatusConflict {
+			var appErr contracts.AppError
+			if err := json.Unmarshal(body, &appErr); err != nil || appErr.Code != contracts.ErrorCodeConflict {
+				t.Fatalf("expected JSON conflict: %s", body)
+			}
 		}
 	}
-	putChunk(0, 0, "AAAAAA")
-	putChunk(2, 18, "CCCCCC")
+	putChunk(0, 0, "AAAAAA", http.StatusNoContent)
+	putChunk(0, 0, "AAAAAA", http.StatusNoContent)
+	putChunk(0, 1, "AAAAAA", http.StatusConflict)
+	putChunk(2, 18, "CCCCCC", http.StatusNoContent)
+	legacy := putMovieImportUploadChunkForTest(t, srv.URL, created.UploadID, created.Files[0].FileID, 2, 18, "CCCCCC")
+	if legacy.BytesReceived != 12 || len(legacy.Files[0].Chunks) != 2 {
+		t.Fatalf("legacy duplicate response = %+v", legacy)
+	}
 
 	statusResp, err := http.Get(srv.URL + "/api/import/movies/uploads/" + created.UploadID)
 	if err != nil {

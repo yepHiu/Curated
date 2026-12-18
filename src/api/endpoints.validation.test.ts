@@ -615,7 +615,7 @@ describe("api endpoint response validation", () => {
     expect(putBinary).toHaveBeenCalledTimes(2)
     expect(putBinary).toHaveBeenNthCalledWith(
       1,
-      "/import/movies/uploads/upload_1/files/file_1/chunks/0",
+      "/import/movies/uploads/upload_1/files/file_1/chunks/0?ack=minimal",
       expect.any(Blob),
       expect.objectContaining({
         headers: {
@@ -633,7 +633,7 @@ describe("api endpoint response validation", () => {
     )
     expect(putBinary).toHaveBeenNthCalledWith(
       2,
-      "/import/movies/uploads/upload_1/files/file_1/chunks/1",
+      "/import/movies/uploads/upload_1/files/file_1/chunks/1?ack=minimal",
       expect.any(Blob),
       expect.objectContaining({
         headers: {
@@ -700,7 +700,7 @@ describe("api endpoint response validation", () => {
       ) => Promise<unknown>
     }, "putBinaryWithProgress")
     putBinary.mockImplementation(async (path, _body, options) => {
-      if (path.endsWith("/chunks/1") && putBinary.mock.calls.filter(([calledPath]) => calledPath === path).length === 1) {
+      if (path.endsWith("/chunks/1?ack=minimal") && putBinary.mock.calls.filter(([calledPath]) => calledPath === path).length === 1) {
         throw new HttpClientError(0, {
           code: "COMMON_NETWORK_ERROR",
           message:
@@ -710,7 +710,7 @@ describe("api endpoint response validation", () => {
       }
       const total = Number(options?.headers?.["X-Curated-Chunk-Size"] ?? 0)
       options?.onUploadProgress?.({ loaded: total, total, percent: 100 })
-      return createUpload
+      return undefined
     })
     const file = new File(["fake-mp4"], "IMP-RETRY.mp4", { type: "video/mp4" })
 
@@ -723,9 +723,9 @@ describe("api endpoint response validation", () => {
 
     expect(putBinary).toHaveBeenCalledTimes(3)
     expect(putBinary.mock.calls.map(([path]) => path)).toEqual([
-      "/import/movies/uploads/upload_retry/files/file_retry/chunks/0",
-      "/import/movies/uploads/upload_retry/files/file_retry/chunks/1",
-      "/import/movies/uploads/upload_retry/files/file_retry/chunks/1",
+      "/import/movies/uploads/upload_retry/files/file_retry/chunks/0?ack=minimal",
+      "/import/movies/uploads/upload_retry/files/file_retry/chunks/1?ack=minimal",
+      "/import/movies/uploads/upload_retry/files/file_retry/chunks/1?ack=minimal",
     ])
     expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_retry/commit")
   })
@@ -787,7 +787,7 @@ describe("api endpoint response validation", () => {
     expect(get).toHaveBeenCalledWith("/import/movies/uploads/upload_resume")
     expect(putBinary).toHaveBeenCalledTimes(1)
     expect(putBinary).toHaveBeenCalledWith(
-      "/import/movies/uploads/upload_resume/files/file_resume/chunks/1",
+      "/import/movies/uploads/upload_resume/files/file_resume/chunks/1?ack=minimal",
       expect.any(Blob),
       expect.objectContaining({
         headers: {

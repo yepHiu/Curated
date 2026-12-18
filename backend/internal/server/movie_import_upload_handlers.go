@@ -278,6 +278,7 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		return
 	}
 
+	minimal := r.URL.Query().Get("ack") == "minimal"
 	session.mu.Lock()
 	if session.recoveryStatus != movieImportUploadRecoveryReady {
 		_ = h.importUploads.refreshUnavailable(r.Context(), session)
@@ -307,6 +308,11 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		if existing.offset != offset || (declaredSize > 0 && existing.size != declaredSize) {
 			session.mu.Unlock()
 			writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "chunk index already uploaded with different range")
+			return
+		}
+		if minimal {
+			session.mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		task := h.uploadTaskSnapshot(session)
@@ -359,6 +365,11 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 	progress := importProgressPercent(session.bytesReceived, session.totalBytes)
 	task := h.tasks.ProgressWithMetadata(session.taskID, progress, "Uploading movies", session.taskMetadata("uploading"))
 	h.saveTaskSnapshot(r.Context(), task)
+	if minimal {
+		session.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	dto := session.dto(task)
 	session.mu.Unlock()
 
