@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { useAIActionRequest } from "@/composables/use-ai-action-request"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { useAIService } from "@/services/ai-service"
 import { AIServiceError } from "@/services/contracts/ai-service"
 import { useComicLibraryService } from "@/services/comic-library-service"
@@ -37,7 +37,7 @@ const comicService = useComicLibraryService()
 const photoService = usePhotoLibraryService()
 const aiService = useAIService()
 const { run: runAIAction, pending: aiActionPending, cancel: cancelAIAction } = useAIActionRequest(aiService)
-const { writeEnabled: agentEnabled } = useExperimentalAgent()
+const { writeEnabled: aiEnabled } = useAIPermissions()
 
 const draft = ref("")
 const updatedAt = ref("")
@@ -67,7 +67,7 @@ const normalizedDraft = computed(() => draft.value.trim())
 const isTooLong = computed(() => runeCount.value > MAX_BOOK_COMMENT_RUNES)
 const hasUnsavedChanges = computed(() => normalizedDraft.value !== lastSavedBody.value)
 const fieldId = computed(() => `book-comment-body-${props.kind}`)
-const showAgentActions = computed(() => agentEnabled.value)
+const showAIActions = computed(() => aiEnabled.value)
 
 const updatedLabel = computed(() => {
   const iso = updatedAt.value.trim()
@@ -195,11 +195,11 @@ async function saveCommentNow(entityId = props.entityId.trim()) {
 }
 
 watch(() => props.entityId, cancelAIAction)
-watch(agentEnabled, cancelAIAction)
+watch(aiEnabled, cancelAIAction)
 
 /** 对当前草稿调用 polish_comment，成功后弹出确认预览。 */
 async function polishComment() {
-  if (!showAgentActions.value || aiBusy.value) {
+  if (!showAIActions.value || aiBusy.value) {
     return
   }
   const id = props.entityId.trim()
@@ -364,7 +364,7 @@ onBeforeUnmount(() => {
             class="min-h-[140px] w-full resize-y border-0 bg-transparent px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
           <div
-            v-if="showAgentActions"
+            v-if="showAIActions"
             class="flex items-center justify-end px-1 pb-1"
             data-comment-ai-actions
           >

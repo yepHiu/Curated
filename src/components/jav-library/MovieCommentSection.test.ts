@@ -202,8 +202,8 @@ describe("MovieCommentSection", () => {
   })
 
   it.each([false, true])("previews a polish action and preserves current data on replay=%s", async (replayed) => {
-    const { useExperimentalAgent } = await import("@/lib/experimental-agent")
-    useExperimentalAgent().setEnabled(true)
+    const { useAIPermissions } = await import("@/lib/ai-permissions")
+    useAIPermissions().setEnabled(true)
     aiMocks.runAction.mockResolvedValue({
       action: "polish_comment",
       name: "save_movie_comment",
@@ -235,6 +235,6 @@ describe("MovieCommentSection", () => {
     expect((wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe(replayed ? "later manual note" : "polished note")
     await vi.advanceTimersByTimeAsync(5000)
     expect(serviceMocks.putMovieComment).not.toHaveBeenCalled()
-    useExperimentalAgent().setEnabled(false)
+    useAIPermissions().setEnabled(false)
   })
 })

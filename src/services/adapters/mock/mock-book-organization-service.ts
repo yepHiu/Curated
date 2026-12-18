@@ -1,6 +1,6 @@
 import { randomUuid } from "@/lib/random-uuid"
 import type { BookKind, BookOrganizationJob, BookOrganizationItem, BookOrganizationService, BookOrganizationRequest } from "@/services/contracts/book-organization-service"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { mockComicLibraryService, applyMockComicMetadata } from "./mock-comic-library-service"
 import { mockPhotoLibraryService, applyMockPhotoMetadata } from "./mock-photo-library-service"
 
@@ -8,7 +8,7 @@ const key = "curated-mock-book-organization-v1"
 type Record = { job: BookOrganizationJob; request: BookOrganizationRequest; items: BookOrganizationItem[] }
 function read(): Record[] { try { return JSON.parse(localStorage.getItem(key) ?? "[]") } catch { return [] } }
 function save(records: Record[]) { localStorage.setItem(key, JSON.stringify(records)) }
-function permitted() { if (!useExperimentalAgent().writeEnabled.value) throw new Error("AI_READ_ONLY") }
+function permitted() { if (!useAIPermissions().writeEnabled.value) throw new Error("AI_READ_ONLY") }
 function bookState(kind: BookKind, id: string): BookOrganizationItem["before"] {
   const book = kind === "comic" ? mockComicLibraryService.getComicById(id) : mockPhotoLibraryService.getPhotoById(id)
   if (!book) throw new Error("BOOK_NOT_FOUND")

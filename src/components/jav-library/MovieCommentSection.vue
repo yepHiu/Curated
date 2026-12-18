@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { useAIActionRequest } from "@/composables/use-ai-action-request"
 import { useAIService } from "@/services/ai-service"
 import { AIServiceError } from "@/services/contracts/ai-service"
@@ -40,7 +40,7 @@ const { t, locale } = useI18n()
 const libraryService = useLibraryService()
 const aiService = useAIService()
 const { run: runAIAction, pending: aiActionPending, cancel: cancelAIAction } = useAIActionRequest(aiService)
-const { writeEnabled: agentEnabled } = useExperimentalAgent()
+const { writeEnabled: aiEnabled } = useAIPermissions()
 
 const draft = ref("")
 const updatedAt = ref("")
@@ -176,13 +176,13 @@ async function saveCommentNow(movieId = props.movieId.trim()) {
   }
 }
 
-const showAgentActions = computed(() => agentEnabled.value && !props.readonly)
+const showAIActions = computed(() => aiEnabled.value && !props.readonly)
 
 watch(() => props.movieId, cancelAIAction)
-watch(agentEnabled, cancelAIAction)
+watch(aiEnabled, cancelAIAction)
 
 async function polishComment() {
-  if (!showAgentActions.value || aiBusy.value) {
+  if (!showAIActions.value || aiBusy.value) {
     return
   }
   const id = props.movieId.trim()
@@ -343,7 +343,7 @@ onBeforeUnmount(() => {
             class="min-h-[140px] w-full resize-y border-0 bg-transparent px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
           />
           <div
-            v-if="showAgentActions"
+            v-if="showAIActions"
             class="flex items-center justify-end px-1 pb-1"
             data-comment-ai-actions
           >

@@ -24,7 +24,7 @@ vi.mock("@/composables/use-tag-organization", () => ({
 }))
 vi.mock("@/services/library-service", () => ({ useLibraryService: () => ({ listTopics: async () => [], setTopicHidden: vi.fn() }) }))
 vi.mock("@/services/ai-service", () => ({ useAIService: () => ({ getTagOrganizationIssues: state.getIssues, getTagOrganizationItems: state.getItems }) }))
-vi.mock("@/lib/experimental-agent", () => ({ useExperimentalAgent: () => ({ writeEnabled: ref(true) }) }))
+vi.mock("@/lib/ai-permissions", () => ({ useAIPermissions: () => ({ writeEnabled: ref(true) }) }))
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ locale: ref("en"), t: (key: string, values?: Record<string, unknown>) => values ? `${key}:${JSON.stringify(values)}` : key }) }))
 vi.mock("@/components/ui/dialog", () => ({
   DialogFooter: { template: "<footer><slot /></footer>" }, Dialog: { template: "<div><slot /></div>" }, DialogClose: { template: "<div><slot /></div>" }, DialogContent: { template: "<div><slot /></div>" }, DialogHeader: { template: "<header><slot /></header>" }, DialogTitle: { template: "<h2><slot /></h2>" }, DialogDescription: { template: "<p><slot /></p>" },

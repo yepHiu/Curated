@@ -6,14 +6,14 @@ import { LoaderCircle } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { useBookOrganizationService } from "@/services/book-organization-service"
 import { pushAppToast } from "@/composables/use-app-toast"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
 
 type SelectedBook = { id: string; title: string; sourceFileName: string }
 const props = defineProps<{ kind: "comic" | "photo" }>()
-const { t, locale } = useI18n(), { writeEnabled } = useExperimentalAgent()
+const { t, locale } = useI18n(), { writeEnabled } = useAIPermissions()
 const { isServerLocal } = useServerLocalAccess()
 const canSubmit = computed(() => writeEnabled.value && isServerLocal.value)
 const open = ref(false), busy = ref(false), error = ref("")

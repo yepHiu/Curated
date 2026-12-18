@@ -5,7 +5,7 @@ import type { AIProviderSettingsDTO } from "@/api/types"
 import { defaultAIGovernance, type AIGovernanceSettings, type AIReport, type AIPage, type AIAuditEntry } from "@/services/contracts/ai-governance-service"
 import SettingsAISection from "./SettingsAISection.vue"
 import { Select } from "@/components/ui/select"
-import { applyAIGovernance, useExperimentalAgent } from "@/lib/experimental-agent"
+import { applyAIGovernance, useAIPermissions } from "@/lib/ai-permissions"
 
 const enabledGovernance = () => ({ ...defaultAIGovernance(), enabled: true })
 
@@ -136,10 +136,13 @@ describe("SettingsAISection", () => {
     expect(wrapper.get("[data-ai-provider-save-status]").text()).toContain("aiSettings.contextNotSaved")
     wrapper.unmount()
   })
-  it("only shows the enable section while disabled and preserves configuration across toggles", async () => {
+  it("keeps MCP, subtitles and audit accessible while specialist AI is disabled and preserves configuration across toggles", async () => {
     mocks.getSettings.mockResolvedValue(defaultAIGovernance())
     const wrapper = await setup()
     expect(wrapper.get("[data-ai-enable-section]").isVisible()).toBe(true)
+    for (const card of ["[data-ai-mcp-card]", "[data-subtitle-settings-card]", "[data-ai-statistics-card]"]) {
+      expect(wrapper.get(card).isVisible()).toBe(true)
+    }
     expect(wrapper.get("[data-ai-dependent-settings]").attributes("style")).toContain("display: none")
     expect(mocks.saveSettings).not.toHaveBeenCalled()
     await wrapper.get("[data-ai-enabled]").trigger("click"); await flushPromises()
@@ -153,32 +156,13 @@ describe("SettingsAISection", () => {
     expect(wrapper.get("[data-ai-dependent-settings]").attributes("style")).not.toContain("display: none")
     wrapper.unmount()
   })
-  it("defaults to unlimited and immediately saves the optional limit switch", async () => {
-    const wrapper = await setup()
-    expect(wrapper.get("#ai-step-limit-enabled").attributes("aria-checked")).toBe("false")
-    expect(wrapper.find("#ai-steps").exists()).toBe(false)
-    await wrapper.get("#ai-step-limit-enabled").trigger("click"); await flushPromises()
-    expect(mocks.saveSettings).toHaveBeenLastCalledWith({ ...enabledGovernance(), stepLimit: 15 })
-    await wrapper.get("#ai-steps").setValue("23")
-    await wrapper.get("#ai-step-limit-enabled").trigger("click"); await flushPromises()
-    expect(mocks.saveSettings).toHaveBeenLastCalledWith(enabledGovernance())
-    expect(wrapper.find("#ai-steps").exists()).toBe(false)
-    await wrapper.get("#ai-step-limit-enabled").trigger("click"); await flushPromises()
-    expect(mocks.saveSettings).toHaveBeenLastCalledWith({ ...enabledGovernance(), stepLimit: 23 })
-    wrapper.unmount()
-  })
-  it("preserves an existing limit and rejects invalid numeric input", async () => {
+  it("preserves legacy step limits without applying them to specialist actions", async () => {
     mocks.getSettings.mockResolvedValue({ ...enabledGovernance(), stepLimit: 8 })
     const wrapper = await setup()
-    expect(wrapper.get("#ai-step-limit-enabled").attributes("aria-checked")).toBe("true")
-    expect((wrapper.get("#ai-steps").element as HTMLInputElement).value).toBe("8")
-    expect(mocks.saveSettings).not.toHaveBeenCalled()
-    await wrapper.get("#ai-steps").setValue("31")
+    expect(wrapper.find("#ai-step-limit-enabled").exists()).toBe(false)
+    await wrapper.get("#ai-rate").setValue("55")
     await vi.advanceTimersByTimeAsync(600)
-    expect(mocks.saveSettings).not.toHaveBeenCalled()
-    expect(wrapper.get("#ai-steps").attributes("aria-invalid")).toBe("true")
-    await wrapper.get("#ai-step-limit-enabled").trigger("click"); await flushPromises()
-    expect(mocks.saveSettings).toHaveBeenLastCalledWith(enabledGovernance())
+    expect(mocks.saveSettings).toHaveBeenLastCalledWith({ ...enabledGovernance(), stepLimit: 8, writePerMinute: 55 })
     wrapper.unmount()
   })
   it("organizes governance, provider, and records into the settings card hierarchy", async () => {
@@ -295,11 +279,11 @@ describe("SettingsAISection", () => {
     mocks.saveSettings.mockRejectedValueOnce(new Error("offline"))
     await wrapper.get("[data-ai-enabled]").trigger("click")
     await flushPromises()
-    expect(useExperimentalAgent().enabled.value).toBe(false)
+    expect(useAIPermissions().enabled.value).toBe(false)
     expect(wrapper.get("[role=alert]").text()).toContain("offline")
     await wrapper.get("[data-ai-policy-retry]").trigger("click"); await flushPromises()
     expect(mocks.saveSettings).toHaveBeenLastCalledWith({ ...enabledGovernance(), enabled: true })
-    expect(useExperimentalAgent().enabled.value).toBe(true)
+    expect(useAIPermissions().enabled.value).toBe(true)
     wrapper.unmount()
   })
   it("marks partially reported usage and retries failed statistics loading", async () => {
@@ -317,36 +301,36 @@ describe("SettingsAISection", () => {
     wrapper.unmount()
   })
   it("debounces numeric changes and saves them without refreshing statistics", async () => {
-    mocks.getSettings.mockResolvedValue({ ...enabledGovernance(), stepLimit: 15 })
+    mocks.getSettings.mockResolvedValue({ ...enabledGovernance(), writePerMinute: 15 })
     const wrapper = await setup()
-    await wrapper.get("#ai-steps").setValue("2")
+    await wrapper.get("#ai-rate").setValue("2")
     await vi.advanceTimersByTimeAsync(300)
-    await wrapper.get("#ai-steps").setValue("20")
+    await wrapper.get("#ai-rate").setValue("20")
     await vi.advanceTimersByTimeAsync(500)
     expect(mocks.saveSettings).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(50)
-    expect(mocks.saveSettings).toHaveBeenCalledExactlyOnceWith({ ...enabledGovernance(), stepLimit: 20 })
+    expect(mocks.saveSettings).toHaveBeenCalledExactlyOnceWith({ ...enabledGovernance(), writePerMinute: 20 })
     expect(wrapper.get("[data-ai-policy-save-status]").text()).toContain("settings.autoPersistSaved")
     expect(mocks.getUsage).toHaveBeenCalledOnce()
     expect(mocks.getAudit).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
   it("serializes policy changes and never replaces a newer draft with an older response", async () => {
-    mocks.getSettings.mockResolvedValue({ ...enabledGovernance(), stepLimit: 15 })
+    mocks.getSettings.mockResolvedValue({ ...enabledGovernance(), writePerMinute: 15 })
     const wrapper = await setup()
     let finish!: (value: AIGovernanceSettings) => void
     mocks.saveSettings.mockReturnValueOnce(new Promise<AIGovernanceSettings>(resolve => { finish = resolve }))
     await wrapper.get("[data-ai-enabled]").trigger("click")
-    await wrapper.get("#ai-steps").setValue("21")
+    await wrapper.get("#ai-rate").setValue("21")
     await wrapper.get("[data-ai-enabled]").trigger("click")
     await vi.advanceTimersByTimeAsync(600)
     expect(mocks.saveSettings).toHaveBeenCalledTimes(1)
     finish({ ...enabledGovernance(), enabled: false })
     await flushPromises()
     expect(mocks.saveSettings).toHaveBeenCalledTimes(2)
-    expect(mocks.saveSettings).toHaveBeenLastCalledWith({ ...enabledGovernance(), stepLimit: 21 })
-    expect((wrapper.get("#ai-steps").element as HTMLInputElement).value).toBe("21")
-    expect(useExperimentalAgent().enabled.value).toBe(true)
+    expect(mocks.saveSettings).toHaveBeenLastCalledWith({ ...enabledGovernance(), writePerMinute: 21 })
+    expect((wrapper.get("#ai-rate").element as HTMLInputElement).value).toBe("21")
+    expect(useAIPermissions().enabled.value).toBe(true)
     wrapper.unmount()
   })
   it("automatically saves provider drafts and retains failed edits for retry", async () => {
@@ -364,17 +348,17 @@ describe("SettingsAISection", () => {
     wrapper.unmount()
   })
   it("flushes pending text edits on blur and before leaving the settings section", async () => {
-    mocks.getSettings.mockResolvedValue({ ...enabledGovernance(), stepLimit: 15 })
+    mocks.getSettings.mockResolvedValue({ ...enabledGovernance(), writePerMinute: 15 })
     const wrapper = await setup()
     await wrapper.get("#ai-model").setValue("first-model")
     await wrapper.get("#ai-model").trigger("blur"); await flushPromises()
     expect(mocks.setAIProvider).toHaveBeenLastCalledWith({ baseUrl: "", model: "first-model", apiKey: "", contextWindow: 65536 })
     await wrapper.get("#ai-model").setValue("latest-model")
-    await wrapper.get("#ai-steps").setValue("22")
+    await wrapper.get("#ai-rate").setValue("22")
     wrapper.unmount()
     await flushPromises()
     expect(mocks.setAIProvider).toHaveBeenLastCalledWith({ baseUrl: "", model: "latest-model", apiKey: "", contextWindow: 65536 })
-    expect(mocks.saveSettings).toHaveBeenLastCalledWith({ ...enabledGovernance(), stepLimit: 22 })
+    expect(mocks.saveSettings).toHaveBeenLastCalledWith({ ...enabledGovernance(), writePerMinute: 22 })
   })
   it("protects newer provider input from the service's optimistic updates and rollback", async () => {
     const wrapper = await setup()

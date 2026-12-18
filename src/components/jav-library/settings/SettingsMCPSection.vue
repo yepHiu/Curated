@@ -14,7 +14,7 @@ import SettingsHint from "./SettingsHint.vue"
 import SettingsMCPSnapshotsPanel from "./SettingsMCPSnapshotsPanel.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { resolveApiBaseUrl } from "@/api/http-client"
-import { AGENT_TOOL_I18N_KEYS } from "@/lib/agent-tool-labels"
+import { AI_TOOL_I18N_KEYS } from "@/lib/ai-tool-labels"
 import { useMCPService } from "@/services/mcp-service"
 import { clampMCPWriteLimit, defaultMCPSettings, MCP_WRITE_LIMIT_MAX, type MCPPrivacyMode, type MCPSettings } from "@/services/contracts/mcp-service"
 
@@ -71,7 +71,7 @@ function formatTimestamp(value?: string) {
 }
 
 function toolLabel(name: string) {
-  const key = AGENT_TOOL_I18N_KEYS[name]
+  const key = AI_TOOL_I18N_KEYS[name]
   return key ? t(key) : name
 }
 

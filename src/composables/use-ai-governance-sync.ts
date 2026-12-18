@@ -1,12 +1,12 @@
 import { onMounted, onBeforeUnmount } from "vue"
-import { applyAIGovernance } from "@/lib/experimental-agent"
+import { applyAIGovernance } from "@/lib/ai-permissions"
 import { useAIGovernanceService } from "@/services/ai-governance-service"
 
 /** 启动时拉取全局 AI 权限，并在窗口重新获得焦点时同步；不轮询。 */
 export function useAIGovernanceSync() {
   let disposed = false
   let revision = 0
-  /** 从后端读取治理设置并更新 Agent 入口展示状态。 */
+  /** 从后端读取治理设置并更新 专项 AI 操作权限。 */
   const sync = async () => {
     const current = ++revision
     try {

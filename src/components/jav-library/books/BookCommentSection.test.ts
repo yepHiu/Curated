@@ -160,8 +160,8 @@ describe("BookCommentSection", () => {
   })
 
   it("previews a comic polish action through save_comic_comment", async () => {
-    const { useExperimentalAgent } = await import("@/lib/experimental-agent")
-    useExperimentalAgent().setEnabled(true)
+    const { useAIPermissions } = await import("@/lib/ai-permissions")
+    useAIPermissions().setEnabled(true)
     aiMocks.runAction.mockResolvedValue({
       action: "polish_comment",
       name: "save_comic_comment",
@@ -191,6 +191,6 @@ describe("BookCommentSection", () => {
     expect((wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe("polished note")
     await vi.advanceTimersByTimeAsync(5000)
     expect(comicMocks.putComicComment).not.toHaveBeenCalled()
-    useExperimentalAgent().setEnabled(false)
+    useAIPermissions().setEnabled(false)
   })
 })

@@ -2,7 +2,7 @@
 import { computed, onMounted, defineAsyncComponent, nextTick, onBeforeUnmount, provide, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { onClickOutside, onKeyStroke, useFullscreen, useMediaQuery, watchDebounced } from "@vueuse/core"
-import { MessagesSquare, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-vue-next"
+import { LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-vue-next"
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
 import { moviesInBrowseCategory } from "@/lib/movie-category"
 import AppSidebar from "@/components/jav-library/AppSidebar.vue"
@@ -47,20 +47,10 @@ import { useLibraryStorageStatusAlerts } from "@/composables/use-library-storage
 import NotificationCenter from "@/components/notification-center/NotificationCenter.vue"
 import { useTheme } from "@/composables/use-theme"
 import { useLibraryService } from "@/services/library-service"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
-import { useAgentWindow } from "@/composables/use-agent-window"
 import { useAIGovernanceSync } from "@/composables/use-ai-governance-sync"
 import { openLibraryFromHomeKey } from "@/lib/home-library-navigation"
 import { providePlaybackHost } from "@/composables/use-playback-host"
 import { clearLibraryScrollSnapshot } from "@/composables/use-library-scroll-preserve"
-
-/** 实验性 Agent Window：懒加载，不进首屏 bundle（开关默认关闭时零成本） */
-const AgentWindowPanel = defineAsyncComponent(
-  () => import("@/components/agent-window/AgentWindow.vue"),
-)
-
-const { enabled: agentEnabled } = useExperimentalAgent()
-const { open: agentWindowOpen, toggleWindow: toggleAgentWindow } = useAgentWindow()
 
 useLibraryWatchToasts()
 useLibraryStorageStatusAlerts()
@@ -1009,23 +999,6 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-border/50 sm:border-l sm:pl-3 lg:pl-4"
             >
               <ImportMenu />
-              <Button
-                v-if="agentEnabled"
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-controls="agent-panel"
-                data-agent-entry
-                class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
-                :class="agentWindowOpen ? 'text-primary' : ''"
-                :aria-label="t('shell.agentWindowAria')"
-                :title="t('shell.agentWindowAria')"
-                :aria-expanded="agentWindowOpen ? 'true' : 'false'"
-                :aria-pressed="agentWindowOpen ? 'true' : 'false'"
-                @click="toggleAgentWindow"
-              >
-                <MessagesSquare class="size-5" aria-hidden="true" />
-              </Button>
               <NotificationCenter />
               <Button
                 type="button"
@@ -1043,9 +1016,8 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
             </div>
           </div>
 
-          <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden" data-agent-workspace>
+          <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
             <div
-              v-show="!(agentEnabled && agentWindowOpen && !isLgUp)"
               class="relative flex-1"
               data-router-view-frame
               :class="routerViewFrameClass"
@@ -1063,7 +1035,6 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               </RouterView>
               <ActivePlaybackHost v-if="playbackHost.target.value" :host="playbackHost" />
             </div>
-            <AgentWindowPanel v-if="agentEnabled" />
           </div>
         </section>
       </div>

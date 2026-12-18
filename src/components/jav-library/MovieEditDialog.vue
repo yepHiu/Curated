@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { useAIActionRequest } from "@/composables/use-ai-action-request"
 import { useAIService } from "@/services/ai-service"
 import { AIServiceError } from "@/services/contracts/ai-service"
@@ -32,7 +32,7 @@ const { t, locale } = useI18n()
 const aiService = useAIService()
 const { run: runAIAction, pending: aiActionPending, cancel: cancelAIAction } = useAIActionRequest(aiService)
 const libraryService = useLibraryService()
-const { writeEnabled: agentEnabled } = useExperimentalAgent()
+const { writeEnabled: aiEnabled } = useAIPermissions()
 
 const movieEditSaving = ref(false)
 const movieEditError = ref("")
@@ -47,7 +47,7 @@ const previewOpen = ref(false)
 const aiBusy = computed(() => aiBusyField.value !== null)
 
 const releaseDateInputRx = /^\d{4}-\d{2}-\d{2}$/
-const showAgentActions = computed(() => agentEnabled.value)
+const showAIActions = computed(() => aiEnabled.value)
 
 function syncDraftsFromMovie() {
   movieEditError.value = ""
@@ -120,10 +120,10 @@ function fieldForDisplayAction(name: string): "title" | "summary" {
 }
 
 watch([() => props.movie.id, open], cancelAIAction)
-watch(agentEnabled, cancelAIAction)
+watch(aiEnabled, cancelAIAction)
 
 async function runDisplayAction(name: DisplayActionName) {
-  if (!showAgentActions.value || aiBusy.value) {
+  if (!showAIActions.value || aiBusy.value) {
     return
   }
   const field = fieldForDisplayAction(name)
@@ -245,7 +245,7 @@ function discardDisplayPreview() {
               class="rounded-xl border-0 bg-transparent shadow-none focus-visible:border-0 focus-visible:ring-0"
               autocomplete="off"
             />
-            <div v-if="showAgentActions" class="flex items-center justify-end px-1 pb-1">
+            <div v-if="showAIActions" class="flex items-center justify-end px-1 pb-1">
               <Button
                 type="button"
                 variant="ghost"
@@ -288,7 +288,7 @@ function discardDisplayPreview() {
               rows="5"
               class="min-h-[120px] w-full resize-y border-0 bg-transparent px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground"
             />
-            <div v-if="showAgentActions" class="flex items-center justify-end px-1 pb-1">
+            <div v-if="showAIActions" class="flex items-center justify-end px-1 pb-1">
               <Button
                 type="button"
                 variant="ghost"

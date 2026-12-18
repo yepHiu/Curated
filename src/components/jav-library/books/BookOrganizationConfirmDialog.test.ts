@@ -6,7 +6,7 @@ import BookOrganizationConfirmDialog from "./BookOrganizationConfirmDialog.vue"
 
 const api = vi.hoisted(() => ({ start: vi.fn() }))
 vi.mock("@/services/book-organization-service", () => ({ useBookOrganizationService: () => api }))
-vi.mock("@/lib/experimental-agent", () => ({ useExperimentalAgent: () => ({ writeEnabled: ref(true) }) }))
+vi.mock("@/lib/ai-permissions", () => ({ useAIPermissions: () => ({ writeEnabled: ref(true) }) }))
 vi.mock("@/composables/use-server-local-access", () => ({ useServerLocalAccess: () => ({ isServerLocal: ref(true) }) }))
 vi.mock("@/composables/use-app-toast", () => ({ pushAppToast: vi.fn() }))
 vi.mock("@/components/ui/dialog", () => ({ Dialog: { props: ["open"], template: '<section v-if="open" role="dialog"><slot /></section>' }, ...Object.fromEntries(["DialogContent", "DialogHeader", "DialogTitle", "DialogDescription", "DialogFooter"].map(name => [name, { template: '<div><slot /></div>' }])) }))

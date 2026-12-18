@@ -886,29 +886,11 @@ export const api = {
     return httpClient.post<ProxyJavBusPingResponse>("/proxy/ping-google", body ?? {})
   },
 
-  /** 实验：测试 Agent provider 连通；provider 缺省时测试已保存配置 */
+  /** 测试 AI 模型 连通；provider 缺省时测试已保存配置 */
   testAIProvider(
     body?: import("./types").AIProviderTestRequestBody,
   ): Promise<import("./types").AIProviderTestResponse> {
     return httpClient.post<import("./types").AIProviderTestResponse>("/ai/provider/test", body ?? {})
-  },
-
-  listAIChatSessions(): Promise<import("./types").AIChatSessionListDTO> {
-    return httpClient.get<import("./types").AIChatSessionListDTO>("/ai/sessions")
-  },
-
-  createAIChatSession(title?: string): Promise<import("./types").AIChatSessionDTO> {
-    return httpClient.post<import("./types").AIChatSessionDTO>("/ai/sessions", { title: title ?? "" })
-  },
-
-  getAIChatSession(id: string, cursor?: string): Promise<import("./types").AIChatSessionDetailDTO> {
-    return httpClient.get<import("./types").AIChatSessionDetailDTO>(
-      `/ai/sessions/${encodeURIComponent(id)}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
-    )
-  },
-
-  deleteAIChatSession(id: string): Promise<void> {
-    return httpClient.delete(`/ai/sessions/${encodeURIComponent(id)}`)
   },
 
   runAIAction(name: string, body: import("./types").AIActionRequestBody): Promise<import("./types").AIActionPreviewDTO> {

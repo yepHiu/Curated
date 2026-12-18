@@ -5,7 +5,7 @@ import { useI18n } from "vue-i18n"
 import { FolderOpen, Pencil, RefreshCw, Sparkles, Trash2 } from "lucide-vue-next"
 import type { Movie } from "@/domain/movie/types"
 import { cn } from "@/lib/utils"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { useTagOrganization } from "@/composables/use-tag-organization"
 
 const props = defineProps<{
@@ -26,7 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { writeEnabled: aiEnabled } = useExperimentalAgent()
+const { writeEnabled: aiEnabled } = useAIPermissions()
 const tagOrganization = useTagOrganization()
 
 const menuRef = ref<HTMLElement | null>(null)

@@ -45,7 +45,7 @@ import MovieRatingStars from "@/components/jav-library/MovieRatingStars.vue"
 import MovieReleaseBadge from "@/components/jav-library/MovieReleaseBadge.vue"
 import ExpandableText from "@/components/jav-library/ExpandableText.vue"
 import { formatMovieSummaryForDisplay } from "@/lib/format-movie-summary"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { useAIActionRequest } from "@/composables/use-ai-action-request"
 import { useAIService } from "@/services/ai-service"
 import { useTagOrganization } from "@/composables/use-tag-organization"
@@ -86,7 +86,7 @@ const isTrashed = computed(() => Boolean(props.movie.trashedAt?.trim()))
 const summaryDisplay = computed(() =>
   formatMovieSummaryForDisplay(props.movie.summary ?? ""),
 )
-const { writeEnabled: agentEnabled } = useExperimentalAgent()
+const { writeEnabled: aiEnabled } = useAIPermissions()
 const aiService = useAIService()
 const tagOrganization = useTagOrganization()
 const titleAction = useAIActionRequest(aiService)
@@ -95,7 +95,7 @@ const translatedTitle = ref("")
 const translatedSummary = ref("")
 const titleTranslateError = ref("")
 const summaryTranslateError = ref("")
-const canTranslate = computed(() => agentEnabled.value && !props.readOnly && !isTrashed.value)
+const canTranslate = computed(() => aiEnabled.value && !props.readOnly && !isTrashed.value)
 const displayedTitle = computed(() => translatedTitle.value || props.movie.title)
 const displayedSummary = computed(() =>
   translatedSummary.value ? formatMovieSummaryForDisplay(translatedSummary.value) : summaryDisplay.value,
@@ -462,7 +462,7 @@ watch(
             <DropdownMenuContent align="end" class="min-w-[11rem]">
               <DropdownMenuGroup>
                 <DropdownMenuItem data-ai-subtitles @select="subtitleOpen = true"><Languages />{{ t("subtitles.title") }}</DropdownMenuItem>
-                <DropdownMenuItem v-if="agentEnabled" data-ai-organize-movie :disabled="tagOrganization.busy.value || Boolean(tagOrganization.active.value)" @click="tagOrganization.openSelected([movie.id], movie.title)">
+                <DropdownMenuItem v-if="aiEnabled" data-ai-organize-movie :disabled="tagOrganization.busy.value || Boolean(tagOrganization.active.value)" @click="tagOrganization.openSelected([movie.id], movie.title)">
                   <Sparkles aria-hidden="true" />
                   {{ t("topics.action") }}
                 </DropdownMenuItem>

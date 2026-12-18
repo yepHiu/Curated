@@ -66,8 +66,8 @@ describe("BookMediaInfoDialog", () => {
   beforeEach(async () => {
     aiMocks.runAction.mockReset()
     aiMocks.confirmTool.mockReset()
-    const { useExperimentalAgent } = await import("@/lib/experimental-agent")
-    useExperimentalAgent().setEnabled(false)
+    const { useAIPermissions } = await import("@/lib/ai-permissions")
+    useAIPermissions().setEnabled(false)
   })
 
   it("shows source details and saves an edited title", async () => {
@@ -114,8 +114,8 @@ describe("BookMediaInfoDialog", () => {
   })
 
   it("previews and applies a comic title translation", async () => {
-    const { useExperimentalAgent } = await import("@/lib/experimental-agent")
-    useExperimentalAgent().setEnabled(true)
+    const { useAIPermissions } = await import("@/lib/ai-permissions")
+    useAIPermissions().setEnabled(true)
     aiMocks.runAction.mockResolvedValue({
       action: "translate_title",
       name: "update_comic_title",
@@ -138,7 +138,7 @@ describe("BookMediaInfoDialog", () => {
     await flushPromises()
     expect(aiMocks.confirmTool).toHaveBeenCalled()
     expect(wrapper.emitted("applied")).toEqual([[]])
-    useExperimentalAgent().setEnabled(false)
+    useAIPermissions().setEnabled(false)
     wrapper.unmount()
   })
 })

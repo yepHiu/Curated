@@ -1,20 +1,20 @@
 import { beforeEach, describe, expect, it } from "vitest"
-import { useExperimentalAgent } from "./experimental-agent"
+import { useAIPermissions } from "./ai-permissions"
 
 const STORAGE_KEY = "curated-agent-experimental-v1"
 
-describe("useExperimentalAgent", () => {
+describe("useAIPermissions", () => {
   beforeEach(() => {
     localStorage.clear()
   })
 
   it("defaults to disabled when storage is empty", () => {
-    const { enabled } = useExperimentalAgent()
+    const { enabled } = useAIPermissions()
     expect(enabled.value).toBe(false)
   })
 
   it("persists the toggle to localStorage", () => {
-    const { enabled, setEnabled } = useExperimentalAgent()
+    const { enabled, setEnabled } = useAIPermissions()
     setEnabled(true)
     expect(enabled.value).toBe(true)
     expect(localStorage.getItem(STORAGE_KEY)).toBe("true")
@@ -25,8 +25,8 @@ describe("useExperimentalAgent", () => {
   })
 
   it("shares one state across composable calls", () => {
-    const first = useExperimentalAgent()
-    const second = useExperimentalAgent()
+    const first = useAIPermissions()
+    const second = useAIPermissions()
     first.setEnabled(true)
     expect(second.enabled.value).toBe(true)
   })

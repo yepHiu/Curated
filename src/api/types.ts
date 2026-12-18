@@ -582,7 +582,7 @@ export interface SettingsDTO {
   metadataMovieStrategy?: MetadataMovieStrategy
   /** HTTP 代理配置 */
   proxy: ProxySettingsDTO
-  /** 实验性 Agent provider 配置（library-config.cfg） */
+  /** 专项 AI 模型 配置（library-config.cfg） */
   aiProvider: AIProviderSettingsDTO
   aiGovernance?: import("@/services/contracts/ai-governance-service").AIGovernanceSettings
   /** 后端进程日志（文件 + 级别）；重启后端后作用于 Zap */
@@ -600,7 +600,7 @@ export interface ProxySettingsDTO {
   password?: string
 }
 
-/** 实验：Agent LLM provider 配置（OpenAI 兼容）；baseUrl/model 为空表示未配置 */
+/** 专项 AI 模型 配置（OpenAI 兼容）；baseUrl/model 为空表示未配置 */
 export interface AIProviderSettingsDTO {
   /** Total model window in tokens; absent on older servers. */
   contextWindow?: number
@@ -610,7 +610,7 @@ export interface AIProviderSettingsDTO {
   model: string
 }
 
-/** 实验：Agent provider 局部更新；未发送字段保持不变，空字符串清除 */
+/** 专项 AI 模型 局部更新；未发送字段保持不变，空字符串清除 */
 export interface PatchAIProviderBody {
   contextWindow?: number
   baseUrl?: string
@@ -627,178 +627,6 @@ export interface AIProviderTestResponse {
   ok: boolean
   latencyMs: number
   message?: string
-}
-
-/** POST /api/ai/chat 的消息行 */
-export interface AIChatMessageDTO {
-  role: "system" | "user" | "assistant"
-  content: string
-}
-
-export interface AIChatMentionDTO {
-  kind: "movie" | "actor" | "tag" | "comic" | "photo"
-  id: string
-  label: string
-}
-
-/** Bounded, one-turn projection of the active library filters. */
-export interface AIChatActiveFiltersDTO {
-  query?: string
-  tag?: string
-  actor?: string
-  playState?: "all" | "unwatched" | "in-progress" | "completed"
-  runtime?: "short" | "standard" | "long"
-  favorite?: boolean
-  readStatus?: "unread" | "reading" | "read"
-}
-
-export interface AIChatContextDTO {
-  /** Omit for the legacy page-context shape. Version 1 enables explicit selections and filters. */
-  contextVersion?: 1
-  route?: string
-  movieId?: string
-  comicId?: string
-  photoId?: string
-  actorName?: string
-  query?: string
-  mentions?: AIChatMentionDTO[]
-  selectedMovieIds?: string[]
-  /** Actor public list rows use canonical names, not a stable actor ID. */
-  selectedActors?: string[]
-  selectedComicIds?: string[]
-  selectedPhotoIds?: string[]
-  activeFilters?: AIChatActiveFiltersDTO
-}
-
-export interface AIChatSessionDTO {
-  id: string
-  title?: string
-  createdAt: string
-  updatedAt: string
-}
-
-export interface AIChatSessionListDTO {
-  items: AIChatSessionDTO[]
-}
-
-export interface AIChatStoredMessageDTO {
-  events?: AIChatStoredEventDTO[]
-  id: string
-  sessionId: string
-  role: string
-  content: string
-  toolName?: string
-  toolCallId?: string
-  seq: number
-  createdAt: string
-}
-
-export interface AIChatSessionDetailDTO extends AIChatSessionDTO {
-  nextCursor?: string
-  messages: AIChatStoredMessageDTO[]
-}
-
-export interface AIAgentMovieCardDTO {
-  movieId: string
-  title?: string
-  code?: string
-  actors?: string[]
-  coverUrl?: string
-  thumbUrl?: string
-  reason?: string
-}
-
-export interface AIAgentBookCardDTO {
-  kind: "comic" | "photo"
-  comicId?: string
-  photoId?: string
-  title?: string
-  coverUrl?: string
-  tags?: string[]
-}
-
-/** Public lifecycle metadata; private checkpoint text stays on the server. */
-export interface AIContextStatusDTO {
-  phase: "compacting" | "ready" | "limited"
-}
-
-/** Persisted result events; confirmation tokens are deliberately not stored. */
-export interface AIChatStoredEventDTO {
-  context?: AIContextStatusDTO
-  answerEvidence?: AIAnswerEvidenceDTO
-  receiptId?: string
-  applied?: boolean
-  type: string
-  toolCallId?: string
-  name?: string
-  ok?: boolean
-  summary?: string
-  movies?: AIAgentMovieCardDTO[]
-  books?: AIAgentBookCardDTO[]
-  providerRows?: AIAgentProviderTitleDTO[]
-  evidence?: AIEvidenceDTO
-  resolution?: AIEntityResolutionDTO
-  outcome?: AIChatOutcomeDTO
-  changes?: AIConfirmChangeDTO[]
-}
-
-/** Published record snapshots; these never grant authority to later requests. */
-export interface AIAnswerEvidenceDTO {
-  version: 1
-  items: {
-    refId: string
-    movieId?: string
-    source: "local" | "provider"
-    tool: string
-    retrievedAt: string
-    truncated?: boolean
-    fields: Record<string, unknown>
-  }[]
-}
-
-export interface AIAgentProviderTitleDTO {
-  code?: string
-  title?: string
-  provider?: string
-  score?: number
-  homepage?: string
-  inLibrary: boolean
-  movieId?: string
-}
-
-export interface AIEntityCandidateDTO {
-  kind: "movie" | "actor"
-  movieId?: string
-  actorName?: string
-  title?: string
-  code?: string
-  aliases?: string[]
-  reason?: string
-}
-
-export interface AIEntityResolutionDTO {
-  query: string
-  kind: "auto" | "movie" | "actor"
-  status: "matched" | "ambiguous" | "unmatched"
-  candidates: AIEntityCandidateDTO[]
-  reason?: string
-}
-
-export interface AIEvidenceDTO {
-  source: "local" | "provider" | "source_page"
-  retrievedAt: string
-  filters?: Record<string, string>
-  truncated?: boolean
-  nextCursor?: string
-  failed?: boolean
-  errorCode?: string
-}
-
-export interface AIChatOutcomeDTO {
-  status: "completed" | "partial" | "needs_input" | "needs_confirmation" | "cancelled" | "failed"
-  reasonCode?: string
-  reason?: string
-  retryable?: boolean
 }
 
 export interface AIConfirmChangeDTO {
@@ -1064,7 +892,7 @@ export interface PatchSettingsBody extends PatchComicSettingsBody, PatchPhotoSet
   metadataMovieStrategy?: MetadataMovieStrategy
   /** 代理配置；发送则替换当前配置 */
   proxy?: ProxySettingsDTO
-  /** 实验性 Agent provider 配置；发送则合并更新 */
+  /** 专项 AI 模型 配置；发送则合并更新 */
   aiProvider?: PatchAIProviderBody
   /** 合并写入后端日志设置 */
   backendLog?: PatchBackendLogBody

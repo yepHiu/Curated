@@ -40,9 +40,9 @@ export function applyAIGovernance(settings: AIGovernanceSettings) {
   readOnly.value = settings.readOnly
 }
 
-export function useExperimentalAgent() {
+export function useAIPermissions() {
   return {
-    /** Agent UI 总开关；关闭时顶栏入口、就地按钮、Agent Window 一律不渲染 */
+    /** 专项 AI 操作权限。MCP 与字幕各自读取独立设置。 */
     enabled: computed(() => enabled.value),
     writeEnabled: computed(() => enabled.value && !readOnly.value),
     setEnabled(value: boolean) {

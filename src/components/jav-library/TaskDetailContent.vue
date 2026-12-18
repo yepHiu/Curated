@@ -24,7 +24,7 @@ import { useLibraryService } from "@/services/library-service"
 import { useTaskCenter } from "@/composables/use-task-center"
 import { useTagOrganization, organizationErrorText } from "@/composables/use-tag-organization"
 import { useSubtitleJobs } from "@/composables/use-subtitle-jobs"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { taskActive, taskAttention, taskPercent } from "@/lib/task-center"
 import { taskDate, taskStage, taskSubject, taskTitle } from "@/lib/task-center-text"
 import type { CenterTask } from "@/services/contracts/task-center-service"
@@ -33,7 +33,7 @@ import type { TagOrganizationItem } from "@/services/contracts/topic-service"
 
 const props = defineProps<{ taskKey: string }>()
 const { t, te } = useI18n(), service = useTaskCenterService(), center = useTaskCenter()
-const { writeEnabled } = useExperimentalAgent()
+const { writeEnabled } = useAIPermissions()
 const task = ref<CenterTask>(), loading = ref(true), unavailable = ref(false), disconnected = ref(false)
 const error = ref(""), busy = ref(false), feedback = ref("")
 const confirm = ref<"cancel" | "retry" | "restart" | "undo" | "">("")

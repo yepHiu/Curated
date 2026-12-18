@@ -151,7 +151,7 @@ export interface LibraryService extends TopicLibraryService {
   /** HTTP 代理配置 */
   proxy: ComputedRef<ProxySettingsDTO>
   setProxy(config: ProxySettingsDTO): Promise<void>
-  /** 实验性 Agent provider 配置（Web：library-config.cfg；Mock：localStorage） */
+  /** 专项 AI 模型 配置（Web：library-config.cfg；Mock：localStorage） */
   aiProvider: ComputedRef<AIProviderSettingsDTO>
   setAIProvider(patch: PatchAIProviderBody): Promise<void>
   /** 实验：测试 provider 连通；可选传草稿配置（不先保存） */

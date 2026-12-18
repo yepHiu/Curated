@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { useAIActionRequest } from "@/composables/use-ai-action-request"
 import { useAIService } from "@/services/ai-service"
 import { AIServiceError } from "@/services/contracts/ai-service"
@@ -65,7 +65,7 @@ const { t, locale } = useI18n()
 const libraryService = useLibraryService()
 const aiService = useAIService()
 const { run: runAIAction, pending: aiActionPending, cancel: cancelAIAction } = useAIActionRequest(aiService)
-const { enabled: agentEnabled } = useExperimentalAgent()
+const { enabled: aiEnabled } = useAIPermissions()
 const selectedRange = ref<PersonalInsightsRange>("30d")
 const loading = ref(true)
 const loadError = ref(false)
@@ -277,10 +277,10 @@ watch(selectedRange, () => void loadInsights(), { immediate: true })
 onBeforeUnmount(() => { requestSequence += 1 })
 
 watch(selectedRange, cancelAIAction)
-watch(agentEnabled, cancelAIAction)
+watch(aiEnabled, cancelAIAction)
 
 async function generateNarrative() {
-  if (!agentEnabled.value || narrativeBusy.value || !overview.value || loading.value || displayedRangeIsStale.value) {
+  if (!aiEnabled.value || narrativeBusy.value || !overview.value || loading.value || displayedRangeIsStale.value) {
     return
   }
   if (isEmpty.value) {
@@ -325,7 +325,7 @@ async function generateNarrative() {
               {{ t("insights.title") }}
             </h1>
           </div>
-          <div v-if="agentEnabled" class="flex flex-wrap items-center gap-2">
+          <div v-if="aiEnabled" class="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
