@@ -2,7 +2,7 @@
 
 状态：proposed
 
-> **最新复核 2026-12-18**。本文讨论 Curated Server 的 Linux 原生交付和 Docker 快速部署。本次仅做方案研究和构建验证，没有发布 Linux 安装包或镜像。以下首节为当前建议，后续历史调研中的硬件、工期与示例均不作为本次承诺。
+> **最新复核 2026-12-18**。本文讨论 Curated Server 的 Linux 原生交付和 Docker 快速部署。兼容分支已补充测试，没有发布 Linux 安装包或镜像。以下首节为当前建议，后续历史调研中的硬件、工期与示例均不作为本次承诺。
 
 ## 2026-12-18 更新：Linux 服务端与 Docker 快速部署
 
@@ -12,7 +12,7 @@
 
 基于本地 `164fac4b`，在 macOS 的 `backend/` 分别以 `GOOS=linux`、`GOARCH=amd64` 或 `arm64`、`CGO_ENABLED=0` 执行 `go build -mod=readonly -tags release -o <临时输出路径> ./cmd/curated`。两个目标都生成了对应架构的静态 ELF。交叉编译只覆盖 Go 程序，未在 Linux、Docker 或 NAS 上启动，未验证随包前端、媒体依赖和硬件加速。
 
-本机 `go test -tags release ./internal/config ./internal/webui ./internal/processlock ./internal/storagehealth` 中后三包通过。配置包的 `log_defaults_release_test.go` 将 Windows 的 `LOCALAPPDATA` 预期用于所有平台，在 macOS 失败。应分别覆盖 Windows、macOS、Linux XDG 目录和 `CURATED_DATA_DIR` 覆盖规则。现有 Ubuntu CI 的普通 Go 测试还要补正式构建标签下的测试。
+兼容分支 `codex/linux-docker-server-compat` 的 `8df2b4dc` 修正了 `log_defaults_release_test.go` 在 macOS 上套用 Windows 路径预期的问题，增加 Linux XDG、默认目录和 `CURATED_DATA_DIR` 覆盖测试，并将正式版检查加入 Ubuntu CI。本机 `go test -tags release ./internal/config ./internal/webui ./internal/processlock ./internal/storagehealth` 在默认环境及 `CGO_ENABLED=0` 下均通过。Linux 两种架构的 Server 与配置测试程序交叉编译通过，Ubuntu CI 和 Linux 实机运行待验证。该提交仅涉及测试与 CI，以下产品能力仍为提案。
 
 | 现有实现 | 对部署的影响与待做工作 |
 |---|---|
