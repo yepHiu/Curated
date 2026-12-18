@@ -104,7 +104,7 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	}
 
 	// Internal chat channel must STILL be blocked from calling MCP snapshot write tools directly!
-	chatDenied := a.ensureAgentGateway().Invoke(ctx, core.Call{
+	chatDenied := a.ensureToolGateway().Invoke(ctx, core.Call{
 		Name:      "mcp_set_movie_comment",
 		Channel:   core.ChannelChat,
 		SessionID: "chat-1",

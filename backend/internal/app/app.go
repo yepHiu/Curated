@@ -119,7 +119,7 @@ type App struct {
 	// aiProviderMu protects cfg.AIProvider (library-config.cfg) for the experimental agent.
 	aiProviderMu sync.RWMutex
 	subtitles    *subtitles.Service
-	agentRT      agentRuntime
+	aiRT         aiRuntime
 	tagRT        tagOrganizationRuntime
 	// metadataMovieMu protects cfg.MetadataMovieProvider/ProviderChain (library-config.cfg) during concurrent scrapes.
 	metadataMovieMu            sync.RWMutex
@@ -337,7 +337,7 @@ func (a *App) HTTPHandler() http.Handler {
 			BackendLogCtl:                    a,
 			PlayerSettingsCtl:                a,
 			AISettingsCtl:                    a,
-			AIChatProvider:                   a,
+			AIActionProvider:                 a,
 			AIGovernance:                     a,
 			BookOrganization:                 a,
 			MCP:                              a,

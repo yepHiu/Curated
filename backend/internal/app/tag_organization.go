@@ -301,7 +301,7 @@ func (a *App) newTopicApplyGateway() *core.Gateway {
 			}
 			return core.Result{OK: err == nil}, err
 		}})
-	return a.ensureAgentGateway().WithRegistry(reg)
+	return a.ensureToolGateway().WithRegistry(reg)
 }
 
 // runTagOrganization 执行固定范围并在每片提交后保存检查点。
@@ -361,12 +361,12 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 	if err != nil || job.Status != "running" {
 		return
 	}
-	a.agentRT.applyMu.Lock()
+	a.aiRT.applyMu.Lock()
 	err = a.aiPermission(true)
 	if err == nil {
 		err = a.store.SaveTopicVocabularyForJob(ctx, id, defs)
 	}
-	a.agentRT.applyMu.Unlock()
+	a.aiRT.applyMu.Unlock()
 	if err != nil {
 		_ = a.store.UpdateTagOrganization(ctx, id, "failed", "vocabulary", "AI_VOCABULARY_INVALID")
 		return
@@ -485,9 +485,9 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 			}
 			args, _ := json.Marshal(map[string]any{"movieId": input.MovieID, "fingerprint": input.Fingerprint, "revision": input.Revision, "names": matches[input.MovieID]})
 			for {
-				a.agentRT.applyMu.Lock()
+				a.aiRT.applyMu.Lock()
 				result := gw.Invoke(core.WithUserTagTaskGrant(ctx, id), core.Call{Name: core.UserTagTaskApplyName, SessionID: id, Channel: core.ChannelAction, Args: args})
-				a.agentRT.applyMu.Unlock()
+				a.aiRT.applyMu.Unlock()
 				if result.Error != nil && result.Error.Code == "AI_RATE_LIMITED" {
 					if job.Stage != "waiting_quota" {
 						if err = a.store.UpdateTagOrganization(ctx, id, "running", "waiting_quota", ""); err != nil {

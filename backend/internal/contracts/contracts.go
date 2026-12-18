@@ -962,7 +962,7 @@ type SettingsDTO struct {
 	MetadataMovieStrategy string `json:"metadataMovieStrategy,omitempty"`
 	// Proxy configuration for outbound HTTP requests (scraping, metadata fetch).
 	Proxy ProxySettingsDTO `json:"proxy"`
-	// AIProvider is the experimental agent LLM provider configuration (library-config.cfg).
+	// AIProvider is the specialist LLM provider configuration (library-config.cfg).
 	AIProvider   AIProviderSettingsDTO `json:"aiProvider"`
 	AIGovernance *AIGovernanceDTO      `json:"aiGovernance,omitempty"`
 	// BackendLog: file/console log settings persisted in library-config.cfg; restart backend to apply to Zap sinks.
@@ -1009,7 +1009,7 @@ type ProxyJavBusPingResponse struct {
 }
 
 // AIProviderSettingsDTO mirrors config.AIProviderConfig for the Settings experimental section.
-// All fields may be empty, meaning the agent provider is not configured yet.
+// All fields may be empty, meaning the AI provider is not configured yet.
 type AIProviderSettingsDTO struct {
 	ContextWindow int    `json:"contextWindow"`
 	Kind          string `json:"kind"`
@@ -1038,59 +1038,6 @@ type AIProviderTestResponse struct {
 	OK        bool   `json:"ok"`
 	LatencyMs int64  `json:"latencyMs"`
 	Message   string `json:"message,omitempty"`
-}
-
-// AIChatMessage is one message of an experimental agent chat turn (system | user | assistant).
-type AIChatMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-// AIChatRequest is the body for POST /api/ai/chat (E2: agent loop with read tools).
-type AIChatRequest struct {
-	SessionID string          `json:"sessionId,omitempty"`
-	Messages  []AIChatMessage `json:"messages"`
-	Context   *AIChatContext  `json:"context,omitempty"`
-	Locale    string          `json:"locale,omitempty"`
-}
-
-// AIChatContext is optional page context injected into the system prompt.
-type AIChatContext struct {
-	// ContextVersion is omitted by legacy clients. Version 1 adds the bounded,
-	// explicit selection and filter projection below.
-	ContextVersion   int                  `json:"contextVersion,omitempty"`
-	Route            string               `json:"route,omitempty"`
-	MovieID          string               `json:"movieId,omitempty"`
-	ComicID          string               `json:"comicId,omitempty"`
-	PhotoID          string               `json:"photoId,omitempty"`
-	ActorName        string               `json:"actorName,omitempty"`
-	Query            string               `json:"query,omitempty"`
-	Mentions         []AIChatMention      `json:"mentions,omitempty"`
-	SelectedMovieIDs []string             `json:"selectedMovieIds,omitempty"`
-	SelectedActors   []string             `json:"selectedActors,omitempty"`
-	SelectedComicIDs []string             `json:"selectedComicIds,omitempty"`
-	SelectedPhotoIDs []string             `json:"selectedPhotoIds,omitempty"`
-	ActiveFilters    *AIChatActiveFilters `json:"activeFilters,omitempty"`
-}
-
-// AIChatMention is one user @-reference from the Agent composer.
-type AIChatMention struct {
-	Kind  string `json:"kind"`
-	ID    string `json:"id"`
-	Label string `json:"label"`
-}
-
-// AIChatActiveFilters is the small allowlisted subset of a current library
-// view that can be shown to the model as one-turn context. It is not a saved
-// view and must not gain navigation-only fields.
-type AIChatActiveFilters struct {
-	Query      string `json:"query,omitempty"`
-	Tag        string `json:"tag,omitempty"`
-	Actor      string `json:"actor,omitempty"`
-	PlayState  string `json:"playState,omitempty"`
-	Runtime    string `json:"runtime,omitempty"`
-	Favorite   *bool  `json:"favorite,omitempty"`
-	ReadStatus string `json:"readStatus,omitempty"`
 }
 
 // AIChatSessionDTO is one persisted agent conversation.
@@ -1247,7 +1194,6 @@ type AIToolApplyDTO struct {
 	Data     any    `json:"data,omitempty"`
 }
 
-// AIChatSSEEvent is one server-sent event on POST /api/ai/chat.
 // AIAnswerEvidenceDTO snapshots published facts, not reusable tool authority.
 type AIAnswerEvidenceDTO struct {
 	Version int                       `json:"version"`
@@ -1269,6 +1215,7 @@ type AIContextStatusDTO struct {
 	Phase string `json:"phase"` // compacting | ready | limited
 }
 
+// AIChatSSEEvent decodes archived messages from pre-MCP libraries.
 type AIChatSSEEvent struct {
 	Context        *AIContextStatusDTO       `json:"context,omitempty"`
 	AnswerEvidence *AIAnswerEvidenceDTO      `json:"answerEvidence,omitempty"`
@@ -1887,7 +1834,7 @@ const (
 	ErrorCodeRecommendationFeedbackInvalid        = "RECOMMENDATION_FEEDBACK_INVALID"
 	ErrorCodeRecommendationFeedbackTargetNotFound = "RECOMMENDATION_FEEDBACK_TARGET_NOT_FOUND"
 	ErrorCodeAIProviderUnavailable                = "AI_PROVIDER_UNAVAILABLE"
-	ErrorCodeAIChatFailed                         = "AI_CHAT_FAILED"
+	ErrorCodeAIActionFailed                       = "AI_ACTION_FAILED"
 	ErrorCodeAIToolInvalidArgs                    = "AI_TOOL_INVALID_ARGS"
 	ErrorCodeAIToolNotFound                       = "AI_TOOL_NOT_FOUND"
 	ErrorCodeAIConfirmRequired                    = "AI_CONFIRM_REQUIRED"

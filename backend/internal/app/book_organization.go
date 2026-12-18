@@ -156,7 +156,7 @@ func (a *App) ReviewBookOrganization(ctx context.Context, id string, req contrac
 	snapshot, _ := json.Marshal(item.Before)
 	args, _ := json.Marshal(tools.BookMetadataArgs{Kind: job.Kind, ID: item.BookID, Metadata: item.Metadata, Snapshot: string(snapshot)})
 	session := newAgentID("review_")
-	result := a.ensureAgentGateway().Invoke(ctx, core.Call{Name: tools.UpdateBookMetadataName, Args: args, SessionID: session, Channel: core.ChannelAction, Sanitize: core.SanitizeFull})
+	result := a.ensureToolGateway().Invoke(ctx, core.Call{Name: tools.UpdateBookMetadataName, Args: args, SessionID: session, Channel: core.ChannelAction, Sanitize: core.SanitizeFull})
 	err = result.Error
 	if result.Error == nil {
 		if result.ConfirmToken == "" {

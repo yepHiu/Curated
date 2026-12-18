@@ -88,7 +88,7 @@ func (a *App) runBookMetadataAction(ctx context.Context, completer commentComple
 	snapshot, _ := json.Marshal(state)
 	args, _ := json.Marshal(tools.BookMetadataArgs{Kind: kind, ID: id, Metadata: metadata, Snapshot: string(snapshot)})
 	sessionID := newAgentID("act_")
-	result := a.ensureAgentGateway().Invoke(ctx, core.Call{Name: tools.UpdateBookMetadataName, Args: args, SessionID: sessionID, Channel: core.ChannelAction, Sanitize: core.SanitizeFull})
+	result := a.ensureToolGateway().Invoke(ctx, core.Call{Name: tools.UpdateBookMetadataName, Args: args, SessionID: sessionID, Channel: core.ChannelAction, Sanitize: core.SanitizeFull})
 	if result.Error != nil {
 		return contracts.AIActionPreviewDTO{}, result.Error
 	}

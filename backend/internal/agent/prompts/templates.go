@@ -68,21 +68,6 @@ func TopicClassificationPrompt() Definition {
 	return Definition{Text: renderPrompt("topic-classification.txt", nil), Version: "topic-classification-v1"}
 }
 
-// MemoryCheckpointPrompt 返回对话记忆摘要规则，输入资料仍由运行层单独传递。
-func MemoryCheckpointPrompt() string {
-	return renderPrompt("memory-checkpoint.txt", nil)
-}
-
-// AnswerCorrectionPrompt 返回回答校验失败后唯一一次纠正所用的规则。
-func AnswerCorrectionPrompt() string {
-	return renderPrompt("answer-correction.txt", nil)
-}
-
-// HistoryOmittedPrompt 返回历史因预算被截断时的补充说明。
-func HistoryOmittedPrompt() string {
-	return renderPrompt("history-omitted.txt", nil)
-}
-
 // ProviderProbePrompt 返回连接探针的最小输出指令。
 func ProviderProbePrompt() string {
 	return renderPrompt("provider-probe.txt", nil)
