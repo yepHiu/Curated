@@ -13,7 +13,7 @@ import (
 
 	"curated-backend/internal/agent/core"
 	"curated-backend/internal/agent/prompts"
-	"curated-backend/internal/agent/run"
+	"curated-backend/internal/config"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
 	"curated-backend/internal/storage"
@@ -228,6 +228,17 @@ func (a *App) wakeTagOrganization() {
 	}
 }
 
+// organizationBudget reserves a quarter of the window (up to 32K tokens) for
+// completion and 5% for overhead. Count each serialized input byte conservatively.
+func organizationBudget(window int) (inputBytes, outputTokens int) {
+	if !config.ValidAIContextWindow(window) {
+		window = 0
+	}
+	window = config.EffectiveAIContextWindow(window)
+	outputTokens = min(32768, window/4)
+	return window - outputTokens - window/20, outputTokens
+}
+
 // topicCompleteAttempt 复用配置、代理与用量统计；每次请求超时有界。
 func (a *App) topicCompleteAttempt(ctx context.Context, prompt prompts.Definition, data any) (raw string, retErr error) {
 	if err := a.aiPermission(true); err != nil {
@@ -255,13 +266,13 @@ func (a *App) topicCompleteAttempt(ctx context.Context, prompt prompts.Definitio
 	if err != nil {
 		return "", err
 	}
-	budget := run.BudgetForContext(cfg.ContextWindow)
+	inputBytes, outputTokens := organizationBudget(cfg.ContextWindow)
 	messages := []llm.ChatMessage{{Role: "system", Content: prompt.Text}, {Role: "user", Content: "<source>" + string(encoded) + "</source>"}}
 	serialized, _ := json.Marshal(messages)
-	if len(serialized) > budget.Input {
+	if len(serialized) > inputBytes {
 		return "", &core.ToolError{Code: "AI_CONTEXT_TOO_LARGE", Message: "Organization input exceeds model context budget"}
 	}
-	raw, retErr = c.Complete(ctx, messages, budget.Output)
+	raw, retErr = c.Complete(ctx, messages, outputTokens)
 	if retErr == nil && (a.currentAIProviderConfig() != requestedConfig || a.AIGovernanceSettings() != requestedPolicy) {
 		return "", &core.ToolError{Code: "AI_SETTINGS_CHANGED", Message: "AI settings changed during organization"}
 	}

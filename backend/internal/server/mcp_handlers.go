@@ -30,14 +30,9 @@ type MCPProvider interface {
 	RevertMCPSnapshotEntry(ctx context.Context, entryID int64, force bool) (contracts.MCPSnapshotRevertResultDTO, error)
 }
 
-func (h *Handler) mcpProvider() (MCPProvider, bool) {
-	p, ok := h.aiChatProvider.(MCPProvider)
-	return p, ok
-}
-
 func (h *Handler) handleMCPSettings(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.mcpProvider()
-	if !ok {
+	p := h.mcp
+	if p == nil {
 		writeAppError(w, http.StatusServiceUnavailable, contracts.ErrorCodeInternal, "MCP service unavailable")
 		return
 	}
@@ -66,8 +61,8 @@ func (h *Handler) handleMCPSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleMCPRotateToken(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.mcpProvider()
-	if !ok {
+	p := h.mcp
+	if p == nil {
 		writeAppError(w, http.StatusServiceUnavailable, contracts.ErrorCodeInternal, "MCP service unavailable")
 		return
 	}
@@ -81,8 +76,8 @@ func (h *Handler) handleMCPRotateToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleMCPRevokeToken(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.mcpProvider()
-	if !ok {
+	p := h.mcp
+	if p == nil {
 		writeAppError(w, http.StatusServiceUnavailable, contracts.ErrorCodeInternal, "MCP service unavailable")
 		return
 	}
@@ -96,8 +91,8 @@ func (h *Handler) handleMCPRevokeToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleMCPListSnapshots(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.mcpProvider()
-	if !ok {
+	p := h.mcp
+	if p == nil {
 		writeAppError(w, http.StatusServiceUnavailable, contracts.ErrorCodeInternal, "MCP service unavailable")
 		return
 	}
@@ -129,8 +124,8 @@ func (h *Handler) handleMCPListSnapshots(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *Handler) handleMCPGetSnapshotDetail(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.mcpProvider()
-	if !ok {
+	p := h.mcp
+	if p == nil {
 		writeAppError(w, http.StatusServiceUnavailable, contracts.ErrorCodeInternal, "MCP service unavailable")
 		return
 	}
@@ -149,8 +144,8 @@ func (h *Handler) handleMCPGetSnapshotDetail(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *Handler) handleMCPRevertSnapshotBatch(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.mcpProvider()
-	if !ok {
+	p := h.mcp
+	if p == nil {
 		writeAppError(w, http.StatusServiceUnavailable, contracts.ErrorCodeInternal, "MCP service unavailable")
 		return
 	}
@@ -181,8 +176,8 @@ func (h *Handler) handleMCPRevertSnapshotBatch(w http.ResponseWriter, r *http.Re
 }
 
 func (h *Handler) handleMCPRevertSnapshotEntry(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.mcpProvider()
-	if !ok {
+	p := h.mcp
+	if p == nil {
 		writeAppError(w, http.StatusServiceUnavailable, contracts.ErrorCodeInternal, "MCP service unavailable")
 		return
 	}
@@ -227,8 +222,8 @@ func (h *Handler) handleMCPProtocol(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusForbidden, contracts.ErrorCodeForbidden, "browser origin is not allowed for MCP")
 		return
 	}
-	p, ok := h.mcpProvider()
-	if !ok {
+	p := h.mcp
+	if p == nil {
 		writeAppError(w, http.StatusServiceUnavailable, contracts.ErrorCodeInternal, "MCP service unavailable")
 		return
 	}

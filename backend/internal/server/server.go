@@ -346,6 +346,9 @@ type Handler struct {
 	playerSettingsCtl              PlayerSettingsController
 	aiSettingsCtl                  AISettingsController
 	aiChatProvider                 AIChatProvider
+	aiGovernance                   AIGovernanceProvider
+	bookOrganization               BookOrganizationProvider
+	mcp                            MCPProvider
 	movieMetadataRefresher         MovieMetadataRefresher
 	actorProfileRefresher          ActorProfileRefresher
 	libraryWatchReloader           LibraryWatchReloader
@@ -409,6 +412,9 @@ type Deps struct {
 	PlayerSettingsCtl                PlayerSettingsController
 	AISettingsCtl                    AISettingsController
 	AIChatProvider                   AIChatProvider
+	AIGovernance                     AIGovernanceProvider
+	BookOrganization                 BookOrganizationProvider
+	MCP                              MCPProvider
 	MovieMetadataRefresher           MovieMetadataRefresher
 	ActorProfileRefresher            ActorProfileRefresher
 	LibraryWatchReloader             LibraryWatchReloader
@@ -494,6 +500,9 @@ func NewHandler(deps Deps) *Handler {
 		subtitles:                      deps.Subtitles,
 		subtitleSettingsCtl:            deps.SubtitleSettingsCtl,
 		aiChatProvider:                 deps.AIChatProvider,
+		aiGovernance:                   deps.AIGovernance,
+		bookOrganization:               deps.BookOrganization,
+		mcp:                            deps.MCP,
 		movieMetadataRefresher:         deps.MovieMetadataRefresher,
 		actorProfileRefresher:          deps.ActorProfileRefresher,
 		libraryWatchReloader:           deps.LibraryWatchReloader,
@@ -2198,7 +2207,7 @@ func (h *Handler) buildSettingsDTO(ctx context.Context) (contracts.SettingsDTO, 
 	if h.subtitleSettingsCtl != nil {
 		dto.SubtitleProvider = h.subtitleSettingsCtl.SubtitleSettings()
 	}
-	if p, ok := h.aiChatProvider.(AIGovernanceProvider); ok {
+	if p := h.aiGovernance; p != nil {
 		settings := p.AIGovernanceSettings()
 		dto.AIGovernance = &settings
 	}

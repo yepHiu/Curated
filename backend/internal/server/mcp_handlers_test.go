@@ -20,7 +20,6 @@ import (
 )
 
 type stubMCPProvider struct {
-	stubAIChatProvider
 	cfg      config.MCPConfig
 	mcpSrv   *mcp.Server
 	rawToken string
@@ -149,10 +148,10 @@ func TestMCPProtocolSecurityAndPINIndependence(t *testing.T) {
 
 	mcpProv := newStubMCPProvider(t)
 	h := NewHandler(Deps{
-		Cfg:            config.Config{HttpAddr: "127.0.0.1:8080"},
-		Logger:         zap.NewNop(),
-		Store:          store,
-		AIChatProvider: mcpProv,
+		Cfg:    config.Config{HttpAddr: "127.0.0.1:8080"},
+		Logger: zap.NewNop(),
+		Store:  store,
+		MCP:    mcpProv,
 	})
 	routes := h.Routes()
 

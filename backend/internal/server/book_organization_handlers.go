@@ -15,8 +15,8 @@ type BookOrganizationProvider interface {
 }
 
 func (h *Handler) handleBookOrganizations(w http.ResponseWriter, r *http.Request) {
-	provider, ok := h.aiChatProvider.(BookOrganizationProvider)
-	if !ok {
+	provider := h.bookOrganization
+	if provider == nil {
 		writeAppError(w, 503, "BOOK_ORGANIZATION_UNAVAILABLE", "organization unavailable")
 		return
 	}
