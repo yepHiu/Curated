@@ -3160,7 +3160,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 	})
 	task = h.tasks.Start(task.TaskID, "Importing movies")
 	h.saveTaskSnapshot(r.Context(), task)
-	snapshotThrottle := newImportTaskSnapshotThrottle(time.Now(), importTaskSnapshotMinInterval, importTaskSnapshotMinBytes)
+	throttle := newImportProgressThrottle(time.Now())
 
 	var (
 		totalFiles      int
@@ -3289,8 +3289,12 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		tempPath := destPath + "." + task.TaskID + ".tmp"
 		n, err := copyImportPartToFile(tempPath, part, func(delta int64) {
 			copiedBytes += delta
+			publish, save := throttle.due(time.Now(), copiedBytes)
+			if !publish {
+				return
+			}
 			task = h.tasks.ProgressWithMetadata(task.TaskID, importProgressPercent(copiedBytes, declaredBytes), "Copying "+fileName, progressPatch(nil))
-			if snapshotThrottle.ShouldSave(time.Now(), copiedBytes, false) {
+			if save {
 				h.saveTaskSnapshot(r.Context(), task)
 			}
 		})
@@ -3393,6 +3397,25 @@ func (h *Handler) saveTaskSnapshot(ctx context.Context, task contracts.TaskDTO) 
 	if err := h.store.SaveTask(ctx, task); err != nil && h.logger != nil {
 		h.logger.Warn("save task snapshot failed", zap.Error(err), zap.String("taskId", task.TaskID))
 	}
+}
+
+type importProgressThrottle struct {
+	progress *importTaskSnapshotThrottle
+	snapshot *importTaskSnapshotThrottle
+}
+
+func newImportProgressThrottle(start time.Time) importProgressThrottle {
+	return importProgressThrottle{
+		progress: newImportTaskSnapshotThrottle(start, 200*time.Millisecond, 8<<20),
+		snapshot: newImportTaskSnapshotThrottle(start, importTaskSnapshotMinInterval, importTaskSnapshotMinBytes),
+	}
+}
+
+// A due snapshot needs fresh metadata even if progress was just published.
+// File results and terminal states bypass both throttles.
+func (t importProgressThrottle) due(now time.Time, copiedBytes int64) (publish, save bool) {
+	save = t.snapshot.ShouldSave(now, copiedBytes, false)
+	return t.progress.ShouldSave(now, copiedBytes, save), save
 }
 
 type importTaskSnapshotThrottle struct {

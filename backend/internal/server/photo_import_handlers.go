@@ -80,7 +80,7 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 	})
 	task = h.tasks.Start(task.TaskID, "Importing photos")
 	h.saveTaskSnapshot(r.Context(), task)
-	snapshotThrottle := newImportTaskSnapshotThrottle(time.Now(), importTaskSnapshotMinInterval, importTaskSnapshotMinBytes)
+	throttle := newImportProgressThrottle(time.Now())
 
 	var (
 		totalFiles      int
@@ -213,8 +213,12 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 		tempPath := relativeDestination + "." + task.TaskID + ".tmp"
 		n, err := copyPhotoImportPart(root, tempPath, part, func(delta int64) {
 			copiedBytes += delta
+			publish, save := throttle.due(time.Now(), copiedBytes)
+			if !publish {
+				return
+			}
 			task = h.tasks.ProgressWithMetadata(task.TaskID, importProgressPercent(copiedBytes, declaredBytes), "Copying photo archive "+fileName, progressPatch(nil))
-			if snapshotThrottle.ShouldSave(time.Now(), copiedBytes, false) {
+			if save {
 				h.saveTaskSnapshot(r.Context(), task)
 			}
 		})

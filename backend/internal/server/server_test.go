@@ -3148,3 +3148,26 @@ func TestHandlePatchSettings_BackupDirectoryRejectsRelativePath(t *testing.T) {
 		t.Fatalf("BackupDirectory changed to %q, want %q", got, want)
 	}
 }
+
+func TestImportProgressThrottle(t *testing.T) {
+	start := time.Unix(100, 0)
+	throttle := newImportProgressThrottle(start)
+	check := func(ms, bytes int64, wantPublish, wantSave bool) {
+		t.Helper()
+		publish, save := throttle.due(start.Add(time.Duration(ms)*time.Millisecond), bytes)
+		if publish != wantPublish || save != wantSave {
+			t.Fatalf("at %d ms, %d bytes: publish=%t save=%t, want %t/%t", ms, bytes, publish, save, wantPublish, wantSave)
+		}
+	}
+	for n := int64(4096); n < 8<<20; n += 4096 {
+		check(100, n, false, false)
+	}
+	check(100, 8<<20, true, false)
+	check(299, 9<<20, false, false)
+	check(300, 9<<20, true, false)
+	check(301, 63<<20, true, false)
+	check(302, 64<<20, true, true)
+	check(1200, 65<<20, true, false)
+	check(1301, 66<<20, false, false)
+	check(1302, 67<<20, true, true)
+}

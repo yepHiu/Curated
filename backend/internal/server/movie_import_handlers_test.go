@@ -374,6 +374,9 @@ func TestHandleImportMovies_PartialFailureOnConflict(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&task); err != nil {
 		t.Fatal(err)
 	}
+	if task.Metadata["copiedBytes"] != float64(2) {
+		t.Fatalf("partial import copiedBytes = %v, want 2", task.Metadata["copiedBytes"])
+	}
 	if task.Status != contracts.TaskPartialFailed {
 		t.Fatalf("task status = %q, want partial_failed", task.Status)
 	}
