@@ -153,6 +153,11 @@ jobs:
         if: failure() && steps.go-tests.outcome == 'failure'
         run: python ../scripts/build/report-test-failure.py "$RUNNER_TEMP/go-tests.log"
 
+      - name: Check Linux release configuration and storage
+        env:
+          CGO_ENABLED: '0'
+        run: go test -tags release ./internal/config ./internal/webui ./internal/processlock ./internal/storagehealth
+
       - name: Run go vet
         run: go vet ./...
 
