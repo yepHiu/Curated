@@ -54,8 +54,8 @@ Photo library current slice:
 
 | 字段 | 说明 |
 |------|------|
-| `aiProvider` | OpenAI 兼容模型的 kind/baseUrl/apiKey/model/contextWindow；contextWindow 为总上下文 tokens，省略或旧配置 0 默认 65536，界面与 PATCH 接受 32768–2097152 整数，下一聊天请求生效；经 `GET/PATCH /api/settings` 保存，密钥不进入发布样例。 |
-| `aiGovernance` | 正式 Settings → AI；`GET/PATCH /api/ai/settings` 保存 enabled（默认 false）、readOnly（默认 false）、privacy（auto/minimal）、stepLimit（默认 0 表示不限，用户可开启 1–30 次上限；已有正数保留）、writePerMinute（1–1,000,000，默认 10,000，全局；已有显式值保留，可在设置中调高）、retentionDays（7–365，默认 30）。保存策略停止生成；不自动迁移浏览器启用状态。 |
+| `aiProvider` | OpenAI 兼容模型的 kind/baseUrl/apiKey/model/contextWindow；contextWindow 为总上下文 tokens，省略或旧配置 0 默认 65536，界面与 PATCH 接受 32768–2097152 整数，用于整理与选用该模型的字幕翻译；经 `GET/PATCH /api/settings` 保存，密钥不进入发布样例。 |
+| `aiGovernance` | 正式 Settings → AI；`GET/PATCH /api/ai/settings` 保存 enabled（默认 false）、readOnly（默认 false）、privacy（auto/minimal）、stepLimit（保留旧值，专项任务和 MCP 均忽略）、writePerMinute（1–1,000,000，默认 10,000，全局；已有显式值保留，可在设置中调高）、retentionDays（7–365，默认 30）。保存策略停止受控的生成请求，不中断字幕翻译。不自动迁移浏览器启用状态。 |
 | `organizeLibrary` | 默认 **`true`**（若文件不存在或省略该字段，启动时也按 `true` 处理）。`true`/`false` 由前端 **Settings → 整理入库** 通过 `PATCH /api/settings` 更新，成功后**原子写回**本文件。 |
 | `metadataMovieProvider` | 影片 Metatube 源；空字符串表示自动。由设置页或 `PATCH /api/settings` 更新。 |
 | `defaultImportLibraryPathId` | 默认导入目标库路径 id。由设置页「影片存储」或 `PATCH /api/settings` 更新；`POST /api/import/movies` 会把浏览器选择的影片复制到该库根目录下，不移动或删除源文件。 |
@@ -136,7 +136,7 @@ Web 模式的开关和偏好由 `PATCH /api/settings` 原子持久化。写真�
 {"subtitleProvider":{"enabled":false,"apiKey":"","translationModel":"configured-ai"}}
 ```
 
-`translationModel` 仅支持 configured-ai、qwen-flash、qwen-plus；密钥保存在 Server 配置，读取设置只返回 apiKeyConfigured，不回显。PATCH 省略 apiKey 保留，空字符串清除。配置操作仅 Server 本机可用，与 Agent 工具权限独立。
+`translationModel` 仅支持 configured-ai、qwen-flash、qwen-plus；密钥保存在 Server 配置，读取设置只返回 apiKeyConfigured，不回显。PATCH 省略 apiKey 保留，空字符串清除。配置操作仅 Server 本机可用，与专项操作权限独立。
 
 每个视频的最终字幕与阅读文本在同目录 `sub/` 中，以视频stem命名；冲突使用任务后缀，保留原文件。临时音频和JSON对白在cacheDir/subtitle-jobs，不进入媒体目录。扫描仍仅识别已有媒体扩展名，sub中的SRT/TXT不作为影片导入。普通整理在移动视频后只复制登记且hash匹配的成品并更新索引，旧文件保留；复制失败保留旧资产以便恢复，不删除用户或其他影片字幕。记录删除保留磁盘成品，永久删除只删除已登记且内容未变化的字幕。离线路径迁移同一事务同步字幕源路径，需将sub随媒体搬迁，跨平台真实恢复仍待验收；不要以整目录递归删除sub处理字幕生命周期。
 
@@ -156,7 +156,7 @@ Web 模式的开关和偏好由 `PATCH /api/settings` 原子持久化。写真�
 
 ## MCP Server (`mcp`) — 2026-11-29
 
-`library-config.cfg` 新增 `mcp` 字段，用于配置面向本机外部 Agent 的 MCP 服务（与内置 AI 聊天开关和 LLM Provider 相互独立）：
+`library-config.cfg` 新增 `mcp` 字段，用于配置面向本机外部 Agent 的 MCP 服务（与专项 AI 开关和 LLM Provider 相互独立）：
 
 ```json
 {"mcp":{"enabled":false,"writeEnabled":false,"maxWritesPerMinute":60,"maxWritesPerBatch":200,"privacy":"sanitized","tokenHash":"","tokenHint":"","tokenSetAt":""}}

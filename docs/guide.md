@@ -25,6 +25,10 @@
 
 ## 用 MCP 查询与整理资料库
 
+通用对话由外部客户端负责。升级后顶栏不再显示聊天按钮，当前选区和历史对话不会自动发送给客户端。MCP 服务默认关闭，开启后默认只读。只有直接连接 Server 回环地址的本机客户端可以使用，异机 Desktop 不能代转。Curated 无需配置模型。外部客户端可能将查询结果发送给其模型服务商，请先检查客户端隐私设置。
+
+在设置中检查脱敏级别与工具列表。仅在需要修改资料时单独开启快照写入。预览结果不代表人工确认，已授权的客户端可直接调用写工具。可以按 MCP 通道查看工具审计，在快照历史中查看差异、检查冲突并回滚。停用或吊销令牌不影响任务中心的整理和字幕任务。
+
 运行包含这些工具的 Curated Server，在本机「设置 → AI → MCP 服务」开启 MCP，复制客户端配置并连接。开发版 Server 使用 `curated-dev-mcp`，正式版使用 `Curated-mcp`。两个配置项可以同时保存在同一客户端。已连接的客户端可重新连接以刷新工具列表。以下查询只需读取权限。
 
 | 可以直接问客户端 | 调用方式 |
@@ -35,12 +39,28 @@
 | 哪些影片缺封面？ | `list_metadata_gaps` 传入 `{"field":"cover"}`。它检查数据库里登记的封面信息 |
 | 给选中的影片加「悬疑」，哪些会变？ | `preview_movie_topic_changes` 传入真实 `movieIds` 和 `addTopics: ["悬疑"]`。结果按影片列出变化，实际编辑可使用已有的快照写入工具 |
 
+### 旧聊天记录
+
+升级保留历史数据。需要导出或清理时，完全退出 Server，在原 Server 的配置与数据目录环境中运行以下离线命令。示例中的 `curated` 指本机 Server 可执行文件，使用自定义配置时加上原 `-config` 参数。两条命令互相独立。
+
+```sh
+curated -maintenance chat-export -chat-path ./curated-conversations.jsonl
+```
+
+导出按会话与消息顺序写入新的 UTF-8 JSON Lines 文件，含标题、时间、用户和助手正文。仅有工具记录或空会话保留会话信息。工具事件、内部摘要、凭据字段和确认票据不作为导出字段。正文可能包含私人信息，请妥善保管。
+
+**仅在确定要清空全部旧聊天时执行下一条命令。** 它先创建并校验新的完整备份，再清除会话、消息、摘要和关联回执。备份仍含历史记录。已应用的资料修改、独立动作回执、MCP 快照、任务和字幕均保留。文件已存在时命令会停止。
+
+```sh
+curated -maintenance chat-clear -backup-path ./before-chat-clear.curated-backup -confirm-chat-clear
+```
+
 ## AI subtitle recognition and translation
 
 源码已集成字幕生成与播放，需重新构建并重启 Server；原生字幕控制还需更新 Desktop。当前未发布安装包。
 
-1. 在 **Server 本机**打开「设置 → AI 助手 → AI 字幕识别与翻译」，启用云端字幕识别，保存百炼北京地域 API Key。
-2. 选择字幕翻译模型：**用户配置的 AI 模型**沿用上方 AI 配置；**Qwen Flash**作为经济选项；**Qwen Plus**作为均衡选项。千问识别和千问翻译共用字幕配置中的密钥，和 Agent 写入权限独立。
+1. 在 **Server 本机**打开「设置 → AI → AI 字幕识别与翻译」，启用云端字幕识别，保存百炼北京地域 API Key。
+2. 选择字幕翻译模型：**用户配置的 AI 模型**沿用上方 AI 配置；**Qwen Flash**作为经济选项；**Qwen Plus**作为均衡选项。千问识别和千问翻译共用字幕配置中的密钥，与整理权限独立。
 3. 打开影片详情的更多菜单 →「AI 字幕识别与翻译」，选择视频文件、识别音轨和本次翻译模型，点击「开始生成」。仅打开弹窗不调用付费识别。识别固定使用 `qwen-audio-3.1-asr-flash-filetrans`，日语转写、简体中文翻译。
 4. 弹窗显示真实阶段和当前阶段数量。关闭弹窗后任务继续，再次打开可恢复查看。失败、受阻或已取消的字幕任务提供两种操作：“重试未完成部分”复用原检查点，翻译继续使用已识别结果，保存继续使用已完成译文；“重新执行整个任务”在原任务上从头识别和翻译，保留任务编号、创建时间、文件和音轨选择及已有成品，使用当前字幕设置中的识别/翻译模型及最新提示词。清空进度、错误和过期时间后进入排队/执行中，退出“需处理”；整次重试有确认提示，会重新产生识别和翻译费用，检查点过期后仍可用。重复点击不重置活动任务；同文件另有活动任务时拒绝重复执行。详情和深链接保持原任务。取消不能撤销云端已接受的请求，仍可能计费。
 5. 完成后列出文件，可下载；Server 本机具备系统桌面能力时可在文件夹中显示。播放器的字幕按钮提供中文、日文、中日双语、关闭，以及字号、背景、底部位置和时间偏移。正偏移让字幕延后。样式按设备保存，偏移按 Server、影片文件和字幕版本隔离。
@@ -202,7 +222,7 @@ See the [implementation and verification record](plan/2026-10-04-multipart-movie
 
 ## FC2 metadata sources
 
-FC2 metadata refresh and wishlist enrichment use dedicated adapters for **Javten (`fc2hub`) → FC2 official (`FC2`) → PPVDataBank → JavDB**, in that field-priority order. Automatic strategies query at most two sources concurrently with a 45-second total budget. The first successful source provides the title and source-page link; later sources fill missing fields, and a longer summary can replace a shorter one. Images retain their own source and Referer for downloads. These adapters also supply FC2 results to Agent title searches. The new JavDB adapter currently supports FC2 codes; this Metatube SDK build does not provide ordinary-title JavDB scraping.
+FC2 metadata refresh and wishlist enrichment use dedicated adapters for **Javten (`fc2hub`) → FC2 official (`FC2`) → PPVDataBank → JavDB**, in that field-priority order. Automatic strategies query at most two sources concurrently with a 45-second total budget. The first successful source provides the title and source-page link; later sources fill missing fields, and a longer summary can replace a shorter one. Images retain their own source and Referer for downloads. The new JavDB adapter currently supports FC2 codes; this Metatube SDK build does not provide ordinary-title JavDB scraping.
 
 An explicitly selected provider uses that provider alone. A custom chain containing FC2 sources queries only those compatible sources in the configured order; a chain containing ordinary-title sources alone uses the automatic FC2 sources. Both automatic strategies use the complete FC2 source list regardless of the generated ordinary-title chain. Existing configuration keys remain valid.
 
@@ -277,26 +297,27 @@ Home shows up to three topics with six representative posters each; a movie can 
 
 Explicit topic renaming is available through `PATCH /api/library/topics/{topicId}` with `{name, expectedName}`. It preserves IDs, membership, manual decisions and undo meaning, stores a naming audit and retains the old name as an alias. Live organization tasks, stale names and label/alias conflicts reject the edit; it never merges unrelated tags. The current UI does not expose this API as an automatic rename action.
 
-Natural-language chat initiation, automatic incremental organization, detail-page recommendations, automatic bulk topic localization/merge and real-provider classification quality acceptance remain pending. See [implementation and limitations](plan/2026-08-19-agent-user-prd.md#11-2026-10-01-实施记录代码已落地真实模型质量待验收).
+Automatic incremental organization, detail-page recommendations, automatic bulk topic localization/merge and real-provider classification quality acceptance remain pending. See [implementation and limitations](plan/2026-08-19-agent-user-prd.md#11-2026-10-01-实施记录代码已落地真实模型质量待验收).
 
-### Agent prompt caching
+<a id="agent-prompt-caching"></a>
 
-Chat keeps base system rules and admitted history before the current page context and latest question, so navigation does not change the earlier shared prefix. Page projection and working-context compaction still preserve the current selection. Polish, title/synopsis translation and insights send source text/JSON once in a separate user message. Versions are `agent-system-v8` / `agent-actions-v3`. Rebuild and restart the Server to use the changes.
+### AI prompt caching
+
+Polish, display translation and insights send their source data once in a separate user message. Their prompt version is `agent-actions-v3`.
 
 DeepSeek enables caching automatically. Valid reported cache counts produce Server Info logs named `AI prompt cache usage` with `promptTokens`, `promptCacheHitTokens` and, when reported, `promptCacheMissTokens`, plus run/model/version identifiers. Unknown counts are not zero, and cached tokens are not added to total usage again. Cache counts are currently logs only; the existing AI report still shows total measured usage. Divide summed hits by summed input tokens of calls with reported hits. Cold requests, eviction, compaction and model/toolset changes can reduce reuse. Code checks alone do not establish a real hit-rate improvement. See [implementation and observation limits](plan/2026-10-07-agent-prompt-cache-optimization.md) and [DeepSeek documentation](https://api-docs.deepseek.com/guides/kv_cache).
 
 ### AI prompt TXT resources
 
-**Project convention:** all future AI Agent prompt additions and edits must use the independent TXT resources in `backend/internal/agent/prompts/` and the existing loading module. Edit the relevant TXT for an existing purpose; add a clearly named TXT and a prompts-package accessor for a new purpose. Do not introduce inline instruction text in Go/TypeScript business code or a separate Markdown/YAML prompt system. Dynamic request data, message assembly, protocol fields and hard validation remain in code.
+**Project convention:** all future AI prompt additions and edits must use the independent TXT resources in `backend/internal/agent/prompts/` and the existing loading module. Edit the relevant TXT for an existing purpose; add a clearly named TXT and a prompts-package accessor for a new purpose. Do not introduce inline instruction text in Go/TypeScript business code or a separate Markdown/YAML prompt system. Dynamic request data, message assembly, protocol fields and hard validation remain in code.
 
 Built-in AI prompt text lives in `backend/internal/agent/prompts/*.txt`, following OpenCode's separation of text assets and loading code. `templates.go` embeds and parses those files once; Go call sites supply bounded context and source data. Installed Server binaries need no external prompt directory. Editing a TXT in the source tree requires rebuilding and restarting the Server; prompts are not hot-reloaded.
 
 | Purpose | TXT files |
 |---|---|
-| Chat and bounded page context | `system.txt`, `response-language.txt`, `page-context.txt`, `active-filters.txt`, `mentions.txt` |
+| Book metadata | `book-metadata.txt`, `book-metadata-correction.txt` |
 | Topic organization | `topic-vocabulary.txt`, `topic-reuse.txt`, `topic-classification.txt` |
 | Polish, display translation, insights | `polish-comment.txt`, `translate-display.txt`, `insights-narrative.txt`, `action-source.txt` |
-| Memory and recovery | `memory-checkpoint.txt`, `answer-correction.txt`, `history-omitted.txt` |
 | Provider connectivity probe | `provider-probe.txt` |
 | Subtitle translation | `subtitle-translation.txt` |
 
@@ -304,49 +325,27 @@ Translation prompts explicitly scope the request to translating supplied text: n
 
 Templates use Go `text/template` fields such as `{{.Source}}`, `{{.Locale}}`, `{{.Kind}}` and `{{.Context}}`. Keep the required fields for each call site. Missing fields fail explicitly; inserted source text is never parsed as another template. The loader removes one final file newline and preserves other whitespace. The migration retains existing model-facing text, message roles and prompt versions; topic calls now receive their text and audit version together. Output validation, write permissions and NFO isolation remain enforced by Go.
 
-When changing rules, update the applicable version in `system.go`, `templates.go` or `app/ai_governance.go` and review the regression expectations. From `backend/`, run `go test ./internal/agent/... ./internal/app/...`; before delivery, run `go test ./...` and `go vet ./...`. TXT assets do not add settings or HTTP endpoints. Task-level immutable prompt snapshots, independent Action versions, model-specific variants and online editing remain future work. See [source research and implementation record](plan/2026-10-02-agent-prompt-management-research.md).
+When changing rules, update the applicable version in `actions.go`, `templates.go` or `app/ai_governance.go` and review the regression expectations. From `backend/`, run `go test ./internal/agent/... ./internal/app/...`; before delivery, run `go test ./...` and `go vet ./...`. TXT assets do not add settings or HTTP endpoints. Task-level immutable prompt snapshots, independent Action versions, model-specific variants and online editing remain future work. See [source research and implementation record](plan/2026-10-02-agent-prompt-management-research.md).
 
 ### AI settings and governance
 
-Enable AI in Settings → AI and configure an OpenAI-compatible provider. The backend global enable switch defaults off, including after upgrading from the browser-only experimental switch. Persistent chats and edits require Web API mode and the Go backend. The current reliability implementation and remaining acceptance work are tracked in [the Agent milestone plan, section 14](plan/2026-08-19-agent-milestone-plan.md). The connectivity probe permits up to 1024 output tokens within 30 seconds, so reasoning providers have room to produce a final answer.
+In **Settings → AI**, enable organization and in-page actions, then configure an OpenAI-compatible model. The setting applies across clients. Read-only mode blocks organization and edits. The task center, MCP settings, subtitle settings and audit remain available with the switch off. Subtitle recognition uses its own credentials. Translation can use a saved task model or a supported Qwen model.
 
-In **Configure model**, set **Context window (tokens)** to the total capacity offered by your provider. The default is **65,536**, with whole numbers from **32,768 to 2,097,152** supported. **Reference model preset** fills only this capacity; model ID, API URL and credentials remain independently editable. Presets include DeepSeek, MiniMax, GLM, GPT and Claude, with official source links. A relay or local deployment may expose a smaller capacity, so you can override the number. Valid changes save automatically and apply to the next chat request; Mock stores them in localStorage. The setting does not change provider protocol support.
-
-The chat budget reserves `min(32768, floor(window / 4))` output tokens and `floor(window / 20)` safety units. The remainder is the input limit, charged conservatively at one serialized UTF-8 byte per unit until tokenizer/usage calibration is available. Recent history uses half that input budget; the message cap scales from 24 at 65,536 to at most 200. Summary input is separately bounded, and chat/summary requests send the output reserve as `max_tokens`. This policy covers Agent chat and checkpoints; standalone translation/polish actions and connectivity probes retain their existing limits. Presets and exact formulas are documented in [the context plan](plan/2026-09-21-agent-context-continuity.md#模型容量配置2026-09-21).
-
-Use the Agent button in the top bar to open the right panel. At desktop widths (1024 CSS pixels and above), it shares the content area with the current page; drag the left divider to adjust its width, or focus the divider and use Left/Right (Shift for larger steps), Home, or End. The panel remembers its preferred width, is capped at half the content area, and scrolls independently. On narrower screens it fills the content area; closing it restores the mounted page. Closing also cancels an active response. History, page context, and mentions remain available.
-
-Specific movie answers use references returned by the current request's queries. The server fills catalog codes, titles, actors and requested facts from the same source record, marks local/provider records, and keeps off-library results separate. Free-form movie identifiers and links are checked before publication; an invalid draft gets at most one correction, then ends with a partial result. A selected page ID needs a record read before a card can be displayed. Older `present_movies` free-text reasons are no longer shown. Sources may themselves contain incorrect metadata; this verifies record consistency, not every claim in arbitrary prose or standalone translation/polish actions.
-
-While the model prepares an answer, the panel shows server progress instead of raw model thinking. Checked text appears once ready; cancellation or provider failure discards the unverified draft. SSE sends a heartbeat every 15 seconds, while each model call has a separate two-minute deadline. Published answers can carry source snapshots and a record-count note; reopening history preserves them without granting future tool authority. The chat first-text timing now measures the first published text. See [the implementation and validation record, section 16.6](plan/2026-08-19-agent-milestone-plan.md).
-
-Chat continuation sends the current question. The backend keeps a recent window scaled to the configured capacity (default: up to 24 messages / approximately 22.4 KiB) plus a persistent checkpoint of older goals, constraints and progress. Older conversations are summarized forward from the beginning in bounded batches, including messages outside the latest 200 candidates. Original chat messages remain available in history; deleting a session also removes its checkpoint. Same-session requests are serialized and waiting requests can be cancelled.
-
-During a long task, the Agent automatically organizes working context at 80% of the input budget derived from the configured context window, then continues with the latest input and a complete recent tool batch. The panel shows **Organizing conversation memory**, followed by completion or a partial-memory notice. Recognized provider context-overflow errors get at most one recovery retry. If the current input still cannot fit, shorten that input and continue in the same chat. JSON UTF-8 bytes are a conservative estimate, not measured provider tokens. Summaries are lossy historical clues; exact facts still require current tool reads, and summaries never authorize writes. Summary requests use the configured provider, contribute to measured usage when reported, and may add latency. Persistent checkpoints require Web API mode and migration 0052, applied on normal backend startup. Mock does not generate persistent model memory. See [the source research, implementation and next stages](plan/2026-09-21-agent-context-continuity.md).
-
-Reopening a chat shows its latest 80 stored rows. Use Load earlier messages to read older pages without losing newly generated replies. New replies preserve tool evidence, failures, entity choices, and completion outcomes. Older records cannot recover evidence that was never stored. Historical editing previews are read-only; committed receipts mark known successful previews as applied, while other previews require fresh generation before confirmation.
-
-Interrupted replies retain already-published text and restore the request to the composer; buffered drafts are discarded. Chat requests time out after 90 seconds without data; polish, translation, and narrative actions have a two-minute deadline and a Cancel control. Closing the edit dialog, changing its target, or leaving the page cancels generation. Empty terminal answers no longer leave a spinner; tool evidence remains visible. If a note, title, or summary changed after its preview, confirmation returns a conflict and leaves current data intact; regenerate the preview to continue.
+Set **Context window (tokens)** to the capacity offered by the model. Accepted values range from 32,768 to 2,097,152 with a default of 65,536. Movie organization reserves up to one quarter of the window for output, capped at 32,768 tokens, and five percent for overhead. Old `stepLimit` values are retained for compatibility and have no effect on MCP or tasks.
 
 On a movie detail page, the small AI icons beside the title and synopsis translate each field into the current interface language and show the result in place. Click the icon again to restore the original text. These detail-page translations are temporary previews; saving a translated display title or synopsis still uses the edit dialog's confirmation flow. The icons follow AI write-preview availability and are hidden for read-only wishlist details.
 
-Successful confirmed writes and their receipts commit together in SQLite. Retrying an identical confirmation retrieves the original result without repeating the edit, including after a backend restart. Editors reload current data when the result is replayed. The app does not automatically retry writes; unused tickets still expire. Transient confirmation failures retain Retry; expired tickets or write conflicts require a fresh preview. Chat deletion removes that chat's receipts but does not undo its edits. Standalone Action receipts now expire under the configured retention policy. Mock mode simulates previews; durable receipt recovery requires Web API mode.
+Successful confirmed writes and their receipts commit together in SQLite. Retrying an identical confirmation retrieves the original result without repeating the edit, including after a backend restart. Editors reload current data when the result is replayed. The app does not automatically retry writes; unused tickets still expire. Transient confirmation failures retain Retry; expired tickets or write conflicts require a fresh preview. Standalone Action receipts now expire under the configured retention policy. Mock mode simulates previews; durable receipt recovery requires Web API mode.
 
-Tool calls have no default count limit (`aiGovernance.stepLimit: 0`). In Settings → AI, enable **Limit tool calls per turn** to choose 1–30, or turn it off to remove a saved limit. Existing positive settings are preserved on upgrade; changing an old limit to unlimited requires switching it off. Reaching an enabled limit stops before the next model request and displays **Partially completed**, with the specific limit reason and completed evidence retained. Network deadlines, context capacity, cancellation and write confirmation remain independent of this setting.
-
-A write preview ends generation as **Awaiting confirmation**, not Completed. Successful confirmation changes its feedback to **Saved**; discarding it states that no changes were saved. Failed confirmation keeps the confirmation controls available for retry. When reopening history, durable receipts determine whether the changes were saved; an unconfirmed historical preview requires a new request. Older previews previously recorded as Completed are displayed using the same receipt rules. Usage records retain the original generation outcome, so Awaiting confirmation describes where generation stopped rather than the current receipt state. See [the investigation and implemented behavior](plan/2026-09-09-agent-early-completion-analysis.md).
-
-The AI panel provides read-only mode, standard/minimal tool-result redaction, an optional per-turn tool limit (disabled by default; 1–30 when enabled), a global per-minute confirmation limit (1–60), and retention days (7–365, default 30). Changes are enforced by the backend; saving policy stops active generation. Read-only mode blocks write previews and applies, while ordinary queries and Insights remain available. Disabling AI still permits explicit provider connection tests and record inspection. Existing unused confirmation tickets are not restored or granted extra authority. The UI refreshes policy on window focus.
+The global action write limit ranges from 1 to 1,000,000 per minute. The default is 10,000. MCP has separate permissions and rate limits.
 
 AI policy and model-provider fields save automatically. Switches and policy selections submit immediately; number and text fields save after a 550 ms typing pause or on blur. Each card shows saving, saved, validation or retry feedback. Writes for each group are serialized, failed drafts remain editable, and switching settings sections flushes pending valid edits. Effective AI policy changes only after the server confirms the save. Connection tests and expired-record cleanup remain explicit actions; editing settings does not trigger either. Saving fields does not reload usage or audit pages.
 
-Usage includes chat, inline actions and connection tests, with time/channel/outcome filters and paginated recent requests and tool audit. Each request records provider kind, model, prompt version, duration, first visible text latency, model/tool calls, usage coverage and failure category. Non-streaming first-text latency is unknown. Only provider-reported token counts are summed; absent counts are unknown and incomplete coverage is labelled partially known. This panel does not estimate money or retroactively reconstruct old token counts. Invalid requests rejected before entering the App runtime are not recorded as model runs.
+Usage includes inline actions, subtitle translation, connection tests and historical chat records, with time/channel/outcome filters and paginated recent requests and tool audit. Each request records provider kind, model, prompt version, duration, first visible text latency, model/tool calls, usage coverage and failure category. Non-streaming first-text latency is unknown. Only provider-reported token counts are summed; absent counts are unknown and incomplete coverage is labelled partially known. This panel does not estimate money or retroactively reconstruct old token counts. Invalid requests rejected before entering the App runtime are not recorded as model runs.
 
-New statistics and tool audit store metadata without raw prompts, arguments, response text, keys, URLs or provider error bodies. Chat content still persists separately. Standard redaction hides paths in remote model tool results; minimal mode also hides titles, summaries and notes from those results. User messages, history context and explicitly submitted translation/polish text still go to the configured model. API keys remain in local configuration, not an OS credential vault.
+New statistics and tool audit store metadata without raw prompts, arguments, response text, keys, URLs or provider error bodies. Standard redaction hides paths in remote model tool results; minimal mode also hides titles, summaries and notes from those results. Explicitly submitted organization, translation and polish inputs still go to the configured model. API keys remain in local configuration, not an OS credential vault.
 
-Expired statistics, tool audit and standalone Action receipts are cleaned when records are queried or a run finishes, or by Clean expired records. Chat messages and chat-linked receipts remain until explicit session deletion. Cleanup never reverses library edits. This is access-triggered cleanup, not a scheduled background sweep; in-progress run statistics are not crash-durable. The new governance endpoints and contracts are documented in [API.md](../API.md#415b-experimental-agent实验性).
-
-To opt into the synthetic real-provider suite, run from `backend/` in PowerShell: set `$env:CURATED_AI_EVAL_SETTINGS` to the absolute path of your configured `library-config.cfg`, then run `go test ./internal/app -run TestAILiveSynthetic -count=1 -v -timeout 20m`. This sends paid requests to that configured provider, using only temporary synthetic library data. It does not read the user's library database or register metadata/source-page tools. Unset the variable afterward with `Remove-Item Env:CURATED_AI_EVAL_SETTINGS`; normal tests skip the live suite. Do not commit configuration files or credentials. See section 14 of the milestone plan for evidence and coverage limits.
+Expired statistics, tool audit and standalone action receipts are cleaned when queried or after a run finishes. The retention period is 7–365 days. Archived chat and associated receipts are managed separately by offline maintenance.
 
 ---
 
@@ -747,9 +746,9 @@ Use this table as the citation hub. Dated `docs/plan/*.md` files are working pap
 | [FC2 metadata reliability](plan/2026-10-06-fc2-metadata-reliability.md) | Dedicated sources, bounded field enrichment, access errors and image provenance; live FC2-3977618 metadata and cover verification |
 | [Wishlist design and implementation plan](plan/2026-09-22-wishlist.md) | Implemented code-only intake, server enrichment, persistent images, import reuse and backup; includes local verification evidence and remaining live-site acceptance |
 | [September code review and fixes](plan/2026-09-05-project-code-review.md) | Installer lifetime, Agent proxy/session isolation, frame stepping, and regression evidence |
-| [Agent charter](plan/2026-08-18-agent-charter.md) | Constitutional rules for all Agent/AI features (principles, architecture, tool registry, roadmap) |
+| [Agent charter](plan/2026-08-18-agent-charter.md) | Current MCP migration and historical Agent design (principles, architecture, tool registry, roadmap) |
 | [Agent user-facing PRD](plan/2026-08-19-agent-user-prd.md) | Initial user-side Agent requirements (REQ-0029 through REQ-0043) |
-| [Agent milestone plan](plan/2026-08-19-agent-milestone-plan.md) | Execution milestones E1-E4 with AI governance and the docked Agent panel |
+| [Agent milestone plan](plan/2026-08-19-agent-milestone-plan.md) | Historical milestones E1-E4 with AI governance and the docked Agent panel |
 | [Library filter strengthening](plan/2026-08-14-library-filter-strengthening.md) | Current library filter work (REQ-0026) |
 | [Scrape governance](plan/2026-08-14-scrape-governance-implementation-plan.md) | Current scrape-governance work (REQ-0023) |
 | [Actor missing-profile auto-scrape](plan/2026-08-16-actor-missing-profile-auto-scrape.md) | Actor backfill scrape (REQ-0027) |
@@ -780,9 +779,9 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 旧实验 worktree 和数据保留，合并不会搬移其运行数据库或真实媒体。迁移使用 `0046_comic_library.sql`、`0047_photo_library.sql`、`0048_photo_books.sql`、`0049_comic_photo_comments.sql`。详情见 [Beta 整合与验收记录](plan/2026-09-10-comic-photo-beta-integration.md)、[配置说明](reference/2026-03-21-library-organize.md) 与 [API](../API.md#comic-and-photo-library-beta)。
 
-### AI Agent scope for media Beta
+### AI and MCP for media Beta
 
-漫画库或写真库启用后，Agent 可以查询、展示该库内容，并预览/润色个人笔记。未启用的库仍在范围外。个人洞察、Saved Views、源站检索、萃取帧和评分写工具仍只服务影片，不能把影片统计说成全部媒体。在漫画/写真页面打开 Agent 会附带该页的图册与筛选上下文。详见 [漫画 / 写真接入 Agent](plan/2026-09-12-comic-photo-agent.md)。
+启用漫画库或写真库后，MCP 可查询对应库。页面内保留个人笔记润色、标题翻译及资料识别，批量整理仍在任务中心核对并确认。关闭对应库后不可访问其内容。个人洞察仅统计影片。
 
 ## 添加媒体（2026-09-11）
 
@@ -794,9 +793,9 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 ## 漫画与写真浏览（2026-09-11）
 
-写真详情页的标签区提供「添加」：输入后点击添加或按 Enter 保存，Esc 取消；保存失败会保留草稿。标签去除首尾空白并去重，最多 64 个，每个最多 64 个 Unicode 字符。Web 模式保存到独立写真 SQLite 表，刷新后仍保留；Mock 模式保存在 `curated-mock-photo-tags` localStorage。保存后同步更新写真库缓存，便于按标签搜索；Agent 没有写真标签写工具。
+写真详情页的标签区提供「添加」：输入后点击添加或按 Enter 保存，Esc 取消；保存失败会保留草稿。标签去除首尾空白并去重，最多 64 个，每个最多 64 个 Unicode 字符。Web 模式保存到独立写真 SQLite 表，刷新后仍保留；Mock 模式保存在 `curated-mock-photo-tags` localStorage。保存后同步更新写真库缓存，便于按标签搜索；MCP 没有写真标签写工具。
 
-库页工具栏显示册数，排序通过右侧菜单选择；搜索条件可直接清除，加载失败可以重新加载。漫画墙和写真墙用与影片墙相同的分块虚拟滚动，封面按焦点块决定 eager/lazy。Web 模式会把列表按 500 本一批拉完，因此写真不会停在默认的 100 本。再次进入已加载的漫画/写真页不会重复拉列表；扫描、导入或目录监听完成后仍会刷新。详情封面可直接打开第一页；主按钮显示阅读或从上次页码继续，主区保留页数和添加日期。漫画和写真均可通过右上角三点菜单的“媒体信息”查看源文件名、完整存储位置、文件格式、页数、添加时间及更新时间，并在同一弹窗里修改展示标题；Agent 开启时可预览翻译。路径与页数保持只读。扫描会更新来源文件名标题，但不会清掉已保存的展示标题。漫画保留编辑、打开文件位置、单册删除操作；写真详情仍不显示未接通的单册操作。写真库页提供批量管理：选择可见写真集（最多 100 本），可批量收藏、取消收藏、追加标签或删除索引。删除前需确认，仅移除索引及其附属数据，不删除源 ZIP/CBZ；失败项保留选择以便重试。
+库页工具栏显示册数，排序通过右侧菜单选择；搜索条件可直接清除，加载失败可以重新加载。漫画墙和写真墙用与影片墙相同的分块虚拟滚动，封面按焦点块决定 eager/lazy。Web 模式会把列表按 500 本一批拉完，因此写真不会停在默认的 100 本。再次进入已加载的漫画/写真页不会重复拉列表；扫描、导入或目录监听完成后仍会刷新。详情封面可直接打开第一页；主按钮显示阅读或从上次页码继续，主区保留页数和添加日期。漫画和写真均可通过右上角三点菜单的“媒体信息”查看源文件名、完整存储位置、文件格式、页数、添加时间及更新时间，并在同一弹窗里修改展示标题；启用专项 AI 并允许写入时可预览翻译。路径与页数保持只读。扫描会更新来源文件名标题，但不会清掉已保存的展示标题。漫画保留编辑、打开文件位置、单册删除操作；写真详情仍不显示未接通的单册操作。写真库页提供批量管理：选择可见写真集（最多 100 本），可批量收藏、取消收藏、追加标签或删除索引。删除前需确认，仅移除索引及其附属数据，不删除源 ZIP/CBZ；失败项保留选择以便重试。
 
 图片预览参考影片详情，以图片实际比例决定卡片宽度并自动换行，卡片不再固定为 2:3。每批数量根据实际容器宽度调整，窄屏通常 4 张，桌面自动增加，最多 20 张。使用「上一批 / 下一批」及数字分页查看全书；数字代表预览批次，当前批次高亮，批次较多时显示省略号并保留首末批入口。点击缩略图进入对应页阅读；不再显示页码输入框、定位或打开此页按钮。横图保留完整画面。每批替换旧节点，只加载接近可见区域的图片，失败时点击重试。
 
@@ -804,11 +803,11 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 ## 漫画与写真个人评论（2026-09-12）
 
-漫画详情和写真详情在页面预览下方提供与影片页相同的「我的评论」卡片：自动保存，最多 10000 个字符。Web 模式分别写入 `comic_book_comments` / `photo_book_comments`；Mock 模式分别保存在 `curated-mock-comic-comments-v1` 与 `curated-mock-photo-comments-v1`。删除漫画时备注一并清除。AI Agent 仍不能读取、修改或润色这两类备注。
+漫画详情和写真详情在页面预览下方提供与影片页相同的「我的评论」卡片：自动保存，最多 10000 个字符。Web 模式分别写入 `comic_book_comments` / `photo_book_comments`；Mock 模式分别保存在 `curated-mock-comic-comments-v1` 与 `curated-mock-photo-comments-v1`。删除漫画时备注一并清除。启用专项 AI 并允许写入时，可在页面内预览润色结果并确认保存。
 
 ## 漫画与写真本地评分（2026-09-12）
 
-影片、漫画、写真详情都把评分卡放在信息列标签下方，固定 250px 宽。漫画和写真复用同一张本地评分卡：半星步进、综合分、清除；封面比例不固定，所以不放在封面列。只有本地用户分，没有站点分。漫画走已有 `PATCH /api/library/comics/{id}`；写真走 `PATCH /api/library/photos/{id}`。Mock 写真评分保存在 `curated-mock-photo-ratings-v1`。AI Agent 不能读写这两类评分。
+影片、漫画、写真详情都把评分卡放在信息列标签下方，固定 250px 宽。漫画和写真复用同一张本地评分卡：半星步进、综合分、清除；封面比例不固定，所以不放在封面列。只有本地用户分，没有站点分。漫画走已有 `PATCH /api/library/comics/{id}`；写真走 `PATCH /api/library/photos/{id}`。Mock 写真评分保存在 `curated-mock-photo-ratings-v1`。MCP 查询可以读取这两类评分，写入工具不修改评分。
 
 ## Wishlist
 
@@ -918,7 +917,7 @@ Remote uploads continue to use the configured Server destination. Directory read
 
 Server administration must be performed through `localhost` / loopback on the Server computer. Remote clients hide metadata, AI administration, maintenance/backup, server networking/proxy/plugin controls, startup and automatic updates, PIN administration and trusted devices, server logs, library automation, Beta toggles/cache controls, and server-wide playback/reader/capture-export defaults. Existing directory and installer protections still apply. The network page remains available in Desktop for local connection management; a remote browser has no network tab. Unavailable settings deep links return to Overview after connection verification.
 
-Language/theme, current-session lock/unlock, local capture saving/directory/shortcuts/sound, the local native-player protocol template, Desktop connections/updates, and read-only library/version information remain available. Playback, per-book reading preferences, uploads, favorites/ratings and AI chat retain their existing APIs. Global reader and playback defaults cannot currently be edited per device from Settings.
+Language/theme, current-session lock/unlock, local capture saving/directory/shortcuts/sound, the local native-player protocol template, Desktop connections/updates, and read-only library/version information remain available. Playback, per-book reading preferences, uploads and favorites/ratings retain their existing APIs. Global reader and playback defaults cannot currently be edited per device from Settings.
 
 `PATCH /api/settings`, PIN setup/change and auth settings/session administration, connected clients, backup and library-health administration, comic cache cleanup, provider/proxy diagnostics, AI provider tests, governance writes, usage/audit and cleanup require direct local access (`403 SERVER_SETTINGS_READ_ONLY`). `GET /api/settings` is `no-store` and removes AI API keys/Base URL and proxy URL/credentials remotely. Normal runtime configuration is still readable. These are host-management restrictions, not a new user-role system. Restart the updated Server and refresh clients to apply both API and UI changes. Review: [remote settings audit](plan/2026-09-25-settings-information-architecture.md#2026-09-27-远程设置审查与屏蔽已实施).
 

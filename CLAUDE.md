@@ -14,13 +14,13 @@ Mac 正式包内置固定版本 libmpv、arm64 dylib 依赖闭包、对应源码
 
 Cocoa Render API + private Unix IPC reuse existing authenticated Session/proxy/progress/capture APIs. Build requires Xcode CLI and Node headers. GPU advanced control supports hardware frame capture. Native faults may affect Desktop main process.
 
-## Agent prompt cache reuse — 2026-10-07
+## MCP and specialist AI — 2026-12-18
 
-Chat uses stable base rules/history before current page system context and the latest user input. Actions send source data once in user messages; TXT assets remain embedded. Versions: agent-system-v8 / agent-actions-v2. Measured DeepSeek cache hit/miss counts produce `AI prompt cache usage` Info logs; unknown is distinct from zero. No new API, library configuration or database migration; cache statistics are not added to existing report columns. Rebuild/restart Server; real hit-rate and cost gains remain unmeasured. See guide “Agent prompt caching” and docs/plan/2026-10-07-agent-prompt-cache-optimization.md.
+Curated serves external MCP clients directly on Server loopback with a separate bearer token. Embedded chat, session endpoints and agent orchestration are retired. Organization, subtitle jobs, provider probes and explicit UI actions do not require MCP. Preserve archived conversations on upgrade. Offline `chat-export` and backup-verified `chat-clear` are documented in `docs/guide.md`.
 
 ## FC2 metadata — 2026-10-06
 
-FC2 uses context-aware adapters in `internal/scraper/fc2` for Javten (`fc2hub`), official FC2, PPVDataBank and JavDB. Automatic queries use two concurrent sources within 45 seconds and enrich missing fields in that priority order. Explicit single providers and compatible custom chains keep their scope. Source selection/health includes PPVDataBank and JavDB; JavDB currently supports FC2 only because SDK v1.3.2 has no registered JavDB provider. Images preserve their original provider/Referer; wishlist and Agent FC2 searches reuse the adapters. Access failures retain HTTP status/challenge errors and use a five-minute automatic cooldown; official missing products are distinct. Ordinary provider chains continue after detail failure. No new API, config key or database migration. FC2-3977618 metadata and cover were verified read-only using the current Server proxy; source changes require a new Server build/restart or upgrade. See guide “FC2 metadata sources” and docs/plan/2026-10-06-fc2-metadata-reliability.md.
+FC2 uses context-aware adapters in `internal/scraper/fc2` for Javten (`fc2hub`), official FC2, PPVDataBank and JavDB. Automatic queries use two concurrent sources within 45 seconds and enrich missing fields in that priority order. Explicit single providers and compatible custom chains keep their scope. Source selection/health includes PPVDataBank and JavDB; JavDB currently supports FC2 only because SDK v1.3.2 has no registered JavDB provider. Images preserve their original provider/Referer; wishlist searches reuse the adapters. Access failures retain HTTP status/challenge errors and use a five-minute automatic cooldown; official missing products are distinct. Ordinary provider chains continue after detail failure. No new API, config key or database migration. FC2-3977618 metadata and cover were verified read-only using the current Server proxy; source changes require a new Server build/restart or upgrade. See guide “FC2 metadata sources” and docs/plan/2026-10-06-fc2-metadata-reliability.md.
 
 ## Desktop test runs — 2026-10-06
 
@@ -359,18 +359,23 @@ PATCH  /api/settings                        # Partial update (persisted to confi
 POST   /api/settings/logs/reveal             # Open default Server log directory; direct loopback only, no path input
 POST   /api/proxy/ping-javbus               # Test proxy: GET https://www.javbus.com/ (body.proxy optional = use form draft; omit = use persisted proxy)
 POST   /api/proxy/ping-google               # Test proxy: GET https://www.google.com/ (same body as ping-javbus)
-GET    /api/ai/settings                    # Global enable/read-only/privacy; stepLimit=0 unlimited (default), optional 1–30; existing positive limits preserved
-PATCH  /api/ai/settings                    # Persist policy, cancel active generation; PIN protected
+GET    /api/ai/settings                    # Action permissions, privacy, write limits and retention. Legacy stepLimit ignored.
+PATCH  /api/ai/settings                    # Persist policy, stop affected actions, keep subtitle jobs running
 GET    /api/ai/usage                       # Measured usage + timing + outcome, filters/pagination
 GET    /api/ai/audit                       # Metadata-only tool activity, filters/pagination
 POST   /api/ai/cleanup                     # Expired metadata and standalone action receipts only
 POST   /api/ai/provider/test                # Bounded probe: 1024 output tokens / 30s; 200 + ok=false on failure
-POST   /api/ai/chat                         # SSE; message_done has status + reasonCode; needs_confirmation for previews, partial/tool_step_limit for opted-in limits
-GET    /api/ai/sessions                     # List persisted agent chats
-POST   /api/ai/sessions                     # Create an empty agent chat
-GET    /api/ai/sessions/{sessionId}         # 80 rows/page, ?cursor; receipt-derived saved/unconfirmed history outcomes; no write authority
-DELETE /api/ai/sessions/{sessionId}         # Delete one agent chat and its apply receipts; business changes remain
-POST   /api/ai/actions/{name}               # Experimental agent L1/L2 action (polish_comment / translate_summary / translate_title / insights_narrative)
+POST   /api/mcp                            # External MCP Streamable HTTP
+DELETE /api/mcp                            # End an MCP session
+GET    /api/ai/mcp/settings                # Exposed tools and permissions
+PATCH  /api/ai/mcp/settings                # Local MCP administration
+POST   /api/ai/mcp/token/rotate            # Issue a replacement token
+DELETE /api/ai/mcp/token                   # Revoke MCP access
+GET    /api/ai/mcp/snapshots               # Snapshot history
+GET    /api/ai/mcp/snapshots/{batchId}     # Batch detail
+POST   /api/ai/mcp/snapshots/{batchId}/revert
+POST   /api/ai/mcp/snapshots/entries/{entryId}/revert
+POST   /api/ai/actions/{name}              # Polish, display translation, insights or book metadata
 POST   /api/ai/confirm                      # Atomic write + durable receipt; identical retry returns snapshot with replayed=true
 POST   /api/scans                           # Start scan task
 GET    /api/events                          # SSE backend events; currently streams task.updated snapshots
@@ -400,7 +405,7 @@ POST   /api/providers/ping                  # Ping a single provider
 POST   /api/providers/ping-all              # Ping all providers
 ```
 
-**Agent answer publication (2026-09-09):** Chat uses request-scoped `answerRefs` and read-only `submit_answer` to fill movie facts on the server. Raw reasoning is not sent; `answer_progress` reports preparation, checked content uses `text_delta`, and `message_done.answerEvidence` optionally stores version-1 per-record source snapshots in existing `events_json`. A 15-second SSE heartbeat is independent of each model call's two-minute deadline. Invalid movie drafts receive at most one correction and then `partial` / `answer_rejected`. `present_movies` requires a local read and ignores free-text reasons. No new HTTP endpoint or configuration field. Historical refs grant no authority; standalone Actions and source-data correctness have separate limits.
+
 
 
 **Async Task Pattern:** Long-running operations (scan, movie scrape, actor scrape) return a task ID. Poll `GET /api/tasks/{taskId}` for progress. Frontend uses `useScanTaskTracker()` composable for this.
@@ -571,7 +576,7 @@ User comments/notes per movie:
 
 ### Comic and photo comments
 
-The same notes card (Chinese title 我的评论) also appears on comic and photo detail pages. Reads and writes stay on the independent comic/photo services; Agent can polish and preview-write these notes when the matching library Beta is enabled.
+The same notes card (Chinese title 我的评论) also appears on comic and photo detail pages. Reads and writes stay on the independent comic/photo services; in-page AI can polish these notes and preview edits when the matching library Beta is enabled.
 
 - **Web API mode:** `GET/PUT /api/library/comics/books/{id}/comment` (`comic_book_comments`) and `GET/PUT /api/library/photos/books/{id}/comment` (`photo_book_comments`)
 - **Mock mode:** `curated-mock-comic-comments-v1` and `curated-mock-photo-comments-v1`
@@ -589,7 +594,7 @@ Media info on comic and photo detail pages can edit the display title. List/deta
 
 - **Web API mode:** Comics keep `PATCH /api/library/comics/{id}` `title`; photos add the same field on `PATCH /api/library/photos/{id}`
 - **Mock mode:** Comic titles stay in `curated-comic-prefs-v1`; photo titles use `curated-mock-photo-titles-v1`
-- Agent `translate_title` accepts `movieId` XOR `comicId` XOR `photoId`; confirmation writes `update_comic_title` / `update_photo_title`
+- The `translate_title` action accepts `movieId` XOR `comicId` XOR `photoId`; confirmation writes `update_comic_title` / `update_photo_title`
 
 ### Curated Frames
 
@@ -697,15 +702,13 @@ Both libraries default off. `GET/PATCH /api/settings` reads/persists independent
 
 Photo per-book progress/preferences APIs and concrete cache cleanup are not implemented. `photoCache.maxBytes` remains reserved. The default photo import target is used by the Add media photo Tab. Closing Beta preserves settings, indexes and archives and stops its watcher. Settings → Libraries → Photo library keeps the Beta switch visible; path, viewer, watcher and cache controls appear only while the library is enabled.
 
-### Agent domain boundary
+### AI and MCP media scope
 
-Agent context continuity (2026-09-21): `POST /api/ai/chat` additionally emits `context_status` with `context.phase=compacting|ready|limited`, under one `message_start` and monotonic sequence. Migration 0052 stores independent session checkpoints; original messages stay intact, session deletion cascades to checkpoints. Recent history is combined with incrementally summarized older goals; same-session chat requests are serialized. Settings GET/PATCH persists aiProvider.contextWindow (default 65536 tokens, integers 32768–2097152); model presets fill capacity only. Each chat snapshots this setting. Working context reserves min(32768, W/4) output and W/20 safety, then compacts at 80% of the remaining input budget, conservatively charging JSON bytes rather than measured tokens; explicit provider context overflow has one recovery retry. Irreducible input returns `context_input_too_large` and can continue in the same session. `agent-system-v7` treats summaries as untrusted history without granting fact references or write authority. No new endpoint; contextWindow is the new library-config field. Chat and summary requests send the output reserve as max_tokens; standalone Actions and connectivity probes keep their existing policy. See `docs/plan/2026-09-21-agent-context-continuity.md` for limits and deferred run recovery.
-
-When comic or photo Beta is enabled, Agent can search, present, polish notes, and translate display titles for that library. Page context is collected on the six book routes, `@` mentions include loaded books, `get_task_status` can read the matching scan/import/cache tasks, and chat cards use `present_comics` / `present_photos` plus SSE `book_cards`. Insights, Saved Views, provider/source-page tools, curated frames, summary translation, and ratings remain movie-only. Disabled libraries return `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`. See `docs/plan/2026-09-12-comic-photo-agent.md` and `docs/plan/2026-09-14-comic-photo-title-edit.md`.
+MCP queries honor the comic and photo Beta gates. Note polishing, title translation and book organization remain native actions. Movie insights cover movies only.
 
 ### Photo archive upload (2026-09-11)
 
-`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses the configured `defaultPhotoImportLibraryPathId`, returns HTTP 202 with an `import.photos` TaskDTO after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A 202 response can contain `failed` or `partial_failed`; callers must inspect status. Missing target returns `PHOTO_IMPORT_TARGET_MISSING`, disabled Beta returns `PHOTO_LIBRARY_DISABLED`, and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied within the configured photo root and existing archives are never overwritten. Agent tools do not expose a dedicated photo-import write action; `get_task_status` can read `import.photos` when photo Beta is enabled.
+`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses the configured `defaultPhotoImportLibraryPathId`, returns HTTP 202 with an `import.photos` TaskDTO after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A 202 response can contain `failed` or `partial_failed`; callers must inspect status. Missing target returns `PHOTO_IMPORT_TARGET_MISSING`, disabled Beta returns `PHOTO_LIBRARY_DISABLED`, and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied within the configured photo root and existing archives are never overwritten. MCP cannot start photo imports. When photo Beta is enabled, `get_task_status` can read `import.photos`.
 
 ### Book page previews (2026-09-11)
 
@@ -769,14 +772,14 @@ All endpoints use the existing authenticated/unlocked API boundary. No endpoint 
 | POST | `/api/ai/tag-organizations/{jobId}/retry` | Resume pending/failed/conflicting items |
 | POST | `/api/ai/tag-organizations/{jobId}/undo` | `{restored,conflicts}`; later manual edits are preserved |
 
-Unknown input fields/trailing JSON return 400; disabled/read-only AI returns 403; missing job/topic 404; unavailable operation/state returns 409; GET never mutates tasks. No automatic schedule/config fields are added. AI task writes use an internal job-bound gateway, shared write budget and audit; ordinary chat/MCP cannot invoke this apply capability. Invalid or unsupported evidence does not clear user tags.
+Unknown input fields/trailing JSON return 400; disabled/read-only AI returns 403; missing job/topic 404; unavailable operation/state returns 409; GET never mutates tasks. No automatic schedule/config fields are added. AI task writes use an internal job-bound gateway, shared write budget and audit; MCP cannot invoke this apply capability. Invalid or unsupported evidence does not clear user tags.
 
 
 ## AI prompt TXT resources (2026-10-02)
 
-**Mandatory convention confirmed by the user:** all future AI Agent prompt text must be maintained as independent TXT files under `backend/internal/agent/prompts/`, using the existing prompts-package loading/rendering entry points. Edit an existing TXT or add one for a new purpose; do not add inline instruction text to business code or create a separate Markdown/YAML prompt system. Dynamic data projection, message assembly, protocol fields and hard validation stay in code. Follow `.cursor/rules/backend-go-standards.mdc` for maintenance details.
+**Mandatory convention confirmed by the user:** all future AI prompt text must be maintained as independent TXT files under `backend/internal/agent/prompts/`, using the existing prompts-package loading/rendering entry points. Edit an existing TXT or add one for a new purpose; do not add inline instruction text to business code or create a separate Markdown/YAML prompt system. Dynamic data projection, message assembly, protocol fields and hard validation stay in code. Follow `.cursor/rules/backend-go-standards.mdc` for maintenance details.
 
-Built-in model instructions now use 15 independent `backend/internal/agent/prompts/*.txt` files. `templates.go` embeds/parses them once with strict missing-variable checks; Go retains bounded context projection and output/write validation. Source values are rendered once and never interpreted as templates. `system.md` moved to `system.txt`; topic calls carry text and their existing audit version together. Existing prompt text, roles and versions are preserved. TXT edits require rebuilding/restarting Server, with no hot reload, new API, configuration key or migration. Task-level immutable prompt snapshots remain pending. See `docs/guide.md` → AI prompt TXT resources for the file map and editing/testing procedure.
+Specialist model instructions live in `backend/internal/agent/prompts/*.txt`. The server embeds the templates at build time. See the prompt resource list in `docs/guide.md`.
 
 ### AI organization coverage and correction (2026-10-03)
 

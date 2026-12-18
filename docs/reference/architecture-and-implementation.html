@@ -124,7 +124,7 @@
 <body>
   <section><h2>Code Atlas 内部分析程序 · 2026-10-18</h2><p><code>scripts/analysis/</code> 下的独立开发工具，Vue 3 / Vite / shadcn-vue 外壳复用隔离的代码地图视图，Node 本地服务在 Worker 内执行 TS/Vue/Go 分析。<code>pnpm code:atlas</code> 默认运行于 127.0.0.1:8795。</p><table><thead><tr><th>能力</th><th>当前实现</th><th>边界</th></tr></thead><tbody><tr><td>动态分析</td><td>启动扫描、手动重扫、并发合并、进度与失败恢复、筛选保留</td><td>当前仓库；不自动监听源码变化</td></tr><tr><td>内部 API</td><td>/api/atlas/status、snapshot、scan、export</td><td>只在本地工具端口提供；不是产品 Go API</td></tr><tr><td>交付</td><td>开发运行、独立构建预览、离线 HTML 下载</td><td>数据存进程内存；重启重扫；无数据库或库配置变更</td></tr></tbody></table><p>详见 <a href="../guide.md#code-atlas--代码地形图">操作说明</a>和 <a href="../plan/2026-10-17-code-atlas.md">实现记录</a>。</p></section>
   <section><h2>macOS 原生播放 · 2026-10-09</h2><p>Cocoa/libmpv Render API 与透明 Electron 控件同窗，复用认证、Unix IPC、分片进度、VideoToolbox 原图捕获与萃取业务；保留系统按钮、Retina 和全屏。</p><table><tr><th>能力</th><th>当前实现</th><th>边界</th></tr><tr><td>免装 MPV</td><td>包内固定 libmpv/dylib 闭包；新 Mac 偏好默认 native，旧偏好保留；源码/许可/配方随包</td><td>Apple Silicon、macOS 15+；缺资料或外部依赖拒绝出包</td></tr><tr><td>安装验收</td><td>禁止读取 Homebrew 路径的真实播放、控制、截图、分片测试</td><td>ad-hoc 签名，Apple 公证与公开发布未完成；Intel/HDR/多屏/整片验收仍待推进</td></tr></table><p>无新增 HTTP API 或库配置。详见 <a href="../guide.md#macos-native-playback">操作说明</a>、<a href="../plan/2026-10-09-macos-native-player.md">验证记录</a>。</p></section>
-  <section><h2>Agent 缓存复用 · 2026-10-07</h2><p>固定聊天规则与历史位于本轮页面和最新问题之前。独立动作将规则与源资料分离，原文/统计 JSON 只发送一次，继续使用 embed TXT。版本 agent-system-v8 / agent-actions-v2；重新编译并重启 Server 后生效。</p><table><thead><tr><th>能力</th><th>当前实现</th><th>验收边界</th></tr></thead><tbody><tr><td>前缀复用</td><td>页面切换不改固定规则及前置历史；压缩保留本轮页面</td><td>压缩、工具集变化和服务端淘汰仍影响命中；实际提升待观察</td></tr><tr><td>缓存计数</td><td>DeepSeek 命中/未命中计数解析及 Info 日志；未知与零分开</td><td>无新增 API、数据库字段、配置或报表列；未调用收费模型</td></tr></tbody></table><p>详见 <a href="../plan/2026-10-07-agent-prompt-cache-optimization.md">实现与验证记录</a>。</p></section>
+  <section><h2>外部 MCP 和专项 AI · 2026-12-18</h2><p>外部客户端管理对话和规划。Curated Server 经本机 <code>/api/mcp</code> 提供资料库查询与受控写入。整理、字幕和就地操作直接使用专项服务。内置聊天界面与会话 HTTP 接口已退役，历史数据保留。<a href="../guide.md#旧聊天记录">离线导出和清理</a></p></section>
   <section><h2>Desktop 预编译测试运行 · 2026-10-06</h2><p><code>pnpm desktop:test:build</code> 构建一次测试页面与 Electron；<code>pnpm desktop:test</code> 直接复用构建。Electron 主进程在 127.0.0.1:5183 提供静态 SPA，并流式转发 /api 到既有开发 Server 8080。独立测试配置、登录与原生播放入口保留；运行时无独立 Vite/编译器/文件监听，不替换 Server 页面。显式 FRONTEND_DIR 只用于未打包本机测试；正式包与远端保持原页面来源。源码更新后重建，退出回收监听。无新增公共 API 或库配置。</p></section>
 <section id="windows-desktop-native-integration">
   <h2>2026-10-06：正式 Windows Desktop 可选原生播放器（分支源码）</h2>
@@ -522,12 +522,11 @@
       <tr><td>AI 整理记录删除（2026-10-07）</td><td>历史更多菜单可删除已结束/暂停任务；活动任务先取消</td><td>DELETE /api/ai/tag-organizations/{jobId}；迁移 0065 deleted_at 持久删除历史展示，保留标签、分析覆盖和问题队列，禁用已删记录详情/重试/撤销。Web/Mock 三语，无新配置。</td></tr>
       <tr><td>AI 单片跳过与待处理（2026-10-03）</td><td>输入/结果问题逐片隔离后继续，结束汇总；问题列表分页、原因、逐片/队列重试或暂不处理</td><td>迁移 0063 问题队列与失败检查点原子持久化；stats needsAttention，GET /api/ai/tag-organizations/issues，POST scope issues。默认范围排除问题片，成功清理；归纳临时合并不泄漏失败提案，重试不重写成功片。全局故障仍暂停。</td></tr>
       <tr><td>AI 整理覆盖与冲突纠正（2026-10-03）</td><td>已整理/未整理/待更新统计；默认未整理，已变更资料单独更新，更多菜单保留全库重整；历史及单片/批量入口保留</td><td>迁移 0062 逐片分析指纹，成功/无匹配原子完成并回填历史；GET /api/ai/tag-organizations/stats，POST scope 增加 unorganized/outdated，事务固定范围。撤销不覆盖更晚分析。归纳去重与安全别名处理，非法模型内容最多纠正一次，独立错误码与检查点保留。无新配置，需要更新 Server。</td></tr>
-      <tr><td>正式 AI 设置与治理</td><td>SettingsAISection 懒加载，模型、全局开关、只读、隐私、可选调用上限（默认不限）、保留期；用量/速度/失败筛选、分页请求和工具审计</td><td>aiGovernance.stepLimit=0 表示不限，已有 1–30 配置保留；达到用户上限返回 partial/tool_step_limit，写入预览返回 needs_confirmation/confirmation_required。aiGovernance 配置；GET/PATCH /api/ai/settings，GET /api/ai/usage、/api/ai/audit，POST /api/ai/cleanup。迁移 0044 记录实际 usage 和覆盖率、耗时、模型/提示词版本、工具数与错误分类；无 usage 显示未知。权限在后端执行，全局确认速率，保留期清理不撤销业务或删除聊天回执；无账单估价。</td></tr>
-      <tr><td>Agent 作品事实发布</td><td>按请求引用作品，后端填入事实，展示前校验；保留来源记录与历史快照</td><td>agent-system-v6；影片仍走 answerRefs + submit_answer。漫画/写真启用后使用独立 BookRefStore、present_comics/present_photos 与 SSE book_cards；submit_answer 仍只服务影片。来源字段不混拼，库外条目不生成本地卡片。缓冲正文，answer_progress 替代原始思考，15 秒心跳，单模型调用 2 分钟。错误草稿最多修正一次后 partial/answer_rejected；message_done.answerEvidence v1 使用 events_json。保证记录引用一致性，不能保证任意自然语言或来源本身绝对准确；独立 Action 未覆盖。</td></tr>
-      <tr><td>Agent 上下文连续性（2026-09-21）</td><td>长对话保存目标与进展摘要；长任务整理上下文后继续；过程区展示整理状态，保留完整聊天记录</td><td>迁移 0052 ai_context_checkpoints；agent-system-v7；aiProvider.contextWindow 配置总窗口（默认 65536 tokens，32768–2097152 整数），附主流模型容量预设；近期历史随窗口缩放、最多 200 条，加增量摘要；预留输出与 5% 余量，在输入预算的 80% 主动整理（JSON 字节保守估算），供应商明确溢出最多恢复一次。SSE context_status 的 compacting/ready/limited 持久化；同会话串行，取消可中止。摘要不授予事实引用或写权限。后台运行、断线恢复、按 tokenizer/usage 校准待实现。详见 docs/plan/2026-09-21-agent-context-continuity.md。</td></tr>
-      <tr><td>实验性 AI 可靠性</td><td>Agent Window 嵌入内容区右侧（桌面可调宽、窄屏占用内容区），分页恢复结构化结果，保留断流文本和工具证据；就地生成支持取消，历史确认按成功回执显示已保存，无回执则提示重新生成预览；待确认不再显示为已完成</td><td>历史每页 80 行，cursor/nextCursor；模型从 200 条候选按 contextWindow 保留近期历史，默认最多 24 条及约 22.4 KiB；每次请求按配置分配输入与输出预算，以 JSON 字节保守估算。SQLite events_json 与 ai_apply_receipts；写入及成功快照原子提交，相同确认重试返回 replayed 且不重复修改，预览冲突返回 AI_WRITE_CONFLICT。连通探针 1024 输出 token / 30 秒。22 个真实模型合成场景已有通过记录；完整 R1 验收及 MCP 待完成；最小用量治理已落地</td></tr>
+      <tr><td>MCP 服务</td><td>独立令牌、默认关闭、启用后默认只读</td><td>本机 Streamable HTTP，工具结果脱敏、调用审计、可选事务快照写入和冲突检测回滚</td></tr>
+      <tr><td>专项 AI</td><td>整理、翻译、润色、识别与洞察</td><td>独立动作确认与持久回执。整理保留任务授权与检查点，字幕按任务单独取消。关闭 MCP 不影响专项任务。</td></tr>
+      <tr><td>设置与历史</td><td>专项权限、模型、字幕、MCP、用量和审计</td><td>旧每轮步数仅兼容回读。旧对话由本机维护命令导出或备份后清理。</td></tr>
       <tr><td>FC2 独立浏览</td><td>/fc2 与普通影片分离；首页/相关作品/播放队列保留类别，观看历史统一混合展示；存储与标签共用</td><td>movie-category.ts；SQL 分类先于分页/计数；空 mode 保留全库管理数据；Saved View 支持 fc2/favoriteOnly；历史无类别选择，续播恢复实际分部和时间并返回统一历史</td></tr>
-      <tr><td>FC2 元数据多源补全</td><td>沿用来源策略、影片刷新、愿望清单及 Agent 查询；单源与自定义链保留范围</td><td>scraper/fc2 浏览器请求特征适配 Javten、官方、PPVDataBank、JavDB（当前仅 FC2）；两路并发、45 秒预算、精确身份校验、逐源访问错误和五分钟冷却；图片独立 provider/Referer；普通影片详情失败接续。FC2-3977618 元数据/封面只读实测成功；需新 Server 编译重启/升级。<a href="../plan/2026-10-06-fc2-metadata-reliability.md">实现与验证记录</a></td></tr>
+      <tr><td>FC2 元数据多源补全</td><td>沿用来源策略、影片刷新、愿望清单；单源与自定义链保留范围</td><td>scraper/fc2 浏览器请求特征适配 Javten、官方、PPVDataBank、JavDB（当前仅 FC2）；两路并发、45 秒预算、精确身份校验、逐源访问错误和五分钟冷却；图片独立 provider/Referer；普通影片详情失败接续。FC2-3977618 元数据/封面只读实测成功；需新 Server 编译重启/升级。<a href="../plan/2026-10-06-fc2-metadata-reliability.md">实现与验证记录</a></td></tr>
       <tr><td>同番号多文件</td><td>一张海报、文件数量、详情及播放器选择器；数字顺序 1/2/10，每片独立续播和萃取来源</td><td>0064 movie_files/movie_file_progress；query fileId + 归属/根目录校验；扫描追加、整理冲突保留原文件、管理覆盖所有子路径；本地验证未发布，历史丢失路径须重扫</td></tr>
       <tr><td>影片列表 / 虚拟滚动</td><td><code>LibraryView</code>、<code>VirtualMovieMasonry</code>、<code>MovieGrid</code>、<code>library-query.ts</code></td><td><code>store.ListMovies</code></td></tr>
       <tr><td>远程设置管理隔离</td><td>导航、深链和混合设置按本机能力隐藏服务端管理项，保留客户端偏好与只读库信息</td><td>PATCH settings 和管理路由要求直接 loopback，否则 403 SERVER_SETTINGS_READ_ONLY；设置响应移除远程凭据，无配置迁移</td></tr>
@@ -565,16 +564,16 @@
   </table>
 
   <h3>漫画 / 写真本地评分（2026-09-12）</h3>
-  <p>影片、漫画、写真详情都把评分卡放在信息列标签下方，固定 250px 宽。漫画与写真复用影片评分卡样式：半星 0–5、综合分、清除。封面比例不固定，所以不放在封面列。只有本地用户分，没有站点分。漫画继续 <code>PATCH /api/library/comics/{id}</code>；写真走 <code>PATCH /api/library/photos/{id}</code>（<code>ratingSet</code> / <code>ratingClear</code> / <code>rating</code>），写入已有 <code>user_rating</code> 列。Mock 写真评分保存在 <code>curated-mock-photo-ratings-v1</code>。AI Agent 不能读写这两类评分。</p>
+  <p>影片、漫画、写真详情都把评分卡放在信息列标签下方，固定 250px 宽。漫画与写真复用影片评分卡样式：半星 0–5、综合分、清除。封面比例不固定，所以不放在封面列。只有本地用户分，没有站点分。漫画继续 <code>PATCH /api/library/comics/{id}</code>；写真走 <code>PATCH /api/library/photos/{id}</code>（<code>ratingSet</code> / <code>ratingClear</code> / <code>rating</code>），写入已有 <code>user_rating</code> 列。Mock 写真评分保存在 <code>curated-mock-photo-ratings-v1</code>。MCP 查询可以读取这两类评分，写入工具不修改评分。</p>
   <h3>漫画 / 写真展示标题（2026-09-14）</h3>
-  <p>详情「媒体信息」可编辑展示标题；源文件名、路径、页数只读。独立 <code>user_title</code> 列（迁移 0050）优先于扫描得到的文件名标题；重扫更新来源标题但不覆盖展示标题。漫画现有 PATCH <code>title</code> 写入 overlay；写真 PATCH 增加同样字段。空标题拒绝，上限 500 Unicode 标量。Agent <code>translate_title</code> 三选一 <code>movieId</code> / <code>comicId</code> / <code>photoId</code>，确认后走 <code>update_comic_title</code> / <code>update_photo_title</code>。提示词为 <code>agent-system-v6</code>。</p>
+  <p>详情「媒体信息」可编辑展示标题；源文件名、路径、页数只读。独立 <code>user_title</code> 列（迁移 0050）优先于扫描得到的文件名标题；重扫更新来源标题但不覆盖展示标题。漫画现有 PATCH <code>title</code> 写入 overlay；写真 PATCH 增加同样字段。空标题拒绝，上限 500 Unicode 标量。专项操作 <code>translate_title</code> 三选一 <code>movieId</code> / <code>comicId</code> / <code>photoId</code>，确认后走 <code>update_comic_title</code> / <code>update_photo_title</code>。提示词为 <code>agent-actions-v3</code>。</p>
   <h3>漫画 / 写真浏览与预览（2026-09-11）</h3>
   <p>库页沿用影片库菜单式排序、加载与空态；详情强化封面、主操作与元数据。预览按图片实际比例调整卡片宽度并自动换行，每批数量依容器宽度限制为 4–20 张，切批替换节点，接近视口才加载缩略图，通过数字批次、首末批和省略号翻页，点击缩略图阅读对应页；已移除精确页码输入与定位控件。写真库页支持批量收藏、取消收藏、追加标签和删除索引；详情页尚未接通的单册管理操作不显示。漫画 / 写真仍使用独立服务，不经影片 <code>useLibraryService()</code>。</p>
   <h3>添加媒体（2026-09-11）</h3>
   <p>顶栏通过一个弹窗提供影片、漫画、写真 Tab；两个图片库 Tab 分别受 Beta 开关控制，默认仅显示影片。切换保留选择，上传中锁定切换与关闭。写真通过 <code>POST /api/import/photos</code> 上传到默认写真目录，禁止覆盖与越界写入，再启动独立扫描。</p>
   <h3>漫画与写真 Beta（2026-09-10）</h3>
-  <p>写真详情标签可通过「添加」保存；<code>PATCH /api/library/photos/books/{id}/tags</code> 接收完整标签数组，事务更新独立写真标签表并返回详情。最多 64 个标签，每项最多 64 Unicode 字符，受写真 Beta 开关限制。前端同步写真缓存，Mock 使用独立 localStorage；Agent 没有写真标签写工具。</p>
-  <p><strong>AI Agent（2026-09-12 / 2026-09-14）：</strong>漫画或写真 Beta 启用后，Agent 可搜索、展示该库、预览/润色个人笔记，并翻译展示标题。页面上下文采集书库路由；<code>present_comics</code> / <code>present_photos</code> 发出 <code>book_cards</code>。个人洞察、Saved Views、源站检索、萃取帧、简介翻译和评分仍只服务影片。未启用的库返回 <code>COMIC_LIBRARY_DISABLED</code> / <code>PHOTO_LIBRARY_DISABLED</code>。提示词为 <code>agent-system-v6</code>。</p>
+  <p>写真详情标签可通过「添加」保存；<code>PATCH /api/library/photos/books/{id}/tags</code> 接收完整标签数组，事务更新独立写真标签表并返回详情。最多 64 个标签，每项最多 64 Unicode 字符，受写真 Beta 开关限制。前端同步写真缓存，Mock 使用独立 localStorage；MCP 没有写真标签写工具。</p>
+  <p><strong>漫画与写真 AI</strong> 启用对应 Beta 后，外部 MCP 可查询该库。Curated 支持书籍识别、评论润色、标题翻译和整理确认。个人洞察仍只统计影片。</p>
   <p>设置 → 资料库 → 漫画库 / 写真库分别提供默认关闭的 Beta 开关；启用后才显示该库的路径、阅读/浏览、监听和缓存设置。停用隐藏内容入口与配置、停止独立 watcher，保留设置入口、索引与源包。Web 配置通过 <code>PATCH /api/settings</code> 持久化，启用允许无路径，扫描必须有已配置路径。</p>
   <p>独立 <code>comic/photo</code> 领域、Web/Mock 服务、HTTP 端点和 SQLite 表。迁移为 0046–0048；漫画实现 ZIP/CBZ 扫描导入、阅读进度与偏好、收藏评分标签和缓存清理。写真实现 ZIP/CBZ 导入、扫描、详情与浏览，缩略图由独立 <code>photothumb</code> 生成 420px JPEG，采用 32 MiB 内存 LRU 与 ETag 校验；独立写真缓存清理和单册进度 API 尚未实现。</p>
   <h3>6.1 Homepage daily recommendations</h3>
@@ -626,12 +625,12 @@
 <tr><td>题材命名与复用</td><td>已实现；0060固定任务界面语言、v4短名/复用提示与 reuse-v1 分页对照所有用户标签；累计词汇不设160上限，单响应最多12项；0061显式改名审计，保留ID/归属/人工决定/撤销含义；冲突拒绝，NFO只读</td></tr>
 <tr><td>进度与历史</td><td>已实现；侧栏播放区附近的进度条及任务数，保留设置；最近50条窄行限高列表显示时间/影片数/状态，按需展开与读取证据</td></tr>
 <tr><td>首页题材</td><td>已实现；3×6、稳定路由、user-only 成员、隐藏恢复、低打扰状态</td></tr>
-<tr><td>自动增量 / 聊天发起 / 详情推荐</td><td>待实施</td></tr>
+<tr><td>自动增量 / 详情推荐</td><td>待实施</td></tr>
 <tr><td>真实分类质量</td><td>待受控资料和真实 Provider 验收</td></tr></tbody></table></section>
 <section><h2>AI 独立 TXT 提示词 · 2026-10-02</h2>
 <p>提示词正文集中在 <code>backend/internal/agent/prompts/*.txt</code>，参考 OpenCode 将文本与加载代码分离。<code>templates.go</code> 通过 Go embed 一次解析，严格检查缺失变量，源资料不二次求值；Go 继续投影动态数据并执行输出校验与写权限。独立 TXT 编辑后须重新编译、重启 Server。</p>
 <table><thead><tr><th>能力</th><th>当前实现</th></tr></thead><tbody>
-<tr><td>TXT 正文与统一加载</td><td>已实现；15 个资源覆盖聊天/上下文、题材归纳/复用/分类、独立动作、摘要/纠正与探针；system.md 迁至 system.txt</td></tr>
+<tr><td>TXT 正文与统一加载</td><td>已实现；覆盖题材整理、评论润色、展示翻译、洞察解读、书籍资料识别与纠正、字幕翻译及模型连通性测试</td></tr>
 <tr><td>迁移行为一致性</td><td>保留原规则、消息角色及版本；题材正文与审计版本一起传递；逐字节基线和缺变量检查</td></tr>
 <tr><td>交付方式</td><td>编译进 Server，不依赖运行目录，无新 API/配置/数据库迁移</td></tr>
 <tr><td>任务固定模板版本 / 在线编辑 / 模型变体</td><td>待实施；本次不提供热更新</td></tr>

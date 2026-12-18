@@ -2564,9 +2564,11 @@ Body 可选：
 
 成功：`200 ProxyJavBusPingResponse`
 
-### 4.15b Experimental Agent（实验性）
+### 4.15b 专项 AI 与 MCP
 
-实验性 Agent（见 `docs/plan/2026-08-18-agent-charter.md` 与 `docs/plan/2026-08-19-agent-milestone-plan.md`）。端点都在 PIN 中间件保护内；`library-config.cfg` 的 `aiProvider` 对象（`kind`/`baseUrl`/`apiKey`/`model`/`contextWindow`）经 `GET/PATCH /api/settings` 读写。contextWindow 表示服务商开放的总上下文 tokens，GET 总会返回有效值（缺省为 65536）；PATCH 可省略以保留现值，传入时必须为 32768–2097152 的整数，0/负数/越界/小数/字符串无效。旧配置文件省略或 0 使用默认。示例：`{"aiProvider":{"contextWindow":204800}}`，保存后从下一次聊天快照生效，不改变正在执行的请求。云端 provider 默认对工具结果做路径脱敏。聊天中的写工具只产生预览，应用修改需要用户通过确认接口明确提交。
+内置对话和会话管理路由已退役。外部客户端只使用 `/api/mcp`，不能读取旧聊天、接管任务授权或调用页面内确认接口。专项操作、模型管理和治理路由沿用原有 PIN 与本机管理限制。
+
+`library-config.cfg` 的 `aiProvider` 对象（`kind`/`baseUrl`/`apiKey`/`model`/`contextWindow`）经 `GET/PATCH /api/settings` 读写。contextWindow 表示服务商开放的总上下文 tokens，GET 总会返回有效值（缺省为 65536）；PATCH 可省略以保留现值，传入时必须为 32768–2097152 的整数，0/负数/越界/小数/字符串无效。旧配置文件省略或 0 使用默认。示例：`{"aiProvider":{"contextWindow":204800}}`，保存后用于后续模型请求。
 
 #### AI 设置与治理（2026-09-06）
 
@@ -2583,22 +2585,22 @@ Body 可选：
 设置默认值：
 
 ```json
-{"enabled":false,"readOnly":false,"privacy":"auto","stepLimit":15,"writePerMinute":10,"retentionDays":30}
+{"enabled":false,"readOnly":false,"privacy":"auto","stepLimit":0,"writePerMinute":10000,"retentionDays":30}
 ```
 
-`privacy` 支持 `auto` / `minimal`；步骤 1–30、全局每分钟确认 1–60、保留天数 7–365。保存至 `library-config.cfg.aiGovernance`，并取消正在生成的请求；已接受的确认写事务先完成，再保存策略。禁用时聊天返回 SSE `error` / `AI_DISABLED`；Action/confirm 返回 `403 AI_DISABLED`。只读时写 Action/confirm 为 `403 AI_READ_ONLY`，Gateway 拒绝写预览/应用并记录审计。连通测试与治理查询仍可显式调用。旧浏览器实验开关不会自动赋予全局启用权限。
+`privacy` 支持 `auto` / `minimal`。`stepLimit` 仅兼容旧配置（0–30），不限制专项任务和 MCP。写入上限为每分钟 1–1,000,000，保留期为 7–365 天。策略保存在 `library-config.cfg.aiGovernance`，修改后停止受控的模型生成，字幕翻译由字幕任务管理。关闭专项 AI 时 Action/confirm 返回 `403 AI_DISABLED`。只读时写 Action/confirm 返回 `403 AI_READ_ONLY`。
 
 查询参数：`days`（1–365，默认 30）、`limit`（1–100，默认 25）、`offset`（0–100000，默认 0）、`channel`（省略或 chat/action/test/subtitle/mcp）、`status`。usage 的 status 为 completed/failed/partial/cancelled/needs_input；audit 为 ok/error/previewed/confirmed/rejected，或 failed（匹配 error/rejected）。非法参数返回 400。按时间及 id 降序分页；新请求可能移动 offset 边界，刷新后重新从首页浏览。
 
 usage 返回 `{summary,items,total,limit,offset}`。summary 包含 runs/failed/partial/cancelled/modelCalls/usageCalls/toolCalls、promptTokens/completionTokens/totalTokens、avgDurationMs/avgFirstTextMs。items 包含 id/startedAt/channel/action/sessionId/provider（kind）/model/promptVersion/status/errorCode/durationMs/firstTextMs，以及相同调用数、usage 覆盖数和 token 字段。`firstTextMs` 与平均值无样本时为 null；非流式调用不提供首正文延迟。token 累加值只能在 `usageCalls>0` 时作为已知用量展示；`usageCalls<modelCalls` 表示部分缺失，零覆盖必须显示未知，不能把数字 0 当作已测消耗。此数据不是上下文估算或费用报价。
 
-每轮 Chat、Action、连通测试在收尾记录一行。失败类别含 configuration/authentication/rate_limit/provider_http/network/timeout/cancelled/stream_interrupted/invalid_response/operation_failed/empty_response 和具体 AI 工具错误码；不保存原始错误响应。进入 App 之前被 HTTP 参数验证/PIN 拒绝的请求不计为模型轮次。结束前崩溃不保证统计落库；请求取消时使用独立最多 5 秒上下文保存。
+专项操作、字幕翻译和连通测试在收尾记录一行。失败类别含 configuration/authentication/rate_limit/provider_http/network/timeout/cancelled/stream_interrupted/invalid_response/operation_failed/empty_response 和具体 AI 工具错误码；不保存原始错误响应。进入 App 之前被 HTTP 参数验证/PIN 拒绝的请求不计为模型轮次。结束前崩溃不保证统计落库；请求取消时使用独立最多 5 秒上下文保存。
 
-audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessionId/tool/permission/result/errorCode/durationMs，不返回 args_summary 或原始文本。新的审计不再保存原始参数摘要。治理查询和新请求完成会自动清理到期统计、审计及未关联聊天会话的 Action 回执；聊天正文、聊天关联回执继续由删除会话管理。清理不撤销业务修改；未用确认票据继续遵循原 TTL。
+audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessionId/tool/permission/result/errorCode/durationMs，不返回 args_summary 或原始文本。新的审计不再保存原始参数摘要。治理查询和新请求完成会自动清理到期统计、审计及未关联聊天会话的 Action 回执；旧聊天和关联回执仅在明确执行离线清理时移除。清理不撤销业务修改；未用确认票据继续遵循原 TTL。
 
 #### 只读/快照可写 MCP 服务与管理（2026-11-29）
 
-向本机外部 MCP 客户端（Cursor / Claude Code / Claude Desktop 等）提供默认只读、按需开启事务级行快照写入的 Streamable HTTP 接口；独立于内置 AI 聊天开关和 LLM Provider。
+向本机外部 MCP 客户端（Cursor / Claude Code / Claude Desktop 等）提供默认只读、按需开启事务级行快照写入的 Streamable HTTP 接口；独立于专项 AI 开关和 LLM Provider。
 
 | 方法 | 路径 | 行为 |
 | --- | --- | --- |
@@ -2651,68 +2653,14 @@ Body 可选：
 
 说明：
 
-- 省略 `provider` 时测试当前持久化配置；出站走已配置的代理，超时约 15 秒。
+- 省略 `provider` 时测试当前持久化配置，使用已配置的代理，超时为 30 秒。
 - 连接失败仍返回 `200`，body 中 `ok=false` 且 `message` 带原因（与 proxy ping 契约一致）。
-
-#### `POST /api/ai/chat`
-
-用途：实验性 Agent Window 的流式对话（E2：只读工具循环 + 会话）。
-
-Body：
-
-```json
-{
-  "sessionId": "ses_…",
-  "locale": "zh-CN",
-  "context": {
-    "contextVersion": 1,
-    "route": "detail",
-    "movieId": "…",
-    "comicId": "…",
-    "photoId": "…",
-    "query": "",
-    "selectedMovieIds": ["…"],
-    "selectedActors": ["Canonical actor name"],
-    "selectedComicIds": ["…"],
-    "selectedPhotoIds": ["…"],
-    "activeFilters": { "query": "…", "tag": "…", "actor": "…", "playState": "unwatched", "runtime": "short", "favorite": true, "readStatus": "reading" },
-    "mentions": [{ "kind": "movie", "id": "…", "label": "Hello" }]
-  },
-  "messages": [
-    { "role": "user", "content": "这个月看了多久" }
-  ]
-}
-```
-
-成功：`200 text/event-stream`。事件为 `message_start`（含 `sessionId`/`messageId`）→ 若干 `context_status` / `answer_progress` / `text_delta` / `tool_call_started` / `tool_call_result` / `movie_cards` / `book_cards` / `confirm_required` → `message_done`。失败时以 `error` 事件结束（`AI_PROVIDER_UNAVAILABLE` / `AI_CHAT_FAILED` / `COMMON_NOT_FOUND`）。
-
-说明：
-
-- 消息数上限 50 条、单条 64K runes、总量 256K runes，且必须包含至少一条 `user` 消息，否则 `400 COMMON_BAD_REQUEST`。续聊客户端只需提交本次用户消息；服务端保存该输入后读取最近 200 条 user/assistant 候选记录（工具记录不占额度）。近期消息数为 min(200, floor(24 × W / 65536))，正文预算为输入预算的一半；默认最多 24 条、约 22.4 KiB。本次输入不会被静默截断；省略较早历史时注入范围说明。
-- 模型近期窗口之外的消息使用迁移 0052 的会话检查点增量总结；摘要最多 6 KiB、输入数据最多 min(24576, I−2048) 字节，原始历史不变。摘要调用最多 45 秒，历史准备总计最多 60 秒；失败不推进检查点。同一会话的聊天请求串行，等待可取消。
-- 每次任务模型调用前，以 messages 与工具 schema 的 JSON UTF-8 字节数估算请求大小；设 W 为 aiProvider.contextWindow：输出预留 O=min(32768, floor(W/4))，输入预算 I=W−O−floor(W/20)，超过 floor(I×0.8) 时自动整理，I 为硬边界。聊天与摘要请求设置 max_tokens=O；独立 Action 与连通测试保持各自限制。最新输入与系统规则原样保留，近期工具批次完整配对；明确的 provider 上下文超限可恢复一次。仍超限时返回 `needs_input` 或已有结果的 `partial`，`reasonCode=context_input_too_large`，提示缩短当前输入并继续同会话。估算不是真实 token/Provider usage。
-- 新增 `context_status` 事件：`context:{phase:"compacting"|"ready"|"limited"}`。与其他事件共享单个 message_start、单调 seq；状态保存于 events_json，摘要正文不通过 SSE 公开。旧客户端可忽略此事件。检查点不授予新事实引用或写入权限。
-- 省略 `sessionId` 时后端创建会话；省略 `context` 时不注入页面指代。旧 `context`（v0）保持兼容；`contextVersion: 1` 才允许 `selectedMovieIds`、`selectedActors`、`selectedComicIds`、`selectedPhotoIds` 与 `activeFilters`。选择项各最多 8 条、去重并限制长度；影片 / 漫画 / 写真 ID 必须在应用层确认存在且对应库已启用，演员名称会解析为本地规范名，未解析项不会成为本轮工具锚点。`context.mentions` 为 composer `@` 引用（`movie` / `comic` / `photo` / `actor` / `tag`），最多 8 条。
-- `activeFilters` 是单次、allowlist 的页面筛选投影，只支持 `query`、`tag`、`actor`、`playState`（`all` / `unwatched` / `in-progress` / `completed`）、`runtime`（`short` / `standard` / `long`）、漫画 `favorite` 与 `readStatus`（`unread` / `reading` / `read`）；它不保存为会话记忆，也不会直接执行底层查询。未知 JSON 字段由标准 JSON 解码忽略；不支持的版本、超量或非法枚举返回 `400 COMMON_BAD_REQUEST`。书库路由只投影书 ID 与书筛选，不会把图册 ID 当作 `movieId`。
-- 不再发送模型原始 `thinking_delta`。模型调用前发送 `answer_progress`（无正文），经发布校验后才发送 `text_delta`；取消/断流不发送未核实草稿。服务端每 15 秒发送 SSE 注释心跳；单次模型调用另有 2 分钟期限及 256 KiB 正文/工具参数累积上限。旧客户端忽略新增事件仍可展示最终正文。
-- `submit_answer` 为内部只读终结工具，不新增 HTTP 端点。接收 `{items:[{refId,fields?,reasonFacts?}]}`（1–6 条本次查询引用），禁止传入自定义番号、标题、演员等字段值；后端从同一来源快照填入事实。也支持 `{queryRef:"user_input"}` 单独引用用户原文并标注未核实，不产生作品身份。
-- 普通正文中的可识别番号/作品链接/已知作品标题必须改用引用；无效草稿最多修正一次，仍失败返回 `partial`、`reasonCode:"answer_rejected"`。正则检测不代表任意自然语言全量事实验证，独立 Action 不受这条发布链路约束。
-- `message_done` 可含 `answerEvidence:{version:1,items:[{refId,movieId?,source,tool,retrievedAt,truncated?,fields}]}`；`source` 为 local/provider，`fields` 保存展示事实及来源信息，复用 `events_json` 持久化。引用只在当前请求有效，历史快照只供追溯，下一轮需重新读取。聊天 `FirstTextMs` 为首个发布正文的耗时。
-- 单轮工具步数默认不限（0）；用户设置正上限后触顶返回 `partial/tool_step_limit`，不再调用模型。修正不绕过步骤和上下文预算。
-- provider 未配置（缺 `baseUrl`/`model`）时以 `AI_PROVIDER_UNAVAILABLE` 的 `error` 事件返回。
-- 推荐或点名具体影片优先调用 `submit_answer`。兼容 UI 投影工具 `present_movies`（最多 6 个已在本轮检索到的 `movieId`）。成功后额外发出 `movie_cards`（`movies: [{ movieId, title, code, actors, coverUrl, thumbUrl, reason }]`），前端在助手回复下渲染可点击横条卡片。未知或本轮未读取本地资料的 ID 被拒绝，不会出卡；自由文本 `reason` 不再显示。库外源站作品（`search_provider_titles` 且 `inLibrary=false`）没有 `movieId`，不能用于 `present_movies`。
-- 漫画 / 写真在对应 Beta 启用时使用独立工具：`search_comics` / `get_comic_detail` / `present_comics`，以及 `search_photos` / `get_photo_detail` / `present_photos`。呈现成功后额外发出 `book_cards`（`books: [{ kind, comicId?, photoId?, title, coverUrl, tags }]`，最多 6 张）。书卡不包含存储路径。本轮未读取过标题或封面的 ID 被拒绝；不能把书 ID 交给 `present_movies` 或 `submit_answer`。库关闭时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。
-- `get_movie_detail` / `get_actor_profile` 在已刮削时带 `homepage`；影片另有 `metadataRating`、`metadataProvider`。
-- `search_provider_titles` 只接受本轮已见的 `actorName` 和/或 `movieId`（含页面 context / `@` 引用），禁止自由文本 `query`。底层走已配置刮削源站检索并对账本地番号；失败留在工具结果内。
-- `get_source_page` 只接受本轮工具结果里出现过的 https `homepage` / `externalLinks`；拒绝非 https、私网与允许名单外跳转；抽出可见文本约 32KiB。
-- 写工具 `save_movie_comment` / `save_comic_comment` / `save_photo_comment` / `update_movie_display_overrides` / `update_comic_title` / `update_photo_title` / `create_saved_view` 只产生 preview。成功后额外发出 `confirm_required`（`changes` / `confirmToken` / `expiresAt` / `arguments`）并结束本轮；真正写入走 `POST /api/ai/confirm`，chat 通道的模型不能自行 apply。冲突返回 `409 AI_WRITE_CONFLICT`。
 
 #### `POST /api/ai/actions/{name}`
 
-用途：实验性就地 Action（E3）。`name` 为 `polish_comment`、`translate_summary`、`translate_title` 或 `insights_narrative`。无会话循环。
+执行单次页面内操作。后端和 Web 端均设 2 分钟超时。`sessionId` 标识一次独立操作，仅用于确认与回执校验。
 
-后端总期限为 2 分钟；Web 适配同样提供 2 分钟超时和可取消 signal。聊天流式请求由 Web 适配在连续 90 秒无数据时取消，并将缺失 `message_done` 的 EOF 视为中断；客户端保留部分回复，不自动重放确认写入。
-
+- `recognize_book_metadata` 识别漫画或写真资料，返回可确认的修改建议。
 - `polish_comment`：笔记润色，经 `save_movie_comment` / `save_comic_comment` / `save_photo_comment` preview。模型自识别原文语言并同语言润色。Body 三选一：`{ "movieId", "body?" }`、`{ "comicId", "body?" }` 或 `{ "photoId", "body?" }`。对应库未启用时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。
 - `translate_summary`：把当前展示简介翻译到界面语言，经 `update_movie_display_overrides` 写入 `userSummary`，永不改刮削列，也不改标题。Body：`{ "movieId", "body?", "locale?" }`。
 - `translate_title`：翻译当前展示标题到界面语言，不改简介。影片走 `update_movie_display_overrides` 写 `userTitle`；漫画 / 写真走 `update_comic_title` / `update_photo_title` 写独立 `user_title`。Body 三选一：`{ "movieId", "body?", "locale?" }`、`{ "comicId", "body?", "locale?" }` 或 `{ "photoId", "body?", "locale?" }`。对应书库未启用时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。`translate_summary` 仍只服务影片。
@@ -2726,33 +2674,7 @@ Body：
 
 成功：`200 AIToolApplyDTO`（`ok`、`name`、`data`，重复成功确认另含 `replayed: true`）。尚未成功的 token 无效/过期/参数漂移为 `400 AI_CONFIRM_EXPIRED`；已存在回执但 session/tool/规范化参数绑定不匹配同样为 `400 AI_CONFIRM_EXPIRED`。确认前零写入。笔记、标题、简介的预览旧值由服务端绑定到确认票据；apply 在 SQLite 事务中比较，内容已变化时返回 `409 AI_WRITE_CONFLICT`，无部分写入。
 
-成功写入与 `ai_apply_receipts` 回执在同一事务提交。相同 token/session/tool/规范化参数的重试直接返回当时结果，不重复写入，后端重启后仍可恢复；失败和过期的未执行票据不能借此重试执行。回执保存 token 的 SHA-256 而非原始 token。确认请求被接受后，即使客户端断连也会在有界写入期限内继续收口。`data` 是提交时快照：笔记含 body/updatedAt，展示字段含 id 及本次改变的 title/summary，保存视图含创建结果。`replayed: true` 时编辑器重新读取当前资料，避免用历史结果覆盖后续人工修改。删除聊天同步清除其回执；独立 Action 回执当前无自动保留期清理。
-
-#### `GET /api/ai/sessions`
-
-用途：列出最近的 Agent 会话（默认最多 20 条，按 `updatedAt` 降序）。
-
-成功：`200 AIChatSessionListDTO`
-
-#### `POST /api/ai/sessions`
-
-用途：创建空会话。Body 可选 `{ "title": "…" }`。
-
-成功：`201 AIChatSessionDTO`
-
-#### `GET /api/ai/sessions/{sessionId}`
-
-用途：读取会话消息页，每页最多 80 条存储记录。首次不传 cursor 返回最新页；将响应的 `nextCursor` 原样作为 `?cursor=…` 传回即可读取更早页，省略 `nextCursor` 表示到底。游标是不透明字符串，Web API 按 `(seq,id)` 严格向前翻页，新增消息不移动旧页边界；每页仍按时间正序展示。非法游标返回 `400 COMMON_BAD_REQUEST`。
-
-新 assistant 记录可带 `events`（工具结果、影片卡、证据、实体解析、确认预览和完成状态）；不包含可用于写入的 confirmToken 或 arguments。确认事件可带不可执行的 `receiptId`，查询历史时根据已提交回执回填 `applied: true`。已应用预览显示已应用；其余历史预览仅展示，需要重新生成后确认。旧消息没有 events 时保持兼容，工具成功状态未知；回执实现前的历史操作不能补出可信的成功状态。
-
-成功：`200 AIChatSessionDetailDTO`；不存在时 `404 COMMON_NOT_FOUND`。
-
-#### `DELETE /api/ai/sessions/{sessionId}`
-
-用途：删除一个会话、其消息及对应的 AI apply 回执；不会撤销该会话之前已确认的业务修改。
-
-成功：`204`；不存在时 `404 COMMON_NOT_FOUND`。
+成功写入与 `ai_apply_receipts` 回执在同一事务提交。相同 token/session/tool/规范化参数的重试直接返回当时结果，不重复写入，后端重启后仍可恢复；失败和过期的未执行票据不能借此重试执行。回执保存 token 的 SHA-256 而非原始 token。确认请求被接受后，即使客户端断连也会在有界写入期限内继续收口。`data` 是提交时快照：笔记含 body/updatedAt，展示字段含 id 及本次改变的 title/summary，保存视图含创建结果。`replayed: true` 时编辑器重新读取当前资料，避免用历史结果覆盖后续人工修改。独立操作回执按治理保留期清理。
 
 ### 4.16 Maintenance Backups
 
@@ -3567,11 +3489,6 @@ interface ActorMergeValuesSummaryDTO {
 | `GET` | `/api/ai/audit` | `AIAuditPageDTO` |
 | `POST` | `/api/ai/cleanup` | `AICleanupDTO` |
 | `POST` | `/api/ai/provider/test` | `AIProviderTestResponse` |
-| `POST` | `/api/ai/chat` | SSE（`message_start`/`text_delta`/`tool_call_started`/`tool_call_result`/`movie_cards`/`book_cards`/`confirm_required`/`message_done`/`error`） |
-| `GET` | `/api/ai/sessions` | `AIChatSessionListDTO` |
-| `POST` | `/api/ai/sessions` | `AIChatSessionDTO` |
-| `GET` | `/api/ai/sessions/{sessionId}` | `AIChatSessionDetailDTO` |
-| `DELETE` | `/api/ai/sessions/{sessionId}` | `204` |
 | `POST` | `/api/ai/actions/{name}` | `AIActionPreviewDTO` |
 | `POST` | `/api/ai/confirm` | `AIToolApplyDTO` |
 | `GET/PATCH` | `/api/ai/mcp/settings` | `MCPSettingsDTO` |
@@ -3662,11 +3579,11 @@ List and detail `title` is the display overlay: `COALESCE(NULLIF(TRIM(user_title
 - Comics: existing `PATCH /api/library/comics/{comicId}` `title` writes `user_title`
 - Photos: `PATCH /api/library/photos/{photoId}` accepts the same `title`
 - Empty titles are rejected; the limit is 500 Unicode scalars (`COMMON_BAD_REQUEST`)
-- Agent `translate_title` accepts `movieId` XOR `comicId` XOR `photoId`; confirmation writes the overlay via `update_comic_title` / `update_photo_title`
+- The `translate_title` action accepts `movieId` XOR `comicId` XOR `photoId`; confirmation writes the overlay via `update_comic_title` / `update_photo_title`
 
 ### Photo archive upload (2026-09-11)
 
-`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses the configured `defaultPhotoImportLibraryPathId`, returns HTTP 202 with an `import.photos` TaskDTO after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A 202 response can contain `failed` or `partial_failed`; callers must inspect status. Missing target returns `PHOTO_IMPORT_TARGET_MISSING`, disabled Beta returns `PHOTO_LIBRARY_DISABLED`, and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied within the configured photo root and existing archives are never overwritten. Agent tools do not expose photo import tasks.
+`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses the configured `defaultPhotoImportLibraryPathId`, returns HTTP 202 with an `import.photos` TaskDTO after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A 202 response can contain `failed` or `partial_failed`; callers must inspect status. Missing target returns `PHOTO_IMPORT_TARGET_MISSING`, disabled Beta returns `PHOTO_LIBRARY_DISABLED`, and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied within the configured photo root and existing archives are never overwritten. MCP cannot start photo imports. When photo Beta is enabled, `get_task_status` can read `import.photos`.
 
 ### Book page previews (2026-09-11)
 
@@ -3727,7 +3644,7 @@ All endpoints use the existing authenticated/unlocked API boundary. No endpoint 
 | POST | `/api/ai/tag-organizations/{jobId}/retry` | Resume pending/failed/conflicting items |
 | POST | `/api/ai/tag-organizations/{jobId}/undo` | `{restored,conflicts}`; later manual edits are preserved |
 
-Unknown input fields/trailing JSON return 400; disabled/read-only AI returns 403; missing job/topic 404; unavailable operation/state returns 409; GET never mutates tasks. No automatic schedule/config fields are added. AI task writes use an internal job-bound gateway, shared write budget and audit; ordinary chat/MCP cannot invoke this apply capability. Invalid or unsupported evidence does not clear user tags.
+Unknown input fields/trailing JSON return 400; disabled/read-only AI returns 403; missing job/topic 404; unavailable operation/state returns 409; GET never mutates tasks. No automatic schedule/config fields are added. AI task writes use an internal job-bound gateway, shared write budget and audit; MCP cannot invoke this apply capability. Invalid or unsupported evidence does not clear user tags.
 
 2026-10-16: `POST /api/subtitles/provider/key` explicitly reveals the saved subtitle provider API key to a direct Server-local authenticated settings client only; response `{apiKey: string}` with `Cache-Control: no-store`. Ordinary settings GET remains redacted. Remote calls return 403.
 

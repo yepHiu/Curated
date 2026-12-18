@@ -49,7 +49,7 @@ AI tag organization shows organized, unorganized and changed-source counts, skip
 AI organization history supports deleting finished, failed, paused or cancelled records from the record menu; applied tags and movie coverage stay intact.
 
 AI prompt text is maintained as [independent TXT resources](docs/guide.md#ai-prompt-txt-resources) embedded in the Server.
-Agent requests keep stable rules/history before current page data, send action source data once, and log provider-reported cache counts; see [prompt caching](docs/guide.md#agent-prompt-caching).
+通过[本机 MCP 服务](docs/guide.md#用-mcp-查询与整理资料库)连接外部对话客户端。内置聊天已退役，AI 整理、字幕与页面内操作继续独立运行。[旧聊天记录处理](docs/guide.md#旧聊天记录)只在 Server 本机离线执行。
 
 Server uses a dark icon background; Desktop uses soft off-white (`#F5F6F8`), with the same central artwork. See [brand guidelines](docs/reference/curated-brand-guidelines.md) and [asset preview](icon/brand/index.html).
 
@@ -90,7 +90,7 @@ No new Full packages are built. After the first dated batch is published, Latest
 - Capture previews with retry/undo, source-file frames and GIF/MP4/WebM clips; see [capture guidance](docs/guide.md#curated-capture-and-inspection).
 - Independent HLS sessions, explicit resume targets, and bounded playback recovery; see [playback guidance](docs/guide.md#playback-recovery).
 - Optional PIN App Lock, verified backups, path migration, and Library Health repairs.
-- A docked Agent panel with automatic context compaction, persistent conversation summaries and record-backed movie answers; AI settings offer configurable model context windows with capacity presets, optional tool-call limits (unlimited by default), explicit write confirmation, measured token usage, timing and audit records; see the [handbook](docs/guide.md#ai-settings-and-governance).
+- Use external MCP clients for library queries and snapshot-backed edits. Configure [specialist AI tasks and audit](docs/guide.md#ai-settings-and-governance) in Settings → AI.
 - GitHub Releases update checks with in-app installer download; packaged builds ship FFmpeg and a local `hls.js` runtime.
 
 ## Quick start
