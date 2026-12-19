@@ -32,7 +32,7 @@ function screenshotName(
   viewport: (typeof viewports)[number],
 ): string {
   const dpr = String(viewport.deviceScaleFactor).replace(".", "-")
-  return `test-results/display-scaling/${browserName}-${routeName}-${viewport.name}-${viewport.width}x${viewport.height}-dpr${dpr}.png`
+  return `.workspace/test-results/display-scaling/${browserName}-${routeName}-${viewport.name}-${viewport.width}x${viewport.height}-dpr${dpr}.png`
 }
 
 for (const browserEngine of browserEngines) {

@@ -197,6 +197,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-runtime-diagnostics-${{ github.run_attempt }}
-          path: test-results/
+          path: .workspace/test-results/
           if-no-files-found: ignore
           retention-days: 7

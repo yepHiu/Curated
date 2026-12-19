@@ -4,7 +4,8 @@ const MOCK_BASE_URL = "http://127.0.0.1:4173"
 const WEB_BASE_URL = "http://127.0.0.1:4174"
 
 export default defineConfig({
-  testDir: "./tests/e2e",
+  testDir: "./e2e",
+  outputDir: "../.workspace/test-results",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

@@ -19,7 +19,7 @@ from scripts.release.release_lib.versioning import (  # type: ignore[import-not-
 
 class VersioningTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp_root = REPO_ROOT / ".tmp-release-tests" / self.id().replace(".", "_")
+        self.temp_root = REPO_ROOT / ".workspace" / "tmp-release-tests" / self.id().replace(".", "_")
         if self.temp_root.exists():
             shutil.rmtree(self.temp_root)
         self.temp_root.mkdir(parents=True, exist_ok=True)

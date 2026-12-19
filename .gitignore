@@ -103,8 +103,6 @@ coverage.html
 *.test.exe
 __pycache__/
 *.py[cod]
-.tmp-release-tests/
-.tmp-prd-tests/
 # Claude Code local permissions (machine-specific)
 .claude/settings.local.json
 backend/*.exe

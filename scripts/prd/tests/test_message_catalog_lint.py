@@ -14,7 +14,7 @@ from scripts.prd.message_catalog_lint import CSV_FIELDNAMES, lint_message_catalo
 
 class MessageCatalogLintTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp_root = REPO_ROOT / ".tmp-prd-tests" / self.id().replace(".", "_")
+        self.temp_root = REPO_ROOT / ".workspace" / "tmp-prd-tests" / self.id().replace(".", "_")
         if self.temp_root.exists():
             shutil.rmtree(self.temp_root)
         self.temp_root.mkdir(parents=True, exist_ok=True)
