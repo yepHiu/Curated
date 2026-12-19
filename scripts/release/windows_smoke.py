@@ -36,6 +36,7 @@ def run(file, *args, success=True):
 
 
 def main():
+    """在隔离的 Windows Runner 上执行旧版升级、全新安装、降级拦截与卸载验证。"""
     parser = argparse.ArgumentParser()
     parser.add_argument('--component', required=True, choices=('server', 'desktop', 'both', 'full'))
     args = parser.parse_args()
@@ -60,16 +61,21 @@ def main():
             # Install the real previously published components first, then upgrade.
             baseline = json.loads((ROOT / 'scripts/release/upgrade-baseline.json').read_text())
             old_locations = {}
+            baseline_versions = {}
             config = base / 'server.json'
             config.write_text(json.dumps({'httpAddr': '127.0.0.1:18881', 'databasePath': str(data / 'curated.db'),
                 'cacheDir': str(data / 'cache'), 'logDir': str(data / 'logs'), 'libraryPaths': []}))
             for c in selected:
-                artifact = next(a for a in baseline['artifacts'] if a['component'] == c)
+                artifact = next(
+                    a for a in baseline['artifacts']
+                    if a['component'] == c and a.get('platform', 'windows') == 'windows'
+                )
                 previous = base / artifact['fileName']
                 urllib.request.urlretrieve(artifact['url'], previous)
                 assert hashlib.sha256(previous.read_bytes()).hexdigest() == artifact['sha256']
                 run(previous)
                 old_locations[c] = installed(c)[1]
+                baseline_versions[c] = artifact['version']
                 assert installed(c)[0] == artifact['version']
             if 'server' in selected:
                 prior = subprocess.Popen([str(old_locations['server'] / 'curated.exe'), '-mode', 'http', '-config', str(config)], cwd=old_locations['server'])
@@ -77,7 +83,7 @@ def main():
                     for attempt in range(60):
                         try:
                             with urllib.request.urlopen('http://127.0.0.1:18881/api/health', timeout=2) as response:
-                                assert json.load(response)['version'] == '1.6.0'
+                                assert json.load(response)['version'] == baseline_versions['server']
                             break
                         except Exception:
                             if prior.poll() is not None or attempt == 59: raise
@@ -95,7 +101,7 @@ def main():
                     for attempt in range(60):
                         try:
                             with urllib.request.urlopen('http://127.0.0.1:18881/api/health', timeout=2) as response:
-                                assert json.load(response)['version'] == '1.6.0'
+                                assert json.load(response)['version'] == baseline_versions['server']
                             break
                         except Exception:
                             if running[0].poll() is not None or attempt == 59: raise
