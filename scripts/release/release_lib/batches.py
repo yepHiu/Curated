@@ -61,7 +61,7 @@ def affected(path: str) -> set[str]:
             or path in ('scripts/release/recovery-request.json', 'scripts/release/upgrade-baseline.json')
             or name.endswith('_smoke.py') or name.endswith('_smoke.cjs')):
         return set()
-    if path.startswith(('electron/', 'src/desktop-connection/', 'scripts/release/macos/')) or path == 'vite.desktop.config.ts':
+    if path.startswith(('electron/', 'src/desktop-connection/', 'scripts/release/macos/')) or path == 'scripts/build/vite.desktop.config.ts':
         return {'desktop'}
     if path.startswith(('backend/cmd/curated-migrate/', 'backend/internal/installmigration/')) or path in ('backend/go.mod', 'backend/go.sum'):
         return set(MODULES)  # Windows installers of both products embed the Go helper.

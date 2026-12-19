@@ -23,14 +23,14 @@
     "code:atlas:preview": "node scripts/analysis/server.mjs --preview",
     "code:atlas:check": "vue-tsc --noEmit -p scripts/analysis/tsconfig.json && node --test scripts/analysis/code-atlas.test.mjs scripts/analysis/server.test.mjs scripts/analysis/network.test.mjs",
     "build:electron:main": "tsc -p electron/tsconfig.json && node scripts/dev/copy-electron-preload.cjs && pnpm build:desktop-ui && pnpm build:desktop-player",
-    "build:desktop-player": "node scripts/dev/build-native-player-host.cjs electron-dist && vite build --config vite.player.config.ts --configLoader native",
+    "build:desktop-player": "node scripts/dev/build-native-player-host.cjs electron-dist && vite build --config scripts/build/vite.player.config.ts --configLoader native",
     "native-player:prepare": "python scripts/dev/prepare-native-engine.py",
     "build:electron": "pnpm build:electron:main",
     "dev:electron": "pnpm build:electron && node scripts/dev/start-electron.cjs",
     "desktop:test:build": "node scripts/dev/start-desktop-test.cjs --build-only",
     "desktop:test": "node scripts/dev/start-desktop-test.cjs",
     "desktop:test:hot": "node scripts/dev/start-desktop-test.cjs --hot",
-    "build:native-player-prototype": "node scripts/dev/build-native-player-host.cjs && tsc -p electron/tsconfig.native-player.json && node scripts/dev/copy-native-player-preload.cjs && vite build --config vite.native-player.config.ts --configLoader native",
+    "build:native-player-prototype": "node scripts/dev/build-native-player-host.cjs && tsc -p electron/tsconfig.native-player.json && node scripts/dev/copy-native-player-preload.cjs && vite build --config scripts/build/vite.native-player.config.ts --configLoader native",
     "dev:native-player": "pnpm build:native-player-prototype && node scripts/dev/start-native-player-prototype.cjs",
     "preview": "vite preview",
     "release:frontend": "python scripts/release/release_cli.py build-frontend --version 0.0.0-local",
@@ -44,7 +44,7 @@
     "release:version:show": "python3 scripts/release/prepare_batch.py --versions",
     "release:version:set-base": "python scripts/release/release_cli.py set-version-base",
     "release:history:migrate": "python scripts/release/release_cli.py migrate-history",
-    "build:desktop-ui": "vite build --config vite.desktop.config.ts --configLoader native"
+    "build:desktop-ui": "vite build --config scripts/build/vite.desktop.config.ts --configLoader native"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans": "5.3.0",

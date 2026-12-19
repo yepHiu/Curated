@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { extractPinyinDictionaries } from '../../vite.pinyin-data'
+import { extractPinyinDictionaries } from '../../scripts/build/vite.pinyin-data'
 
 /** 为提取测试提供完整、无可执行表达式的最小词典模块。 */
 function fixture(map = "{ zhōng: ['中'], guó: ['国'] }") {

@@ -3,9 +3,9 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
-import { bundleBudgetPlugin } from './vite.bundle-budget.ts'
-import { loadPolicy } from './vite.bundle-policy.ts'
-import { pinyinDataPlugin } from './vite.pinyin-data.ts'
+import { bundleBudgetPlugin } from './scripts/build/vite.bundle-budget.ts'
+import { loadPolicy } from './scripts/build/vite.bundle-policy.ts'
+import { pinyinDataPlugin } from './scripts/build/vite.pinyin-data.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -21,7 +21,7 @@ export default defineConfig({
     entries: ['index.html'],
   },
   build: {
-    // 单块仅作宽松提醒；分级上限和增长规则统一在 bundle-policy.json。
+    // 单块仅作宽松提醒；分级上限和增长规则统一在 scripts/build/bundle-policy.json。
     chunkSizeWarningLimit: loadPolicy(__dirname).chunkWarningBytes / 1000,
     rollupOptions: {
       treeshake: {

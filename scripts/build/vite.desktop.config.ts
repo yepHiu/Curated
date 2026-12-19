@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite"
 import vue from "@vitejs/plugin-vue"
 import tailwindcss from "@tailwindcss/vite"
-const root = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 export default defineConfig({
   root: path.join(root, "src/desktop-connection"),
   base: "./",

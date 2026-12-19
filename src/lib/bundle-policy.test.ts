@@ -4,9 +4,9 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { build } from "vite"
-import { bundleBudgetPlugin } from "../../vite.bundle-budget"
-import { evaluateSize, loadPolicy, loadSnapshot, metricKeys } from "../../vite.bundle-policy"
-import type { Metrics, Snapshot } from "../../vite.bundle-policy"
+import { bundleBudgetPlugin } from "../../scripts/build/vite.bundle-budget"
+import { evaluateSize, loadPolicy, loadSnapshot, metricKeys } from "../../scripts/build/vite.bundle-policy"
+import type { Metrics, Snapshot } from "../../scripts/build/vite.bundle-policy"
 
 const policy = loadPolicy(process.cwd())
 const temporaryDirectories: string[] = []
@@ -24,7 +24,8 @@ function fixture() {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "curated-bundle-test-")))
   temporaryDirectories.push(root)
   mkdirSync(path.join(root, "public"))
-  writeFileSync(path.join(root, "bundle-policy.json"), JSON.stringify(policy), "utf8")
+  mkdirSync(path.join(root, "scripts", "build"), { recursive: true })
+  writeFileSync(path.join(root, "scripts", "build", "bundle-policy.json"), JSON.stringify(policy), "utf8")
   writeFileSync(path.join(root, ".env"), "VITE_USE_WEB_API=true\n", "utf8")
   writeFileSync(path.join(root, "index.html"), '<script type="module" src="/main.js"></script>', "utf8")
   writeFileSync(path.join(root, "main.js"), 'import "./static.js"; import "./style.css"; window.loadFeature = () => import("./feature.js");', "utf8")
@@ -82,7 +83,7 @@ describe("tiered bundle governance", () => {
     writeFileSync(file, JSON.stringify({ ...snapshot(), comparisons: { historical: "should not recurse" } }), "utf8")
     expect(loadSnapshot(file, "web")).toEqual(snapshot())
     expect(evaluateSize(snapshot(), policy, snapshot({ jsRaw: 1 }, "mock"))).toEqual([])
-    writeFileSync(path.join(root, "bundle-policy.json"), JSON.stringify({ ...policy, metrics: {} }), "utf8")
+    writeFileSync(path.join(root, "scripts", "build", "bundle-policy.json"), JSON.stringify({ ...policy, metrics: {} }), "utf8")
     expect(() => {
       // 配置损坏必须显式报错，不静默跳过指标。
       loadPolicy(root)
@@ -95,7 +96,7 @@ describe("tiered bundle governance", () => {
     const root = fixture()
     const warningPolicy = structuredClone(policy)
     warningPolicy.metrics.distRaw.warn = 100
-    writeFileSync(path.join(root, "bundle-policy.json"), JSON.stringify(warningPolicy), "utf8")
+    writeFileSync(path.join(root, "scripts", "build", "bundle-policy.json"), JSON.stringify(warningPolicy), "utf8")
     await build({ root, configFile: false, logLevel: "silent", plugins: [bundleBudgetPlugin()] })
     const output = path.join(root, "dist")
     const report = JSON.parse(readFileSync(path.join(output, "bundle-analysis.json"), "utf8"))
@@ -108,7 +109,7 @@ describe("tiered bundle governance", () => {
     const strict = structuredClone(policy)
     strict.metrics.distRaw.warn = 100
     strict.metrics.distRaw.fail = 1_000
-    writeFileSync(path.join(root, "bundle-policy.json"), JSON.stringify(strict), "utf8")
+    writeFileSync(path.join(root, "scripts", "build", "bundle-policy.json"), JSON.stringify(strict), "utf8")
     await expect(build({ root, configFile: false, logLevel: "silent", plugins: [bundleBudgetPlugin()] })).rejects.toThrow("构建体积超过严重上限")
     const failedReport = JSON.parse(readFileSync(path.join(output, "bundle-analysis.json"), "utf8"))
     expect(failedReport.findings).toContainEqual(expect.objectContaining({ level: "error" }))

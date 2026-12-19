@@ -32,7 +32,7 @@ export function isSnapshot(value: unknown): value is Snapshot {
 
 /** 加载版本化策略并拒绝颠倒或非法阈值，避免配置错误悄悄关闭监管。 */
 export function loadPolicy(root: string): Policy {
-  const policy: Policy = JSON.parse(readFileSync(path.join(root, "bundle-policy.json"), "utf8"))
+  const policy: Policy = JSON.parse(readFileSync(path.join(root, "scripts", "build", "bundle-policy.json"), "utf8"))
   if (policy.schemaVersion !== 1) throw new Error("Unsupported bundle policy schema")
   for (const key of metricKeys) {
     const rule = policy.metrics?.[key]

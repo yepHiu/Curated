@@ -124,7 +124,7 @@ export function bundleBudgetPlugin(): Plugin {
         if (asset.fileName.endsWith(".css")) snapshot.metrics.cssRaw += asset.rawBytes
       }
       const policy = loadPolicy(config.root)
-      const reviewed = loadSnapshot(path.join(config.root, "bundle-baseline.json"), snapshot.mode)
+      const reviewed = loadSnapshot(path.join(config.root, "scripts", "build", "bundle-baseline.json"), snapshot.mode)
       const recent = loadSnapshot(path.join(config.root, ".workspace/bundle-baseline/bundle-analysis.json"), snapshot.mode)
       const findings = evaluateSize(snapshot, policy, recent, reviewed)
       for (const chunk of analysis.chunks) {
