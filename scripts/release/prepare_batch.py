@@ -67,8 +67,7 @@ def notes(root: Path, batch: dict) -> str:
             subjects = batches.git(root, 'log', '--format=%s', f"{m['baselineCommit']}..HEAD", '--', *m['paths']).splitlines()
             lines += [f'- {component.title()}: {s}' for s in dict.fromkeys(subjects)]
     lines += ['', '### Upgrade Notes', '',
-              '- Install only the components with updates. Existing library data and Desktop connections are retained.',
-              '- Old all-in-one installations require the [Full 1.7.3 migration](https://github.com/yepHiu/Curated/releases/tag/full-v1.7.3) first.']
+              '- Install only the components with updates. Existing library data and Desktop connections are retained.']
     if batch['serverBridge']:
         lines += ['- This Server release bridges older installations to the new update channel. Later updates remain available after installing it.']
     lines += ['', '### Downloads', '']
