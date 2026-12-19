@@ -9,7 +9,7 @@ Use this Skill when a browser-level behavior, bootstrap flow, navigation flow, o
 
 ## Choose the right boundary
 
-Read `playwright.e2e.config.ts`, `tests/e2e/`, and the closest scenario. `pnpm test:e2e` starts isolated Mock and Web API stub Vite servers; it must not depend on a developer's 5173/8080 processes. Test Mock behavior without backend requests where that is the contract, and stub Web API requests explicitly.
+Read `tests/playwright.e2e.config.ts`, `tests/e2e/`, and the closest scenario. `pnpm test:e2e` starts isolated Mock and Web API stub Vite servers; it must not depend on a developer's 5173/8080 processes. Test Mock behavior without backend requests where that is the contract, and stub Web API requests explicitly.
 
 Describe the user outcome and the smallest flow that proves it. Prefer semantic locators, accessible roles/names, and stable test IDs only where semantics are not sufficient. Do not assert incidental Tailwind classes, timing, or internal implementation structure.
 

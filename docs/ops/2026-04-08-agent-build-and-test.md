@@ -153,7 +153,7 @@ pnpm dev
 | 轻量运行时 e2e（Chromium） | `pnpm test:e2e` |
 | 生产构建 | `pnpm build`（内部含 `typecheck` + `vite build`） |
 
-`pnpm build` 执行分级体积监管，配置集中在 `bundle-policy.json`。正常增长放行；超过关注线、单次突增或累计增长只提醒；仅超过绝对严重上限才失败。取消逐个具名 chunk 的硬预算与“chunk 缺失即失败”规则，单块超过 1 MB 或 HLS 进入首屏只提示检查懒加载。
+`pnpm build` 执行分级体积监管，配置集中在 `scripts/build/bundle-policy.json`。正常增长放行；超过关注线、单次突增或累计增长只提醒；仅超过绝对严重上限才失败。取消逐个具名 chunk 的硬预算与“chunk 缺失即失败”规则，单块超过 1 MB 或 HLS 进入首屏只提示检查懒加载。
 
 | 指标 | 关注线（不阻断） | 严重上限（阻断） |
 |---|---:|---:|
@@ -167,12 +167,12 @@ pnpm dev
 增长提醒采用双基线：
 
 - 最近主分支 **frontend-quality 作业成功**的 Web 构建：增加量同时超过 **20%** 和绝对噪声门槛时提醒。
-- 版本控制中的人工确认基线 `bundle-baseline.json`：增加量同时超过 **50%** 和两倍绝对噪声门槛时提醒，防止每次小幅增长不断累计。
+- 版本控制中的人工确认基线 `scripts/build/bundle-baseline.json`：增加量同时超过 **50%** 和两倍绝对噪声门槛时提醒，防止每次小幅增长不断累计。
 - 各指标噪声门槛依次为首屏 raw 100 kB / gzip 30 kB、总 JS raw 300 kB / gzip 100 kB、CSS 100 kB、全部产物 10 MB。缩小不报警。基线不自动抬高绝对上限。
 
 `dist/bundle-analysis.json` 提供完整机器报告（指标、策略、对比快照、分块及大模块、资源排行），`dist/bundle-report.md` 提供可读摘要。报告在严重超限报错前写出。GitHub Actions 自动写入作业 Summary、显示 warning/error，并上传报告保留 90 天。只有主分支 push 且前端质量作业成功才保存下一次比较缓存；PR 只读。缓存可能因首次运行、过期或驱逐不可用，报告会注明，绝对上限及人工基线仍执行；Web/Mock 不跨模式比较。没有同模式人工基线时明确注明未进行累计比较。
 
-人工更新基线：先在 Web API 模式运行 `pnpm build`，审阅报告及新增功能合理性，再运行 `pnpm bundle:baseline` 并提交 `bundle-baseline.json`。该命令拒绝 Mock、损坏的报告和绝对严重超限，不改变 `bundle-policy.json`；读取的是最近一次本机 `dist` 报告，必须确保重新构建后再运行。不要把该命令加入每次构建或 CI，以免掩盖累计增长。调整策略阈值需在修改中说明原因，不能为了消除提醒而自动上调。
+人工更新基线：先在 Web API 模式运行 `pnpm build`，审阅报告及新增功能合理性，再运行 `pnpm bundle:baseline` 并提交 `scripts/build/bundle-baseline.json`。该命令拒绝 Mock、损坏的报告和绝对严重超限，不改变 `scripts/build/bundle-policy.json`；读取的是最近一次本机 `dist` 报告，必须确保重新构建后再运行。不要把该命令加入每次构建或 CI，以免掩盖累计增长。调整策略阈值需在修改中说明原因，不能为了消除提醒而自动上调。
 
 新增监管测试：`pnpm test src/lib/bundle-policy.test.ts`。该测试覆盖真实 Vite 构建，包括提醒放行、超限失败后保留报告，以及 public/CSS 统计和动态导入排除。
 
@@ -287,7 +287,7 @@ Server 与 Desktop 的版本源分别为 `backend/internal/version/server.json`�
 
 ## Production pinyin dictionary asset
 
-`vite.pinyin-data.ts` extracts the five pure dictionary literals from the locked `pinyin-pro` ESM source into a content-hashed JSON asset. The optional pinyin chunk fetches it from the same origin before initializing its existing synchronous matching exports. Deploy the complete `dist` directory, including JSON assets. A changed upstream dictionary format fails the build; a missing runtime asset rejects the import explicitly. This reduces executable JavaScript, not total dictionary data. Existing JS budgets stay unchanged. `src/lib/pinyin-data-build.test.ts` checks extraction and rejects executable literals; real production-browser matching was checked during the media Beta integration.
+`scripts/build/vite.pinyin-data.ts` extracts the five pure dictionary literals from the locked `pinyin-pro` ESM source into a content-hashed JSON asset. The optional pinyin chunk fetches it from the same origin before initializing its existing synchronous matching exports. Deploy the complete `dist` directory, including JSON assets. A changed upstream dictionary format fails the build; a missing runtime asset rejects the import explicitly. This reduces executable JavaScript, not total dictionary data. Existing JS budgets stay unchanged. `src/lib/pinyin-data-build.test.ts` checks extraction and rejects executable literals; real production-browser matching was checked during the media Beta integration.
 
 ## Apple Silicon Desktop 打包
 

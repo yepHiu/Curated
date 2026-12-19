@@ -1,6 +1,16 @@
 # 仓库目录结构优化方案
 
-状态：proposed（原目录重排方案；下列 GitHub 跟踪清理为独立已执行范围）
+状态：proposed（原目录重排方案；下列 GitHub 跟踪清理与 2026-12-20 根目录收拢为已执行范围）
+
+## 2026-12-20 根目录收拢（已执行）
+
+将根目录混放的构建插件、子端配置、测试临时输出和静态看板收拢到各自职责目录，根目录顶层条目从 56 个缩减到 41 个：
+
+- 构建插件、体积策略与子端 Vite 配置收拢至 `scripts/build/`：`vite.bundle-policy.ts`、`vite.bundle-budget.ts`、`vite.pinyin-data.ts`、`bundle-policy.json`、`bundle-baseline.json`、`vite.desktop.config.ts`、`vite.player.config.ts`、`vite.native-player.config.ts`，并同步 `vite.config.ts`、`package.json`、`scripts/release/release_lib/batches.py` 及单测引用。
+- 专项测试配置收拢至对应域目录：`vitest.electron.config.ts` → `electron/vitest.config.ts`（显式固定仓库根目录）、`playwright.e2e.config.ts` → `tests/playwright.e2e.config.ts`。
+- 根目录临时产物收拢出根：`test-results/`、`tmp-prd-tests`、`tmp-release-tests` 统一落入 `.workspace/`（同步更新 `.github/workflows/ci.yml` 与 `tests/display-scaling/display-scaling.spec.ts`）；`tsconfig.app.json` 增加 `tsBuildInfoFile` 指向 `./node_modules/.tmp/tsconfig.app.tsbuildinfo`。
+- 静态看板 `project-overview-dashboard.html` 迁至 `docs/reference/project-overview-dashboard.html`，与 `docs/reference/code-atlas.html` 对齐，并更新内部相对链接与文档/技能引用。
+- 主入口配置（`vite.config.ts`、`vitest.config.ts`、`tsconfig*.json`、`eslint.config.js`、`components.json`、`package.json`）、E2E mode env（`.env.e2e-*`）与 AI 协作约定文件保留根目录不变。
 
 ## 2026-12-17 跨设备同步
 

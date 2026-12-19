@@ -133,9 +133,9 @@ health 的 `version` 为 Server 数字 SemVer，`buildStamp` 单独保留；关�
 
 ## 构建体积监管（2026-09-25）
 
-- `pnpm build` 按 `bundle-policy.json` 执行分级监管：正常增长放行、关注/突增/累计增长提醒、绝对严重超限才失败。旧逐 chunk 硬预算退役。
+- `pnpm build` 按 `scripts/build/bundle-policy.json` 执行分级监管：正常增长放行、关注/突增/累计增长提醒、绝对严重超限才失败。旧逐 chunk 硬预算退役。
 - 报告：`dist/bundle-report.md` / `bundle-analysis.json`，CI Summary 与 Artifact 留存 90 天；范围仅前端，不含 Electron/Go/FFmpeg/安装包。
-- 主分支成功前端质量作业缓存用于 20% 单次增长比较，人工 `bundle-baseline.json` 用于 50% 累计增长比较，两者均有绝对字节噪声门槛。基线/缓存缺失或模式不同不关闭绝对限制。
+- 主分支成功前端质量作业缓存用于 20% 单次增长比较，人工 `scripts/build/bundle-baseline.json` 用于 50% 累计增长比较，两者均有绝对字节噪声门槛。基线/缓存缺失或模式不同不关闭绝对限制。
 - `pnpm bundle:baseline` 仅在重新执行 Web API 生产构建并审阅后手动更新、提交；禁止每次构建自动更新或自动上调阈值。完整规则见 `docs/ops/2026-04-08-agent-build-and-test.md`。
 
 ## Desktop 服务器连接
