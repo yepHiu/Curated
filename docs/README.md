@@ -2,7 +2,7 @@
 
 本目录同时存放共享文档和本地工作材料。新检出的仓库只包含共享文档。
 
-[需求台账](prd/requirements.csv)、[实施方案与原型](plan/README.md)、产品设计、[项目看板](../project-overview-dashboard.html) 和[代码地图快照](reference/code-atlas.html)经脱敏后随 Git 同步。使用角色名、相对路径、示例媒体编号和文档示例 IP。提交前检查 HTML 内嵌数据、截图、元数据和链接。原始日志、个人配置、私有文件地址及未处理的报告放在 `.workspace/`。
+[需求台账](prd/requirements.csv)、[实施方案与原型](plan/README.md)、产品设计、[项目看板](reference/project-overview-dashboard.html) 和[代码地图快照](reference/code-atlas.html)经脱敏后随 Git 同步。使用角色名、相对路径、示例媒体编号和文档示例 IP。提交前检查 HTML 内嵌数据、截图、元数据和链接。原始日志、个人配置、私有文件地址及未处理的报告放在 `.workspace/`。
 
 - **对外短入口**：仓库根目录 `README.md`（及 `README.zh-CN.md` / `README.ja-JP.md`）
 - **详细手册与文章索引**：[guide.md](guide.md)

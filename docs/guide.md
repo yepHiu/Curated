@@ -234,7 +234,7 @@ Read `dist/bundle-report.md` after `pnpm build`, or the GitHub Actions job Summa
 
 Git tracks source, tests, shared development standards, public guides, API contracts and release records. Keep the required fonts, licenses and sample configuration in version control.
 
-Share sanitized [requirements](prd/requirements.csv), [plans and prototypes](plan/README.md), product designs, the [dashboard](../project-overview-dashboard.html) and [Code Atlas](reference/code-atlas.html). Use role names, relative paths and synthetic examples. Review links, screenshots and embedded report data before committing. Keep raw incident reports, private evidence and one-off reviews local.
+Share sanitized [requirements](prd/requirements.csv), [plans and prototypes](plan/README.md), product designs, the [dashboard](reference/project-overview-dashboard.html) and [Code Atlas](reference/code-atlas.html). Use role names, relative paths and synthetic examples. Review links, screenshots and embedded report data before committing. Keep raw incident reports, private evidence and one-off reviews local.
 
 Keep runtime data, backups, local configuration, signing material and build output out of Git. Check a new path with `git check-ignore -v -- <path>`. CI expects `git ls-files -ci --exclude-standard` to be empty. Use `git rm --cached` to stop tracking a file while preserving the current local copy. Back up private work before switching branches or updating another checkout. Earlier commits retain their contents.
 
@@ -778,7 +778,7 @@ Use this table as the citation hub. Dated `docs/plan/*.md` files are working pap
 | Document | Use it for |
 | --- | --- |
 | [PRD ledger](prd/requirements.csv) | Stable `REQ-xxxx` status |
-| [Project overview dashboard](../project-overview-dashboard.html) | Static snapshot of current delivery, active requirements, Git branches, and worktrees |
+| [Project overview dashboard](reference/project-overview-dashboard.html) | Static snapshot of current delivery, active requirements, Git branches, and worktrees |
 | [PRD workflow](prd/README.md) | How to add or update requirements |
 | [Plan status rules](plan/README.md) | How to read `docs/plan/` |
 | [Offline transcoding tool — proposed](plan/2026-10-05-offline-video-transcoding-tool.md) | Confirmed SSD work-only storage with copies published into a separate library directory, source retention, and proposed per-file renditions/detail hints; no runtime implementation yet |

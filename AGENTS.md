@@ -17,7 +17,7 @@
 
 **UI 设计规范（代码级）**：`docs/reference/2026-03-24-frontend-ui-spec.md`。
 
-**跨设备同步**：`docs/prd/`、`docs/plan/`、`docs/product/`、设计稿与原型、`project-overview-dashboard.html`、`docs/reference/code-atlas.html` 经脱敏后随 Git 同步。提交前去除账号、个人目录、内网地址、真实媒体和会话标识、私有链接及密钥。原始材料放 `.workspace/`，`docs/review/` 仍仅本地维护。
+**跨设备同步**：`docs/prd/`、`docs/plan/`、`docs/product/`、设计稿与原型、`docs/reference/project-overview-dashboard.html`、`docs/reference/code-atlas.html` 经脱敏后随 Git 同步。提交前去除账号、个人目录、内网地址、真实媒体和会话标识、私有链接及密钥。原始材料放 `.workspace/`，`docs/review/` 仍仅本地维护。
 **规划类文档**：任务规划、实施计划等 Markdown 放在 **`docs/plan/`**（无则创建该目录）。
 **详细手册与文档索引**：**`docs/guide.md`**。根 README 保持短入口。
 **桌面主界面热更新**：开发 Server 与 Web API 模式的 `5173` Vite 就绪后，运行 `pnpm desktop:test:hot`；切换前完全退出旧测试 Desktop。首次需 `pnpm build:electron`；壳层/本地播放器/Go 修改仍需各自构建重启。详见 `docs/guide.md`。

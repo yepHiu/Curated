@@ -5,7 +5,7 @@ description: Refresh Curated's static project overview dashboard from the PRD, i
 
 # Curated Project Dashboard
 
-Use this Skill to refresh the root-level `project-overview-dashboard.html` when someone asks for an updated project overview, delivery status, Git/branch summary, or worktree inventory.
+Use this Skill to refresh `docs/reference/project-overview-dashboard.html` when someone asks for an updated project overview, delivery status, Git/branch summary, or worktree inventory.
 
 The dashboard is a **static, timestamped snapshot**. It must say when it was collected and link back to its live sources; it is never a replacement for the PRD, source code, or Git.
 
