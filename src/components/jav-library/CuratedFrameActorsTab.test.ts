@@ -14,7 +14,7 @@ vi.mock("./CuratedFrameGrid.vue", () => ({
     ],
     emits: ["toggleSelection", "open", "contextmenu"],
     template:
-      "<div data-grid><span>{{ sectionActor }}</span><button data-toggle @click=\"$emit('toggleSelection', items[0].row.id, sectionActor)\">toggle</button><button data-open @click=\"$emit('open', items[0], sectionActor)\">open</button><button data-menu @click=\"$emit('contextmenu', $event, items[0], sectionActor)\">menu</button></div>",
+      "<div data-grid><span>{{ sectionActor }}</span><button data-toggle @click=\"$emit('toggleSelection', { id: items[0].row.id, sectionActor, shiftKey: $event.shiftKey })\">toggle</button><button data-open @click=\"$emit('open', items[0], sectionActor)\">open</button><button data-menu @click=\"$emit('contextmenu', $event, items[0], sectionActor)\">menu</button></div>",
   },
 }))
 
@@ -64,7 +64,7 @@ describe("CuratedFrameActorsTab", () => {
     expect(grids[0]!.props("nearDuplicateIds")).toEqual(["frame-b"])
   })
 
-  it("forwards group checkbox and frame card events with actor context", async () => {
+  it("forwards group toggle and frame card events with actor context", async () => {
     const wrapper = mount(CuratedFrameActorsTab, {
       props: {
         actorGroups,
@@ -74,14 +74,13 @@ describe("CuratedFrameActorsTab", () => {
         selectGroupAriaLabel: "Select actor group",
       },
     })
-    const checkboxes = wrapper.findAll("input[type='checkbox']")
-    const checkboxElements = checkboxes.map((checkbox) => checkbox.element as HTMLInputElement)
+    expect(wrapper.find("input[type='checkbox']").exists()).toBe(false)
+    const toggles = wrapper.findAll("button[aria-pressed]")
+    expect(toggles[0]!.attributes("aria-pressed")).toBe("true")
+    expect(toggles[0]!.attributes("aria-label")).toBe("Select actor group")
+    expect(toggles[1]!.attributes("aria-pressed")).toBe("false")
 
-    expect(checkboxElements[0]!.checked).toBe(true)
-    expect(checkboxes[0]!.attributes("aria-label")).toBe("Select actor group")
-    expect(checkboxElements[1]!.checked).toBe(false)
-
-    await checkboxes[1]!.setValue(true)
+    await toggles[1]!.trigger("click")
     await wrapper.findAll("[data-toggle]")[0]!.trigger("click")
     await wrapper.findAll("[data-open]")[0]!.trigger("click")
     await wrapper.findAll("[data-menu]")[0]!.trigger("click")
@@ -91,7 +90,7 @@ describe("CuratedFrameActorsTab", () => {
       actorGroups[1]![1],
       true,
     ])
-    expect(wrapper.emitted("toggleSelection")).toEqual([["frame-a", "Alice"]])
+    expect(wrapper.emitted("toggleSelection")).toEqual([[{ id: "frame-a", sectionActor: "Alice", shiftKey: false }]])
     expect(wrapper.emitted("open")?.[0]?.[0]).toEqual(actorGroups[0]![1][0])
     expect(wrapper.emitted("open")?.[0]?.[1]).toBe("Alice")
     expect(wrapper.emitted("contextmenu")?.[0]?.[1]).toEqual(actorGroups[0]![1][0])

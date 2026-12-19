@@ -15,12 +15,13 @@ describe("CuratedFramesBatchActionBar", () => {
         selectedCount: 2,
         exportBusy: false,
         deleteBusy: false,
-        showSelectVisible: true,
         useWebApi: true,
         exportError: "",
       },
     })
 
+    expect(wrapper.text()).not.toContain("library.batchSelectVisible")
+    expect(wrapper.text()).not.toContain("library.batchExit")
     const buttons = wrapper.findAll("button")
     const exportButtons = buttons.filter((button) => button.text().includes("curated.export"))
 
@@ -29,6 +30,8 @@ describe("CuratedFramesBatchActionBar", () => {
     expect(wrapper.emitted("exportWatermarked")).toHaveLength(1)
     expect(wrapper.text()).not.toContain("curated.exportWebp")
     expect(wrapper.text()).not.toContain("curated.exportPng")
+    await wrapper.setProps({ exportError: "Export failed" })
+    expect(wrapper.get('[role="alert"]').text()).toBe("Export failed")
   })
 
   it("keeps raw export disabled without Web API while allowing watermarked export", async () => {
@@ -37,7 +40,6 @@ describe("CuratedFramesBatchActionBar", () => {
         selectedCount: 2,
         exportBusy: false,
         deleteBusy: false,
-        showSelectVisible: true,
         useWebApi: false,
         exportError: "",
       },

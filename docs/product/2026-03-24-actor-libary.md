@@ -13,20 +13,20 @@
 - actors 表：name（唯一）、avatar、简介/主页/身高/生日等（见 0008_actor_profile.sql）。
 - movie_actors：影片与演员的关联。
 - 影片标签：元数据标签走 tags（type 含 nfo）+ movie_tags；用户标签是另一套（storage 里 lookupTagsGrouped 区分 metadata / user）。**演员用户标签**：表 **`actor_user_tags`**（迁移 `0009_actor_user_tags.sql`），与 `movie_tags` / `tags` 隔离。
-  
+
 API
 
 - GET /api/library/actors/profile?name=：单名资料。
 - POST /api/library/actors/scrape?name=：异步刮削资料。
 - **GET /api/library/actors**：列表分页，query `q`、`actorTag`、`sort`、`limit`、`offset`。
 - **PATCH /api/library/actors/tags?name=**：`{ "userTags": [] }` 整表替换演员用户标签。
-  
+
 前端浏览行为
 
 - 资料库 URL 支持 actor=（精确名），与 q / tag 等取交集（LibraryView.vue + library-query.ts）。
 - 详情页里点演员名 → browseByActor → 回到来源模式（library / favorites / …）并带上 actor=，清空 tag / q（DetailView.vue）。
 - 有 actor=（或搜索框整段等于某演员名）时，列表会筛 movie.actors 包含该名；VITE_USE_WEB_API=true 时顶部有 ActorProfileCard（LibraryPage.vue）。
-  
+
 也就是说：「点演员 → 只看 TA 演的片」在详情 → 资料库这条链路上已经成立；**演员库入口与演员标签**已按上文的实现状态补齐。
 
 
@@ -59,7 +59,7 @@ API
 2. actor= 精确匹配：与库里 actors.name / 列表里的 movie.actors 字符串必须一致；改名若未来支持，要同步关联。
 3. 演员库内按「演员标签」筛选：需要新 query（例如 actorTag=），并在列表 API 或前端二次过滤中实现，不要复用影片的 tag=，以免和影片标签语义混淆。
 4. Mock 模式：今日演员资料卡偏 Web API；演员库若依赖新 API，Mock 适配器要补列表与标签，否则行为分叉。
-  
+
 
 ---
 
@@ -67,5 +67,5 @@ API
 
 - 「点演员卡只看待演影片」：核心交互已具备（详情 → actor=）；演员库页面主要是新入口 + 卡片导航到同一 query 约定。
 - 「演员库 + 演员标签 + 与影片标签隔离」：全新能力，涉及 DB 迁移、合约、HTTP、前端列表与编辑；与现有影片标签系统并列扩展即可，不必改影片标签表结构。
-  
+
 若你后续要落地实现，在 Agent 模式下可从 actors 列表 API + 路由 actors + 标签 PATCH 拆任务最顺。

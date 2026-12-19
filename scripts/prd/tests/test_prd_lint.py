@@ -68,7 +68,7 @@ class PrdLintTests(unittest.TestCase):
             "proposal": "Use a git-tracked CSV ledger plus a repo-local skill.",
             "acceptance_criteria": "CSV exists; README documents workflow; lint passes",
             "dependencies": "",
-            "owner": "wujiahui",
+            "owner": "test-user",
             "target_version": "prd-bootstrap",
             "implementation_refs": "",
             "test_refs": "",

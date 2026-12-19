@@ -48,9 +48,12 @@ async function startTestDesktop(hot) {
   // 防止父终端遗留的静态目录覆盖热更新页面选择。
   if (hot) delete env.CURATED_ELECTRON_FRONTEND_DIR
   delete env.ELECTRON_RUN_AS_NODE
+  const binary = process.platform === "darwin"
+    ? path.join(require("./macos-dev-bundle.cjs")("test"), "Contents", "MacOS", "Electron")
+    : require("electron")
   const stdout = fs.openSync(path.join(workspace, "desktop-native-test.log"), "a")
   const stderr = fs.openSync(path.join(workspace, "desktop-native-test-error.log"), "a")
-  const child = spawn(require("electron"), ["--user-data-dir=" + profile, "--remote-debugging-port=19016", root], {
+  const child = spawn(binary, ["--user-data-dir=" + profile, "--remote-debugging-port=19016", root], {
     cwd: root, env, detached: true, windowsHide: true, stdio: ["ignore", stdout, stderr],
   })
   // 进程创建失败时返回错误，不报告一个不存在的测试窗口。

@@ -305,7 +305,7 @@ function auditLine(entry: AIAuditEntry) {
     <p v-if="message" role="status" class="rounded-lg border border-border/50 bg-muted/30 px-3 py-2 text-sm text-muted-foreground">{{ message }}</p>
     <Button v-if="!ready" variant="outline" size="sm" class="self-end" @click="initialize">{{ t('aiSettings.retry') }}</Button>
     <template v-if="ready">
-      <section class="rounded-xl border border-border bg-card p-6 shadow-sm" data-ai-enable-section>
+      <section class="glass-card rounded-3xl border border-border p-6" data-ai-enable-section>
         <FieldGroup>
           <Field orientation="horizontal" class="items-center justify-between">
             <FieldLabel for="ai-enabled" class="text-lg font-semibold">{{ t('aiSettings.enabled') }}</FieldLabel>
@@ -318,7 +318,7 @@ function auditLine(entry: AIAuditEntry) {
         </div>
       </section>
       <div v-show="settings.enabled" class="flex min-w-0 flex-col gap-6" data-ai-dependent-settings>
-      <Card class="gap-2 rounded-xl border border-border bg-card shadow-sm" data-ai-governance-card>
+      <Card class="gap-2" data-ai-governance-card>
         <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0">
           <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><ShieldCheck class="size-4" /></span>
           <CardTitle class="flex flex-wrap items-center gap-2 min-w-0 text-lg tracking-tight">
@@ -372,7 +372,7 @@ function auditLine(entry: AIAuditEntry) {
           </div>
         </CardContent>
       </Card>
-      <Card class="gap-2 rounded-xl border border-border bg-card shadow-sm" data-ai-provider-card>
+      <Card class="gap-2" data-ai-provider-card>
         <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><Server class="size-4" /></span><CardTitle class="flex flex-wrap items-center gap-2 min-w-0 text-lg tracking-tight">
             <span>{{ t('aiSettings.provider') }}</span>
             <SettingsScopeBadge scope="server" />
@@ -441,7 +441,7 @@ function auditLine(entry: AIAuditEntry) {
           </div>
         </CardContent>
       </Card>
-      <Card class="gap-2 rounded-xl border border-border bg-card shadow-sm" data-ai-statistics-card>
+      <Card class="gap-2" data-ai-statistics-card>
         <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><BarChart3 class="size-4" /></span><CardTitle class="flex flex-wrap items-center gap-2 min-w-0 text-lg tracking-tight">
             <SettingsHint :text="t('aiSettings.usageHint')">
               <span>{{ t('aiSettings.statistics') }}</span>

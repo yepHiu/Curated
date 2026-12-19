@@ -127,7 +127,7 @@ const scanSkippedValue = computed(() =>
       v-if="visible"
       class="animate-in fade-in-0 slide-in-from-bottom-4 fixed right-4 bottom-4 z-50 w-[min(100%-2rem,22rem)] duration-300"
     >
-      <Card class="border-border/80 bg-card/95 shadow-xl backdrop-blur-sm">
+      <Card class="border-border/80 glass-panel">
         <CardHeader class="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
           <CardTitle class="text-base font-semibold">{{ dockTitle }}</CardTitle>
           <Button

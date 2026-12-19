@@ -92,10 +92,17 @@ func (s *SQLiteStore) ResolveActorCanonicalName(ctx context.Context, rawName str
 	return identity.Name, nil
 }
 
+// backfillActorNormalizedNames 仅在未统计更新条数的调用路径中回填演员规范化名称。
 func backfillActorNormalizedNames(ctx context.Context, tx *sql.Tx) error {
+	_, err := backfillActorNormalizedNamesCount(ctx, tx)
+	return err
+}
+
+// backfillActorNormalizedNamesCount 在给定事务中回填演员规范化名称并返回更新行数。
+func backfillActorNormalizedNamesCount(ctx context.Context, tx *sql.Tx) (int, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, name, COALESCE(normalized_name, '') FROM actors ORDER BY id`)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	type actorNameUpdate struct {
 		id         int64
@@ -107,7 +114,7 @@ func backfillActorNormalizedNames(ctx context.Context, tx *sql.Tx) error {
 		var name, currentNormalized string
 		if err := rows.Scan(&id, &name, &currentNormalized); err != nil {
 			_ = rows.Close()
-			return err
+			return 0, err
 		}
 		normalized := NormalizeActorIdentity(name)
 		if normalized != currentNormalized {
@@ -116,13 +123,13 @@ func backfillActorNormalizedNames(ctx context.Context, tx *sql.Tx) error {
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
-		return err
+		return 0, err
 	}
 	if err := rows.Close(); err != nil {
-		return err
+		return 0, err
 	}
 	if len(updates) == 0 {
-		return nil
+		return 0, nil
 	}
 
 	for _, item := range updates {
@@ -130,20 +137,27 @@ func backfillActorNormalizedNames(ctx context.Context, tx *sql.Tx) error {
 			`UPDATE actors SET normalized_name = ? WHERE id = ?`,
 			item.normalized, item.id,
 		); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return nil
+	return len(updates), nil
 }
 
+// backfillActorFeedbackNormalizedTargets 仅在未统计变更数量的调用路径中回填推荐反馈演员目标。
 func backfillActorFeedbackNormalizedTargets(ctx context.Context, tx *sql.Tx) error {
+	_, _, err := backfillActorFeedbackNormalizedTargetsCount(ctx, tx)
+	return err
+}
+
+// backfillActorFeedbackNormalizedTargetsCount 在给定事务中去重并回填推荐反馈规范化演员目标。
+func backfillActorFeedbackNormalizedTargetsCount(ctx context.Context, tx *sql.Tx) (int, int, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, target_value, COALESCE(normalized_target, '')
 		FROM homepage_recommendation_feedback
 		WHERE action = 'less' AND target_type = 'actor'
 		ORDER BY updated_at DESC, created_at DESC, id ASC`)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	type feedbackTargetRow struct {
 		id                string
@@ -155,16 +169,16 @@ func backfillActorFeedbackNormalizedTargets(ctx context.Context, tx *sql.Tx) err
 		var item feedbackTargetRow
 		if err := rows.Scan(&item.id, &item.target, &item.currentNormalized); err != nil {
 			_ = rows.Close()
-			return err
+			return 0, 0, err
 		}
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
-		return err
+		return 0, 0, err
 	}
 	if err := rows.Close(); err != nil {
-		return err
+		return 0, 0, err
 	}
 
 	seen := make(map[string]string, len(items))
@@ -185,7 +199,7 @@ func backfillActorFeedbackNormalizedTargets(ctx context.Context, tx *sql.Tx) err
 		}
 	}
 	if len(duplicateIDs) == 0 && len(updateNormalized) == 0 {
-		return nil
+		return 0, 0, nil
 	}
 
 	for _, id := range duplicateIDs {
@@ -195,11 +209,11 @@ func backfillActorFeedbackNormalizedTargets(ctx context.Context, tx *sql.Tx) err
   SELECT 'homepage_recommendation_feedback',id,json_object('id',id,'action',action,'target_type',target_type,'target_value',target_value,
   'normalized_target',normalized_target,'source_movie_id',source_movie_id,'expires_at',expires_at,'created_at',created_at,'updated_at',updated_at),
   'duplicate_actor_feedback' FROM homepage_recommendation_feedback WHERE id=?`, id); err != nil {
-			return err
+			return 0, 0, err
 		}
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM homepage_recommendation_feedback WHERE id = ?`, id); err != nil {
-			return err
+			return 0, 0, err
 		}
 	}
 	for id, normalized := range updateNormalized {
@@ -207,8 +221,8 @@ func backfillActorFeedbackNormalizedTargets(ctx context.Context, tx *sql.Tx) err
 			UPDATE homepage_recommendation_feedback
 			SET normalized_target = ?
 			WHERE id = ?`, normalized, id); err != nil {
-			return err
+			return 0, 0, err
 		}
 	}
-	return nil
+	return len(updateNormalized), len(duplicateIDs), nil
 }

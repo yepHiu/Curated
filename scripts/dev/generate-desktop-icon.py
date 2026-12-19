@@ -22,11 +22,8 @@ def generate(root: Path) -> None:
         (size, size) for size in (16, 20, 24, 32, 40, 48, 64, 128, 256)
     ])
 
-    canvas_size = 2 * round(max(desktop.size) / 0.84 / 2)
-    canvas = Image.new('RGBA', (canvas_size, canvas_size))
-    canvas.paste(desktop, ((canvas_size - desktop.width) // 2,
-                          (canvas_size - desktop.height) // 2))
-    canvas.save(root / 'public/Curated-desktop-icon-macos.png')
+    # The Mac icon has its own system mask. Never bake in the shared corners.
+    print('For the macOS Dock, run sh scripts/release/macos/generate-dock-icon.sh on a Mac.')
 
 
 if __name__ == '__main__':

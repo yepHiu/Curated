@@ -253,8 +253,8 @@ This is a direction, not a forced exact layout. If `storage/` or `server/` remai
 
 ### Phase 1: Root cleanup and directory policy
 
-Priority: highest  
-Risk: low  
+Priority: highest\
+Risk: low\
 Goal: make the repository understandable at a glance
 
 Actions:
@@ -279,8 +279,8 @@ Expected outcome:
 
 ### Phase 2: Fix `docs/` overload
 
-Priority: highest  
-Risk: low to medium  
+Priority: highest\
+Risk: low to medium\
 Goal: make `docs/` mean documentation again
 
 Actions:
@@ -308,8 +308,8 @@ Expected outcome:
 
 ### Phase 3: Frontend feature-oriented consolidation
 
-Priority: medium  
-Risk: medium  
+Priority: medium\
+Risk: medium\
 Goal: reduce cross-directory hopping when changing one product feature
 
 Actions:
@@ -338,8 +338,8 @@ Expected outcome:
 
 ### Phase 4: Backend package taxonomy refinement
 
-Priority: medium  
-Risk: medium  
+Priority: medium\
+Risk: medium\
 Goal: improve backend discoverability without destabilizing package imports
 
 Actions:

@@ -333,7 +333,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Card class="gap-4 rounded-3xl border-border/70 bg-card/85" data-book-comment-section>
+  <Card class="gap-4 rounded-3xl" data-book-comment-section>
     <CardHeader>
       <CardTitle>{{ t("detailPage.commentTitle") }}</CardTitle>
     </CardHeader>

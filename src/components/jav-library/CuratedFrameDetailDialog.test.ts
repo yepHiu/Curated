@@ -35,6 +35,7 @@ function render(navigation = entries(item("a"), item("b"), item("c"), item("d"))
     attachTo: document.body,
     global: { stubs: {
       Dialog: { props: ["open"], template: '<div v-if="open" data-dialog><slot /></div>' },
+      DialogClose: { template: '<slot />' },
       DialogContent: { template: '<div><slot /></div>' },
       DialogHeader: { template: '<header><slot /></header>' },
       DialogTitle: { template: '<h2><slot /></h2>' },

@@ -71,6 +71,7 @@ import SettingsAutoUpdateSection from "@/components/jav-library/settings/Setting
 /** 浏览器插件联动设置按需加载。 */
 const SettingsWishlistSection = defineAsyncComponent(() => import("@/components/jav-library/settings/SettingsWishlistSection.vue"))
 import SettingsServerConnectionsSection from "@/components/jav-library/settings/SettingsServerConnectionsSection.vue"
+import SettingsDesktopProxySection from "@/components/jav-library/settings/SettingsDesktopProxySection.vue"
 import SettingsNetworkSection from "@/components/jav-library/settings/SettingsNetworkSection.vue"
 const SettingsComicLibrarySection = defineAsyncComponent(
   () => import("@/components/jav-library/settings/SettingsComicLibrarySection.vue"),
@@ -1929,14 +1930,14 @@ async function runFullScan() {
     v-model="activeSlug"
     :class="
       cn(
-        'flex h-full min-h-0 w-full flex-col gap-6 pb-2 pl-[var(--app-page-px)] sm:pl-[var(--app-page-px-sm)] lg:flex-row lg:items-stretch lg:gap-6 lg:pl-[max(var(--app-page-px-lg),calc((100%-80rem)/2))] xl:pl-[max(var(--app-page-px-xl),calc((100%-80rem)/2))]',
+        'flex h-full min-h-0 w-full flex-col gap-6 pl-[var(--app-page-px)] sm:pl-[var(--app-page-px-sm)] lg:flex-row lg:items-stretch lg:gap-6 lg:pl-[max(var(--app-page-px-lg),calc((100%-80rem)/2))] xl:pl-[max(var(--app-page-px-xl),calc((100%-80rem)/2))]',
         SETTINGS_CONTROL_H32_CLASS,
         SETTINGS_LIBRARY_PATH_ACTION_ICONS_CLASS,
       )
     "
   >
     <nav
-      class="w-full shrink-0 pr-[var(--app-page-px)] sm:pr-[var(--app-page-px-sm)] lg:max-h-[calc(100dvh-10.5rem)] lg:w-56 lg:overflow-y-auto lg:overscroll-contain lg:self-start lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-2"
+      class="w-full shrink-0 pr-[var(--app-page-px)] sm:pr-[var(--app-page-px-sm)] lg:max-h-[calc(100dvh-10.5rem)] lg:w-56 lg:overflow-y-auto lg:overscroll-contain lg:self-start lg:rounded-3xl lg:border lg:border-border lg:bg-(--glass-control) lg:shadow-card lg:p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       :aria-label="t('settings.navAriaLabel')"
     >
       <div class="lg:hidden">
@@ -1945,7 +1946,7 @@ async function runFullScan() {
         </label>
         <select
           id="settings-section-select"
-          class="min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="min-h-11 w-full rounded-full border border-border glass-control px-3 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :value="activeSlug"
           @change="selectSettingsSection"
         >
@@ -1963,7 +1964,7 @@ async function runFullScan() {
       >
         <TabsTrigger
           :value="settingsOverviewNavItem.slug"
-          class="h-auto w-full cursor-pointer flex-initial justify-start rounded-lg border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-primary/10 data-[state=active]:font-medium data-[state=active]:text-primary data-[state=active]:shadow-none"
+          class="h-auto w-full cursor-pointer flex-initial justify-start rounded-full border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-(--glass-selection) data-[state=active]:font-medium data-[state=active]:text-primary data-[state=active]:shadow-none"
         >{{ t(settingsOverviewNavItem.labelKey) }}</TabsTrigger>
         <template v-for="group in settingsNavGroups" :key="group.labelKey">
           <div role="presentation" aria-hidden="true" class="w-full px-3 pb-1 pt-3 text-xs font-semibold text-primary">
@@ -1975,7 +1976,7 @@ async function runFullScan() {
             :key="`desk-${item.slug}`"
             :value="item.slug"
             :aria-label="`${t(group.labelKey)}，${t(item.labelKey)}${item.beta ? ' Beta' : ''}`"
-            class="h-auto w-full cursor-pointer flex-initial justify-start rounded-lg border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-primary/10 data-[state=active]:font-medium data-[state=active]:text-primary data-[state=active]:shadow-none"
+            class="h-auto w-full cursor-pointer flex-initial justify-start rounded-full border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-(--glass-selection) data-[state=active]:font-medium data-[state=active]:text-primary data-[state=active]:shadow-none"
           >
             {{ t(item.labelKey) }}
             <span v-if="item.beta" class="ml-auto rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">Beta</span>
@@ -1987,7 +1988,7 @@ async function runFullScan() {
     <div
       :id="SETTINGS_SCROLL_ROOT_ID"
       :ref="bindSettingsScrollRoot"
-      class="min-h-0 min-w-0 flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
+      class="min-h-0 min-w-0 flex flex-1 flex-col overflow-x-hidden shell-scroll page-scroll overflow-y-auto overscroll-contain pb-[var(--app-page-py)] lg:pb-[var(--app-page-py-lg)] [overflow-anchor:none] [scrollbar-gutter:stable]"
     >
     <div class="w-full min-w-0 max-w-[64.5rem] pr-[var(--app-page-px)] sm:pr-[var(--app-page-px-sm)] lg:pr-[var(--app-page-px-lg)] xl:pr-[var(--app-page-px-xl)]">
     <TabsContent
@@ -2195,6 +2196,8 @@ async function runFullScan() {
     >
     <h2 class="sr-only">{{ t("settings.navNetwork") }}</h2>
       <SettingsServerConnectionsSection v-if="activeSlug === 'network'" />
+      <SettingsServerConnectionsSection v-if="activeSlug === 'network'" />
+      <SettingsDesktopProxySection v-if="activeSlug === 'network' && isDesktop" />
       <SettingsWishlistSection v-if="isServerLocal && !libraryService.specialistMetadataUnavailable?.value" />
       <SettingsNetworkSection
         :specialist-unavailable="libraryService.specialistMetadataUnavailable?.value"

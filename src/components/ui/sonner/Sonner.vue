@@ -28,10 +28,10 @@ const props = withDefaults(defineProps<ToasterProps>(), {
       )
     "
     :style="{
-      '--normal-bg': 'var(--popover)',
+      '--normal-bg': 'var(--glass-panel)',
       '--normal-text': 'var(--popover-foreground)',
       '--normal-border': 'var(--border)',
-      '--border-radius': 'var(--radius)',
+      '--border-radius': 'calc(var(--radius) + 6px)',
     }"
     v-bind="props"
   >

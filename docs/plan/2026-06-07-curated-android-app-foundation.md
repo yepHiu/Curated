@@ -27,7 +27,7 @@ Curated 当前已经是“本机或局域网可访问的 Go HTTP 服务 + Web/El
 
 ### 3.1 MVP 必须包含
 
-- 手动添加 Curated 服务器：输入 `baseUrl`，例如 `http://192.168.1.100:8081`。
+- 手动添加 Curated 服务器：输入 `baseUrl`，例如 `http://192.0.2.100:8081`。
 - 连接校验：调用 `GET /api/health` 展示后端名称、版本、channel。
 - PIN 解锁：调用 `GET /api/auth/status`、`POST /api/auth/unlock`，持久化并发送 `curated_auth` Cookie。
 - 媒体库列表：调用 `GET /api/library/movies`，支持分页、搜索 `q`、演员 `actor`、厂商 `studio` 等基础筛选。
@@ -138,7 +138,7 @@ Curated Go Backend
 
 - 保存和切换当前 `baseUrl`，要求以 `http://` 或 `https://` 开头，末尾不带 `/api`。
 - 所有 API path 统一拼接为 `${baseUrl}/api/...`。
-- 将后端返回的相对 URL 归一化为绝对 URL，例如 `/api/library/movies/abc/stream` 转为 `http://192.168.1.100:8081/api/library/movies/abc/stream`。
+- 将后端返回的相对 URL 归一化为绝对 URL，例如 `/api/library/movies/abc/stream` 转为 `http://192.0.2.100:8081/api/library/movies/abc/stream`。
 - OkHttp CookieJar 持久化 `curated_auth`。后端 Cookie 是 `HttpOnly`、`SameSite=Lax`，这只限制浏览器 JS；原生 HTTP client 仍应按 Cookie 规则保存并发送。
 - 请求头建议：
   - `User-Agent: CuratedAndroid/<appVersion> (Android <sdk>; <device>)`
@@ -156,7 +156,7 @@ Android 端必须区分三类 URL：
 
 | 类型 | 示例 | 处理 |
 |---|---|---|
-| 服务器 base URL | `http://192.168.1.100:8081` | 用户输入，保存到 server profile |
+| 服务器 base URL | `http://192.0.2.100:8081` | 用户输入，保存到 server profile |
 | API path | `/api/library/movies` | 网络层拼接，不暴露给 UI |
 | 后端返回的资源 URL | `/api/library/movies/{id}/asset/cover` | 若为相对 URL，按当前 server profile 转绝对 URL |
 

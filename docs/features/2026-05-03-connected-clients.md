@@ -20,7 +20,7 @@ A **Connected Clients** card in **Settings → Overview**, displayed below the w
 
 | Field | Source | Example |
 |---|---|---|
-| **IP address / port** | Parsed from `http.Request.RemoteAddr` | `192.168.1.5` / `52341` |
+| **IP address / port** | Parsed from `http.Request.RemoteAddr` | `192.0.2.5` / `52341` |
 | **Hostname** | Optional DTO field; backend MVP currently leaves it empty. Mock data may include examples for UI preview. | `macbook-pro.lan` |
 | **Device type** | Inferred from User-Agent OS + form-factor heuristics | `Desktop` / `Laptop` / `Mobile` / `Tablet` |
 | **OS** | Parsed from User-Agent | `Windows 11`, `macOS 15`, `Android 14` |
@@ -100,8 +100,8 @@ Response:
   "sampledAt": "2026-05-03T15:01:33Z",
   "clients": [
     {
-      "key": "d90e44b93f17f9f6f7d45f71b0b47788",
-      "ip": "192.168.1.5",
+      "key": "00000000000000000000000000000001",
+      "ip": "192.0.2.5",
       "port": 52341,
       "userAgent": "Mozilla/5.0 (Macintosh; ...) ... Chrome/132.0.0.0 ...",
       "browser": "Chrome",
@@ -215,11 +215,11 @@ Locale strings were added as flat `settings.connectedClients*` keys in `src/loca
 │  │    127.0.0.1              Local      ││
 │  │                                      ││
 │  │ 💻 MacBook Pro — macOS 15 · Safari   ││
-│  │    192.168.1.5 · mbp.lan   Remote    ││
+│  │    192.0.2.5 · example.lan   Remote    ││
 │  │    Last seen 2 min ago               ││
 │  │                                      ││
 │  │ 📱 iPhone 15 — iOS 19 · Safari       ││
-│  │    192.168.1.8             Remote    ││
+│  │    192.0.2.8             Remote    ││
 │  │    Last seen 12 min ago              ││
 │  └──────────────────────────────────────┘│
 ├──────────────────────────────────────────┤

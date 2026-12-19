@@ -3,6 +3,7 @@ package tasks
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"curated-backend/internal/contracts"
+	"go.uber.org/zap"
 )
 
 const TaskEventTypeTaskUpdated = "task.updated"
@@ -25,6 +27,7 @@ type TaskEvent struct {
 
 // Manager is a thread-safe in-memory task registry with lifecycle tracking and automatic eviction.
 type Manager struct {
+	logger      *zap.Logger
 	mu          sync.RWMutex
 	tasks       map[string]contracts.TaskDTO
 	subscribers map[string]chan TaskEvent
@@ -38,7 +41,13 @@ type Manager struct {
 
 // NewManager creates an empty task Manager.
 func NewManager() *Manager {
+	return NewManagerWithLogger(nil)
+}
+
+// NewManagerWithLogger records lifecycle transitions outside the registry lock.
+func NewManagerWithLogger(logger *zap.Logger) *Manager {
 	return &Manager{
+		logger:        logger,
 		finishedOrder: make(map[string]uint64),
 		tasks:         make(map[string]contracts.TaskDTO),
 		subscribers:   make(map[string]chan TaskEvent),
@@ -91,6 +100,11 @@ func snapshot(task contracts.TaskDTO) contracts.TaskDTO {
 
 // Create registers a new pending task with a unique ID and enforces the in-memory cap.
 func (m *Manager) Create(taskType string, metadata map[string]any) contracts.TaskDTO {
+	return m.CreateContext(context.Background(), taskType, metadata)
+}
+
+// CreateContext links the new task to the initiating request without retaining its context.
+func (m *Manager) CreateContext(ctx context.Context, taskType string, metadata map[string]any) contracts.TaskDTO {
 	now := nowUTC()
 	task := contracts.TaskDTO{
 		Type:      taskType,
@@ -115,6 +129,7 @@ func (m *Manager) Create(taskType string, metadata map[string]any) contracts.Tas
 	_ = m.enforceCap()
 	m.publishLocked(task)
 	m.mu.Unlock()
+	m.logTransition(ctx, "", task)
 	return snapshot(task)
 }
 
@@ -393,11 +408,15 @@ func (m *Manager) enforceCap() int {
 func (m *Manager) update(taskID string, mutate func(contracts.TaskDTO) contracts.TaskDTO) contracts.TaskDTO {
 	m.mu.Lock()
 	task := m.tasks[taskID]
+	previous := task.Status
 	task = mutate(task)
 	m.tasks[taskID] = task
 	m.indexFinishedLocked(task)
 	m.publishLocked(task)
 	m.mu.Unlock()
+	if previous != task.Status {
+		m.logTransition(context.Background(), previous, task)
+	}
 	return snapshot(task)
 }
 

@@ -1,5 +1,7 @@
 # 日语字幕 ASR 调研与 2026-10-15 实验记录
 
+> 共享版本中的媒体编号和文件名为示例，保留原测试所需的命名格式。
+
 日期：2026-10-15
 状态：proposed
 关联需求：无
@@ -176,7 +178,7 @@ Fun-ASR 实时主版本和 `2026-02-28` 快照都接受日语提示，默认返�
 
 ### 样本
 
-本地文件 `D:\asr-test\EBWH-273.mp4`。时长 02:01:28.45（7288.4485 秒），约 6.6 GB，H.264 1920×1080 59.94 fps，AAC 48 kHz 立体声。对照段是 42:00–45:00，因为这里有课堂讲解、人名、拉面和香水等可核对的对白；片中其它 12 秒抽查大多只有「あ」「うん」。
+本地文件 `<sample-dir>\DEMO-311.mp4`。时长 02:01:28.45（7288.4485 秒），约 6.6 GB，H.264 1920×1080 59.94 fps，AAC 48 kHz 立体声。对照段是 42:00–45:00，因为这里有课堂讲解、人名、拉面和香水等可核对的对白；片中其它 12 秒抽查大多只有「あ」「うん」。
 
 音轨处理：FFmpeg 只映射音轨，压成 16 kHz、单声道、64 kbps MP3，约 56 MB。整片再按约 5 分钟切成 25 段。MP3 容器起点约有 69 毫秒偏移，分段时长用 ffprobe 累加，不假设每段正好 300 秒。
 
@@ -186,10 +188,10 @@ Fun-ASR 实时主版本和 `2026-02-28` 快照都接受日语提示，默认返�
 |---|---|---|---|
 | 1 | `qwen3-asr-flash-realtime` | edge-tts 合成的一句日语 | 原文完全正确 |
 | 2 | 同上，服务端 VAD | 片中若干 12 秒窗口，以及 42:00–45:00 | 有对白的窗口能出日语；非对白被写成「あ」「うん」。180 秒约 56 秒返回。没有时间戳 |
-| 3 | `qwen-audio-3.1-asr-flash-filetrans` | 同一段 180 秒 | 约 7 秒返回。句级和字级时间戳。任务 `0d6dd1c7-de4f-419e-aae0-2606ac30eb2e` |
+| 3 | `qwen-audio-3.1-asr-flash-filetrans` | 同一段 180 秒 | 约 7 秒返回。句级和字级时间戳 |
 | 4 | `qwen-plus` 文本翻译 | 第 3 步的句子 | 时间码保持不变。未加译名约束时「佐々木」被译成佐藤 |
 | 5 | 3.1 文件转写 + `qwen-plus` | 整片 25 段 | 25 段全部成功，660 句。转写加翻译约 199 秒。0 句未译 |
-| 6 | `qwen3-asr-flash-filetrans` | 同一段 180 秒 | 约 5 秒返回。用量 90 秒。任务 `647b5929-a8dc-43b0-8fc4-ea34453b867b` |
+| 6 | `qwen3-asr-flash-filetrans` | 同一段 180 秒 | 约 5 秒返回。用量 90 秒 |
 
 实时地址用的是公开北京入口 `wss://dashscope.aliyuncs.com/api-ws/v1/realtime`，模型 `qwen3-asr-flash-realtime`。密钥前缀是工作空间受限的 `sk-ws-`，没有从密钥里猜测 WorkspaceId；这个公开入口可以直接用。音频为 16 kHz、16-bit、单声道 PCM。手工模式要 `commit`，VAD 模式不要。该模型官方说明不返回时间戳。
 
@@ -227,9 +229,9 @@ Fun-ASR 实时主版本和 `2026-02-28` 快照都接受日语提示，默认返�
 
 本机文件：
 
-- `.workspace/qwen-asr-demo/work/movie/ebwh-273.ja.txt`：整片日语，带时间码
-- `.workspace/qwen-asr-demo/work/movie/ebwh-273.zh.txt`：整片简体中文，同一时间码
-- `.workspace/qwen-asr-demo/work/movie/ebwh-273.zh.srt`：可挂到播放器的中文字幕
+- `.workspace/qwen-asr-demo/work/movie/demo-311.ja.txt`：整片日语，带时间码
+- `.workspace/qwen-asr-demo/work/movie/demo-311.zh.txt`：整片简体中文，同一时间码
+- `.workspace/qwen-asr-demo/work/movie/demo-311.zh.srt`：可挂到播放器的中文字幕
 - `.workspace/qwen-asr-demo/work/movie/parts/`：25 段的句子 JSON，可断点续跑
 - `.workspace/qwen-asr-demo/work/filetrans-42-45.txt`：3.1 的 180 秒对照
 - `.workspace/qwen-asr-demo/work/filetrans-42-45-qwen3.txt`：千问 3 的 180 秒对照
@@ -316,7 +318,7 @@ Fun-ASR 实时主版本和 `2026-02-28` 快照都接受日语提示，默认返�
 **完成与失败**
 
 - 主结果为可播放的中文字幕 `.zh-CN.srt` 与便于阅读的中文 `.zh-CN.txt`；建议同时保留日语 `.ja.srt` 作为原文字幕成品，支持原文/双语播放及以后重新翻译。双语显示运行时解析日语和中文 SRT，不依赖永久保存的结构化对白表；首期导出的两轨使用相同时间边界，若文件被外部修改后无法配对，应提示并回退单轨，不能只按序号错配。
-- 文件名基于实际视频文件 stem 加语言与生成版本；例如 `EBWH-273.CD1.zh-CN.srt`，服务器目录使用 ID 隔离，下载名可友好命名。
+- 文件名基于实际视频文件 stem 加语言与生成版本；例如 `DEMO-311.CD1.zh-CN.srt`，服务器目录使用 ID 隔离，下载名可友好命名。
 - 完成区域列文件名、语言、格式、字幕数，提供「播放」「下载」「在文件夹中显示」。下载默认主结果，其余格式可从结果列表选择。
 - 「在文件夹中显示」在 Server 本机打开文件管理器并选中成品。远端浏览器/Desktop 无法打开 Server 磁盘，提供下载；Server 没有图形桌面时同样使用下载。不能向远端 Desktop 发送一个服务端路径让它尝试打开。
 - ASR 已完成、翻译失败：保留日语结果，展示「重试翻译」，不再上传音频或重复识别。
@@ -407,21 +409,21 @@ OSS 凭证、桶/地域/前缀可能成为额外用户配置。这是当前方�
 目录示例（以实际视频文件名为前缀，多分部同目录时不会混用）：
 
 ```text
-EBWH-273/
-  EBWH-273.CD1.mp4
-  EBWH-273.CD2.mp4
+DEMO-311/
+  DEMO-311.CD1.mp4
+  DEMO-311.CD2.mp4
   sub/
-    EBWH-273.CD1.ja.srt
-    EBWH-273.CD1.zh-CN.srt
-    EBWH-273.CD1.zh-CN.txt
-    EBWH-273.CD2.ja.srt
-    EBWH-273.CD2.zh-CN.srt
-    EBWH-273.CD2.zh-CN.txt
+    DEMO-311.CD1.ja.srt
+    DEMO-311.CD1.zh-CN.srt
+    DEMO-311.CD1.zh-CN.txt
+    DEMO-311.CD2.ja.srt
+    DEMO-311.CD2.zh-CN.srt
+    DEMO-311.CD2.zh-CN.txt
 ```
 
 用户已明确专用目录名为 `sub`。目录存在则复用，不清空目录，也不覆盖其中非 Curated 管理的文件。Server 保存相对视频目录的成品关联，视频路径重绑定或重扫时按目录及实际文件名重新核对；Web 和原生播放器显式加载此子目录中的对应字幕，不依赖外部播放器是否自动搜索。外部播放器可能需要手动加载 SRT，不承诺统一自动发现。「在文件夹中显示」定位到该目录内的选定成品。
 
-现有默认数据库路径已核对 config 源码：Windows 正式版为 `%LOCALAPPDATA%/Curated/data/curated.db`（本机用户对应 `C:/Users/wujiahui/AppData/Local/Curated/data/curated.db`）；开发版为仓库 `backend/runtime/curated.db`。这是默认路径，实际运行可由 `CURATED_DATA_DIR`、`databasePath` 或迁移启动档案改变，不能据此声称已检查正在运行的数据库。字幕能力实现后新增表，数据跟随实际使用的数据库持久化。
+现有默认数据库路径已核对 config 源码：Windows 正式版为 `%LOCALAPPDATA%/Curated/data/curated.db`；开发版为仓库 `backend/runtime/curated.db`。这是默认路径，实际运行可由 `CURATED_DATA_DIR`、`databasePath` 或迁移启动档案改变，不能据此声称已检查正在运行的数据库。字幕能力实现后新增表，数据跟随实际使用的数据库持久化。
 
 - SRT/TXT 默认写 `<视频所在目录>/sub/`，文件 stem、分部和语言对应；同名用户文件不覆盖，发生冲突使用受控版本名。只读/NAS 创建目录或写入失败时保留任务工作区中的待保存成品和检查点，显示「生成完成、保存失败」，可重试保存或下载；清理前展示过期时间，不能按完成任务立即删除。媒体扫描应排除该生成目录，不将其文件作为影片、元数据来源或待导入对象。
 - 正式成品发布并校验成功后清理音频、结构化结果及检查点。清理失败记录待回收并在启动时对账，不影响已保存成品；数据库只留任务与成品元数据。播放器从 SRT 解析为内存 cue，按 fileId/版本/文件修订缓存，换片或修订变化即失效，不再永久落一份对白表。

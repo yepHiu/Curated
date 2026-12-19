@@ -38,10 +38,13 @@ describe("CuratedFrameCard", () => {
     expect(wrapper.text()).not.toContain("Scene A")
     expect(wrapper.text()).toContain("ABC-001 · 01:05")
     expect(wrapper.text()).toContain("curated.duplicateReviewBadge")
-    expect(wrapper.get("input[type='checkbox']").attributes("checked")).toBeDefined()
+    expect(wrapper.find("input[type='checkbox']").exists()).toBe(false)
+    expect(wrapper.get("[data-frame-batch-toggle]").attributes("aria-pressed")).toBe("true")
+    expect(wrapper.classes()).toEqual(expect.arrayContaining(["border", "border-primary", "ring-1", "ring-primary", "shadow-lg", "shadow-primary/20"]))
+    expect(wrapper.classes()).not.toContain("border-warning/70")
   })
 
-  it("emits card open, context menu, and selection events with the optional actor scope", async () => {
+  it("uses one button for batch selection and only opens details after leaving batch mode", async () => {
     const wrapper = mount(CuratedFrameCard, {
       props: {
         row,
@@ -54,11 +57,25 @@ describe("CuratedFrameCard", () => {
       },
     })
 
-    await wrapper.get("input[type='checkbox']").setValue(true)
-    await wrapper.get("button").trigger("click")
-    await wrapper.get("button").trigger("contextmenu")
+    expect(wrapper.findAll("button")).toHaveLength(1)
+    const card = wrapper.get("button")
+    expect(card.attributes("aria-label")).toContain("curated.batchSelectFrame")
+    expect(card.attributes("aria-pressed")).toBe("false")
+    await wrapper.get("img").trigger("click")
+    await wrapper.get("img").trigger("click", { shiftKey: true })
+    expect(wrapper.emitted("toggleSelection")).toEqual([
+      [{ id: "frame-a", sectionActor: "Alice", shiftKey: false }],
+      [{ id: "frame-a", sectionActor: "Alice", shiftKey: true }],
+    ])
+    expect(wrapper.emitted("open")).toBeUndefined()
 
-    expect(wrapper.emitted("toggleSelection")).toEqual([["frame-a", "Alice"]])
+    await wrapper.setProps({ batchMode: false })
+    expect(card.attributes("aria-label")).toContain("curated.viewFrameDetails")
+    expect(card.attributes("aria-pressed")).toBeUndefined()
+    await wrapper.get("img").trigger("click")
+    await card.trigger("contextmenu")
+
+    expect(wrapper.emitted("toggleSelection")).toHaveLength(2)
     expect(wrapper.emitted("open")).toEqual([[row, "Alice"]])
     expect(wrapper.emitted("contextmenu")?.[0]?.[1]).toEqual(row)
     expect(wrapper.emitted("contextmenu")?.[0]?.[2]).toBe("Alice")
@@ -76,7 +93,7 @@ describe("CuratedFrameCard", () => {
       },
     })
 
-    expect(wrapper.find("input[type='checkbox']").exists()).toBe(false)
+    expect(wrapper.find("[data-frame-batch-toggle]").exists()).toBe(false)
   })
 
   it("plays a ready motion artifact only after the card is hovered", async () => {

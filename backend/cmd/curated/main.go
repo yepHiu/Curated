@@ -39,6 +39,7 @@ type trayModeOptions struct {
 }
 
 var (
+	protocolOutput          = os.Stdout
 	acquireSingleInstanceFn = desktop.AcquireSingleInstance
 	runHTTPFn               = runHTTP
 	waitForServerOrExitFn   = waitForServerOrExit
@@ -72,6 +73,11 @@ func main() {
 	allowMissingPaths := flag.Bool("allow-missing-paths", false, "Allow path migration when mapped targets are missing or cannot be checked on this OS")
 	confirmPathMigration := flag.Bool("confirm-path-migration", false, "Required confirmation for path-migrate-apply")
 	flag.Parse()
+	// The SDK constructs its own loggers on os.Stdout. Reserve the original stream
+	// for protocol records before starting any workers or initializing the engine.
+	if *mode == "stdio" || *mode == "both" {
+		os.Stdout = os.Stderr
+	}
 
 	if runtime.GOOS == "windows" && version.Channel == "release" && version.Distribution == "server" {
 		profile, err := launchprofile.Resolve(launchprofile.Path(os.Getenv("LOCALAPPDATA")), *configPath, os.Getenv("CURATED_DATA_DIR"))
@@ -100,7 +106,20 @@ func main() {
 		if err != nil {
 			exitWithInitError("failed to load maintenance config", err)
 		}
-		if err := maintenance.Run(ctx, maintenance.Options{
+		// A broken settings file or unavailable log directory must not block recovery.
+		logCfg := cfg
+		if err := config.MergeLibrarySettingsFile(&logCfg, config.DefaultLibrarySettingsPath()); err != nil {
+			logCfg = cfg
+		}
+		logger, logErr := logging.NewCLI(logCfg.LogLevel, logging.FileSink{
+			LogDir: logCfg.LogDir, FilePrefix: logCfg.LogFilePrefix, MaxAgeDays: logCfg.LogMaxAgeDays,
+		})
+		if logErr != nil {
+			fmt.Fprintln(os.Stderr, "Maintenance log unavailable, continuing with stderr")
+			logger, _ = logging.NewCLI("info", logging.FileSink{})
+		}
+		runErr := maintenance.Run(ctx, maintenance.Options{
+			Logger:               logger,
 			Action:               *maintenanceAction,
 			BackupPath:           *backupPath,
 			DatabasePath:         cfg.DatabasePath,
@@ -112,8 +131,10 @@ func main() {
 			PathTo:               *pathTo,
 			AllowMissingPaths:    *allowMissingPaths,
 			ConfirmPathMigration: *confirmPathMigration,
-		}, os.Stdout); err != nil {
-			exitWithInitError("maintenance action failed", err)
+		}, protocolOutput)
+		_ = logger.Sync()
+		if runErr != nil {
+			exitWithInitError("maintenance action failed", runErr)
 		}
 		return
 	}
@@ -131,7 +152,7 @@ func main() {
 		}
 	case "stdio":
 		startLibraryWatchesDelayed(ctx, boot, 2*time.Second)
-		if err := boot.backendApp.Run(ctx, os.Stdin, os.Stdout); err != nil && !errors.Is(err, context.Canceled) {
+		if err := boot.backendApp.Run(ctx, os.Stdin, protocolOutput); err != nil && !errors.Is(err, context.Canceled) {
 			boot.logger.Fatal("backend exited with error", logging.Error(err))
 		}
 	case "both":
@@ -140,7 +161,7 @@ func main() {
 				boot.logger.Fatal("HTTP server error", logging.Error(err))
 			}
 		}()
-		if err := boot.backendApp.Run(ctx, os.Stdin, os.Stdout); err != nil && !errors.Is(err, context.Canceled) {
+		if err := boot.backendApp.Run(ctx, os.Stdin, protocolOutput); err != nil && !errors.Is(err, context.Canceled) {
 			boot.logger.Fatal("backend exited with error", logging.Error(err))
 		}
 	case "tray":
@@ -217,7 +238,7 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 	}
 	logger.Info("Curated backend starting", startupFields...)
 
-	store, err := storage.NewSQLiteStore(cfg.DatabasePath)
+	store, err := storage.NewSQLiteStoreWithLogger(cfg.DatabasePath, logger)
 	if err != nil {
 		_ = dataLock.Release()
 		_ = logger.Sync()
@@ -342,7 +363,7 @@ func serverListeningReporter() func(string) {
 		return nil
 	}
 	return func(addr string) {
-		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
+		_ = json.NewEncoder(protocolOutput).Encode(map[string]any{
 			"kind": "event",
 			"type": "server.listening",
 			"payload": map[string]string{

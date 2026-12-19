@@ -6,7 +6,7 @@ import { defaultSubtitleDisplay } from "../../../electron/subtitle-format"
 
 function fixture() {
   return mount(PlayerSubtitleMenu, {
-    props: { modelValue: { ...defaultSubtitleDisplay }, available: ["zh-CN", "ja"], native: true },
+    props: { modelValue: { ...defaultSubtitleDisplay }, available: ["zh-CN", "ja"] },
     global: {
       plugins: [createI18n({ legacy: false, locale: "en", missingWarn: false, fallbackWarn: false })],
       stubs: {

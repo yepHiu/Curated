@@ -55,6 +55,22 @@ describe("adaptive book previews", () => {
     expect(wrapper.findAll('[data-book-preview-tile]')[0]!.text()).toBe('997')
     wrapper.unmount()
   })
+  it("packs mixed image widths into two rows and keeps the current preview through resize", async () => {
+    width.value = 520
+    const mixed = pages.slice(0, 10).map((page, i) => ({ ...page, width: i === 0 ? 300 : 100, height: 176 }))
+    const wrapper = mount(BookPagePreviewGrid, { props: { bookId: "mix", pages: mixed, total: 10, kind: "photos", current: 5 } })
+    expect(wrapper.findAll('[data-book-preview-tile]')).toHaveLength(6)
+    expect(wrapper.get('[data-book-preview-tile][aria-current]').text()).toBe('6')
+    width.value = 300
+    await flushPromises()
+    expect(wrapper.get('[data-book-preview-tile][aria-current]').text()).toBe('6')
+    await wrapper.get('[data-book-preview-tile][aria-current]').trigger('click')
+    wrapper.unmount()
+    const returned = mount(BookPagePreviewGrid, { props: { bookId: "mix", pages: mixed, total: 10, kind: "photos", current: 9 } })
+    expect(returned.find('[data-preview-index="5"]').exists()).toBe(true)
+    returned.unmount()
+  })
+
   it("hides pagination for an empty book", () => {
     const wrapper = mount(BookPagePreviewGrid, {props: {bookId: "empty", pages: [], total: 0, kind: "photos"}})
     expect(wrapper.find('nav').exists()).toBe(false)

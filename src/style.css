@@ -38,6 +38,9 @@
 @theme inline {
   --font-sans: var(--app-font-stack);
   --font-curated: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  --shadow-float: 0 18px 44px -12px var(--glass-shadow), 0 2px 8px var(--glass-shadow);
+  --shadow-control: 0 3px 12px -3px var(--glass-shadow), 0 1px 3px -1px var(--glass-shadow);
+  --shadow-card: 0 6px 22px -10px var(--glass-shadow);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -113,7 +116,7 @@
   --secondary: #e8ecf6;
   --secondary-foreground: #1a1f2e;
   --muted: #ebeef5;
-  --muted-foreground: #5a6378;
+  --muted-foreground: #58585f;
   --accent: #dfe5f2;
   --accent-foreground: #141a24;
   --destructive: #e11d48;
@@ -140,6 +143,8 @@
   --app-sidebar-width: 272px;
   --app-sidebar-collapsed-width: 4.75rem;
   --app-sidebar-mobile-width: min(272px, 88vw);
+  --app-page-scrollbar-width: 4px;
+  --frames-max-width: 120rem;
   --app-header-min-height: 4.5rem;
   --app-header-px: 1rem;
   --app-header-px-sm: 1.25rem;
@@ -210,9 +215,9 @@
   --secondary: #1b2234;
   --secondary-foreground: #f7f5fb;
   --muted: #121827;
-  --muted-foreground: #a2abc2;
+  --muted-foreground: #b6b6bc;
   --accent: #252d43;
-  --accent-foreground: #fff4f7;
+  --accent-foreground: #fafafa;
   --destructive: #ff6f87;
   --border: rgb(255 255 255 / 10%);
   --border-strong: rgb(255 255 255 / 18%);
@@ -235,6 +240,112 @@
   --scrollbar-track: rgb(255 255 255 / 6%);
   --scrollbar-thumb: rgb(255 255 255 / 20%);
   --scrollbar-thumb-hover: rgb(255 255 255 / 32%);
+}
+
+/* Liquid Glass. Opaque defaults also cover engines without backdrop sampling. */
+:root, .dark {
+  --glass-panel: var(--popover);
+  --glass-control: var(--surface-elevated);
+  --glass-reading: var(--card);
+  --glass-media: #242426;
+  --glass-blur: none;
+  --glass-shadow: rgb(0 0 0 / 13%);
+  --glass-selection: color-mix(in srgb, var(--primary) 10%, var(--surface-elevated));
+  --glass-selected-ink: #97234d;
+}
+
+.dark {
+  --glass-shadow: rgb(0 0 0 / 36%);
+  --glass-selection: var(--sidebar-accent);
+  --glass-selected-ink: #ff94b2;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root, .dark {
+    --glass-blur: blur(12px);
+    --glass-panel: color-mix(in srgb, var(--popover) 88%, transparent);
+    --glass-control: color-mix(in srgb, var(--surface-elevated) 84%, transparent);
+    --glass-reading: color-mix(in srgb, var(--card) 94%, transparent);
+    --glass-media: rgb(12 12 12 / 58%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root, .dark {
+    --glass-blur: none;
+    --glass-panel: var(--popover);
+    --glass-control: var(--surface-elevated);
+    --glass-reading: var(--card);
+    --glass-media: #242426;
+  }
+}
+
+@layer components {
+  [data-router-view-frame], .frames-header {
+    --app-page-gutter: var(--app-page-px);
+    @variant sm { --app-page-gutter: var(--app-page-px-sm); }
+    @variant lg { --app-page-gutter: var(--app-page-px-lg); }
+    @variant xl { --app-page-gutter: var(--app-page-px-xl); }
+  }
+
+  /* Extend the scrollport through the page gutter while keeping its contents inset. */
+  .page-scroll-inset {
+    margin-right: calc(-1 * var(--app-page-gutter));
+    padding-right: var(--app-page-gutter);
+  }
+
+  .page-scroll, .page-scroll-inset {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+
+    /* Chromium ignores the pixel width when standard scrollbar properties are set. */
+    @supports selector(::-webkit-scrollbar) {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+
+      &::-webkit-scrollbar { width: var(--app-page-scrollbar-width); }
+      &::-webkit-scrollbar-track { background: transparent; }
+    }
+  }
+
+  .glass-card {
+    background-color: var(--glass-reading);
+    @apply shadow-card;
+  }
+
+  [data-shell-sidebar] {
+    @apply bg-sidebar shadow-card;
+  }
+
+  .glass-control {
+    background-color: var(--glass-control);
+    @apply shadow-control;
+  }
+
+  /* Keep backdrop sampling off repeated content cards. */
+  [data-sonner-toast], .glass-panel, .glass-media {
+    background-color: var(--glass-panel);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    @apply shadow-float;
+  }
+
+  [data-shell-mobile-drawer] {
+    background-color: var(--sidebar);
+  }
+
+  .glass-media {
+    background-color: var(--glass-media);
+  }
+
+  /* mpv 画面位于透明窗口下层，背景模糊无法采样。两端混入相同的深色底以保持亮场对比度。 */
+  .glass-media.player-glass {
+    background-color: color-mix(in srgb, var(--glass-media) 65%, var(--surface-elevated));
+  }
+
+  .glass-selected {
+    background-color: var(--glass-selection);
+    color: var(--glass-selected-ink);
+  }
 }
 
 @layer base {
@@ -312,20 +423,6 @@
     overflow: hidden;
   }
 
-  /* 明亮：顶部淡粉高光 + 轻微纵向层次 */
-  html:not(.dark) body {
-    background-image:
-      radial-gradient(circle at 50% -10%, rgb(254 98 142 / 0.12), transparent 42%),
-      linear-gradient(180deg, rgb(255 255 255 / 0.85), transparent 22%);
-  }
-
-  /* 深色：与原先一致 */
-  html.dark body {
-    background-image:
-      radial-gradient(circle at top, rgb(254 98 142 / 0.14), transparent 28%),
-      linear-gradient(180deg, rgb(255 255 255 / 0.02), transparent 18%);
-  }
-
   #app {
     height: 100%;
     min-height: 0;
@@ -377,8 +474,8 @@
   }
 }
 
-/* Native macOS controls sit above the sidebar brand; the workspace keeps its
-   original toolbar height. Narrow windows reserve space when the sidebar is absent. */
+/* macOS main window uses hiddenInset with trafficLightPosition (24, 20).
+   Center the toggle on the native buttons, independently of the animated grid. */
 .desktop-fallback-titlebar {
   display: none;
 }
@@ -387,22 +484,74 @@ html[data-window-chrome="macos"] {
   --app-window-controls-height: 40px;
 }
 
-html[data-window-chrome="macos"] [data-shell-sidebar] {
-  position: relative;
-  padding-top: var(--app-window-controls-height);
+@media (width >= 1024px) {
+  html[data-window-chrome="macos"] [data-shell-layout] {
+    --app-window-controls-height: 54px;
+    --app-header-min-height: var(--app-window-controls-height);
+    --app-page-top-gap: 12px;
+    --app-window-toggle-left: 94px;
+    --app-window-toggle-size: 36px;
+    --app-window-search-left: calc(var(--app-window-toggle-left) + var(--app-window-toggle-size) + var(--spacing) * 2);
+    position: relative;
+  }
+
+  html[data-window-chrome="macos"] [data-shell-layout]::before {
+    content: "";
+    position: absolute;
+    grid-column: 1 / 2;
+    inset: 0 0 auto;
+    height: var(--app-window-controls-height);
+    -webkit-app-region: drag;
+  }
+
+  html[data-window-chrome="macos"] [data-shell-sidebar] {
+    margin-top: var(--app-window-controls-height);
+  }
+
+  html[data-window-chrome="macos"] [data-sidebar-toggle="desktop"] {
+    position: fixed;
+    left: var(--app-window-toggle-left);
+    top: calc((var(--app-window-controls-height) - var(--app-window-toggle-size)) / 2);
+    width: var(--app-window-toggle-size);
+    height: var(--app-window-toggle-size);
+    -webkit-app-region: no-drag;
+  }
+
+  /* The reader replaces the sidebar toggle beside the native window buttons. */
+  html[data-window-chrome="macos"] :is([data-reader-hud-top], [data-photo-viewer-hud-top]) {
+    left: var(--app-window-toggle-left);
+    max-width: calc(100% - var(--app-window-toggle-left) - 0.75rem);
+    top: calc(var(--app-window-controls-height) / 2);
+    transform: translateY(-50%);
+  }
+
+  html[data-window-chrome="macos"] :is([data-reader-hud-top], [data-photo-viewer-hud-top]) a {
+    -webkit-app-region: no-drag;
+  }
+
+  html[data-window-chrome="macos"] [data-shell-header] {
+    /* Balance the 1px bottom border (or padding in the floating header). */
+    padding-top: 1px;
+  }
+
+  html[data-window-chrome="macos"] [data-shell-header]:not(.frames-header) {
+    /* 100vw - 100% is the current sidebar width, including mid-transition. */
+    padding-left: calc(var(--app-header-px-lg) + max(0px,
+      var(--app-window-toggle-left) + var(--app-window-toggle-size) - (100vw - 100%)));
+  }
+
+  /* 侧栏收起时，返回按钮仍需避开固定在窗口左上角的搜索键。 */
+  html[data-window-chrome="macos"] .frames-header {
+    --frames-controls-inset: calc(var(--app-window-search-left) + var(--app-window-toggle-size) + var(--spacing) * 2 - (100vw - 100%));
+  }
+
+  html[data-window-chrome="macos"] :is([data-home-hero-shell], [data-homepage-empty-state], [data-history-content]) {
+    padding-top: var(--app-page-top-gap);
+  }
 }
 
-html[data-window-chrome="macos"] [data-shell-sidebar]::before {
-  content: "";
-  display: block;
-  height: var(--app-window-controls-height);
-  flex-shrink: 0;
-  -webkit-app-region: drag;
-}
-
-html[data-window-chrome="macos"] [data-shell-sidebar]::before {
-  position: absolute;
-  inset: 0 0 auto;
+html[data-window-chrome="macos"] [data-movie-scroll-frame] {
+  padding-bottom: 0;
 }
 
 html[data-window-chrome="macos"] :is([data-shell-header], [data-shell-sidebar] [data-sidebar-header]) {

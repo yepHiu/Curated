@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue"
 import { useI18n } from "vue-i18n"
-import { MonitorPlay } from "lucide-vue-next"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+import SettingsHint from "./SettingsHint.vue"
+import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { Switch } from "@/components/ui/switch"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import type { DesktopPlaybackCapabilities } from "../../../../electron/playback-contract"
@@ -29,14 +29,25 @@ async function change(preferNative: boolean) {
 }
 </script>
 <template>
-  <Card v-if="capability">
-    <CardHeader class="grid grid-cols-[auto_1fr] items-center gap-x-3"><MonitorPlay class="text-primary" /><CardTitle>{{ t('desktopPlayback.title') }}</CardTitle></CardHeader>
-    <CardContent>
-      <div class="flex items-center justify-between gap-4 rounded-xl border border-border/60 bg-muted/20 p-4">
-        <div class="flex flex-col gap-2"><label for="prefer-desktop-native" class="text-sm font-medium">{{ t('desktopPlayback.preferNative') }}</label><p class="text-xs leading-relaxed text-muted-foreground">{{ capability.available ? t('desktopPlayback.localPreference') : unavailableCopy(capability.reason) }}</p></div>
-        <Switch id="prefer-desktop-native" :model-value="capability.preferences.preferNative" :disabled="!capability.available || saving" @update:model-value="change" />
+  <div v-if="capability" class="flex flex-col gap-3 rounded-lg border border-border/50 bg-muted/5 p-4">
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+        <SettingsHint :text="t('desktopPlayback.localPreference')">
+          <label for="prefer-desktop-native">{{ t('desktopPlayback.preferNative') }}</label>
+        </SettingsHint>
+        <SettingsScopeBadge scope="desktop" />
       </div>
-      <Alert v-if="error" variant="destructive" class="mt-4"><AlertTitle>{{ error }}</AlertTitle></Alert>
-    </CardContent>
-  </Card>
+      <Switch
+        id="prefer-desktop-native"
+        :model-value="capability.preferences.preferNative"
+        :disabled="!capability.available || saving"
+        :aria-describedby="capability.available ? undefined : 'desktop-native-unavailable'"
+        @update:model-value="change"
+      />
+    </div>
+    <p v-if="!capability.available" id="desktop-native-unavailable" class="text-xs leading-relaxed text-muted-foreground">
+      {{ unavailableCopy(capability.reason) }}
+    </p>
+    <Alert v-if="error" variant="destructive"><AlertTitle>{{ error }}</AlertTitle></Alert>
+  </div>
 </template>

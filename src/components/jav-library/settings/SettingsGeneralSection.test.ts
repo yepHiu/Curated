@@ -63,7 +63,8 @@ describe("SettingsGeneralSection", () => {
     try {
       const wrapper = mount(SettingsGeneralSection, { props: baseProps })
       expect(wrapper.text()).toContain("settings.appearance")
-      expect(wrapper.findComponent({ name: "Switch" }).exists()).toBe(false)
+      expect(wrapper.get('[aria-label="settings.collapseSidebarByDefault"]').attributes("disabled")).toBeUndefined()
+      expect(wrapper.find('[aria-label="settings.launchAtLoginSwitch"]').exists()).toBe(false)
       wrapper.unmount()
     } finally { setDevRemoteSimulation(false) }
   })
@@ -126,8 +127,7 @@ describe("SettingsGeneralSection", () => {
     const selects = wrapper.findAllComponents({ name: "Select" })
     selects[0]?.vm.$emit("update:modelValue", "en")
     selects[1]?.vm.$emit("update:modelValue", "dark")
-    const switches = wrapper.findAll(".switch-stub")
-    await switches[0]?.trigger("click")
+    await wrapper.get('[aria-label="settings.launchAtLoginSwitch"]').trigger("click")
 
     expect(wrapper.emitted("update:locale")).toEqual([["en"]])
     expect(wrapper.emitted("changeTheme")).toEqual([["dark"]])
@@ -146,6 +146,6 @@ describe("SettingsGeneralSection", () => {
 
     expect(wrapper.text()).toContain("settings.launchAtLoginSyncing")
     expect(wrapper.text()).toContain("save failed")
-    expect(wrapper.findAll(".switch-stub")[0]?.attributes("disabled")).toBeDefined()
+    expect(wrapper.get('[aria-label="settings.launchAtLoginSwitch"]').attributes("disabled")).toBeDefined()
   })
 })

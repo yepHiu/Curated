@@ -4,9 +4,7 @@ import { useI18n } from "vue-i18n"
 import { LoaderCircle } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Field, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import DesktopProxyFields from "./DesktopProxyFields.vue"
 import { Switch } from "@/components/ui/switch"
 import type { DesktopSettingsAPI, DesktopSettingsInput } from "./settings-contract"
 
@@ -42,6 +40,23 @@ watch(() => props.open, async open => {
   finally { if (id === loadID) loading.value = false }
 }, { immediate: true })
 
+// 主界面保存时只同步代理，不覆盖在本窗口尚未保存的自启动选项。
+watch(() => props.open, (open, _, onCleanup) => {
+  if (!open || !props.api.onDesktopProxyChanged) return
+  const unsubscribe = props.api.onDesktopProxyChanged(async () => {
+    const id = loadID
+    try {
+      const state = await props.api.readSettings()
+      if (id !== loadID) return
+      draft.value.proxyMode = state.proxyMode
+      draft.value.proxyUrl = state.proxyUrl
+      restartRequired.value = state.restartRequired
+      error.value = ""
+    } catch (reason) { if (id === loadID) error.value = String(reason) }
+  })
+  onCleanup(unsubscribe)
+}, { immediate: true })
+
 /** 保存失败保留草稿；成功用主进程返回的规范化值更新表单。 */
 async function save() {
   if (!ready.value || saving.value) return
@@ -70,18 +85,7 @@ function setOpen(open: boolean) { if (!saving.value) emit("update:open", open) }
       <form v-else class="flex flex-col gap-5" @submit.prevent="save">
         <fieldset :disabled="!ready || saving" class="flex min-w-0 flex-col gap-5">
           <legend class="sr-only">{{ t('deviceSettings') }}</legend>
-          <Field class="gap-2">
-            <FieldLabel for="desktop-proxy-mode">{{ t('proxyMode') }}</FieldLabel>
-            <Select v-model="draft.proxyMode" :disabled="!ready || saving">
-              <SelectTrigger id="desktop-proxy-mode" class="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="system">{{ t('proxySystem') }}</SelectItem><SelectItem value="direct">{{ t('proxyDirect') }}</SelectItem><SelectItem value="manual">{{ t('proxyManual') }}</SelectItem></SelectContent>
-            </Select>
-          </Field>
-          <Field v-if="draft.proxyMode === 'manual'" class="gap-2">
-            <FieldLabel for="desktop-proxy-url">{{ t('proxyAddress') }}</FieldLabel>
-            <Input id="desktop-proxy-url" v-model="draft.proxyUrl" placeholder="http://127.0.0.1:7890" :spellcheck="false" autocomplete="off" required />
-            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('proxyHint') }}</p>
-          </Field>
+          <DesktopProxyFields v-model:mode="draft.proxyMode" v-model:url="draft.proxyUrl" :disabled="!ready || saving" />
           <div class="flex items-center justify-between gap-3">
             <div class="flex min-w-0 flex-col gap-1"><label for="desktop-login" class="text-sm font-medium">{{ t('launchAtLogin') }}</label><p class="text-xs text-muted-foreground">{{ loginSupported ? t('loginHint') : t('loginUnsupported') }}</p></div>
             <Switch id="desktop-login" v-model="draft.launchAtLogin" :disabled="!loginSupported || !ready || saving" />
@@ -90,8 +94,8 @@ function setOpen(open: boolean) { if (!saving.value) emit("update:open", open) }
         <p v-if="error" role="alert" class="break-words text-sm text-destructive">{{ error }}</p>
         <p v-if="saved || restartRequired" role="status" class="text-xs leading-relaxed text-muted-foreground">{{ restartRequired ? t('proxyRestart') : t('settingsSaved') }}</p>
         <DialogFooter class="flex-row justify-end gap-2">
-          <Button type="button" variant="outline" class="h-[29px] rounded-full py-0" :disabled="saving" @click="setOpen(false)">{{ t('close') }}</Button>
-          <Button type="submit" class="h-[29px] rounded-full py-0" :disabled="!ready || saving"><LoaderCircle v-if="saving" class="motion-safe:animate-spin" aria-hidden="true" />{{ saving ? t('settingsSaving') : t('save') }}</Button>
+          <Button type="button" variant="outline" class="min-h-11 pointer-fine:min-h-9" :disabled="saving" @click="setOpen(false)">{{ t('close') }}</Button>
+          <Button type="submit" class="min-h-11 pointer-fine:min-h-9" :disabled="!ready || saving"><LoaderCircle v-if="saving" class="motion-safe:animate-spin" aria-hidden="true" />{{ saving ? t('settingsSaving') : t('save') }}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

@@ -82,6 +82,5 @@
 
 - [ ] Run `python -m unittest scripts.prd.tests.test_prd_lint -v`.
 - [ ] Run `python scripts/prd/prd_lint.py docs/prd/requirements.csv`.
-- [ ] If skill validation tooling is available, run `python C:/Users/wujiahui/.codex/skills/.system/skill-creator/scripts/quick_validate.py .cursor/skills/prd-csv`.
+- [ ] If skill validation tooling is available, run `python ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py .cursor/skills/prd-csv`.
 - [ ] Check `git status --short` and isolate only the new PRD bootstrap files from unrelated repository changes.
-

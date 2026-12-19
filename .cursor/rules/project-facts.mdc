@@ -75,7 +75,7 @@ Mac 正式包内置固定版本 libmpv、arm64 dylib 依赖闭包、对应源码
 
 自动策略忽略生成的普通来源链并使用完整 FC2 专用链；显式单源保持单源，自定义链过滤 FC2 兼容来源，没有兼容来源时使用默认 FC2 链。PPVDataBank/JavDB 已出现在来源选择与健康探测中；本轮 JavDB 适配器只支持 FC2，SDK v1.3.2 未注册 JavDB，不加入普通影片自动链。愿望清单与 Agent FC2 标题查询复用适配器。补全图片的原 provider/详情 Referer 保存到现有 media_assets 字段；wishlist 下载同样传递 Referer。普通影片链在详情失败后继续，只有完整成功才记健康。无新 API、配置键或迁移。
 
-2026-10-06 当前 Server 代理只读实测：FC2-3977618 由 PPVDataBank 返回标题、85 分钟、封面和一张预览；封面 HTTP 200 / WebP 可解码。Javten 403、JavDB 验证页、官方商品不存在；TLS/HTTP2 浏览器特征不保证绕过验证。源码生效需新 Server 编译并重启/升级，未替换生产二进制或写生产数据库。记录：`docs/plan/2026-10-06-fc2-metadata-reliability.md`。
+2026-10-06 当前 Server 代理只读实测：FC2 示例影片 由 PPVDataBank 返回标题、85 分钟、封面和一张预览；封面 HTTP 200 / WebP 可解码。Javten 403、JavDB 验证页、官方商品不存在；TLS/HTTP2 浏览器特征不保证绕过验证。源码生效需新 Server 编译并重启/升级，未替换生产二进制或写生产数据库。记录：`docs/plan/2026-10-06-fc2-metadata-reliability.md`。
 
 ## Desktop 预编译测试运行 — 2026-10-06
 
@@ -105,7 +105,7 @@ router 在 PlayerView/HLS prefetch 前选择可选 native，专用 `electron-dis
 
 ## 2026-10-04 FC2 与同番号多文件（已实现）
 
-实际命名样本兼容：普通番号紧接一位 A-Z 字母表示分部（STAR-380A/B、STAR-684A-C/B-C 对应 1/2），带连接符的 -C/-UC 仍为版本标记。Go scanner / moviecode 和 TypeScript Mock 导入预览同步；A 与 CD1 统一为第 1 部，整理输出 CDn。用户 31 个视频样本在启用/关闭整理下均形成 27 部影片，重扫保持文件 ID；TXT 不参与影片扫描。实现与证据见下述同主题计划。
+实际命名样本兼容：普通番号紧接一位 A-Z 字母表示分部（DEMO-306A/B、DEMO-307A-C/B-C 对应 1/2），带连接符的 -C/-UC 仍为版本标记。Go scanner / moviecode 和 TypeScript Mock 导入预览同步；A 与 CD1 统一为第 1 部，整理输出 CDn。用户 31 个视频样本在启用/关闭整理下均形成 27 部影片，重扫保持文件 ID；TXT 不参与影片扫描。实现与证据见下述同主题计划。
 
 用户已确认「同一番号的多个文件」。`/fc2` 与普通影片分开浏览，编号分类共用 `movie-category.ts`；首页/列表/相关作品/演员来源队列限定类别，观看历史混合展示两类且不提供类别选择（旧 category 链接也不筛选）；历史续播恢复实际分部和时间，播放队列按记录作品类别构造，返回统一历史。FC2 收藏通过 favorite=1。空 mode API 仍提供全库共享缓存，显式浏览 mode 在 COUNT/LIMIT 前应用类别。保存筛选支持 fc2 与 favoriteOnly。
 
@@ -258,13 +258,13 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 - 根目录：`Vue 3 + TypeScript + Vite`，UI 为 `shadcn-vue` + Tailwind CSS v4，主题变量在 `src/style.css`。
 - 包管理器：**pnpm**；以 `pnpm-lock.yaml` 为准。
 - 路径别名：`@` → `src`。
-- **品牌资源约定**：`icon/curated-wordmark.png` 用于 README；`icon/curated-appicon.png` 是 Server 深色底（`#141826`）源图，派生到 `public/Curated-icon.png` 与 `backend/internal/assets/curated.ico`。Desktop 使用浅灰白底（`#F5F6F8`）的 `icon/curated-desktop-appicon.png`、`public/Curated-desktop-icon.png` 与 `icon/curated-desktop.ico`；macOS Dock / ICNS 使用带透明留白的 `public/Curated-desktop-icon-macos.png`。两端核心粉色图案相同，Desktop 不回退到 Server 图标。生成脚本为 `scripts/dev/generate-desktop-icon.py`，详见 `icon/README.md`。
+- **品牌资源约定**：`icon/curated-wordmark.png` 用于 README；`icon/curated-appicon.png` 是 Server 深色底（`#141826`）源图，派生到 `public/Curated-icon.png` 与 `backend/internal/assets/curated.ico`。Desktop 使用浅灰白底（`#F5F6F8`）的 `icon/curated-desktop-appicon.png`、`public/Curated-desktop-icon.png` 与 `icon/curated-desktop.ico`；通用资源用 `scripts/dev/generate-desktop-icon.py` 生成。macOS Finder 和 Dock 共用 `icon/curated.icon` 编译的应用包图标。`scripts/release/macos/generate-dock-icon.sh` 同步前景并导出 `public/Curated-desktop-icon-macos.png` 供开发版与旧工具链使用。两端核心粉色图案相同，Desktop 不回退到 Server 图标，详见 `icon/README.md`。
 - **公开文档约定**：根目录 `README.md` 为英文短入口，`README.zh-CN.md` 与 `README.ja-JP.md` 为完整翻译版；详细手册与 `docs/` 文章索引在 **`docs/guide.md`**；根目录 `API.md` 是唯一公开 API 参考文档，README 不再承载完整 API 列表或操作长文。
 
 ## 后端（已实现）
 
 - Go 服务在 **`backend/`**（模块 **`curated-backend`**），HTTP 入口：`cd backend && go run ./cmd/curated`；开发构建默认 **`httpAddr` `127.0.0.1:8080`**、健康名 **`curated-dev`**，并且 Windows 开发态后端二进制约束为 **`backend/runtime/curated-dev.exe`**，不得与生产包后端同名为 `curated.exe`，以避免本机并存时冲突；**`-tags release` 打包**默认 **`127.0.0.1:8081`**、健康名 **`curated`**（见 `backend/internal/config/default_http_addr_*.go`）。两者默认都只监听 loopback；设置页「网络」可把 **`lanEnabled: true`** 写入 `library-config.cfg`（不要求 PIN），下次完全退出后重新打开会把同端口改绑到 `0.0.0.0`。主运行时 JSON 若配置非 loopback `httpAddr`，还必须显式设置 **`lanEnabled: true`**，否则 HTTP 服务拒绝启动。运行模式现支持 **`http`**、**`stdio`**、**`both`**、**`tray`** 四种；其中 **Windows + release build** 默认进入 **`tray`**。
-- **Electron MVP 桌面壳层** 已在当前仓库落地于 **`electron/`**：legacy 默认本机连接时主进程启动或复用 Go HTTP 后端，等待 `/api/health` 后加载 Web UI，并使用 Curated 品牌图标和 Electron 托盘。开发态 **`pnpm dev:electron`** 会同时启动或复用 Vite 前端 **`http://127.0.0.1:5173`**，BrowserWindow 与托盘 Web 入口加载该前端；Electron 启动的 Vite 会设置 **`VITE_USE_WEB_API=true`**，并通过 **`VITE_API_BASE_URL`** 指向当前后端。生产安装包中的顶层 **`Curated.exe`** 是 Electron 桌面壳，Go release 后端打包在 **`resources/app/curated.exe`**，Electron 以 `-mode http` 启动它并加载后端静态托管 **`http://127.0.0.1:8081`**；每次 `loadURL` 都会附加当前 `app.getVersion()` 对应的 `curatedDesktopVersion` 查询参数，使不同安装包版本使用不同的入口缓存键。关闭窗口会隐藏到托盘而不是退出；托盘菜单可打开桌面窗口、在浏览器打开 Web 端、打开 Settings 或真正退出 Curated。业务 API 仍走 HTTP REST；preload 暴露窄能力 **`window.javLibrary.pickDirectory()`**，用于设置页等现有 `pickLibraryDirectory()` 入口调用 Electron 原生目录选择；另有只读 `windowChrome`（`macos` / `native`）标识。macOS 使用 `hiddenInset` 与原生红黄绿按钮，前端仅凭该能力启用 40px 原生按钮顶部区域与拖动样式，品牌位于下一行且无下边框；宽窗口内容工具栏保持原始顶部高度，仅窄窗口内容区保留按钮避让空间。编译入口为 **`pnpm build:electron:main`** / **`pnpm build:electron`** / **`pnpm release:electron-main`**，单测入口为 **`pnpm test:electron`**。Electron 启动后端时使用 `-mode http` 和 `CURATED_HOSTED_BY=electron`；`CURATED_ELECTRON_BACKEND_URL` 可覆盖默认本机地址，`CURATED_ELECTRON_FRONTEND_URL` 可覆盖开发态前端地址。退出 Electron 时，仅停止本次由 Electron spawn 的后端 / 前端；attach 到已有进程时不停止。
+- **Electron MVP 桌面壳层** 已在当前仓库落地于 **`electron/`**：legacy 默认本机连接时主进程启动或复用 Go HTTP 后端，等待 `/api/health` 后加载 Web UI，并使用 Curated 品牌图标和 Electron 托盘。开发态 **`pnpm dev:electron`** 会同时启动或复用 Vite 前端 **`http://127.0.0.1:5173`**，BrowserWindow 与托盘 Web 入口加载该前端；Electron 启动的 Vite 会设置 **`VITE_USE_WEB_API=true`**，并通过 **`VITE_API_BASE_URL`** 指向当前后端。生产安装包中的顶层 **`Curated.exe`** 是 Electron 桌面壳，Go release 后端打包在 **`resources/app/curated.exe`**，Electron 以 `-mode http` 启动它并加载后端静态托管 **`http://127.0.0.1:8081`**；每次 `loadURL` 都会附加当前 `app.getVersion()` 对应的 `curatedDesktopVersion` 查询参数，使不同安装包版本使用不同的入口缓存键。关闭窗口会隐藏到托盘而不是退出；托盘菜单可打开桌面窗口、在浏览器打开 Web 端、打开 Settings 或真正退出 Curated。业务 API 仍走 HTTP REST；preload 暴露窄能力 **`window.javLibrary.pickDirectory()`**，用于设置页等现有 `pickLibraryDirectory()` 入口调用 Electron 原生目录选择；另有只读 `windowChrome`（`macos` / `native`）标识。macOS 使用 `hiddenInset` 与原生红黄绿按钮，宽窗口折叠键固定在红黄绿按钮右侧，侧栏从 54px 窗口操作区下方开始，窄窗口内容区与抽屉保留 40px 顶部空间。编译入口为 **`pnpm build:electron:main`** / **`pnpm build:electron`** / **`pnpm release:electron-main`**，单测入口为 **`pnpm test:electron`**。Electron 启动后端时使用 `-mode http` 和 `CURATED_HOSTED_BY=electron`；`CURATED_ELECTRON_BACKEND_URL` 可覆盖默认本机地址，`CURATED_ELECTRON_FRONTEND_URL` 可覆盖开发态前端地址。退出 Electron 时，仅停止本次由 Electron spawn 的后端 / 前端；attach 到已有进程时不停止。
 - **生产包版本治理**：生产包版本的唯一自动化来源是 **`scripts/release/version.json`**，当前基线 **`1.5.1`**。`pnpm release:*` 当前统一由 **`python scripts/release/release_cli.py`** 编排；其中 **`pnpm release:publish`** 会构建 Vue 前端、release Go 后端、Electron main process，再组装 Electron staging 目录、portable、installer 与 manifest；installer 覆盖安装前通过 `[InstallDelete]` 只清理 `{app}/frontend-dist` 与 `{app}/resources/app/frontend-dist` 两处受管理前端目录，不触碰 `%LOCALAPPDATA%/Curated` 数据、配置或 `%APPDATA%/curated-desktop` 状态；**`pnpm release:portable`**、**`pnpm release:installer`**、**`pnpm release:publish`** 在未显式传入 `-Version` 时会自动执行 **`patch + 1`**；`major` / `minor` 只允许通过 **`pnpm release:version:set-base -- --Major <n> --Minor <n>`** 人工调整并将 `patch` 归零。打包台账当前写入 **`docs/ops/package-build-history.csv`**。`package.json` 的 `version` 不是生产包版本来源。发布打包会将真实 FFmpeg 运行时放入 **`resources/app/third_party/ffmpeg/bin/`**；优先使用仓库内 `backend/third_party/ffmpeg/bin/`，否则从 Scoop 或 PATH 发现真实二进制，并拒绝复制 `scoop/shims` 下的 shim。未得到用户明确要求时，禁止删除既有生产包产物，尤其是 **`release/installer/*.exe`** 与 **`release/portable/*.zip`**。
 - **发布配置样例治理**：本机 **`config/library-config.cfg`** 继续被忽略且只承载机器状态；正式包只复制受 Git 管理的 **`config/library-config.example.cfg`**，组装时会校验其匹配脱敏安全基线，禁止把代理、路径、资料库 ID、provider chain 或播放器命令带入 release staging。
 - **SQLite** 应用库、扫描结果、任务等与 `config` 中的 `databasePath` 绑定；未配置时默认 **`runtime/curated.db`**（在 `backend` 目录下运行则为相对该目录的路径）。正常运行时会持有同目录 **`<databasePath>.runtime.lock`** 跨进程独占锁，避免不同端口或维护恢复流程同时使用同一数据库；锁文件保留作为稳定 inode，进程退出时释放 OS lock。`NewSQLiteStore()` 以单连接启用并验证 **`PRAGMA foreign_keys=ON`**；迁移 **`0026_quarantine_orphaned_foreign_keys.sql`** 会把历史孤儿引用的完整源行归档到 **`data_integrity_quarantine`**（BLOB 用十六进制保真）后从活动表清除，所有迁移结束时再执行 **`PRAGMA foreign_key_check`**，避免带违规引用继续启动。刮削侧另有 Metatube 引擎相关 SQLite（日志里可见 GORM）。
@@ -287,8 +287,10 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 - **库路径存储在线检测**：新增 **`GET /api/library/paths/storage-status`**、**`POST /api/library/paths/storage-status/check`** 与 **`POST /api/library/paths/{id}/storage-binding/rebind`**。当前优先支持 Windows 卷身份检测；macOS/Linux 先走基础路径探测并作为未来适配项。状态包括 `online`、`offline`、`volume_mismatch`、`path_missing`、`permission_denied`、`unknown`，并返回 `canRescan` / `canImport` 供前端阻断扫描或导入。
 - **库行为持久化**：**`config/library-config.cfg`**（JSON）在启动时经 **`MergeLibrarySettingsFile`** 合并进内存配置；当前键包括 **`organizeLibrary`**、**`metadataMovieProvider`**、**`autoLibraryWatch`**（默认 **`true`**）、**`autoActorProfileScrape`**（默认 **`false`**）、**`autoDownloadUpdates`**（默认 **`false`**）、**`launchAtLogin`**（默认 **`false`**）、**`lanEnabled`**（默认 **`false`**；设置 → 网络与设备；不要求 PIN，改监听需完全退出）、**`curatedFrameExportFormat`**（默认 **`jpg`**；允许 **`jpg`** / **`webp`** / **`png`**）、**`curatedFrameExportMode`**（默认 **`raw`**；允许 **`raw`** / **`watermarked`**，控制通用萃取帧导出动作的默认样式）、**`logDir`** / **`logFilePrefix`** / **`logMaxAgeDays`** / **`logLevel`**、**`proxy`** 等。**`PATCH /api/settings`** 可部分更新并原子写回该文件（未知键保留）。
 - **备份目录持久化**：`library-config.cfg` 的 **`backupDirectory`** 保存最近一次成功创建备份所用的绝对目录；只保存目录，不保存 UTC 时间戳包名，空值表示未记住。**`GET/PATCH /api/settings`** 负责加载/写回，设置页刷新或后端重启后自动回填。
-- **出站 HTTP 代理**：`library-config.cfg` 的 **`proxy`** 在 **`app.New`** 与 **`SetProxy`** 时经 **`internal/proxyenv`** 同步为进程内 **`HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY`**（`http.ProxyFromEnvironment`），使 Metatube 刮削与封面等资源下载走代理；**`PATCH /api/settings`** 保存后立即生效。
-- **目录监听（fsnotify）**：主配置 **`libraryWatchEnabled`**（`nil` 视为开启）与 **`libraryWatchDebounceMs`** 控制是否启用监听与防抖；**仅当** yaml 侧允许监听 **且** **`autoLibraryWatch`** 为 **`true`** 时，`internal/librarywatch` 才会 **`Run`** 并在事件后调用 **`EnqueueLibraryWatchScanRoots`**（防抖后触发 `trigger: fsnotify` 的扫描链）。关闭 **`autoLibraryWatch`** 会停止监听循环且不再因监听排队扫描；**手动 `POST /api/scans`、周期 `autoScanIntervalSeconds` 全库扫描** 不受影响。当 **`autoActorProfileScrape`** 为真时，影片元数据刮削成功后会为仍缺头像与简介的演员排队 `scrape.actor`，并在启动后与每隔 15 分钟对资料库中同样缺资料的演员做有界补刮（每批最多 50、失败冷却 24 小时）。
+- **网络与设备 → 服务器列表**：主页面直接添加、切换和忘记非当前服务器，独立连接窗口用于初次引导、发现和恢复，可手动唤出。两端共用 Desktop 连接记录和变更通知。
+- **网络与设备 → 桌面端代理设置**：主页面与引导窗口复用代理表单、本机 DesktopPreferencesStore 与保存通知。代理专用桥提供已保存模式、无凭据地址、运行模式和重启状态。远程 Server 页面保存时需本机确认，登录启动仍限本地引导窗口。浏览器和旧壳隐藏此卡片。
+- **网络与设备 → 服务端代理设置**：原「出站 HTTP 代理」，仅在本机管理时显示。沿用 `library-config.cfg` 的 `proxy` 与 `PATCH /api/settings`，后续 Server 请求使用新配置。详见 `docs/guide.md`。
+- **目录监听（fsnotify）**：主配置 **`libraryWatchEnabled`**（`nil` 视为开启）与 **`libraryWatchDebounceMs`** 控制是否启用监听与防抖；**仅当** yaml 侧允许监听 **且** **`autoLibraryWatch`** 为 **`true`** 时，`internal/librarywatch` 才会 **`Run`** 并在事件后调用 **`EnqueueLibraryWatchScanRoots`**（防抖后触发 `trigger: fsnotify` 的扫描链）。关闭 **`autoLibraryWatch`** 会停止监听循环且不再因监听排队扫描；**手动 `POST /api/scans`、周期 `autoScanIntervalSeconds` 全库扫描** 不受影响。当 **`autoActorProfileScrape`** 为真时，影片元数据刮削成功后会为没有远程头像地址和本地头像路径的演员排队 `scrape.actor`，保留已有简介等资料。开启时立即检查已有演员，Server 启动约 20 秒后及此后每 15 分钟检查一次。每批最多 50 人，先排除执行中及本进程内 24 小时内已尝试的演员。
 - **stdio `settings.get`** 返回的 **`SettingsDTO`** 与 HTTP **`GET /api/settings`** 对齐（含 **`autoLibraryWatch`**、**`autoActorProfileScrape`**、**`autoDownloadUpdates`**）。
 
 ## 前端结构
@@ -524,7 +526,7 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 - App 独立持久 worker，Metatube 实际番号精确校验，后台补全与受控图片下载；数据库父目录 `assets/wishlist` 保存哈希原件/缩略图，不属于 cache。自动导入前复用、周期对账/复制，自动关联重建保留人工确认/排除。
 - `/wishlist`、`/wishlist/:id` 和网络设置插件联动开关；WishlistService Web/Mock 实现，Mock 独立 localStorage。UI 使用前台轮询，尚无任务中心/SSE 投影、人工关联选择弹窗或逐图状态 UI。
 - 备份 v2 包含 wishlist-assets，v1 可读。恢复先增量不可变图片再交换 DB/配置；跨进程维护锁保护备份与回收。非愿望资产和视频仍不打包。
-- Curated Plugin 仓库外目录 `C:/Users/wujiahui/code/curated-plugin` 已实现 JAVDB/Jable/MissAV 按钮及 popup 手动番号，无需凭证。按钮按服务端成员状态显示绿色「已加入」或粉色「加入愿望单」（2026-10-05 恢复操作颜色；仅「未入库」标签保留灰色），加载/重扫/返回可见页面与可见时每 15 秒同步，添加成功立即更新，失败保留未知状态提示。关闭联动提示到 Curated 网络设置开启。真实扩展全链路尚待验收；见 `docs/plan/2026-09-22-wishlist.md` §21。
+- Curated Plugin 仓库外目录 `<path-to-curated-plugin>` 已实现 JAVDB/Jable/MissAV 按钮及 popup 手动番号，无需凭证。按钮按服务端成员状态显示绿色「已加入」或粉色「加入愿望单」（2026-10-05 恢复操作颜色；仅「未入库」标签保留灰色），加载/重扫/返回可见页面与可见时每 15 秒同步，添加成功立即更新，失败保留未知状态提示。关闭联动提示到 Curated 网络设置开启。真实扩展全链路尚待验收；见 `docs/plan/2026-09-22-wishlist.md` §21。
 
 ## 2026-09-23 插件开发者选项
 
@@ -616,7 +618,7 @@ GitHub Latest now selects the highest public stable Full SemVer; standalone Serv
 
 ### 字幕整批漏译补齐与状态校验（2026-10-17）
 
-Translate回调在AI用量记录结束前调用共用ValidateTranslations。合法子集产生IncompleteTranslationError（Expected/Received），用量failed/incomplete_translation并保留Token；未知/重复ID或空译文为invalid_translation。服务再验子集并先写检查点/进度，只补遗漏ID每组最多两轮，空结果不重复调用；仍缺则保留成果失败。API/迁移/提示词版本不变，旧历史状态不回写。JUQ-219实因模型漏句，16段识别482条ID唯一，非旧后端；修复已编译并启动标准curated-dev.exe。详见字幕实施记录。
+Translate回调在AI用量记录结束前调用共用ValidateTranslations。合法子集产生IncompleteTranslationError（Expected/Received），用量failed/incomplete_translation并保留Token；未知/重复ID或空译文为invalid_translation。服务再验子集并先写检查点/进度，只补遗漏ID每组最多两轮，空结果不重复调用；仍缺则保留成果失败。API/迁移/提示词版本不变，旧历史状态不回写。示例任务实因模型漏句，16段识别482条ID唯一，非旧后端；修复已编译并启动标准curated-dev.exe。详见字幕实施记录。
 
 ### 字幕任务整次重试（2026-10-17）
 
@@ -669,7 +671,7 @@ Android 首轮对单视频/单音频、8-bit H.264 或 HEVC Main、AAC-LC/MP3 �
 
 ### Android 大 MP4 索引起播（2026-11-23）
 
-native-playback-v1 的支持源若 MP4 moov >4 MiB、推流可用、时间戳正常且可无损复制，则优先 remux-hls，reasonCode=native_large_mp4_index，避免手机先下载大索引。保持原文件与音视频编码；旧客户端、小索引、HEVC 不因此转码。只读扫描最多64个顶层box头；无新端点、配置或数据库迁移。MOGI-141 的 moov 为16,650,985字节，无损封装服务端准备约1秒；手机首帧需另测。证据见媒体性能计划。
+native-playback-v1 的支持源若 MP4 moov >4 MiB、推流可用、时间戳正常且可无损复制，则优先 remux-hls，reasonCode=native_large_mp4_index，避免手机先下载大索引。保持原文件与音视频编码；旧客户端、小索引、HEVC 不因此转码。只读扫描最多64个顶层box头；无新端点、配置或数据库迁移。大索引样本 的 moov 为16,650,985字节，无损封装服务端准备约1秒；手机首帧需另测。证据见媒体性能计划。
 
 Android HLS 播放必须按 descriptor.mode 使用 Media3 的 application/x-mpegURL；直接透传服务端 application/vnd.apple.mpegurl 会错误进入 progressive extractor。本次已修正、构建并覆盖安装测试 APK；首帧结论以真机日志为准。
 

@@ -10,7 +10,7 @@ const emit = defineEmits<{
 <template>
   <div
     v-if="isDev"
-    class="pointer-events-none fixed right-3 bottom-3 z-40 flex items-center gap-1.5"
+    class="pointer-events-none fixed right-3 bottom-3 z-40 flex items-center gap-1.5 lg:bottom-1"
     aria-label="Development environment"
   >
     <span

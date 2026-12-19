@@ -15,7 +15,7 @@ import { probeServer as probeIdentity, localServerSuggestion, connectionPartitio
 import { discoverServers } from "./discovery.js"
 import { installDesktopPlayback } from "./playback-desktop.js"
 import { shouldUsePrebuiltFrontend, startPrebuiltFrontend, type PrebuiltFrontend } from "./prebuilt-frontend.js"
-import { DesktopPreferencesStore, proxyConfiguration, validatePreferences, type DesktopPreferences } from "./settings.js"
+import { DesktopPreferencesStore, desktopProxyStatus, proxyConfiguration, validatePreferences, type DesktopPreferences } from "./settings.js"
 import path from "node:path"
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -69,6 +69,7 @@ let loadingConnection: { window: BrowserWindow; renderer: string; server: string
 let serverStore: ServerConnectionStore | undefined
 let connectionError = ""
 let connecting = false
+let forgettingServer = false
 let currentServerUrl: string | undefined
 const connectionPageUrl = pathToFileURL(path.join(__dirname, "launcher", "index.html")).href
 let managedBackend: ManagedBackend | undefined
@@ -81,7 +82,7 @@ let isQuitting = false
 let isSystemSessionEnding = false
 
 const originalUserData = app.getPath("userData")
-app.setName("Curated")
+app.setName(process.platform === "darwin" ? "Curated Desktop" : "Curated")
 app.setPath("userData", originalUserData)
 let preferencesStore: DesktopPreferencesStore
 let runningPreferences: DesktopPreferences
@@ -111,10 +112,11 @@ if (!singleInstanceLock) {
         Menu.setApplicationMenu(null)
       }
       appIconPath = resolveAppIconPath(app.getAppPath())
-      if (process.platform === "darwin" && appIconPath) {
-        // Dock artwork needs transparent margins to match other macOS app icons.
+      // Let Finder and the Dock share the bundle's native icon and appearance.
+      // Only development runtimes with Electron's own icon need a PNG override.
+      if (process.platform === "darwin") {
         const dockIconPath = path.join(app.getAppPath(), "public", "Curated-desktop-icon-macos.png")
-        app.dock?.setIcon(existsSync(dockIconPath) ? dockIconPath : appIconPath)
+        if (existsSync(dockIconPath)) app.dock?.setIcon(dockIconPath)
       }
       preferencesStore = new DesktopPreferencesStore(app.getPath("userData"))
       runningPreferences = preferencesStore.read()
@@ -448,8 +450,9 @@ function registerDesktopIpc(): void {
     assertSender(event)
     if (event.sender.id !== mainWindow?.webContents.id) throw new Error("无效的连接请求。")
     if (!serverStore) throw new Error("无法读取服务器列表。")
-    if (connecting) throw new Error("正在连接，请稍候。")
+    if (connecting || forgettingServer) throw new Error("正在处理服务器连接，请稍候。")
     serverStore.add(input)
+    connectionWindow?.webContents.send("curated:servers-changed")
   })
   ipcMain.handle("curated:server-connections", (event) => {
     assertSender(event)
@@ -462,13 +465,9 @@ function registerDesktopIpc(): void {
     if (event.sender.id !== mainWindow?.webContents.id || typeof serverId !== "string") throw new Error("无效的连接请求。")
     const target = serverStore?.snapshot().servers.find(server => server.id === serverId)
     if (!target) throw new Error("服务器记录不存在，请刷新列表。")
-    if (connecting) throw new Error("正在连接，请稍候。")
-    showConnections()
-    try { await connectServer(target, true) }
-    catch (error) {
-      connectionError = error instanceof Error ? error.message : "连接失败，请重试。"
-      throw error
-    }
+    if (connecting || forgettingServer) throw new Error("正在处理服务器连接，请稍候。")
+    if (target.url === currentServerUrl) return
+    await connectServer(target, true, mainWindow)
   })
   const requireLauncher = (event: Electron.IpcMainInvokeEvent) => {
     if (event.sender.id !== connectionWindow?.webContents.id || event.senderFrame !== event.sender.mainFrame || event.senderFrame?.url !== connectionPageUrl) throw new Error("Untrusted connection manager")
@@ -511,12 +510,47 @@ function registerDesktopIpc(): void {
       connectionWindow?.setBackgroundColor(background)
     }
   })
+  ipcMain.handle("curated:desktop-proxy-status", event => {
+    assertSender(event)
+    return desktopProxyStatus(runningPreferences, preferencesStore.read())
+  })
+  const saveProxy = (before: DesktopPreferences, next: DesktopPreferences, other?: BrowserWindow) => {
+    if (before.proxyMode === next.proxyMode && before.proxyUrl === next.proxyUrl) return
+    preferencesStore.write(next)
+    if (other && !other.isDestroyed()) other.webContents.send("curated:desktop-proxy-changed")
+  }
+  // Server 页面只能修改本机代理。远程页面更改代理前由本机确认目标。
+  ipcMain.handle("curated:save-desktop-proxy", async (event, value: unknown) => {
+    assertSender(event)
+    const owner = mainWindow
+    if (!owner || event.sender !== owner.webContents || !currentServerUrl) throw new Error("Invalid Desktop window")
+    const preferences = validatePreferences(value)
+    const before = preferencesStore.read()
+    if (before.proxyMode === preferences.proxyMode && before.proxyUrl === preferences.proxyUrl) {
+      return desktopProxyStatus(runningPreferences, before)
+    }
+    const host = new URL(currentServerUrl).hostname
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) {
+      const mode = preferences.proxyMode === "manual" ? preferences.proxyUrl : preferences.proxyMode === "direct" ? "不使用代理" : "跟随系统"
+      const answer = await dialog.showMessageBox(owner, {
+        type: "question", message: "更改此电脑的 Desktop 代理？", detail: mode,
+        buttons: ["取消", "保存"], cancelId: 0, defaultId: 0,
+      })
+      if (answer.response !== 1) return null
+      assertSender(event)
+      if (owner !== mainWindow) throw new Error("Desktop window changed")
+      const latest = preferencesStore.read()
+      if (latest.proxyMode !== before.proxyMode || latest.proxyUrl !== before.proxyUrl) return desktopProxyStatus(runningPreferences, latest)
+    }
+    saveProxy(before, preferences, connectionWindow)
+    return desktopProxyStatus(runningPreferences, preferences)
+  })
   const loginOptions = () => ({ path: process.execPath, args: !app.isPackaged && process.platform === "win32" ? [app.getAppPath()] : [] })
   const readSettings = () => {
     const preferences = preferencesStore.read()
     const loginSupported = ["win32", "darwin"].includes(process.platform)
     return { ...preferences, loginSupported, launchAtLogin: loginSupported && app.getLoginItemSettings(loginOptions()).openAtLogin,
-      restartRequired: JSON.stringify(preferences) !== JSON.stringify(runningPreferences) }
+      restartRequired: desktopProxyStatus(runningPreferences, preferences).restartRequired }
   }
   ipcMain.handle("curated:settings-read", event => { requireLauncher(event); return readSettings() })
   ipcMain.handle("curated:settings-save", (event, value: unknown) => {
@@ -531,7 +565,7 @@ function registerDesktopIpc(): void {
         app.setLoginItemSettings({ ...loginOptions(), openAtLogin: launchAtLogin })
         if (app.getLoginItemSettings(loginOptions()).openAtLogin !== launchAtLogin) throw new Error("系统未应用登录启动设置。")
       }
-      preferencesStore.write(preferences)
+      saveProxy(before, preferences, mainWindow)
       return readSettings()
     } catch (error) {
       if (before.loginSupported) app.setLoginItemSettings({ ...loginOptions(), openAtLogin: before.launchAtLogin })
@@ -568,19 +602,36 @@ function registerDesktopIpc(): void {
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "连接失败。" } }
   })
   ipcMain.handle("curated:cancel-connect", event => { requireLauncher(event); connectionAttempt?.abort() })
+  // 两个窗口共用同一次确认与清理，只允许忘记未连接的档案。
+  const forgetServer = async (owner: BrowserWindow, saved: SavedServer) => {
+    if (connecting || forgettingServer) throw new Error("正在处理服务器连接，请稍候。")
+    if (saved.url === currentServerUrl) throw new Error("请先更换服务器，再忘记当前连接。")
+    forgettingServer = true
+    try {
+      const answer = await dialog.showMessageBox(owner, {
+        message: `忘记“${saved.name}”？`, detail: saved.url + " · 将移除连接并清除此服务器在 Desktop 中的本地会话。Server 数据不受影响。",
+        buttons: ["取消", "忘记"], cancelId: 0, defaultId: 0,
+      })
+      if (answer.response !== 1 || owner.isDestroyed()) return
+      const isolated = session.fromPartition(saved.partition ?? serverSessionPartition(saved.url))
+      await isolated.clearStorageData()
+      await isolated.clearCache()
+      serverStore!.remove(saved.id)
+      const other = owner === mainWindow ? connectionWindow : mainWindow
+      other?.webContents.send("curated:servers-changed")
+    } finally { forgettingServer = false }
+  }
+  ipcMain.handle("curated:forget-server", async (event, id: unknown) => {
+    assertSender(event)
+    if (!mainWindow || event.sender !== mainWindow.webContents || typeof id !== "string") throw new Error("无效的连接请求。")
+    const saved = serverStore?.snapshot().servers.find(item => item.id === id)
+    if (saved) await forgetServer(mainWindow, saved)
+  })
   ipcMain.handle("curated:forget", async (event, value: unknown) => {
     requireLauncher(event)
-    if (connecting) throw new Error("正在连接，请稍候。")
     const url = normalizeServerUrl(value)
-    if (url === currentServerUrl) throw new Error("请先更换服务器，再忘记当前连接。")
     const saved = serverStore?.snapshot().servers.find(item => item.url === url)
-    if (saved) {
-      const answer = await dialog.showMessageBox(connectionWindow!, { message: `忘记“${saved.name}”？`, detail: "将移除连接并清除此服务器在 Desktop 中的本地会话。Server 数据不受影响。", buttons: ["取消", "忘记"], cancelId: 0, defaultId: 0 })
-      if (answer.response !== 1) return
-      const isolated = session.fromPartition(saved.partition ?? serverSessionPartition(saved.url))
-      await isolated.clearStorageData(); await isolated.clearCache()
-      serverStore!.remove(saved.id)
-    }
+    if (saved) await forgetServer(connectionWindow!, saved)
   })
   ipcMain.handle("curated:connections", async (event, action: unknown, value: unknown) => {
     if (event.sender.id !== connectionWindow?.webContents.id || event.senderFrame !== event.sender.mainFrame || event.senderFrame?.url !== connectionPageUrl) throw new Error("Untrusted connection manager")
@@ -603,7 +654,7 @@ function registerDesktopIpc(): void {
       }
       if (action === "list") return { ok: true, state: serverStore?.snapshot() ?? { schema: 1, servers: [] }, currentServerUrl, connecting, error: connectionError }
       if (!serverStore) throw new Error(connectionError || "无法读取服务器列表。")
-      if (connecting) throw new Error("正在连接，请稍候。")
+      if (connecting || forgettingServer) throw new Error("正在处理服务器连接，请稍候。")
       connectionError = ""
       if (action === "save") {
         const input = value as Partial<SavedServer> | null
@@ -695,15 +746,29 @@ function showConnections(): void {
 
 function installApplicationMenu(): void {
   if (!shouldUseApplicationMenu(process.platform)) return
+  app.setAboutPanelOptions({
+    applicationName: app.name,
+    applicationVersion: desktopInfo.version,
+    version: desktopInfo.buildStamp,
+  })
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: "Curated", submenu: [{ label: "服务器…", click: () => showConnections() }, { type: "separator" }, { role: "quit" }] },
+    {
+      label: app.name,
+      submenu: [
+        { label: `关于 ${app.name}`, click: () => app.showAboutPanel() },
+        { type: "separator" },
+        { label: "服务器…", click: () => showConnections() },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
     { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
   ]))
 }
 
 /** 先验证目标和候选页面，再提交连接；本机测试可加载独立预编译前端。 */
-async function connectServer(target: SavedServer, confirm: boolean): Promise<void> {
-  if (connecting) throw new Error("正在连接，请稍候。")
+async function connectServer(target: SavedServer, confirm: boolean, owner = connectionWindow ?? mainWindow): Promise<void> {
+  if (connecting || forgettingServer) throw new Error("正在处理服务器连接，请稍候。")
   connecting = true
   connectionError = ""
   const controller = new AbortController()
@@ -712,17 +777,23 @@ async function connectServer(target: SavedServer, confirm: boolean): Promise<voi
   let abortCandidate: (() => void) | undefined
   try {
     if (confirm && mainWindow) {
-      const result = await dialog.showMessageBox(connectionWindow ?? mainWindow, {
+      const result = await dialog.showMessageBox(owner ?? mainWindow, {
         type: "question", title: "切换服务器", message: `连接到“${target.name}”？`,
         detail: "当前页面将关闭，播放、上传及未保存的编辑会中断。服务器已接收的后台任务继续运行。",
         buttons: ["取消", "切换服务器"], defaultId: 0, cancelId: 0,
       })
-      if (result.response !== 1) throw new Error("已取消连接。")
+      if (result.response !== 1) {
+        if (owner === mainWindow) return
+        throw new Error("已取消连接。")
+      }
     }
     const info = await probeIdentity(target.url, controller.signal, desktopFetch)
     if (hasServerIdentityChanged(target.serverId, info.serverId, target.url)) {
-      const answer = await dialog.showMessageBox(connectionWindow ?? mainWindow!, { type: "warning", message: "此地址的服务器身份已改变", detail: "继续将建立独立会话，需要重新解锁服务器。", buttons: ["取消", "连接新服务器"], defaultId: 0, cancelId: 0 })
-      if (answer.response !== 1) throw new Error("已取消连接。")
+      const answer = await dialog.showMessageBox(owner ?? mainWindow!, { type: "warning", message: "此地址的服务器身份已改变", detail: "继续将建立独立会话，需要重新解锁服务器。", buttons: ["取消", "连接新服务器"], defaultId: 0, cancelId: 0 })
+      if (answer.response !== 1) {
+        if (confirm && owner === mainWindow) return
+        throw new Error("已取消连接。")
+      }
     }
     controller.signal.throwIfAborted()
     // Preserve 0.1.0 origin partitions on first identity binding. An actual

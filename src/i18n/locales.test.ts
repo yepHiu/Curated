@@ -160,8 +160,15 @@ describe("locale key parity", () => {
     expect(messages.common).toBeTypeOf("object")
   })
 
-  it("uses the concise Chinese movie library sidebar label", () => {
-    expect(readLocaleKey(zhCN, "nav.library")).toBe("影片")
+  it.each([
+    ["zh-CN", "系列影片", "原创影片"],
+    ["ja", "シリーズ作品", "オリジナル作品"],
+    ["en", "Movie", "Original"],
+  ] as const)("uses the %s movie category labels in navigation and empty state", (locale, movie, original) => {
+    const messages = locales[locale]
+    expect(messages.nav.library).toBe(movie)
+    expect(messages.nav.fc2).toBe(original)
+    expect(messages.library.fc2EmptyDescription).toContain(original)
   })
 
   it.each([

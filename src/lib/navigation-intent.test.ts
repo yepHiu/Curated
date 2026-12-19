@@ -9,6 +9,14 @@ import {
 } from "@/lib/navigation-intent"
 
 describe("navigation intent helpers", () => {
+  it.each([["photo-detail", "photos"], ["comic-detail", "comics"]])("returns %s only to its own filtered wall", (name, library) => {
+    const returnTo = "/" + library + "?sort=fileName&tag=sky"
+    expect(resolveNavigationBackLink({ name, query: { returnTo } }).to).toBe(returnTo)
+    for (const other of ["//example.org", "/settings", "/" + library + "/other"]) {
+      expect(resolveNavigationBackLink({ name, query: { returnTo: other } }).to).toEqual({ name: library })
+    }
+  })
+
   it("returns wishlist details to their list filters and rejects external return paths", () => {
     expect(resolveNavigationBackLink({ name: 'wishlist-detail', query: { back: '/wishlist?status=all&q=TEST' } })).toEqual({
       to: '/wishlist?status=all&q=TEST', labelKey: 'wishlist.back',

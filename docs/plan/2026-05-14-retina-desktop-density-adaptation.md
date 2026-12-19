@@ -24,4 +24,3 @@ Make Curated show more content on MacBook Air and other desktop Retina screens w
 - Unit-test default and compact movie-grid density numbers.
 - Unit-test that `VirtualMovieMasonry` uses compact virtual-scroll gap estimates only when the Retina media query matches.
 - Unit-test that `AppShell` uses CSS-variable sidebar and header sizing instead of fixed desktop sizes.
-

@@ -32,29 +32,6 @@ vi.mock("@/components/ui/avatar", () => ({
   },
 }))
 
-vi.mock("@/components/ui/card", () => ({
-  Card: {
-    props: ["class"],
-    template: '<div data-card :class="$props.class"><slot /></div>',
-  },
-  CardContent: {
-    props: ["class"],
-    template: '<div data-card-content :class="$props.class"><slot /></div>',
-  },
-  CardDescription: {
-    props: ["class"],
-    template: '<div data-card-description :class="$props.class"><slot /></div>',
-  },
-  CardHeader: {
-    props: ["class"],
-    template: '<div data-card-header :class="$props.class"><slot /></div>',
-  },
-  CardTitle: {
-    props: ["class"],
-    template: '<div data-card-title :class="$props.class"><slot /></div>',
-  },
-}))
-
 function actor(overrides: Partial<ActorListItemDTO> = {}): ActorListItemDTO {
   return {
     name: "Alpha Star",
@@ -76,7 +53,8 @@ describe("ActorLibraryCard", () => {
     })
 
     expect(wrapper.text()).toContain("Alpha Star")
-    expect(wrapper.text()).toContain("actors.movieCount:12")
+    expect(wrapper.text()).toContain("actors.shortMovieCount:12")
+    expect(wrapper.get("button").attributes("aria-label")).toBe("Alpha Star · actors.movieCount:12")
     expect(wrapper.text()).not.toContain("Hidden Actor Tag")
     expect(wrapper.text()).not.toContain("common.add")
     expect(wrapper.findAll("[data-badge]")).toHaveLength(0)
@@ -92,17 +70,28 @@ describe("ActorLibraryCard", () => {
     })
 
     const avatar = wrapper.get("[data-avatar]")
-    expect(avatar.classes()).toContain("size-24")
-    expect(avatar.classes()).toContain("rounded-2xl")
+    expect(avatar.classes()).toEqual(expect.arrayContaining(["aspect-square", "w-full"]))
     expect(wrapper.get("[data-avatar-image]").attributes("alt")).toBe("Alpha Star")
   })
 
-  it("opens the dedicated actor detail route", async () => {
+  it("shows initials and full counts in the compact directory", async () => {
+    const { default: ActorLibraryCard } = await import("./ActorLibraryCard.vue")
+    const wrapper = mount(ActorLibraryCard, {
+      props: { actor: actor({ avatarUrl: undefined }), compact: true },
+    })
+    expect(wrapper.get("[data-avatar]").classes()).toContain("size-14")
+    expect(wrapper.get("[data-avatar-fallback]").text()).toBe("AS")
+    expect(wrapper.find("img").exists()).toBe(false)
+    expect(wrapper.text()).toContain("actors.movieCount:12")
+  })
+
+  it.each([true, false])("opens the actor detail route (compact=%s)", async (compact) => {
     const { default: ActorLibraryCard } = await import("./ActorLibraryCard.vue")
 
     const wrapper = mount(ActorLibraryCard, {
       props: {
         actor: actor({ name: "Mina Kaze" }),
+        compact,
       },
     })
 

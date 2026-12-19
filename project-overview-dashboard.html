@@ -500,7 +500,7 @@
             <p class="section-kicker">Repository snapshot</p>
             <h2 id="git-heading">Git 提交、分支与 worktree</h2>
           </div>
-          <p>以下为编辑本看板前的 Git 快照；不包含本次看板修改及其后续提交。远程信息来自本地引用，未执行 fetch。</p>
+          <p>以下为脱敏后的历史 Git 快照；不包含本次看板修改及其后续提交。远程信息来自本地引用，未执行 fetch。</p>
         </div>
 
         <div class="two-column">
@@ -509,7 +509,6 @@
             <div class="panel-body"><ul class="compact-list">
               <li><strong>HEAD：</strong><code>ae6c2e5b</code> · <span lang="en">docs(books): document media information menu and dialog</span></li>
               <li><strong>上游：</strong><code>origin/master</code>；采集时相对已缓存上游领先 75 个提交、落后 0 个。当前 checkout 就是本地 master，尚未 push。</li>
-              <li><strong>远程：</strong><code>origin</code> 指向 <code>git@github.com:yepHiu/Curated.git</code>。</li>
               <li><strong>生产版本源：</strong><code>scripts/release/version.json</code> 当前为 <strong>1.5.5</strong>。</li>
             </ul></div>
           </article>
@@ -517,7 +516,7 @@
             <div class="panel-header"><p class="table-label">未提交状态</p><h3>主工作区：需保留，不自动清理</h3></div>
             <div class="panel-body"><ul class="compact-list">
               <li><strong>已跟踪文件（26）：</strong>含 Agent 提示词 / 工具与确认 UI、播放决策与 media probe 缓存、萃取帧 / Saved Views / AppShell、以及 <code>requirements.csv</code>、<code>CLAUDE.md</code>、若干 plan 文档；暂存区为空。</li>
-              <li><strong>未跟踪文档（4）：</strong><code>docs/plan/</code> 下的 Figma 设计、Agent 图标选项、剩余需求盘点、SMB 资料库需求。</li>
+              <li><strong>未跟踪文档</strong>共 4 份，已省略文件名。</li>
               <li><strong>分支整合：</strong><code>agent-enhance</code> 于 9 月 6 日合入；9 月 10 日 <code>codex/comic-photo-beta</code> 已 fast-forward 到 master；9 月 11 日图书导入 / 浏览切片已在 master 落成。</li>
               <li><strong>说明：</strong>以上均为本次编辑前的用户工作区状态；文档存在不代表已批准进入 PRD，脏改动不计入已验证交付。</li>
             </ul></div>
@@ -527,12 +526,12 @@
         <div class="table-wrap" style="margin-top:1rem">
           <table>
             <caption>已注册 worktree（含当时的工作区脏净状态）</caption>
-            <thead><tr><th scope="col">位置</th><th scope="col">分支 / HEAD</th><th scope="col">最新提交</th><th scope="col">状态</th><th scope="col">工作内容判断</th></tr></thead>
+            <thead><tr><th scope="col">工作区</th><th scope="col">分支 / HEAD</th><th scope="col">最新提交</th><th scope="col">状态</th><th scope="col">工作内容判断</th></tr></thead>
             <tbody>
-              <tr><td><strong>主工作区</strong><br /><code>C:\Users\wujiahui\code\jav-lib\jav-shadcn</code></td><td><code>master</code><br /><code>ae6c2e5b</code></td><td>2026-09-11<br />图书媒体信息菜单与对话框文档</td><td><span class="state dirty">26 个修改 / 4 个未跟踪</span></td><td>REQ-0048 / 0049 已合入；用户未提交 Agent / 播放 / UI 改动保持原样。</td></tr>
-              <tr><td><strong>Codex worktree #4115</strong><br /><code>C:\Users\wujiahui\.codex\worktrees\4115\jav-shadcn</code></td><td><code>detached</code><br /><code>e2666ad2</code></td><td>2026-05-13<br />release 1.4.5 准备</td><td><span class="state detached">干净，游离 HEAD</span></td><td>旧发布快照；未绑定本地分支。</td></tr>
-              <tr><td><strong>漫画库 worktree</strong><br /><code>C:\Users\wujiahui\.codex\worktrees\comic-library-mvp\jav-shadcn</code></td><td><code>codex/comic-library-mvp</code><br /><code>4f524c0f</code></td><td>2026-06-28<br />漫画设置路径流程修正</td><td><span class="state dirty">70 个修改 / 61 个未跟踪</span></td><td>源内容已保存快照并作为 Beta 整合；原工作文件与暂存区保持原样。</td></tr>
-              <tr><td><strong>Beta 整合 worktree</strong><br /><code>C:\Users\wujiahui\.codex\worktrees\curated-media-beta\jav-shadcn</code></td><td><code>codex/comic-photo-beta</code><br /><code>145c5241</code></td><td>2026-09-10<br />Beta 验收与文档</td><td><span class="state clean">干净</span></td><td>已合入 master；保留独立验收日志与合成测试数据。</td></tr>
+              <tr><td><strong>主工作区</strong></td><td><code>master</code><br /><code>ae6c2e5b</code></td><td>2026-09-11<br />图书媒体信息菜单与对话框文档</td><td><span class="state dirty">26 个修改 / 4 个未跟踪</span></td><td>REQ-0048 / 0049 已合入；用户未提交 Agent / 播放 / UI 改动保持原样。</td></tr>
+              <tr><td><strong>独立工作区</strong></td><td><code>detached</code><br /><code>e2666ad2</code></td><td>2026-05-13<br />release 1.4.5 准备</td><td><span class="state detached">干净，游离 HEAD</span></td><td>旧发布快照；未绑定本地分支。</td></tr>
+              <tr><td><strong>漫画库 worktree</strong></td><td><code>codex/comic-library-mvp</code><br /><code>4f524c0f</code></td><td>2026-06-28<br />漫画设置路径流程修正</td><td><span class="state dirty">70 个修改 / 61 个未跟踪</span></td><td>源内容已保存快照并作为 Beta 整合；原工作文件与暂存区保持原样。</td></tr>
+              <tr><td><strong>Beta 整合 worktree</strong></td><td><code>codex/comic-photo-beta</code><br /><code>145c5241</code></td><td>2026-09-10<br />Beta 验收与文档</td><td><span class="state clean">干净</span></td><td>已合入 master；保留独立验收日志与合成测试数据。</td></tr>
             </tbody>
           </table>
         </div>

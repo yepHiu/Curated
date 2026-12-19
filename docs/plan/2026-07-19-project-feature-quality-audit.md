@@ -1,8 +1,8 @@
 # Curated 全项目特性、优化与质量审计
 
-日期：2026-07-19  
-状态：in-progress（Milestone A～C 已完成；Milestone D / Personalization 进行中）  
-关联需求：REQ-0003～REQ-0022  
+日期：2026-07-19\
+状态：in-progress（Milestone A～C 已完成；Milestone D / Personalization 进行中）\
+关联需求：REQ-0003～REQ-0022\
 范围：Vue 3 / TypeScript / Vite 前端、shadcn-vue UI、Go HTTP 后端、SQLite、Electron 桌面壳、发布脚本、测试、文档与产品路线
 
 ## 2026-12-13 八项优化实施记录

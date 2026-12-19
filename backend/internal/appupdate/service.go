@@ -164,7 +164,7 @@ func (s *Service) DownloadInstaller(ctx context.Context) (contracts.AppUpdateSta
 
 	task := contracts.TaskDTO{}
 	if s.tasks != nil {
-		task = s.tasks.Create(appUpdateTaskDownload, map[string]any{
+		task = s.tasks.CreateContext(ctx, appUpdateTaskDownload, map[string]any{
 			"version":  snapshot.LatestVersion,
 			"fileName": fileName,
 			"stage":    "downloading",

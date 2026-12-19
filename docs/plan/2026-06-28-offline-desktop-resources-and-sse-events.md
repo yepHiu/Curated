@@ -1,6 +1,6 @@
 # Curated 完全离线桌面资源与 SSE 事件流实施设计
 
-日期：2026-06-28  
+日期：2026-06-28\
 状态：已完成（2026-06-28）
 
 ## 目标
@@ -45,21 +45,21 @@ data: {"type":"task.updated","task":{...TaskDTO}}
 
 前端新增 `backend-events` 模块，用 `EventSource` 订阅 `/api/events`。`useScanTaskTracker` 优先消费正在跟踪的 taskId 的 `task.updated` 事件，轮询作为 fallback 和重连保护。`useLibraryWatchToasts` 可消费 terminal task 事件来减少 `/tasks/recent` 轮询压力，但仍保留 periodic recent poll，避免连接丢失时漏掉后台任务。
 
-优点：改动集中，覆盖所有任务来源，不需要每个业务 handler 单独发事件。  
+优点：改动集中，覆盖所有任务来源，不需要每个业务 handler 单独发事件。\
 缺点：第一版只解决任务类实时性，更新/存储健康等事件后续再扩展。
 
 ### 方案 B：业务层事件总线
 
 在 server/app 层增加独立事件 hub，由扫描、导入、更新、存储健康等业务调用点主动发布业务事件。
 
-优点：事件语义更贴近业务，可以直接推 `storage.changed`、`update.available` 等事件。  
+优点：事件语义更贴近业务，可以直接推 `storage.changed`、`update.available` 等事件。\
 缺点：第一版需要改很多调用点，漏发风险高，不适合作为本轮 MVP。
 
 ### 方案 C：只做前端 EventSource 包装，不接业务
 
 只新增 `/api/events` 心跳和前端连接状态，不改任务流。
 
-优点：风险最低。  
+优点：风险最低。\
 缺点：不能实际完成“减少任务轮询碎片”的需求，用户价值不足。
 
 ## 离线资源设计

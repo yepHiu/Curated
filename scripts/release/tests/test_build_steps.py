@@ -28,6 +28,12 @@ class BuildStepsTests(unittest.TestCase):
         if self.temp_root.exists():
             shutil.rmtree(self.temp_root)
 
+    def test_release_operator_does_not_record_os_accounts(self) -> None:
+        with patch.dict(os.environ, {"USERNAME": "test-user", "USER": "test-user", "CI": ""}):
+            self.assertEqual(build_steps._release_operator(), "local")
+            os.environ["CI"] = "true"
+            self.assertEqual(build_steps._release_operator(), "ci")
+
     def test_build_backend_uses_non_repo_go_cache_dirs(self) -> None:
         captured: dict[str, object] = {}
 
@@ -224,13 +230,6 @@ class BuildStepsTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-        plan_dir = self.temp_root / "docs" / "plan"
-        plan_dir.mkdir(parents=True)
-        (plan_dir / "2026-03-31-production-packaging-and-config-strategy.md").write_text(
-            "packaging",
-            encoding="utf-8",
-        )
-
         repo_ffmpeg_dir = self.temp_root / "backend" / "third_party" / "ffmpeg" / "bin"
         repo_ffmpeg_dir.mkdir(parents=True)
         (repo_ffmpeg_dir / self.ffmpeg_name).write_bytes(b"ffmpeg")
@@ -250,6 +249,7 @@ class BuildStepsTests(unittest.TestCase):
         app_dir = output / "resources" / "app"
         self.assertEqual((output / "Curated.exe").read_bytes(), b"electron runtime")
         self.assertFalse((output / "electron.exe").exists())
+        self.assertFalse((output / "docs" / "production-packaging-and-config-strategy.md").exists())
         self.assertEqual((app_dir / "curated.exe").read_bytes(), b"go backend")
         self.assertEqual((output / "curated.ico").read_bytes(), b"white desktop ico")
         self.assertEqual((app_dir / "curated-desktop.ico").read_bytes(), b"white desktop ico")

@@ -30,7 +30,7 @@
 
 - 正式版本：1.5.5；后端 buildStamp：20260906.154156。
 - 模型：deepseek-v4-flash；治理配置 stepLimit=15，enabled=true，readOnly=false。
-- 会话：ses_03910e2a18aa2e363b84eef638cea063。
+- 会话：session-example。
 - 核心问题：00:58:45 发起的“查找相关作品并保存书签”请求耗尽工具预算，未进入展示和书签预览；结束提示未准确报告步数耗尽。01:00:59 重试则正常生成预览，并在 01:02:33 确认保存。
 
 ## 事件证据
@@ -39,7 +39,7 @@
 | --- | --- | --- |
 | 00:58:45–00:59:16 | 31.496 秒；模型调用 5 次；工具调用 15 次；partial；error_code 为空 | get_library_overview 1 次、search_movies 14 次。没有执行 present_movies 或 create_saved_view。正文末尾出现 DSML 工具标记和 present_movies 调用文本，未成为结构化工具事件。 |
 | 01:00:59–01:01:31 | 32.159 秒；模型调用 2 次；工具调用 8 次；completed；error_code 为空 | 实际执行 present_movies 和 create_saved_view；工具结果为 previewed，发出 confirm_required；message_done 原因是 A write preview is waiting for UI confirmation. |
-| 01:02:33 | ai_apply_receipts 存在当前会话 create_saved_view 成功回执 | library_saved_views 新增“内衣·ランジェリー”，过滤标签为 ランジェリー。 |
+| 01:02:33 | ai_apply_receipts 存在当前会话 create_saved_view 成功回执 | library_saved_views 新增“示例书签”，过滤标签为 示例标签。 |
 
 两轮均持久化了 message_done；所有已执行检索工具审计均成功。证据支持应用主动收尾，不支持将本次归因为 90 秒无数据超时、用户取消或进程崩溃。HTTP 200 本身不能证明任务完成，结论来自结构化事件与回执。
 

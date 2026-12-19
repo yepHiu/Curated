@@ -3,7 +3,6 @@ import { computed } from "vue"
 import { useI18n } from "vue-i18n"
 import { Check, Tags } from "lucide-vue-next"
 import type { CuratedFrameFacetItemDTO } from "@/api/types"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -17,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 const props = defineProps<{
+  summary: string
   facets: readonly CuratedFrameFacetItemDTO[]
   selectedTags: readonly string[]
 }>()
@@ -45,7 +45,7 @@ const buttonLabel = computed(() => {
     return t("curated.tagFilterTitle")
   }
   if (selectedCount.value === 1) {
-    return props.selectedTags[0]!
+    return t("curated.tagFilterSelectedList", { tags: props.selectedTags[0] })
   }
   return t("curated.tagFilterSelectedCount", { count: selectedCount.value })
 })
@@ -81,31 +81,35 @@ function isSelected(tag: string): boolean {
     <DropdownMenuTrigger as-child>
       <Button
         type="button"
-        size="sm"
+        size="icon"
+        variant="ghost"
         data-curated-tag-filter-toggle
-        class="min-h-11 max-w-[14rem] gap-1.5 rounded-xl sm:min-h-8"
-        :variant="filterActive ? 'secondary' : 'outline'"
+        class="relative size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-pressed:text-primary lg:size-9"
         :aria-label="t('curated.tagFilterTitle')"
         :aria-pressed="filterActive"
+        :aria-description="filterActive ? buttonLabel : undefined"
+        :title="buttonLabel"
       >
-        <Tags class="size-4 shrink-0 opacity-80" aria-hidden="true" />
-        <span class="min-w-0 truncate">{{ buttonLabel }}</span>
-        <Badge v-if="selectedCount > 1" variant="outline" class="shrink-0 tabular-nums">
-          {{ selectedCount }}
-        </Badge>
+        <Tags class="size-5" aria-hidden="true" />
+        <span
+          v-if="filterActive"
+          class="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-primary px-1 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums"
+          aria-hidden="true"
+        >{{ selectedCount }}</span>
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent
-      align="start"
-      class="w-64 rounded-xl"
+      align="end"
+      class="w-64 max-w-[calc(100vw-1rem)] border-border/70"
       data-curated-tag-filter-menu
     >
       <DropdownMenuLabel class="font-normal text-muted-foreground">
         {{ t("curated.tagFilterTitle") }}
+        <span data-page-count class="block text-xs tabular-nums">{{ summary }}</span>
       </DropdownMenuLabel>
       <p
         v-if="selectedCount > 0"
-        class="px-2 pb-1 text-xs leading-relaxed text-muted-foreground"
+        class="px-2 pb-1 text-xs leading-relaxed wrap-anywhere text-muted-foreground"
         data-curated-tag-filter-selected
       >
         {{ t("curated.tagFilterSelectedList", { tags: selectedTags.join(" · ") }) }}
@@ -113,6 +117,7 @@ function isSelected(tag: string): boolean {
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
         <DropdownMenuItem
+          class="min-h-11 lg:min-h-8"
           data-curated-tag-filter-clear
           :disabled="selectedCount === 0"
           @click="emit('clear')"
@@ -127,10 +132,11 @@ function isSelected(tag: string): boolean {
         <DropdownMenuCheckboxItem
           v-for="tag in menuFacets"
           :key="tag.name"
-          :checked="isSelected(tag.name)"
+          class="min-h-11 lg:min-h-8"
+          :model-value="isSelected(tag.name)"
           :data-curated-tag-filter-option="tag.name"
           @select.prevent
-          @click="emit('toggleTag', tag.name)"
+          @update:model-value="emit('toggleTag', tag.name)"
         >
           <span class="min-w-0 flex-1 truncate">{{ tag.name }}</span>
           <span class="shrink-0 tabular-nums text-xs text-muted-foreground">

@@ -1,8 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { useRoute } from "vue-router"
+import { ArrowUpDown, Check, LayoutGrid, List } from "lucide-vue-next"
+import { useRoute, useRouter } from "vue-router"
 import type { ActorListItemDTO } from "@/api/types"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Separator } from "@/components/ui/separator"
 import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import ActorLibraryCard from "@/components/jav-library/ActorLibraryCard.vue"
 import { useLibraryScrollPreserve } from "@/composables/use-library-scroll-preserve"
@@ -11,6 +23,7 @@ import { useLibraryService } from "@/services/library-service"
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const libraryService = useLibraryService()
 
 const PAGE_SIZE = 48
@@ -24,70 +37,62 @@ const scrollRoot = ref<HTMLElement | null>(null)
 const loadMoreSentinel = ref<HTMLElement | null>(null)
 let loadMoreObserver: IntersectionObserver | null = null
 
-const listBase = computed(() => ({
-  q: getActorsSearchQuery(route.query).trim() || undefined,
-  sort: "movieCount" as const,
-  limit: PAGE_SIZE,
-}))
+const layouts = [
+  { value: "wall", icon: LayoutGrid, label: "actors.portraitWall" },
+  { value: "compact", icon: List, label: "actors.compactDirectory" },
+] as const
+const layout = computed(() => route.query.actorView === "compact" ? "compact" : "wall")
+const sort = computed(() => route.query.actorSort === "name" ? "name" : "movieCount")
+const sortLabel = computed(() => t(sort.value === "name" ? "actors.sortName" : "actors.sortMovieCount"))
+const search = computed(() => getActorsSearchQuery(route.query).trim())
 
-const scrollPreserveKey = computed(() => {
-  const query = getActorsSearchQuery(route.query).trim()
-  return query ? `actors:${query}` : "actors"
-})
+function updateOptions(patch: { actorView?: "compact" | undefined; actorSort?: "name" | undefined }) {
+  void router.replace({ query: { ...route.query, ...patch } })
+}
 
 useLibraryScrollPreserve({
   scrollElRef: scrollRoot,
-  preserveKey: scrollPreserveKey,
+  preserveKey: computed(() => `actors:${layout.value}:${sort.value}:${search.value}`),
 })
 
-async function fetchFirstPage() {
-  loading.value = true
-  loadingMore.value = false
-  loadError.value = ""
-  try {
-    const res = await libraryService.listActors({ ...listBase.value, offset: 0 })
-    total.value = res.total
-    actors.value = res.actors
-  } catch (e) {
-    loadError.value = e instanceof Error ? e.message : t("actors.loadError")
-    actors.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-    await nextTick()
-    maybeAutoLoadMore()
-  }
-}
-
-watch(
-  () => getActorsSearchQuery(route.query),
-  () => {
-    void fetchFirstPage()
-  },
-  { immediate: true },
-)
-
-async function loadMore() {
-  if (actors.value.length >= total.value || loading.value || loadingMore.value) {
-    return
-  }
-  loadingMore.value = true
+// Discard any in-flight page from a previous search or sort, including its loading state.
+let revision = 0
+async function fetchPage(offset: number) {
+  const request = revision
+  const busy = offset === 0 ? loading : loadingMore
+  busy.value = true
   loadError.value = ""
   try {
     const res = await libraryService.listActors({
-      ...listBase.value,
-      offset: actors.value.length,
+      q: search.value || undefined,
+      sort: sort.value,
+      limit: PAGE_SIZE,
+      offset,
     })
+    if (request !== revision) return
     total.value = res.total
-    actors.value = [...actors.value, ...res.actors]
+    actors.value = offset ? [...actors.value, ...res.actors] : res.actors
   } catch (e) {
+    if (request !== revision) return
     loadError.value = e instanceof Error ? e.message : t("actors.loadError")
   } finally {
-    loadingMore.value = false
-    await nextTick()
-    maybeAutoLoadMore()
+    if (request === revision) {
+      busy.value = false
+      await nextTick()
+      maybeAutoLoadMore()
+    }
   }
 }
+
+watch([search, sort], () => {
+  revision++
+  actors.value = []
+  total.value = 0
+  loadingMore.value = false
+  void fetchPage(0)
+}, { immediate: true })
+
+watch(layout, () => maybeAutoLoadMore(), { flush: "post" })
 
 const hasMore = computed(() => actors.value.length < total.value)
 
@@ -111,7 +116,7 @@ function maybeAutoLoadMore() {
     return
   }
   if (isLoadMoreSentinelNearViewport()) {
-    void loadMore()
+    void fetchPage(actors.value.length)
   }
 }
 
@@ -142,6 +147,7 @@ function observeLoadMoreSentinel() {
 watch([scrollRoot, loadMoreSentinel], observeLoadMoreSentinel, { flush: "post" })
 
 onBeforeUnmount(() => {
+  revision++
   loadMoreObserver?.disconnect()
   loadMoreObserver = null
 })
@@ -149,33 +155,88 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="mx-auto flex h-full min-h-0 w-full max-w-[min(100%,88rem)] flex-col gap-4 px-2 py-4 sm:px-4 lg:px-6 lg:py-6"
+    ref="scrollRoot"
+    data-actors-page
+    class="shell-scroll page-scroll h-full min-h-0 overflow-y-auto px-5 py-[var(--app-page-py)] sm:px-8 lg:px-10 lg:py-[var(--app-page-py-lg)] xl:px-12"
+    @scroll.passive="maybeAutoLoadMore"
   >
-    <header class="shrink-0 space-y-1">
-      <h1 class="text-xl font-semibold tracking-tight lg:text-2xl">
-        {{ t("actors.title") }}
-      </h1>
-      <p class="text-sm text-muted-foreground">
-        {{ t("actors.subtitle") }}
-      </p>
-    </header>
+    <h1 class="sr-only">{{ t("actors.title") }}</h1>
+    <Teleport defer to="[data-shell-actor-actions]">
+      <div data-actor-actions class="flex shrink-0 items-center gap-[inherit]">
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              data-actor-sort-toggle
+              class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-pressed:text-primary lg:size-9"
+              :aria-label="t('actors.sortLabel')"
+              :title="sortLabel"
+              :aria-pressed="sort !== 'movieCount'"
+            >
+              <ArrowUpDown class="size-5" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-48 rounded-2xl border-border/70">
+            <DropdownMenuLabel class="font-normal text-muted-foreground">
+              {{ t("actors.sortLabel") }}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup
+              :model-value="sort"
+              @update:model-value="updateOptions({ actorSort: $event === 'name' ? 'name' : undefined })"
+            >
+              <DropdownMenuRadioItem
+                v-for="key in ['movieCount', 'name']"
+                :key="key"
+                :value="key"
+                class="min-h-11 lg:min-h-8"
+              >
+                <template #indicator-icon><Check class="size-4" aria-hidden="true" /></template>
+                {{ t(key === "name" ? "actors.sortName" : "actors.sortMovieCount") }}
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <fieldset class="flex rounded-full bg-muted/60">
+          <legend class="sr-only">{{ t("actors.layout") }}</legend>
+          <label
+            v-for="option in layouts"
+            :key="option.value"
+            :title="t(option.label)"
+            class="cursor-pointer"
+          >
+            <input
+              type="radio"
+              name="actor-view"
+              class="peer sr-only"
+              :value="option.value"
+              :checked="layout === option.value"
+              @change="updateOptions({ actorView: option.value === 'compact' ? 'compact' : undefined })"
+            >
+            <span class="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground peer-checked:bg-accent peer-checked:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring lg:size-9">
+              <component :is="option.icon" class="size-5" aria-hidden="true" />
+              <span class="sr-only">{{ t(option.label) }}</span>
+            </span>
+          </label>
+        </fieldset>
+      </div>
+      <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+    </Teleport>
 
-    <div v-if="loadError" class="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-      {{ loadError }}
+    <div v-if="loadError || (!loading && actors.length === 0)" class="mx-auto w-full max-w-[88rem]">
+      <div v-if="loadError" class="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        {{ loadError }}
+      </div>
+      <MediaEmptyState
+        v-else
+        :filtered="Boolean(search)"
+        :description="t('actors.emptyDescription')"
+      />
     </div>
 
-    <MediaEmptyState
-      v-else-if="!loading && actors.length === 0"
-      :filtered="Boolean(listBase.q)"
-      :description="t('actors.emptyDescription')"
-    />
-
-    <div
-      v-else
-      ref="scrollRoot"
-      class="min-h-0 flex-1 overflow-y-auto"
-      @scroll.passive="maybeAutoLoadMore"
-    >
+    <div v-else class="@container mx-auto w-full max-w-[88rem]">
       <div
         v-if="loading && actors.length === 0"
         class="flex items-center justify-center py-20 text-sm text-muted-foreground"
@@ -183,14 +244,20 @@ onBeforeUnmount(() => {
         {{ t("actors.loading") }}
       </div>
       <template v-else>
+        <span class="sr-only">{{ t("actors.total", { n: total }) }}</span>
         <div
           data-actor-grid
-          class="grid w-full min-w-0 grid-cols-[repeat(auto-fill,minmax(9.25rem,9.5rem))] justify-center gap-4 pb-4 [&>*]:min-w-0"
+          :data-actor-layout="layout"
+          class="grid min-w-0 pb-4"
+          :class="layout === 'compact'
+            ? 'grid-cols-[repeat(auto-fill,minmax(min(100%,13.25rem),1fr))] gap-x-4 gap-y-2'
+            : 'grid-cols-[repeat(auto-fill,minmax(min(100%,6.25rem),1fr))] gap-x-2 gap-y-3.5 @min-[27rem]:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] @min-[27rem]:gap-x-3'"
         >
           <ActorLibraryCard
             v-for="a in actors"
             :key="a.name"
             :actor="a"
+            :compact="layout === 'compact'"
           />
         </div>
         <div

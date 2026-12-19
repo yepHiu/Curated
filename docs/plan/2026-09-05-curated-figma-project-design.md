@@ -6,13 +6,15 @@
 
 2026-09-05 至 2026-09-06 已在原文件中进行原生重建：重新组装首页、资料库、手机卡片，替换所有截图裁切媒体，整理 Auto Layout、主组件及实例，修正导航、设置菜单、开关和图标。没有修改应用业务代码。
 
-## 当前入口
+## 设计文件中的页面与节点
 
-- [资料库原稿](https://www.figma.com/design/qjMUvpiS7kNivRyhqggnkC/Curated?node-id=3-3171)
-- [首页原稿](https://www.figma.com/design/qjMUvpiS7kNivRyhqggnkC/Curated?node-id=3-8665)
-- [项目目录与编辑说明](https://www.figma.com/design/qjMUvpiS7kNivRyhqggnkC/Curated?node-id=3-9596)
-- [手机资料库](https://www.figma.com/design/qjMUvpiS7kNivRyhqggnkC/Curated?node-id=1-10798)
-- [通用设置](https://www.figma.com/design/qjMUvpiS7kNivRyhqggnkC/Curated?node-id=1-4049)
+在已授权的 Figma 工作区打开 Curated，按下列节点定位。共享文档省略私有文件链接。
+
+- 资料库原稿 · 3:3171
+- 首页原稿 · 3:8665
+- 项目目录与编辑说明 · 3:9596
+- 手机资料库 · 1:10798
+- 通用设置 · 1:4049
 
 ## 文件组织
 

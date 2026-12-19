@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const runtime = vi.hoisted(() => ({
   ready: true,
   savedServer: true,
+  dockPng: true,
 }))
 
 // 只替换构建元数据，不读取或修改用户配置。
@@ -12,7 +13,8 @@ vi.mock("node:fs", async (importOriginal) => {
   return {
     ...original,
     // 图标使用模拟资源，不依赖本机文件。
-    existsSync: (file: Parameters<typeof original.existsSync>[0]) => String(file).endsWith(".png"),
+    existsSync: (file: Parameters<typeof original.existsSync>[0]) => String(file).endsWith("-macos.png")
+      ? runtime.dockPng : String(file).endsWith(".png"),
     // 主入口需要合法的发行元数据才能注册应用事件。
     readFileSync: (...args: Parameters<typeof original.readFileSync>) => String(args[0]).endsWith("desktop-release.json")
       ? JSON.stringify({ schema: 1, version: "0.2.2", buildStamp: "20261002.020000", distribution: "desktop", updateFeed: null })
@@ -67,8 +69,12 @@ vi.mock("electron", async () => {
     // 提供模拟应用安装路径。
     getAppPath: () => "/tmp/curated-activation-test",
     // 提供 renderer 入口版本参数。
-    getVersion: () => "0.2.2",
-    setName: vi.fn(), setPath: vi.fn(), setAppUserModelId: vi.fn(), quit: vi.fn(),
+    getVersion: () => "0.0.1-master",
+    dock: { setIcon: vi.fn() },
+    name: "Electron",
+    setName(name: string) { this.name = name },
+    setAboutPanelOptions: vi.fn(), showAboutPanel: vi.fn(),
+    setPath: vi.fn(), setAppUserModelId: vi.fn(), quit: vi.fn(),
     isPackaged: false,
   })
   const testSession = {
@@ -147,6 +153,7 @@ beforeEach(async () => {
   vi.resetModules()
   runtime.ready = true
   runtime.savedServer = true
+  runtime.dockPng = true
 })
 // 环境变量不会泄漏到其他 Electron 测试。
 afterEach(() => { vi.unstubAllEnvs() })
@@ -184,8 +191,36 @@ describe("Desktop startup fast path", () => {
   })
 })
 
+describe("Desktop application menu", () => {
+  it.runIf(process.platform === "darwin")("opens the native About panel with Desktop release metadata before connecting", async () => {
+    const { app } = await startDesktop(false)
+    const { Menu } = await import("electron")
+    expect(app.setAboutPanelOptions).toHaveBeenCalledWith({
+      applicationName: "Curated Desktop", applicationVersion: "0.2.2", version: "20261002.020000",
+    })
+    const menu = vi.mocked(Menu.buildFromTemplate).mock.calls.at(-1)![0][0]!
+    expect(menu.label).toBe("Curated Desktop")
+    const [about] = menu.submenu as Electron.MenuItemConstructorOptions[]
+    expect(about.label).toBe("关于 Curated Desktop")
+    expect(app.showAboutPanel).not.toHaveBeenCalled()
+    about.click!({} as Electron.MenuItem, undefined, {} as Electron.KeyboardEvent)
+    expect(app.showAboutPanel).toHaveBeenCalledOnce()
+  })
+})
+
 // Dock 激活测试覆盖隐藏、最小化、未连接以及退出边界。
 describe("Desktop Dock activation", () => {
+  it.runIf(process.platform === "darwin")("preserves the native bundle icon without a development PNG", async () => {
+    runtime.dockPng = false
+    const { app } = await startDesktop()
+    expect(app.dock!.setIcon).not.toHaveBeenCalled()
+  })
+
+  it.runIf(process.platform === "darwin")("uses the Composer export in the Electron development runtime", async () => {
+    const { app } = await startDesktop()
+    expect(app.dock!.setIcon).toHaveBeenCalledWith(expect.stringMatching(/Curated-desktop-icon-macos\.png$/))
+  })
+
   // 重现关闭后隐藏窗口仍计数、旧 activate 不响应的缺陷，并覆盖最小化。
   it.each(["hidden", "minimized"])("restores the %s main window without reloading or creating another window", async (state) => {
     const { app, BrowserWindow } = await startDesktop()

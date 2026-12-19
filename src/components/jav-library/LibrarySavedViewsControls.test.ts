@@ -1,5 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { Movie } from "@/domain/movie/types"
+import { buildSavedViewFiltersV1 } from "@/lib/library-query"
+import { createLibraryFilterResult } from "@/lib/library-saved-view-filter"
 import LibrarySavedViewsControls from "./LibrarySavedViewsControls.vue"
 
 const viewportMock = vi.hoisted(() => ({ wide: true }))
@@ -30,7 +33,6 @@ const routerMock = vi.hoisted(() => ({
 }))
 
 const serviceMock = vi.hoisted(() => ({
-  movies: { value: [] as { year: number; tags: string[]; userTags: string[]; actors: string[]; studio: string }[] },
   savedViews: {
     value: [
       {
@@ -92,11 +94,26 @@ const InputStub = {
     '<input v-bind="$attrs" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
 }
 
-function mountControls(slots?: { default?: string }) {
+const movie: Movie = {
+  id: "m1", title: "First", code: "M-1", year: 2024, tags: ["soft"], userTags: ["fav"],
+  actors: ["Mina"], studio: "Studio A", resolution: "2160p", runtimeMinutes: 100, rating: 4,
+  addedAt: "2026-07-01", location: "m1.mp4", summary: "", isFavorite: false, tone: "", coverClass: "",
+}
+
+function filterResult(movies: Movie[]) {
+  return createLibraryFilterResult(movies, buildSavedViewFiltersV1("library", routeMock.query), {
+    getProgress: () => undefined,
+    hasPlayedMovie: () => false,
+  })
+}
+
+function mountControls(slots?: { default?: string }, movies: Movie[] = []) {
   return mount(LibrarySavedViewsControls, {
+    props: { filterResult: filterResult(movies) },
     ...(slots ? { slots } : {}),
     global: {
       stubs: {
+        teleport: true,
         Badge: SlotStub,
         Button: ButtonStub,
         Dialog: SlotStub,
@@ -163,7 +180,6 @@ beforeEach(() => {
     autoplay: "1",
     t: "42",
   }
-  serviceMock.movies.value = []
   serviceMock.refreshSavedViews.mockClear()
   serviceMock.createSavedView.mockReset()
   serviceMock.updateSavedView.mockReset()
@@ -278,16 +294,7 @@ describe("LibrarySavedViewsControls", () => {
   })
 
   it("opens one left-aligned facet picker at a time for tags actors and studios", async () => {
-    serviceMock.movies.value = [
-      {
-        year: 2024,
-        tags: ["soft"],
-        userTags: ["fav"],
-        actors: ["Mina"],
-        studio: "Studio A",
-      },
-    ]
-    const wrapper = mountControls()
+    const wrapper = mountControls(undefined, [movie])
     const layout = wrapper.get("[data-library-filter-popover]")
     expect(layout.classes()).toEqual(expect.arrayContaining(["flex", "flex-wrap", "items-start", "gap-3"]))
     expect(wrapper.find("[data-library-tag-filter-menu]").exists()).toBe(false)
@@ -307,10 +314,39 @@ describe("LibrarySavedViewsControls", () => {
     expect(wrapper.text()).toContain("Studio A")
   })
 
+  it("updates actors, tags, counts and years when narrowing or clearing studios", async () => {
+    const movies = [
+      movie,
+      { ...movie, id: "m2", actors: ["Mina", "June"], studio: "Studio B", year: 2021,
+        tags: ["Drama"], userTags: ["Watch"], resolution: "720p" },
+    ]
+    routeMock.query = { studio: "Studio A" }
+    const wrapper = mountControls(undefined, movies)
+    await wrapper.get("[data-library-actor-filter-toggle]").trigger("click")
+    const names = () => wrapper.findAll("[data-library-facet-picker-option]")
+      .map(row => row.attributes("data-library-facet-picker-option"))
+    expect(names()).toEqual(["Mina"])
+    expect(wrapper.get("[data-library-tag-filter-count]").text()).toBe("1")
+    expect(wrapper.text()).not.toContain("2021")
+    expect(wrapper.text()).not.toContain("720p")
+    await wrapper.get("[data-library-tag-filter-toggle]").trigger("click")
+    expect(names()).toEqual(["fav", "soft"])
+    await wrapper.get("[data-library-studio-filter-toggle]").trigger("click")
+    expect(names()).toEqual(["Studio A", "Studio B"])
+    await wrapper.get("[data-library-actor-filter-toggle]").trigger("click")
+    routeMock.query = {}
+    await wrapper.setProps({ filterResult: filterResult(movies) })
+    expect(names()).toEqual(["Mina", "June"])
+    expect(wrapper.get("[data-library-tag-filter-count]").text()).toBe("2")
+    expect(wrapper.text()).toContain("2021")
+    expect(wrapper.text()).toContain("720p")
+  })
+
   it("renders a separate sort control that highlights the active sort without chips", async () => {
     const idle = mountControls()
     const idleToggle = idle.get("[data-library-sort-toggle]")
-    expect(idleToggle.text()).toContain("library.savedViewSort")
+    expect(idleToggle.text()).toBe("")
+    expect(idleToggle.attributes("title")).toBe("library.savedViewSort")
     expect(idleToggle.attributes("aria-pressed")).toBe("false")
     expect(idle.find("[data-library-filter-chip=sort]").exists()).toBe(false)
     expect(idle.find("[data-library-sort-select]").exists()).toBe(false)
@@ -327,37 +363,24 @@ describe("LibrarySavedViewsControls", () => {
     routeMock.query = { ...routeMock.query, sort: "code" }
     const active = mountControls()
     const activeToggle = active.get("[data-library-sort-toggle]")
-    expect(activeToggle.text()).toContain("library.savedViewSortValue.code")
+    expect(activeToggle.text()).toBe("")
+    expect(activeToggle.attributes("title")).toBe("library.savedViewSortValue.code")
     expect(activeToggle.attributes("aria-pressed")).toBe("true")
     expect(active.find("[data-library-filter-chip=sort]").exists()).toBe(false)
   })
 
-  it("allows filter, saved views, and trailing actions to wrap in a narrow workspace", () => {
+  it("keeps the icon actions together outside the scrollable filter chips", () => {
     const wrapper = mountControls({
       default: '<button data-trailing-action type="button">batch</button>',
     })
-    const controls = wrapper.get("[data-library-saved-view-controls]")
     const row = wrapper.get("[data-library-saved-view-actions]")
-    expect(controls.classes()).toEqual(
-      expect.arrayContaining(["flex", "flex-wrap", "items-center"]),
-    )
-    expect(row.classes()).toEqual(
-      expect.arrayContaining(["flex", "flex-wrap", "items-center"]),
-    )
     expect(row.find("[data-trailing-action]").exists()).toBe(true)
-    expect(row.text()).toContain("library.savedViewFilters")
-    expect(row.text()).toContain("library.savedViews")
-    expect(wrapper.get("[data-library-saved-views-toggle]").text()).not.toMatch(/\d/)
-    expect(wrapper.get("[data-library-filter-chips]").find("[data-trailing-action]").exists()).toBe(false)
-  })
-
-  it("places active filter chips to the left of the filter button on the same row", () => {
-    const wrapper = mountControls()
-    const html = wrapper.get("[data-library-saved-view-controls]").html()
-    const chipsAt = html.indexOf("data-library-filter-chips")
-    const filterAt = html.indexOf("library.savedViewFilters")
-    expect(chipsAt).toBeGreaterThan(-1)
-    expect(filterAt).toBeGreaterThan(chipsAt)
+    for (const key of ["savedViewFilters", "savedViewSort", "savedViews"]) {
+      const button = row.get(`button[aria-label="library.${key}"]`)
+      expect(button.attributes("title")).toBe(`library.${key}`)
+      expect(button.text()).toBe(key === "savedViewFilters" ? "2" : "")
+    }
+    expect(row.find("[data-library-filter-chips]").exists()).toBe(false)
     expect(wrapper.get("[data-library-filter-chips]").classes()).toEqual(
       expect.arrayContaining(["flex-nowrap", "overflow-x-auto"]),
     )

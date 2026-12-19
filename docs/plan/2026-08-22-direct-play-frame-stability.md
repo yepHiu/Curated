@@ -1,5 +1,7 @@
 # 直放帧率不稳：可做与不可做（2026-08-22）
 
+> 共享版本中的媒体编号和文件名为示例，保留原测试所需的命名格式。
+
 ## 问题
 
 部分 H.264/AAC MP4 走 `direct-file`（`GET /stream` + 浏览器原生 `<video>`）时画面抖动、displayed FPS 不稳；同一文件走 HLS（尤其 `remux-hls` / `transcode-hls`）则稳定。根因是浏览器 progressive MP4 demux 对 VFR、错误 `ctts`/`elst`、音视频时钟漂移不宽容；HLS 路径经 FFmpeg 重写时间轴后再由 MSE 播放。
@@ -34,7 +36,7 @@
 
 - `avg_frame_rate` 与 `r_frame_rate` 相对差超过 2%；或
 - `r_frame_rate` 有效且 `avg_frame_rate` 显式为 `0/0` / `N/A`（空字符串视为未探测，不改决策）；或
-- 片头有界视频包 PTS 为负（DVDMS-981：首包 `-0.033s` + `KD_` 丢弃 priming 帧，标称帧率仍是 29.97，纯帧率差打不中）
+- 片头有界视频包 PTS 为负（DEMO-310：首包 `-0.033s` + `KD_` 丢弃 priming 帧，标称帧率仍是 29.97，纯帧率差打不中）
 
 命中且 `streamPushEnabled` 时：可 copy 且无负 PTS 则 `remux-hls`；**负 PTS 强制 `transcode-hls` + CFR**。`streamPushEnabled=false` 时仍直放。
 

@@ -1,7 +1,7 @@
 # Curated 只读 MCP 接口规划与实施文档（2026-11-29）
 
-日期：2026-11-29  
-状态：implemented（Phase 0 + Phase 1 + Phase 2 核心只读扩展已落地并通过前后端验证）  
+日期：2026-11-29\
+状态：implemented（Phase 0 + Phase 1 + Phase 2 核心只读扩展已落地并通过前后端验证）\
 上游准则：[`2026-08-18-agent-charter.md`](2026-08-18-agent-charter.md)（P-01～P-12、B4）· [`2026-08-18-agent-infrastructure-design.md`](2026-08-18-agent-infrastructure-design.md)
 
 ---

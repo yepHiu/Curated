@@ -914,8 +914,8 @@ describe("AgentWindow", () => {
 
   it("uses theme surface tokens for the window chrome", () => {
     const wrapper = mountWindow()
-    expect(wrapper.find("[data-agent-window]").classes()).toContain("bg-background")
-    expect(wrapper.find("[data-agent-window-sidebar]").classes()).toContain("bg-sidebar")
+    expect(wrapper.find("[data-agent-window]").classes()).toContain("glass-card")
+    expect(wrapper.find("[data-agent-window-sidebar]").classes()).toContain("glass-panel")
     expect(wrapper.find("[data-agent-window-composer]").classes()).toContain("bg-muted/40")
   })
 })

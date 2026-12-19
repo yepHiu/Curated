@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOrganizationConfirmDialog.vue"
 import MediaBatchActionBar from "@/components/jav-library/MediaBatchActionBar.vue"
 import PhotoLibraryPage from "@/components/jav-library/photos/PhotoLibraryPage.vue"
+import { bookTagCounts } from "@/lib/book-metadata"
 import { pushAppToast } from "@/composables/use-app-toast"
 import { useRoute, useRouter } from "vue-router"
 import {
@@ -15,6 +17,7 @@ import {
 } from "@/lib/book-library-query"
 import { filterPhotos } from "@/lib/photo-search"
 import { sortPhotos } from "@/lib/photo-sort"
+import { withPhotoPosition } from "@/lib/photo-session-position"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
 
 const bookAI = ref<InstanceType<typeof BookOrganizationConfirmDialog>>()
@@ -31,6 +34,8 @@ const batchSelectedCount = computed(() => batchSelectedIds.value.size)
 
 const browse = computed(() => parsePhotoLibraryBrowse(route.query))
 const searchQuery = computed(() => browse.value.q)
+/** 使用全库标签，切换筛选时仍可直接选择其他标签。 */
+const tagOptions = computed(() => bookTagCounts(photoService.photos.value, "models"))
 const activeSort = computed(() => browse.value.sort)
 const visiblePhotos = computed(() =>
   sortPhotos(
@@ -39,7 +44,7 @@ const visiblePhotos = computed(() =>
       tag: browse.value.tag,
     }),
     browse.value.sort,
-  ),
+  ).map(withPhotoPosition),
 )
 const hasConstraints = computed(() => photoLibraryHasConstraints(browse.value))
 
@@ -79,9 +84,9 @@ function updateSort(value: BookLibrarySortValue) {
   replaceBrowseQuery({ sort: value })
 }
 
-/** 清除精确标签筛选。 */
-function clearTag() {
-  replaceBrowseQuery({ tag: "" })
+/** 切换或清除精确标签，保留搜索和排序。 */
+function updateTag(tag: string) {
+  replaceBrowseQuery({ tag })
 }
 
 /** 清空搜索和标签，保留当前排序。 */
@@ -91,7 +96,11 @@ function clearFilters() {
 
 /** 打开写真集详情。 */
 function openDetails(photoId: string) {
-  void router.push({ name: "photo-detail", params: { id: photoId } })
+  void router.push({
+    name: "photo-detail",
+    params: { id: photoId },
+    query: Object.keys(route.query).length ? { returnTo: route.fullPath } : undefined,
+  })
 }
 
 /** 带着当前墙面地址进入查看器，便于返回。 */
@@ -177,18 +186,21 @@ function runBatchDeletePhotos() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  <BatchActionLayout>
     <div
       data-photos-view-content
-      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-[var(--app-page-px)] py-[var(--app-page-py)] sm:px-[var(--app-page-px-sm)] lg:px-[var(--app-page-px-lg)] lg:py-[var(--app-page-py-lg)] xl:px-[var(--app-page-px-xl)]"
+      :data-page-overlay="photoService.loadError.value ? undefined : 'books'"
+      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
     >
       <PhotoLibraryPage
+        :scroll-preserve-key="route.fullPath"
         :photos="visiblePhotos"
         :can-organize="bookAI?.canSubmit"
         @organize="bookAI?.openFor([$event])"
         :active-sort="activeSort"
         :search-query="searchQuery"
         :tag="browse.tag"
+        :tag-options="tagOptions"
         :has-constraints="hasConstraints"
         :loading="!photoService.photosLoaded.value"
         :load-error="photoService.loadError.value ?? ''"
@@ -196,7 +208,7 @@ function runBatchDeletePhotos() {
         :batch-selected-ids="batchSelectedIdsList"
         @retry="reloadLibrary"
         @update-search="updateSearch"
-        @clear-tag="clearTag"
+        @update-tag="updateTag"
         @clear-filters="clearFilters"
         @update:sort="updateSort"
         @open-details="openDetails"
@@ -207,19 +219,21 @@ function runBatchDeletePhotos() {
         @toggle-batch-select="toggleBatchSelect"
       />
     </div>
-    <MediaBatchActionBar
-      v-if="batchMode"
-      kind="photos"
-      :can-organize="bookAI?.canSubmit"
-      :selected-count="batchSelectedCount"
-      :operation-busy="batchOperationBusy"
-      @organize="bookAI?.openFor(visiblePhotos.filter(book => batchSelectedIds.has(book.id)))"
-      @clear-selection="clearBatchSelection"
-      @add-favorite="runBatchAddFavorite"
-      @remove-favorite="runBatchRemoveFavorite"
-      @add-tag="runBatchAddTag"
-      @delete-selection="runBatchDeletePhotos"
-    />
+    <template v-if="batchMode" #toolbar>
+      <MediaBatchActionBar
+        kind="photos"
+        :can-organize="bookAI?.canSubmit"
+        :selected-count="batchSelectedCount"
+        :total-count="visiblePhotos.length"
+        :operation-busy="batchOperationBusy"
+        @organize="bookAI?.openFor(visiblePhotos.filter(book => batchSelectedIds.has(book.id)))"
+        @clear-selection="clearBatchSelection"
+        @add-favorite="runBatchAddFavorite"
+        @remove-favorite="runBatchRemoveFavorite"
+        @add-tag="runBatchAddTag"
+        @delete-selection="runBatchDeletePhotos"
+      />
+    </template>
     <BookOrganizationConfirmDialog ref="bookAI" kind="photo" />
-  </div>
+  </BatchActionLayout>
 </template>

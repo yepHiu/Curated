@@ -634,7 +634,7 @@ Library/
 {
   "libraryPaths": [
     "D:/Movies",
-    "E:/AV"
+    "<library-root>"
   ],
   "scanInterval": 3600,
   "autoScrape": true,

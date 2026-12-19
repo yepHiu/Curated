@@ -3,12 +3,14 @@ import { ref } from "vue"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Movie } from "@/domain/movie/types"
+import { RETINA_DESKTOP_DENSITY_QUERY } from "@/lib/display-density"
 
 import VirtualMovieMasonry from "./VirtualMovieMasonry.vue"
 import { estimateVirtualMovieChunkHeight } from "@/lib/library-virtual-scroll"
 import { buildMovieGridChunkStyle } from "@/lib/movie-grid-template"
 
-const mediaQueryMatches = vi.hoisted(() => ({ value: false, __v_isRef: true }))
+const retinaDesktop = ref(false)
+const phoneLayout = ref(false)
 
 vi.mock("vue-i18n", () => ({
   useI18n: () => ({
@@ -18,7 +20,9 @@ vi.mock("vue-i18n", () => ({
 
 vi.mock("@vueuse/core", () => ({
   useResizeObserver: vi.fn(),
-  useMediaQuery: vi.fn(() => mediaQueryMatches),
+  useMediaQuery: vi.fn((query: string) =>
+    query === RETINA_DESKTOP_DENSITY_QUERY ? retinaDesktop : phoneLayout,
+  ),
 }))
 
 vi.mock("lucide-vue-next", () => ({
@@ -110,7 +114,8 @@ function makeMovie(id: string): Movie {
 
 describe("VirtualMovieMasonry", () => {
   beforeEach(() => {
-    mediaQueryMatches.value = false
+    retinaDesktop.value = false
+    phoneLayout.value = false
     vi.mocked(estimateVirtualMovieChunkHeight).mockClear()
     vi.mocked(buildMovieGridChunkStyle).mockClear()
   })
@@ -215,8 +220,22 @@ describe("VirtualMovieMasonry", () => {
     wrapper.unmount()
   })
 
+  it("groups four complete two-column rows per phone chunk before measuring the grid", () => {
+    phoneLayout.value = true
+    const wrapper = mount(VirtualMovieMasonry, {
+      props: { movies: Array.from({ length: 9 }, (_, i) => makeMovie(`m${i}`)) },
+    })
+
+    const chunks = wrapper.findAll("[data-dynamic-scroller-item]")
+    expect(chunks.map((chunk) => chunk.findAll("[data-movie-card]").length)).toEqual([8, 1])
+    expect(vi.mocked(estimateVirtualMovieChunkHeight)).toHaveBeenCalledWith(
+      expect.objectContaining({ columnCount: 2, gapPx: 12 }),
+    )
+    wrapper.unmount()
+  })
+
   it("uses compact density estimates when the Retina desktop media query matches", () => {
-    mediaQueryMatches.value = true
+    retinaDesktop.value = true
 
     mount(VirtualMovieMasonry, {
       props: {

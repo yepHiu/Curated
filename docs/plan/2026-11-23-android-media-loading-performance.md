@@ -1,5 +1,7 @@
 # Android 与 Server 媒体获取性能评估与优化计划
 
+> 共享版本中的媒体编号和文件名为示例，保留原测试所需的命名格式。
+
 日期：2026-11-23。状态：第一批浏览优化及第二批播放协商/恢复核心代码已实施；当前验收记录见文末。部署和前台性能验收尚未完成。原评估数据与后续计划保留，当前结果见文末实施记录。下文“详细实施计划”中的接口、参数与指标属于拟定设计，不代表当前已支持。
 
 2026-11-23 前次播放专项计划修订：用户再次反馈手机起播慢，下一批优先执行 M0 播放测量子集与 M5，不再等待 M4。已完成的媒体流超时修复不等于首帧优化；播放能力协商、恢复状态机及缓冲对照仍未实施。执行顺序与交付门槛以本文末“播放启动专项执行计划”为准；本次修订只更新计划。
@@ -508,9 +510,9 @@ P0 的 Android/Server 计时可以分别提交；P1 是独立可靠性修复；P
 本次已完成测试后端重启及手机 APK 安装启动；尚未测量具体影片首帧或验证长时间播放。没有推送 Git 远程，也没有发布正式包。
 
 
-### MOGI-141 起播调查与大索引修复（2026-11-23）
+### DEMO-315 起播调查与大索引修复（2026-11-23）
 
-用户在升级后的手机上反馈 MOGI-141 仍慢。该次 App 日志显示 descriptor 355 ms、Direct/native_source_supported；server plan 约 103 ms、auto 约 1 ms。随后约 29 秒直到退出没有记录到 onRenderedFirstFrame，因此不能把这次等待归因于服务端转码，也不能报告已测得首帧耗时。
+用户在升级后的手机上反馈 DEMO-315 仍慢。该次 App 日志显示 descriptor 355 ms、Direct/native_source_supported；server plan 约 103 ms、auto 约 1 ms。随后约 29 秒直到退出没有记录到 onRenderedFirstFrame，因此不能把这次等待归因于服务端转码，也不能报告已测得首帧耗时。
 
 实际文件为 H.264 Main L4.0、1920×1080、29.97 fps、AAC-LC 双声道，约 6.0 Mbps。MP4 顶层结构：ftyp 32 字节，紧随的 moov 为 16,650,985 字节，mdat 从 16,651,017 开始。直放需要先传输/解析约 16.7 MB 索引；文件已经是 moov 在前，单纯 faststart 不会缩小它。Range 请求验证为 206。
 
@@ -523,7 +525,7 @@ P0 的 Android/Server 计时可以分别提交；P1 是独立可靠性修复；P
 验证：MP4 前置/后置索引、损坏/溢出/扫描上限，以及大索引、小索引、旧客户端、推流关闭、HEVC、负 PTS 决策测试通过；真实 FFmpeg 合成媒体集成测试通过。部署后还需用这部实际片源确认 auto 决策、初始化字节与手机首帧。
 
 
-测试 Server 已重启至本轮构建。对 MOGI-141 发送 directPlay=true 的真实 auto 请求，返回 native_large_mp4_index / remux-hls / remux_copy，耗时1027 ms；init.mp4 为1374字节，首段为440773字节；测试会话已清理。已请求用户在手机重新打开该片进行首帧复测。协议层原 native-playback-v1 客户端可接收新决策，但实际播放器仍需下述 MIME 修复。
+测试 Server 已重启至本轮构建。对 DEMO-315 发送 directPlay=true 的真实 auto 请求，返回 native_large_mp4_index / remux-hls / remux_copy，耗时1027 ms；init.mp4 为1374字节，首段为440773字节；测试会话已清理。已请求用户在手机重新打开该片进行首帧复测。协议层原 native-playback-v1 客户端可接收新决策，但实际播放器仍需下述 MIME 修复。
 
 
 手机第一次复测（01:37）确认 descriptor=Hls/native_large_mp4_index、耗时1401 ms，但紧接着 Media3 报 UnrecognizedInputFormatException，调用栈为 ProgressiveMediaPeriod。原因是服务端 application/vnd.apple.mpegurl 被客户端按普通 progressive 媒体处理。已按 descriptor.mode 将 HLS 规范化为 Media3 APPLICATION_M3U8（application/x-mpegURL），保留 direct 的原 MIME；新增有/无 MIME 与 direct 的回归测试。

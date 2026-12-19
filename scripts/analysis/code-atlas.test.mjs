@@ -8,9 +8,17 @@ import {
   analyzeScript,
   analyzeVue,
   category,
+  inventory,
   resolveImport,
   root,
 } from "./code-atlas.mjs";
+
+test("shared inventory excludes untracked drafts shown in the local explorer", () => {
+  const list = (...args) =>
+    args.includes("--others") ? "src/a.ts\0draft.md\0" : "src/a.ts\0";
+  assert.deepEqual(inventory(true, list), ["src/a.ts"]);
+  assert.deepEqual(inventory(false, list), ["draft.md", "src/a.ts"]);
+});
 
 test("AST ignores branch words in strings/comments and isolates nested functions", () => {
   const result = analyzeScript(

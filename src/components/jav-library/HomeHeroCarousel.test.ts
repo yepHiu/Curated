@@ -95,6 +95,56 @@ describe("HomeHeroCarousel", () => {
     expect(wrapper.get("[data-home-hero-track]").attributes("style")).toContain("transition-duration: 420ms")
   })
 
+  it("restarts the active fill and autoplay together on manual selection and reselection", async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(HomeHeroCarousel, {
+      props: { movies: [makeMovie("m1"), makeMovie("m2"), makeMovie("m3")], autoplayMs: 2000 },
+    })
+    const items = wrapper.findAll("[data-hero-progress-item]")
+    const fill = "[data-hero-progress-fill]"
+    expect(wrapper.findAll(fill)).toHaveLength(1)
+    expect(items[0]!.get(fill).attributes("style")).toContain("animation-duration: 2000ms")
+
+    vi.advanceTimersByTime(1500)
+    await items[1]!.trigger("click")
+    expect(items[0]!.find(fill).exists()).toBe(false)
+    const secondFill = items[1]!.get(fill).element
+    vi.advanceTimersByTime(1500)
+    await nextTick()
+    expect(items[1]!.get(fill).element).toBe(secondFill)
+
+    await items[1]!.trigger("click")
+    expect(items[1]!.get(fill).element).not.toBe(secondFill)
+    vi.advanceTimersByTime(1999)
+    await nextTick()
+    expect(items[1]!.attributes("aria-current")).toBe("true")
+    vi.advanceTimersByTime(1)
+    await nextTick()
+    expect(items[2]!.get(fill).classes()).toContain("hero-countdown")
+    expect(wrapper.findAll(fill)).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it("only animates when there is another slide and follows changes to the interval", async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(HomeHeroCarousel, { props: { movies: [makeMovie("m1")] } })
+    const fill = "[data-hero-progress-fill]"
+    expect(wrapper.get(fill).classes()).not.toContain("hero-countdown")
+    await wrapper.setProps({ movies: [makeMovie("m1"), makeMovie("m2")] })
+    const original = wrapper.get(fill).element
+    vi.advanceTimersByTime(5500)
+    await wrapper.setProps({ autoplayMs: 3000 })
+    expect(wrapper.get(fill).element).not.toBe(original)
+    expect(wrapper.get(fill).attributes("style")).toContain("animation-duration: 3000ms")
+    vi.advanceTimersByTime(2999)
+    await nextTick()
+    expect(wrapper.get('[aria-current="true"]').attributes("aria-label")).toContain("1")
+    vi.advanceTimersByTime(1)
+    await nextTick()
+    expect(wrapper.get('[aria-current="true"]').attributes("aria-label")).toContain("2")
+    wrapper.unmount()
+  })
+
   it("keeps the next preview visible through the eighth-to-first wrap and snap", async () => {
     vi.useFakeTimers()
 

@@ -41,7 +41,7 @@ const CheckboxStub = defineComponent({
   name: "CheckboxStub",
   inheritAttrs: false,
   props: {
-    checked: { type: Boolean, default: false },
+    modelValue: { type: Boolean, default: false },
   },
   setup(props, { attrs, slots, emit }) {
     return () =>
@@ -50,11 +50,8 @@ const CheckboxStub = defineComponent({
         {
           type: "button",
           ...attrs,
-          "aria-checked": props.checked ? "true" : "false",
-          onClick: (event: MouseEvent) => {
-            emit("click", event)
-            emit("select", event)
-          },
+          "aria-checked": props.modelValue ? "true" : "false",
+          onClick: () => emit("update:modelValue", !props.modelValue),
         },
         slots.default?.(),
       )
@@ -66,7 +63,7 @@ function mountBar(props: {
   selectedTags: string[]
 }) {
   return mount(CuratedFrameTagFilterBar, {
-    props,
+    props: { ...props, summary: "12 / 34" },
     global: {
       stubs: {
         DropdownMenu: SlotStub,
@@ -93,7 +90,9 @@ describe("CuratedFrameTagFilterBar", () => {
     })
 
     const toggle = wrapper.get("[data-curated-tag-filter-toggle]")
-    expect(toggle.text()).toContain("close-up")
+    expect(toggle.attributes("title")).toContain("close-up")
+    expect(toggle.text()).toBe("1")
+    expect(wrapper.get("[data-page-count]").text()).toBe("12 / 34")
     expect(toggle.attributes("aria-pressed")).toBe("true")
     expect(wrapper.get("[data-curated-tag-filter-selected]").text()).toContain("close-up")
     expect(wrapper.get('[data-curated-tag-filter-option="close-up"]').attributes("aria-checked")).toBe(
@@ -130,7 +129,7 @@ describe("CuratedFrameTagFilterBar", () => {
       selectedTags: ["favorite", "close-up"],
     })
 
-    expect(wrapper.get("[data-curated-tag-filter-toggle]").text()).toContain(
+    expect(wrapper.get("[data-curated-tag-filter-toggle]").attributes("title")).toContain(
       'curated.tagFilterSelectedCount:{"count":2}',
     )
     expect(wrapper.get("[data-curated-tag-filter-selected]").text()).toContain("favorite")

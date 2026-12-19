@@ -48,7 +48,10 @@ function hasLocalUserRating(movie: Movie): boolean {
   return typeof movie.userRating === "number"
 }
 
-function matchesUserRating(movie: Movie, filters: SavedViewFiltersV1): boolean {
+function matchesUserRating(
+  movie: Movie,
+  filters: Pick<SavedViewFiltersV1, "unrated" | "userRating">,
+): boolean {
   if (filters.unrated) {
     return !hasLocalUserRating(movie)
   }
@@ -164,7 +167,10 @@ export function filterMoviesBySavedView(
   runtime: SavedViewFilterRuntime,
 ): Movie[] {
   const now = runtime.now ?? new Date()
-  return movies.filter(/* 检查收藏及其它成员条件以确定作品是否保留。 */ (movie) => {
+  const tags = parseLibraryTagFilterText(filters.tag)
+  const actors = parseLibraryTagFilterText(filters.actor)
+  const studios = parseLibraryTagFilterText(filters.studio)
+  return movies.filter((movie) => {
     if (filters.favoriteOnly && !movie.isFavorite) return false
     if (!matchesPlayState(movie, filters.playState, runtime)) {
       return false
@@ -172,13 +178,13 @@ export function filterMoviesBySavedView(
     if (!matchesUserRating(movie, filters)) {
       return false
     }
-    if (!movieMatchesLibraryTags(movie, parseLibraryTagFilterText(filters.tag))) {
+    if (!movieMatchesLibraryTags(movie, tags)) {
       return false
     }
-    if (!movieMatchesLibraryActors(movie, parseLibraryTagFilterText(filters.actor))) {
+    if (!movieMatchesLibraryActors(movie, actors)) {
       return false
     }
-    if (!movieMatchesLibraryStudios(movie, parseLibraryTagFilterText(filters.studio))) {
+    if (!movieMatchesLibraryStudios(movie, studios)) {
       return false
     }
     return (
@@ -190,3 +196,71 @@ export function filterMoviesBySavedView(
     )
   })
 }
+
+/** The grid and the open pickers share the same browse scope and playback snapshot. */
+export function createLibraryFilterResult(
+  scope: readonly Movie[],
+  filters: SavedViewFiltersV1,
+  runtime: SavedViewFilterRuntime,
+) {
+  const now = runtime.now ?? new Date()
+  const snapshot = { ...runtime, now }
+  const movies = filterMoviesBySavedView(scope, filters, snapshot)
+
+  // Actors and tags are additive AND filters, so their choices come directly from movies.
+  // Changing a single-select or adding an OR studio must still allow other matching values.
+  function candidates(
+    key: "studio" | "playState" | "userRating" | "resolution" | "addedWithinDays" | "year" | "runtime" | "catalog",
+  ) {
+    if (key === "userRating" && filters.unrated) {
+      return filterMoviesBySavedView(scope, { ...filters, unrated: false, userRating: undefined }, snapshot)
+    }
+    if (filters[key] === undefined || (key === "playState" && filters.playState === "all")) return movies
+    return filterMoviesBySavedView(scope, { ...filters, [key]: undefined }, snapshot)
+  }
+
+  // Called only while the filter menu is rendered. Keep a stale selection removable
+  // when a saved view or a new search has no results.
+  function selectOptions() {
+    const play = candidates("playState")
+    const rated = candidates("userRating")
+    const resolutions = candidates("resolution")
+    const added = candidates("addedWithinDays")
+    const lengths = candidates("runtime")
+    const catalog = candidates("catalog")
+    const years = new Set<number>()
+    let unknownYear = filters.year === "unknown"
+    for (const movie of candidates("year")) {
+      if (matchesYear(movie, "unknown")) unknownYear = true
+      else years.add(movie.year)
+    }
+    if (filters.year && filters.year !== "unknown") years.add(Number(filters.year))
+    return {
+      playStates: (["unwatched", "in-progress", "completed"] as const).filter(
+        value => value === filters.playState || play.some(movie => matchesPlayState(movie, value, snapshot)),
+      ),
+      unrated: filters.unrated || rated.some(movie => !hasLocalUserRating(movie)),
+      ratings: [5, 4, 3, 2, 1].filter(
+        userRating => userRating === filters.userRating || rated.some(movie => matchesUserRating(movie, { userRating })),
+      ),
+      resolutions: ["4k", "1080p", "720p", "480p"].filter(
+        value => value === filters.resolution || resolutions.some(movie => matchesResolution(movie, value)),
+      ),
+      addedWindows: [7, 30, 90, 365].filter(
+        days => days === filters.addedWithinDays || added.some(movie => matchesAddedWindow(movie, days, now)),
+      ),
+      years: [...years].sort((a, b) => b - a),
+      unknownYear,
+      runtimes: (["short", "standard", "long"] as const).filter(
+        value => value === filters.runtime || lengths.some(movie => matchesRuntime(movie, value)),
+      ),
+      catalogs: (["unscraped", "no-cover"] as const).filter(
+        value => value === filters.catalog || catalog.some(movie => matchesCatalog(movie, value)),
+      ),
+    }
+  }
+
+  return { movies, studioMovies: () => candidates("studio"), selectOptions }
+}
+
+export type LibraryFilterResult = ReturnType<typeof createLibraryFilterResult>

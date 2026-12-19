@@ -1,29 +1,13 @@
 const fs = require("node:fs")
 const path = require("node:path")
 const { pathToFileURL } = require("node:url")
-const { execFileSync, spawn } = require("node:child_process")
+const { spawn } = require("node:child_process")
 
 const repoRoot = path.resolve(__dirname, "..", "..")
 let binary = require("electron")
 
-// Dock 以应用 bundle 的名称和身份显示入口，不能仅靠 app.setName。
-// 为每个 Electron 版本缓存独立开发副本，避免修改 node_modules 运行时。
 if (process.platform === "darwin") {
-  const version = require("electron/package.json").version
-  const destination = path.join(repoRoot, ".workspace", "electron-dev", version, "Curated.app")
-  const source = path.resolve(path.dirname(binary), "..", "..")
-  if (!fs.existsSync(destination)) {
-    fs.mkdirSync(path.dirname(destination), { recursive: true })
-    execFileSync("/bin/cp", ["-cR", source, destination])
-  }
-  const plist = path.join(destination, "Contents", "Info.plist")
-  for (const [key, value] of Object.entries({
-    CFBundleName: "Curated",
-    CFBundleDisplayName: "Curated",
-    CFBundleIdentifier: "app.curated.desktop.dev",
-  })) {
-    execFileSync("/usr/libexec/PlistBuddy", ["-c", `Set :${key} ${value}`, plist])
-  }
+  const destination = require("./macos-dev-bundle.cjs")("dev")
   // macOS 登录项不保留 CLI 项目参数，因此 bundle 必须有自己的默认入口。
   const appResources = path.join(destination, "Contents", "Resources", "app")
   fs.mkdirSync(appResources, { recursive: true })

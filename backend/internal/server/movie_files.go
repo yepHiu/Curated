@@ -16,6 +16,8 @@ func withMovieFileSelection(next http.Handler) http.Handler {
 			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid fileId")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(contracts.WithMovieFileSelection(r.Context(), fileID)))
+		selected := r.WithContext(contracts.WithMovieFileSelection(r.Context(), fileID))
+		next.ServeHTTP(w, selected)
+		r.Pattern = selected.Pattern
 	})
 }

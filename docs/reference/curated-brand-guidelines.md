@@ -48,7 +48,8 @@
 ## 4. 图案与组合字标
 
 - 核心图案沿用 `icon/curated-mark.png`：四角星、加号、圆点保持形状、相对位置和粉色。
-- Server / Desktop 图标保持 322 × 322 画布、现有圆角轮廓和原始中央图案居中关系；不能移动、放大其中某个元素。
+- Server / Desktop 通用图标保持 322 × 322 画布、现有圆角轮廓和原始中央图案居中关系；不能移动、放大其中某个元素。
+- macOS Dock 与 Finder 使用 [`curated.icon`](../../icon/curated.icon/icon.json) 分层图标。保留粉色标志和浅灰白默认底色，交给系统生成连续圆角和各外观效果。导出方式见 [Mac 图标说明](../../icon/README.md#macos-dock-与-finder)。
 - 字标采用透明背景，图案在左、Curated 在右、产品后缀接在其后；统一水平排列，共用原字标基线。
 - 当前导出主字标画布为 1085 × 322，原文字墨迹右缘约 x=960；后缀起点 x=1016，视觉间隔 56 源像素。后缀使用 Outfit 154 源像素、600 字重、baseline y=218；整体按比例缩放。
 - 保护区至少为实际图案高度的 1/4；不把文字、边框或图片放入保护区。导出已有外边距，嵌入时不要随意裁掉。
@@ -96,6 +97,9 @@ Web favicon / Go Server / Electron / 安装包现有链路见 [`icon/README.md`]
 ## 7. 参考记录
 
 - [前端 UI 规范](2026-03-24-frontend-ui-spec.md)：语义颜色、Outfit 品牌标题与 CJK 正文字体。
+- [字体许可与第三方声明](../../src/assets/licenses/)
+- [组件版本](component-versions.md)
+- [图标生成说明](../../icon/README.md)
 - [字体实施记录](../plan/2026-09-25-font-rollout.md)：字体来源、原始字体分发与许可。
 - [组件命名记录](../plan/2026-09-25-desktop-server-connection-and-ssdp.md)：Server / Desktop / Web 的职责及发行关系。
 - [图标同步记录](../plan/2026-04-13-desktop-icon-sync-plan.md)：现有源图、居中关系、Server / Desktop 图标底色。

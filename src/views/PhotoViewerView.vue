@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from "vue"
-import { useRoute } from "vue-router"
+import { RouterLink, useRoute } from "vue-router"
 import { useI18n } from "vue-i18n"
+import { rememberPhotoPosition } from "@/lib/photo-session-position"
 import PhotoViewer from "@/components/jav-library/photos/PhotoViewer.vue"
 import type { PhotoBook, PhotoViewerSettings } from "@/domain/photo/types"
 import { resolveNavigationBackLink } from "@/lib/navigation-intent"
@@ -33,23 +34,34 @@ function saveViewerPreferences(prefs: PhotoViewerSettings) {
   return photoService.patchPhotoViewer(prefs)
 }
 
+function recordPosition(index: number) {
+  if (photo.value) rememberPhotoPosition(photo.value, index)
+}
+
+watch([photo, initialPageIndex], () => recordPosition(initialPageIndex.value))
+
 watch(
   () => photoId.value,
-  async (id) => {
+  async (id, _, onCleanup) => {
+    let stale = false
+    onCleanup(() => { stale = true })
     photo.value = undefined
     loadError.value = ""
     if (!id) return
     loading.value = true
     try {
       await photoService.refreshSettings()
-      photo.value = await photoService.loadPhotoDetail(id)
+      const loaded = await photoService.loadPhotoDetail(id)
+      if (stale) return
+      photo.value = loaded
       if (!photo.value) {
         loadError.value = t("photos.detailNotFound")
       }
     } catch (error) {
+      if (stale) return
       loadError.value = error instanceof Error ? error.message : t("photos.detailLoadError")
     } finally {
-      loading.value = false
+      if (!stale) loading.value = false
     }
   },
   { immediate: true },
@@ -66,17 +78,20 @@ watch(
     </div>
     <PhotoViewer
       v-else-if="photo"
+      :key="photo.id + '/' + initialPageIndex"
       :photo="photo"
       :viewer-defaults="photoService.photoViewer.value"
       :initial-page-index="initialPageIndex"
       :save-preferences="saveViewerPreferences"
+      @turn="recordPosition"
       :back-to="backIntent.to"
       :back-label="t(backIntent.labelKey)"
     />
     <div
       v-else
-      class="flex h-full items-center justify-center p-6 text-sm text-muted-foreground"
+      class="flex h-full items-center justify-center gap-4 p-6 text-sm text-muted-foreground"
     >
+      <RouterLink :to="backIntent.to" class="text-primary underline">{{ t(backIntent.labelKey) }}</RouterLink>
       {{ loadError || t("photos.detailNotFound") }}
     </div>
   </div>

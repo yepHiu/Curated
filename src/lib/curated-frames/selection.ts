@@ -8,8 +8,15 @@ export type CuratedFrameExportSelectionState = {
   namedActorForExport: string | null
 }
 
+export type CuratedFrameSelectionToggle = {
+  id: string
+  sectionActor?: string
+  shiftKey: boolean
+}
+
 export type ToggleCuratedFrameExportSelectionInput = {
   id: string
+  rangeIds?: readonly string[]
   mainTab: CuratedFrameMainTab
   sectionActor?: string
   max: number
@@ -45,8 +52,7 @@ export function toggleCuratedFrameExportSelection(
   current: CuratedFrameExportSelectionState,
   input: ToggleCuratedFrameExportSelectionInput,
 ): ToggleCuratedFrameExportSelectionResult {
-  const idx = current.selectedFrameIds.indexOf(input.id)
-  if (idx >= 0) {
+  if (!input.rangeIds && current.selectedFrameIds.includes(input.id)) {
     const selectedFrameIds = current.selectedFrameIds.filter((id) => id !== input.id)
     return {
       state:
@@ -58,10 +64,6 @@ export function toggleCuratedFrameExportSelection(
             },
       error: null,
     }
-  }
-
-  if (current.selectedFrameIds.length >= input.max) {
-    return { state: current, error: "max" }
   }
 
   let exportSelectionBucket = current.exportSelectionBucket
@@ -81,13 +83,24 @@ export function toggleCuratedFrameExportSelection(
     }
   }
 
+  // Keep previous picks, including those outside the range, when reaching the export cap.
+  const selected = new Set(current.selectedFrameIds)
+  let error: CuratedFrameExportSelectionError | null = null
+  for (const id of input.rangeIds ?? [input.id]) {
+    if (selected.has(id)) continue
+    if (selected.size >= input.max) {
+      error = "max"
+      break
+    }
+    selected.add(id)
+  }
   return {
     state: {
-      selectedFrameIds: [...current.selectedFrameIds, input.id],
+      selectedFrameIds: [...selected],
       exportSelectionBucket,
       namedActorForExport,
     },
-    error: null,
+    error,
   }
 }
 

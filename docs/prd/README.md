@@ -27,7 +27,7 @@ Message prompt / display policy is a separate ledger: `docs/prd/message-catalog.
 | `proposal` | Current solution summary |
 | `acceptance_criteria` | Semicolon-separated acceptance statements |
 | `dependencies` | Related `REQ-xxxx`, docs, or external blockers |
-| `owner` | Current owner or driver |
+| `owner` | Responsible role, such as `maintainer`. Omit personal account names. |
 | `target_version` | Planned milestone or release |
 | `implementation_refs` | Related plan docs, files, commits, or PR references |
 | `test_refs` | Related verification commands, test files, or notes |

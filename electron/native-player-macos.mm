@@ -176,6 +176,8 @@ static napi_value create(napi_env env, napi_callback_info info) {
   if (view->api.mpv_initialize(view->player) < 0) { [view shutdown]; return fail(env, "MAC_NATIVE_ENGINE_FAILED"); }
   view.wantsBestResolutionOpenGLSurface = YES;
   view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  // Keep a black backing behind both views, even if Cocoa removes video before Chromium repaints.
+  content.window.backgroundColor = NSColor.blackColor;
   // Electron's handle is its content NSView. Insert video behind Chromium's transparent children.
   [content addSubview:view positioned:NSWindowBelow relativeTo:nil];
   [view.openGLContext makeCurrentContext];

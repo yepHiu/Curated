@@ -142,4 +142,3 @@ Manual QA:
 4. Click it and confirm the original detail page opens.
 5. Repeat with metadata tag and studio links.
 6. Confirm normal library/favorites/tags/trash browse pages still do not show a back button.
-

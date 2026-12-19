@@ -15,6 +15,7 @@ import (
 	"curated-backend/internal/assets"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/library"
+	"curated-backend/internal/logging"
 	"curated-backend/internal/scraper"
 	"curated-backend/internal/storage"
 )
@@ -28,7 +29,7 @@ func (a *App) enqueueScrape(parentCtx context.Context, output io.Writer, result 
 	go func(r contracts.ScanFileResultDTO, parent string) {
 		defer a.scrapeWg.Done()
 		if err := a.acquireScrapeSlot(parentCtx); err != nil {
-			a.logger.Info("scan scrape cancelled before start",
+			a.logger.Info("scan scrape cancelled before start", zap.String("parentScanTaskId", parent),
 				zap.String("movieId", r.MovieID),
 				zap.Error(err),
 			)
@@ -37,6 +38,7 @@ func (a *App) enqueueScrape(parentCtx context.Context, output io.Writer, result 
 		defer a.releaseScrapeSlot()
 		// 先复用愿望资料，命中后不再重复请求整个刮削链。
 		if a.reuseWishlistForMovie(parentCtx, r.MovieID) {
+			a.logger.Info("scrape.wishlist.reused", zap.String("parentScanTaskId", parent), zap.String("movieId", r.MovieID))
 			return
 		}
 		a.runScrape(parentCtx, output, r, parent)
@@ -53,7 +55,7 @@ func (a *App) beginMovieScrapeTask(ctx context.Context, output io.Writer, result
 	if parentScanTaskID != "" {
 		md["parentScanTaskId"] = parentScanTaskID
 	}
-	task := a.tasks.Create("scrape.movie", md)
+	task := a.tasks.CreateContext(ctx, "scrape.movie", md)
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Scraping metadata for %s", result.Number))
 	if err := a.store.SaveTask(ctx, task); err != nil {
 		a.logger.Error("failed to persist scraper task", zap.Error(err), zap.String("taskId", task.TaskID))
@@ -98,11 +100,11 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 	metadata, err := a.scraper.Scrape(ctx, result.MovieID, result.Number, scrapeOpts)
 	if err != nil {
 		code := contracts.ErrorCodeScraperRun
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			code = contracts.ErrorCodeScraperRun
-		}
+		category := classifyNetworkError(err)
+		a.logger.Warn("scrape.movie.failed", zap.String("taskId", task.TaskID), zap.String("movieId", result.MovieID),
+			zap.String("stage", "fetch"), zap.String("errorCategory", category))
 		task = a.tasks.Fail(task.TaskID, code, err.Error())
-		task.ErrorCategory = classifyNetworkError(err)
+		task.ErrorCategory = category
 		if saveErr := a.store.SaveTask(ctx, task); saveErr != nil {
 			a.logger.Error("failed to persist failed scraper task", zap.Error(saveErr), zap.String("taskId", task.TaskID))
 		}
@@ -131,6 +133,7 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 	}
 
 	if err := a.store.SaveMovieMetadata(ctx, metadata); err != nil {
+		a.logger.Warn("scrape.movie.failed", zap.String("taskId", task.TaskID), zap.String("movieId", result.MovieID), zap.String("stage", "save_metadata"))
 		task = a.tasks.Fail(task.TaskID, contracts.ErrorCodeScraperRun, err.Error())
 		task.ErrorCategory = classifyNetworkError(err)
 		task.Provider = strings.TrimSpace(metadata.Provider)
@@ -165,7 +168,8 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 	a.logger.Info("scrape.movie completed",
 		zap.String("taskId", task.TaskID),
 		zap.String("movieId", result.MovieID),
-		zap.String("number", result.Number),
+		zap.Int("actorCount", len(metadata.Actors)), zap.Int("tagCount", len(metadata.Tags)),
+		zap.String("provider", task.Provider),
 		zap.Int64("duration_ms", time.Since(scrapeStarted).Milliseconds()),
 	)
 	if err := a.emitEvent(output, contracts.EventTaskCompleted, contracts.TaskEventDTO{Task: task}); err != nil {
@@ -198,7 +202,7 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 	if a.OrganizeLibrary() {
 		assetDest = filepath.Dir(result.Path)
 	}
-	go a.runAssetDownload(parentCtx, output, metadata, assetDest)
+	go a.runAssetDownload(parentCtx, output, metadata, assetDest, task.TaskID)
 }
 
 func (a *App) runScrape(parentCtx context.Context, output io.Writer, result contracts.ScanFileResultDTO, parentScanTaskID string) {
@@ -232,6 +236,7 @@ func (a *App) startAsyncMovieMetadataScrape(ctx context.Context, detail contract
 	}
 	if existingID, ok := a.lookupMovieScrape(result.MovieID); ok {
 		if existing, found := a.tasks.Get(existingID); found {
+			logging.ForRequest(ctx, a.logger).Info("scrape.movie.reused_task", zap.String("taskId", existingID), zap.String("movieId", result.MovieID))
 			return existing, nil
 		}
 	}
@@ -239,6 +244,7 @@ func (a *App) startAsyncMovieMetadataScrape(ctx context.Context, detail contract
 	if existingID, claimed := a.claimMovieScrape(result.MovieID, task.TaskID); !claimed {
 		a.persistFailedScrapeTask(task.TaskID, "duplicate movie scrape skipped")
 		if existing, found := a.tasks.Get(existingID); found {
+			logging.ForRequest(ctx, a.logger).Info("scrape.movie.reused_task", zap.String("taskId", existingID), zap.String("movieId", result.MovieID))
 			return existing, nil
 		}
 		return task, nil
@@ -276,7 +282,8 @@ func (a *App) StartMovieMetadataRefresh(ctx context.Context, movieID string) (co
 	return a.startAsyncMovieMetadataScrape(ctx, detail)
 }
 
-func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, actorName string) {
+// runActorScrapeBody preserves existing fields during automatic backfill and refreshes them on manual requests.
+func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, actorName string, automatic bool) {
 	actorScrapeStarted := time.Now()
 	profile, err := a.scraper.ScrapeActor(ctx, actorName)
 	if err != nil {
@@ -293,7 +300,13 @@ func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, ac
 		a.logger.Error("failed to persist actor scrape progress", zap.Error(err), zap.String("taskId", task.TaskID))
 	}
 
-	if err := a.store.UpdateActorProfile(ctx, profile); err != nil {
+	saved := true
+	if automatic {
+		saved, err = a.store.FillMissingActorProfile(ctx, profile)
+	} else {
+		err = a.store.UpdateActorProfile(ctx, profile)
+	}
+	if err != nil {
 		task = a.tasks.Fail(task.TaskID, contracts.ErrorCodeScraperRun, err.Error())
 		task.ErrorCategory = classifyNetworkError(err)
 		if saveErr := a.store.SaveTask(ctx, task); saveErr != nil {
@@ -301,8 +314,9 @@ func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, ac
 		}
 		return
 	}
-	if avatarURL := strings.TrimSpace(profile.AvatarURL); avatarURL != "" {
-		go a.downloadActorAvatar(actorName, avatarURL, profile.Homepage)
+	if avatarURL := strings.TrimSpace(profile.AvatarURL); saved && avatarURL != "" {
+		// Drain the cache write before the store closes, independently of the provider slot.
+		a.scrapeWg.Go(func() { a.downloadActorAvatar(actorName, avatarURL, profile.Homepage) })
 	}
 
 	task = a.tasks.Complete(task.TaskID, fmt.Sprintf("Actor profile saved: %s", actorName))
@@ -317,10 +331,12 @@ func (a *App) runActorScrapeBody(ctx context.Context, task contracts.TaskDTO, ac
 	)
 }
 
+// normalizeActorScrapePendingKey matches the normalized_name used by the sweep query.
 func normalizeActorScrapePendingKey(actorName string) string {
-	return strings.ToLower(strings.TrimSpace(actorName))
+	return storage.NormalizeActorIdentity(actorName)
 }
 
+// claimAutoActorProfileScrape reserves an actor for one automatic task at a time.
 func (a *App) claimAutoActorProfileScrape(actorName string, respectCooldown bool) bool {
 	key := normalizeActorScrapePendingKey(actorName)
 	if key == "" {
@@ -343,22 +359,25 @@ func (a *App) claimAutoActorProfileScrape(actorName string, respectCooldown bool
 		}
 	}
 	a.autoActorProfileScrapePending[key] = struct{}{}
-	a.autoActorProfileScrapeAttempted[key] = time.Now()
 	return true
 }
 
-func (a *App) releaseAutoActorProfileScrape(actorName string) {
+// releaseAutoActorProfileScrape starts the cooldown only if a provider lookup took place.
+func (a *App) releaseAutoActorProfileScrape(actorName string, attempted bool) {
 	key := normalizeActorScrapePendingKey(actorName)
 	if key == "" {
 		return
 	}
 	a.autoActorProfileScrapePendingMu.Lock()
 	delete(a.autoActorProfileScrapePending, key)
+	if attempted {
+		a.autoActorProfileScrapeAttempted[key] = time.Now()
+	}
 	a.autoActorProfileScrapePendingMu.Unlock()
 }
 
 func (a *App) createActorProfileScrapeTask(ctx context.Context, actorName string, metadata map[string]any) (contracts.TaskDTO, error) {
-	task := a.tasks.Create("scrape.actor", metadata)
+	task := a.tasks.CreateContext(ctx, "scrape.actor", metadata)
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Scraping actor profile: %s", actorName))
 	if err := a.store.SaveTask(ctx, task); err != nil {
 		return contracts.TaskDTO{}, err
@@ -366,24 +385,46 @@ func (a *App) createActorProfileScrapeTask(ctx context.Context, actorName string
 	return task, nil
 }
 
-func (a *App) enqueueActorProfileScrapeTask(task contracts.TaskDTO, actorName string, onDone func()) {
+// enqueueActorProfileScrapeTask shares the global concurrency limit with movie scrapes.
+func (a *App) enqueueActorProfileScrapeTask(task contracts.TaskDTO, actorName string, automatic bool) {
 	a.scrapeWg.Add(1)
 	go func(t contracts.TaskDTO, name string) {
+		// Allow automatic batches to wait for a slot without consuming the provider timeout.
 		defer a.scrapeWg.Done()
-		if onDone != nil {
-			defer onDone()
+		timeout := time.Duration(a.cfg.Scraper.TaskTimeoutSeconds) * time.Second
+		scrapeCtx := a.appCtx
+		attempted := false
+		if automatic {
+			// Read attempted at exit so cancellation leaves the actor eligible on re-enable.
+			defer func() { a.releaseAutoActorProfileScrape(name, attempted) }()
+		} else {
+			var cancel context.CancelFunc
+			scrapeCtx, cancel = context.WithTimeout(scrapeCtx, timeout)
+			defer cancel()
 		}
-		scrapeCtx, cancel := context.WithTimeout(a.appCtx, time.Duration(a.cfg.Scraper.TaskTimeoutSeconds)*time.Second)
-		defer cancel()
 		if err := a.acquireScrapeSlot(scrapeCtx); err != nil {
 			a.persistFailedScrapeTask(t.TaskID, err.Error())
 			return
 		}
 		defer a.releaseScrapeSlot()
-		a.runActorScrapeBody(scrapeCtx, t, name)
+		if automatic {
+			if !a.AutoActorProfileScrape() {
+				t = a.tasks.Cancel(t.TaskID, "Automatic actor scraping disabled")
+				if err := a.store.SaveTask(scrapeCtx, t); err != nil {
+					a.logger.Warn("failed to persist cancelled actor scrape", zap.Error(err), zap.String("taskId", t.TaskID))
+				}
+				return
+			}
+			var cancel context.CancelFunc
+			scrapeCtx, cancel = context.WithTimeout(scrapeCtx, timeout)
+			defer cancel()
+		}
+		attempted = true
+		a.runActorScrapeBody(scrapeCtx, t, name, automatic)
 	}(task, actorName)
 }
 
+// enqueueAutoActorProfileScrapes resolves aliases before deduplicating the missing-avatar candidates.
 func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []string, trigger string, respectCooldown bool) {
 	if a.scraper == nil || !a.AutoActorProfileScrape() {
 		return
@@ -394,7 +435,11 @@ func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []s
 	}
 	seen := make(map[string]struct{}, len(actorNames))
 	for _, rawName := range actorNames {
-		name := strings.TrimSpace(rawName)
+		name, err := a.store.ActorNeedingProfileScrape(ctx, rawName)
+		if err != nil {
+			a.logger.Warn("failed to check actor scrape eligibility", zap.Error(err), zap.String("actorName", rawName))
+			continue
+		}
 		key := normalizeActorScrapePendingKey(name)
 		if key == "" {
 			continue
@@ -404,14 +449,6 @@ func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []s
 		}
 		seen[key] = struct{}{}
 
-		needsScrape, err := a.store.ActorProfileNeedsScrape(ctx, name)
-		if err != nil {
-			a.logger.Warn("failed to check actor scrape eligibility", zap.Error(err), zap.String("actorName", name))
-			continue
-		}
-		if !needsScrape {
-			continue
-		}
 		if !a.claimAutoActorProfileScrape(name, respectCooldown) {
 			continue
 		}
@@ -421,13 +458,11 @@ func (a *App) enqueueAutoActorProfileScrapes(ctx context.Context, actorNames []s
 			"trigger":   trigger,
 		})
 		if err != nil {
-			a.releaseAutoActorProfileScrape(name)
+			a.releaseAutoActorProfileScrape(name, false)
 			a.logger.Warn("failed to enqueue auto actor profile scrape", zap.Error(err), zap.String("actorName", name))
 			continue
 		}
-		a.enqueueActorProfileScrapeTask(task, name, func() {
-			a.releaseAutoActorProfileScrape(name)
-		})
+		a.enqueueActorProfileScrapeTask(task, name, true)
 	}
 }
 
@@ -453,7 +488,7 @@ func (a *App) StartActorProfileScrape(ctx context.Context, actorName string) (co
 	if err != nil {
 		return contracts.TaskDTO{}, err
 	}
-	a.enqueueActorProfileScrapeTask(task, actorName, nil)
+	a.enqueueActorProfileScrapeTask(task, actorName, false)
 	return task, nil
 }
 
@@ -539,14 +574,15 @@ func (a *App) StartMetadataRefreshForLibraryPaths(ctx context.Context, requested
 	return out, nil
 }
 
-func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, metadata scraper.Metadata, destDir string) {
+func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, metadata scraper.Metadata, destDir, parentTaskID string) {
 	ctx, cancel := context.WithTimeout(parentCtx, time.Duration(a.cfg.Assets.TaskTimeoutSeconds)*time.Second)
 	defer cancel()
 
-	task := a.tasks.Create("asset.download", map[string]any{
+	task := a.tasks.CreateContext(ctx, "asset.download", map[string]any{
 		"movieId": metadata.MovieID,
 		"number":  metadata.Number,
 	})
+	a.logger.Info("assets.download.started", zap.String("taskId", task.TaskID), zap.String("parentTaskId", parentTaskID), zap.String("movieId", metadata.MovieID))
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Downloading assets for %s", metadata.Number))
 	if err := a.store.SaveTask(ctx, task); err != nil {
 		a.logger.Error("failed to persist asset task", zap.Error(err), zap.String("taskId", task.TaskID))
@@ -576,6 +612,7 @@ func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, meta
 		return
 	}
 
+	saveFailures := 0
 	for index, asset := range downloaded {
 		progress := int(float64(index+1) / float64(len(downloaded)) * 100)
 		task = a.tasks.Progress(task.TaskID, progress, fmt.Sprintf("Downloaded %s asset", asset.Type))
@@ -583,6 +620,7 @@ func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, meta
 			a.logger.Error("failed to persist asset progress", zap.Error(err), zap.String("taskId", task.TaskID))
 		}
 		if err := a.store.UpdateMediaAssetLocalPath(ctx, metadata.MovieID, asset.Type, asset.SourceURL, asset.LocalPath); err != nil {
+			saveFailures++
 			a.logger.Error("failed to persist asset local path", zap.Error(err), zap.String("taskId", task.TaskID))
 		}
 		_ = a.emitEvent(output, contracts.EventTaskProgress, contracts.TaskEventDTO{Task: task})
@@ -603,6 +641,7 @@ func (a *App) runAssetDownload(parentCtx context.Context, output io.Writer, meta
 		})
 	}
 
+	a.logger.Info("assets.download.result", zap.String("taskId", task.TaskID), zap.Int("downloaded", len(downloaded)), zap.Int("saveFailures", saveFailures))
 	task = a.tasks.Complete(task.TaskID, fmt.Sprintf("Downloaded %d assets for %s", len(downloaded), metadata.Number))
 	task.Provider = strings.TrimSpace(metadata.Provider)
 	if err := a.store.SaveTask(ctx, task); err != nil {

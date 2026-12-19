@@ -3,7 +3,6 @@ import {
   buildBrowseRouteTarget,
   buildSavedViewFiltersV1,
   buildSavedViewRouteTarget,
-  buildClearLibraryActorFilterQuery,
   getDetailBrowseTargetMode,
   buildMovieRouteQuery,
   getBrowseSourceMode,
@@ -235,24 +234,6 @@ describe("library query helpers", () => {
       selected: "id-1",
       tab: "new",
     })
-  })
-
-  it("clears equivalent q when clearing actor filter", () => {
-    expect(
-      buildClearLibraryActorFilterQuery(
-        { actor: "Mina", q: " mina ", selected: "movie-1", tab: "new" },
-        "Mina",
-      ),
-    ).toEqual({ tab: "new" })
-  })
-
-  it("keeps unrelated q when clearing actor filter", () => {
-    expect(
-      buildClearLibraryActorFilterQuery(
-        { actor: "Mina", q: "studio keyword", selected: "movie-1", tab: "new" },
-        "Mina",
-      ),
-    ).toEqual({ q: "studio keyword", tab: "new" })
   })
 
   it("reads exact studio filter and merges studio patch", () => {

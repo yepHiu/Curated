@@ -7,6 +7,7 @@ defineOptions({ inheritAttrs: false })
 const props = defineProps<{ tooltip?: string; unstyled?: boolean; ariaLabel?: string; title?: string }>()
 const attrs = useAttrs()
 const portalTo = inject<Ref<HTMLElement | null | undefined> | undefined>("playerTooltipPortal", undefined)
+const inGlassPanel = inject<Ref<boolean> | undefined>("playerTransportInGlassPanel", undefined)
 function tooltipLabel() { return props.tooltip || String(props.ariaLabel || props.title || "") }
 const { forwardRef } = useForwardExpose()
 </script>
@@ -18,7 +19,14 @@ const { forwardRef } = useForwardExpose()
         <component :is="unstyled ? Primitive : Button" :ref="forwardRef" :as="unstyled ? 'button' : undefined" v-bind="attrs" :aria-label="props.ariaLabel" :title="undefined"><slot /></component>
       </TooltipTrigger>
       <TooltipPortal :to="portalTo ?? undefined">
-        <TooltipContent :aria-label="tooltipLabel()" side="top" :side-offset="8" :collision-padding="12" class="pointer-events-none z-[120] max-w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border/60 bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-lg">
+        <TooltipContent
+          :aria-label="tooltipLabel()"
+          side="top"
+          :side-offset="inGlassPanel ? 52 : 8"
+          :collision-padding="12"
+          class="pointer-events-none z-[120] max-w-[min(20rem,calc(100vw-1.5rem))] border border-border/60 px-3 py-1.5 text-xs text-popover-foreground"
+          :class="inGlassPanel ? 'glass-panel rounded-full' : 'rounded-lg bg-popover shadow-lg'"
+        >
           {{ tooltipLabel() }}
         </TooltipContent>
       </TooltipPortal>

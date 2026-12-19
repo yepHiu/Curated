@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, defineAsyncComponent, nextTick, onBeforeUnmount, provide, ref, watch } from "vue"
+import { computed, onMounted, defineAsyncComponent, onBeforeUnmount, provide, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { onClickOutside, onKeyStroke, useFullscreen, useMediaQuery, watchDebounced } from "@vueuse/core"
-import { MessagesSquare, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-vue-next"
+import { onKeyStroke, useFullscreen, useMediaQuery } from "@vueuse/core"
+import { MessagesSquare, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-vue-next"
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
-import { moviesInBrowseCategory } from "@/lib/movie-category"
 import { provideLocalLibraries } from "@/composables/use-local-libraries"
+import LibrarySpotlight from "@/components/jav-library/LibrarySpotlight.vue"
 import AppSidebar from "@/components/jav-library/AppSidebar.vue"
 import ImportMenu from "@/components/jav-library/ImportMenu.vue"
 import DevEnvironmentBadge from "@/components/dev/DevEnvironmentBadge.vue"
@@ -17,35 +17,14 @@ import { useTagOrganization } from "@/composables/use-tag-organization"
 import { startTaskCenterTracking, stopTaskCenterTracking } from "@/composables/use-task-center"
 import ScanProgressDock from "@/components/jav-library/ScanProgressDock.vue"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Separator } from "@/components/ui/separator"
-import {
-  buildLibrarySearchSuggestions,
-  librarySearchSuggestionsHasAny,
-} from "@/lib/library-search-suggestions"
+import { Badge } from "@/components/ui/badge"
 import { resolveNavigationBackLink } from "@/lib/navigation-intent"
-import { patchBookLibraryQuery } from "@/lib/book-library-query"
-import {
-  ACTORS_SEARCH_QUERY_KEY,
-  getActorsSearchQuery,
-  mergeActorsQuery,
-} from "@/lib/actors-route-query"
-import {
-  getCuratedFrameSearchQuery,
-  getLibraryActorExactFilters,
-  getLibrarySearchQuery,
-  getLibraryStudioExactFilters,
-  getLibraryTagExactFilters,
-  getSelectedMovieQuery,
-  isLibraryBrowseRoute,
-  mergeCuratedFramesQuery,
-  mergeLibraryQuery,
-  resolveLibraryMode,
-} from "@/lib/library-query"
+import { getPageSearch } from "@/lib/page-search"
+import { getSelectedMovieQuery, isLibraryBrowseRoute, resolveLibraryMode } from "@/lib/library-query"
 import { useLibraryWatchToasts } from "@/composables/use-library-watch-toasts"
 import { useLibraryStorageStatusAlerts } from "@/composables/use-library-storage-status-alerts"
 import NotificationCenter from "@/components/notification-center/NotificationCenter.vue"
+import { useDesktopSidebarCollapsed } from "@/composables/use-desktop-sidebar-collapsed"
 import { useTheme } from "@/composables/use-theme"
 import { useLibraryService } from "@/services/library-service"
 import { useExperimentalAgent } from "@/lib/experimental-agent"
@@ -97,21 +76,18 @@ provide(openLibraryFromHomeKey, () => {
 })
 
 const isDev = import.meta.env.DEV
+const isMacWindow = window.javLibrary?.windowChrome === "macos"
 const debugOpen = ref(false)
 
 provideLocalLibraries()
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
 const isLgUp = useMediaQuery("(min-width: 1024px)")
-/** 桌面宽屏下用户可切换窄条 / 完整侧栏；切到窄屏时会强制展开（见 watch） */
-const desktopSidebarCollapsed = ref(false)
+const desktopSidebarCollapsed = useDesktopSidebarCollapsed()
 const mobileSidebarOpen = ref(false)
 
-watch(isLgUp, (wide) => {
+watch(isLgUp, () => {
   mobileSidebarOpen.value = false
-  if (wide) {
-    desktopSidebarCollapsed.value = false
-  }
 })
 
 watch(
@@ -139,7 +115,7 @@ onBeforeUnmount(() => {
 const shellGridClass = computed(() => {
   const base =
     "grid h-full min-h-0 grid-cols-1 lg:transition-[grid-template-columns] lg:duration-200 lg:ease-out motion-reduce:lg:transition-none"
-  if (!isLgUp.value) {
+  if (!isLgUp.value || isBookReaderRoute.value) {
     return base
   }
   return `${base} ${
@@ -166,33 +142,21 @@ const currentMovieId = computed(
 const isLibraryRoute = computed(() => isLibraryBrowseRoute(route))
 const isHomeRoute = computed(() => route.name === "home")
 const isActorsRoute = computed(() => route.name === "actors")
+const isFramesRoute = computed(() => route.name === "curated-frames")
 const isComicsRoute = computed(() => route.name === "comics")
 const isPhotosRoute = computed(() => route.name === "photos")
 const isBookReaderRoute = computed(
   () => route.name === "comic-reader" || route.name === "photo-viewer",
 )
-/** 回收站不显示资料库顶栏搜索；首页也显示搜索框 */
-const showLibraryBrowseSearch = computed(
-  () =>
-    (isLibraryRoute.value && resolveLibraryMode(route) !== "trash") ||
-    isComicsRoute.value ||
-    isPhotosRoute.value ||
-    isHomeRoute.value,
-)
-const showLibrarySearchSuggestions = computed(
-  () => showLibraryBrowseSearch.value && !isComicsRoute.value && !isPhotosRoute.value,
-)
-const libraryBrowseSearchPlaceholder = computed(() =>
-  isComicsRoute.value
-    ? t("comics.searchPlaceholder")
-    : isPhotosRoute.value
-      ? t("photos.searchPlaceholder")
-      : t("shell.searchLibraryPlaceholder"),
-)
-/** 资料库搜索建议导航目标：首页时跳资料库，否则留在当前路由 */
-const librarySearchTargetRoute = computed(() =>
-  isHomeRoute.value ? "library" : (route.name ?? "library"),
-)
+const isTrashRoute = computed(() => isLibraryRoute.value && resolveLibraryMode(route) === "trash")
+const isHistoryRoute = computed(() => route.name === "history")
+/** 书库列表使用紧凑顶栏，阅读器和详情保留各自布局。 */
+const isBookLibraryRoute = computed(() => isComicsRoute.value || isPhotosRoute.value)
+/** 这些列表共用顶栏的筛选条件、批量操作和图标区。 */
+const hasLibraryTools = computed(() => isLibraryRoute.value || isHistoryRoute.value || isBookLibraryRoute.value)
+const showPageActions = computed(/* 有页面工具时允许窄屏按组换行。 */ () => hasLibraryTools.value || isActorsRoute.value || isFramesRoute.value)
+const pageSearch = computed(() => getPageSearch(route))
+const showSpotlight = computed(() => isHomeRoute.value || (isLibraryRoute.value && !isTrashRoute.value) || !!pageSearch.value)
 const isPrimaryBrowseRoute = computed(
   () =>
     isHomeRoute.value ||
@@ -207,7 +171,6 @@ const hasDetailBackIntentOnPrimaryRoute = computed(
     route.query.back === "detail" &&
     Boolean(currentMovieId.value),
 )
-const isCuratedFramesRoute = computed(() => route.name === "curated-frames")
 const useFlushWorkspaceFrame = computed(/* 壳层搜索与页面展示沿用当前浏览类别。 */ () =>
   [
     "home",
@@ -216,6 +179,7 @@ const useFlushWorkspaceFrame = computed(/* 壳层搜索与页面展示沿用当�
     "favorites",
     "tags",
     "trash",
+    "actors",
     "actor-detail",
     "history",
     "insights",
@@ -238,8 +202,8 @@ const routerViewFrameClass = computed(() =>
   useFlushWorkspaceFrame.value
     ? "flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
     : route.name === "settings"
-      ? "flex h-full min-h-0 min-w-0 flex-col overflow-hidden py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
-    : "flex h-full min-h-0 min-w-0 flex-col overflow-hidden px-[var(--app-page-px)] py-[var(--app-page-py)] sm:px-[var(--app-page-px-sm)] lg:px-[var(--app-page-px-lg)] lg:py-[var(--app-page-py-lg)] xl:px-[var(--app-page-px-xl)]",
+      ? "flex h-full min-h-0 min-w-0 flex-col overflow-hidden pt-[var(--app-page-py)] lg:pt-[var(--app-page-py-lg)]"
+    : "flex h-full min-h-0 min-w-0 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]",
 )
 
 const headerBackIntent = computed(() => resolveNavigationBackLink(route, currentMovieId.value))
@@ -249,542 +213,13 @@ const headerBackLabel = computed(() => {
   return t(headerBackIntent.value.labelKey)
 })
 
-/** 输入即时更新；同步到 URL 防抖，避免每键一次 router.replace 导致整库重算/重绘 */
-const searchDraft = ref("")
-
-const librarySearchRootRef = ref<HTMLElement | null>(null)
-const librarySuggestionsOpen = ref(false)
-const debouncedSuggestNeedle = ref("")
-
-watchDebounced(
-  searchDraft,
-  (v) => {
-    debouncedSuggestNeedle.value = v
-  },
-  { debounce: 150 },
-)
-
-const librarySuggestGroups = computed(/* 壳层搜索与页面展示沿用当前浏览类别。 */ () =>
-  buildLibrarySearchSuggestions(debouncedSuggestNeedle.value, moviesInBrowseCategory(libraryService.movies.value, resolveLibraryMode(route))),
-)
-
-/** 下拉列表渲染行：分组标题 + 可选条目（含扁平下标供键盘高亮） */
-type LibrarySuggestRow =
-  | { rowType: "header"; title: "actors" | "tags" | "codes" }
-  | {
-      rowType: "item"
-      kind: "actor" | "tag" | "code"
-      flatIndex: number
-      label: string
-      canonical?: string
-      code?: string
-    }
-
-const librarySuggestRows = computed((): LibrarySuggestRow[] => {
-  const g = librarySuggestGroups.value
-  if (!librarySearchSuggestionsHasAny(g)) {
-    return []
-  }
-  const rows: LibrarySuggestRow[] = []
-  let flatIndex = 0
-  if (g.actors.length) {
-    rows.push({ rowType: "header", title: "actors" })
-    for (const s of g.actors) {
-      rows.push({
-        rowType: "item",
-        kind: "actor",
-        flatIndex: flatIndex++,
-        label: s.canonical,
-        canonical: s.canonical,
-      })
-    }
-  }
-  if (g.tags.length) {
-    rows.push({ rowType: "header", title: "tags" })
-    for (const s of g.tags) {
-      rows.push({
-        rowType: "item",
-        kind: "tag",
-        flatIndex: flatIndex++,
-        label: s.canonical,
-        canonical: s.canonical,
-      })
-    }
-  }
-  if (g.codes.length) {
-    rows.push({ rowType: "header", title: "codes" })
-    for (const s of g.codes) {
-      rows.push({
-        rowType: "item",
-        kind: "code",
-        flatIndex: flatIndex++,
-        label: s.code,
-        code: s.code,
-      })
-    }
-  }
-  return rows
-})
-
-const librarySuggestItemCount = computed(
-  () => librarySuggestRows.value.filter((r) => r.rowType === "item").length,
-)
-
-const librarySuggestHighlightIndex = ref(-1)
-
-watch(debouncedSuggestNeedle, () => {
-  librarySuggestHighlightIndex.value = -1
-})
-
-watch(librarySuggestionsOpen, (open) => {
-  if (!open) {
-    librarySuggestHighlightIndex.value = -1
-  }
-})
-
-watch(librarySuggestItemCount, (n) => {
-  if (n === 0) {
-    librarySuggestHighlightIndex.value = -1
-    return
-  }
-  if (librarySuggestHighlightIndex.value >= n) {
-    librarySuggestHighlightIndex.value = n - 1
-  }
-})
-
-watch(librarySuggestHighlightIndex, async (idx) => {
-  if (idx < 0 || !librarySearchRootRef.value) {
-    return
-  }
-  await nextTick()
-  librarySearchRootRef.value
-    .querySelector<HTMLElement>(`[data-suggest-idx="${idx}"]`)
-    ?.scrollIntoView({ block: "nearest" })
-})
-
-function suggestTitleKey(section: "actors" | "tags" | "codes") {
-  if (section === "actors") {
-    return "shell.searchSuggestActors"
-  }
-  if (section === "tags") {
-    return "shell.searchSuggestTags"
-  }
-  return "shell.searchSuggestCodes"
-}
-
-watch(searchDraft, (v) => {
-  if (!v.trim()) {
-    librarySuggestionsOpen.value = false
-  }
-})
-
-watch(showLibrarySearchSuggestions, (show) => {
-  if (!show) {
-    librarySuggestionsOpen.value = false
-  }
-})
-
-onClickOutside(librarySearchRootRef, () => {
-  librarySuggestionsOpen.value = false
-})
-
-function onLibrarySearchFocus() {
-  if (!showLibrarySearchSuggestions.value) {
-    return
-  }
-  debouncedSuggestNeedle.value = searchDraft.value
-  if (searchDraft.value.trim()) {
-    librarySuggestionsOpen.value = true
-  }
-}
-
-function onLibrarySearchInput() {
-  if (!showLibrarySearchSuggestions.value) {
-    return
-  }
-  if (searchDraft.value.trim()) {
-    librarySuggestionsOpen.value = true
-  }
-}
-
-function applyLibrarySuggestActor(canonical: string) {
-  librarySuggestionsOpen.value = false
-  void router.replace({
-    name: librarySearchTargetRoute.value,
-    query: mergeLibraryQuery(route.query, {
-      actor: canonical,
-      q: undefined,
-      tag: undefined,
-      studio: undefined,
-    }),
-  })
-}
-
-function applyLibrarySuggestTag(canonical: string) {
-  librarySuggestionsOpen.value = false
-  void router.replace({
-    name: librarySearchTargetRoute.value,
-    query: mergeLibraryQuery(route.query, {
-      tag: canonical,
-      q: undefined,
-      actor: undefined,
-      studio: undefined,
-    }),
-  })
-}
-
-function applyLibrarySuggestCode(code: string) {
-  librarySuggestionsOpen.value = false
-  void router.replace({
-    name: librarySearchTargetRoute.value,
-    query: mergeLibraryQuery(route.query, {
-      q: code,
-      tag: undefined,
-      actor: undefined,
-      studio: undefined,
-    }),
-  })
-}
-
-function applyLibrarySuggestRow(row: Extract<LibrarySuggestRow, { rowType: "item" }>) {
-  if (row.kind === "actor" && row.canonical) {
-    applyLibrarySuggestActor(row.canonical)
-  } else if (row.kind === "tag" && row.canonical) {
-    applyLibrarySuggestTag(row.canonical)
-  } else if (row.kind === "code" && row.code) {
-    applyLibrarySuggestCode(row.code)
-  }
-}
-
-function onLibrarySearchKeydown(e: KeyboardEvent) {
-  if (!showLibrarySearchSuggestions.value || !librarySuggestionsOpen.value || !searchDraft.value.trim()) {
-    return
-  }
-  const n = librarySuggestItemCount.value
-  if (n === 0) {
-    return
-  }
-
-  if (e.key === "ArrowDown") {
-    e.preventDefault()
-    if (librarySuggestHighlightIndex.value < 0) {
-      librarySuggestHighlightIndex.value = 0
-    } else {
-      librarySuggestHighlightIndex.value = Math.min(librarySuggestHighlightIndex.value + 1, n - 1)
-    }
-    return
-  }
-
-  if (e.key === "ArrowUp") {
-    e.preventDefault()
-    if (librarySuggestHighlightIndex.value <= 0) {
-      librarySuggestHighlightIndex.value = -1
-    } else {
-      librarySuggestHighlightIndex.value -= 1
-    }
-    return
-  }
-
-  if (e.key === "Enter") {
-    const idx = librarySuggestHighlightIndex.value
-    if (idx < 0) {
-      // 首页无高亮建议时，回车跳转资料库全文搜索
-      if (isHomeRoute.value && searchDraft.value.trim()) {
-        e.preventDefault()
-        librarySuggestionsOpen.value = false
-        void router.push({
-          name: "library",
-          query: mergeLibraryQuery(route.query, {
-            q: searchDraft.value.trim(),
-            tag: undefined,
-            actor: undefined,
-            studio: undefined,
-          }),
-        })
-      }
-      return
-    }
-    const row = librarySuggestRows.value.find(
-      (r): r is Extract<LibrarySuggestRow, { rowType: "item" }> =>
-        r.rowType === "item" && r.flatIndex === idx,
-    )
-    if (row) {
-      e.preventDefault()
-      applyLibrarySuggestRow(row)
-    }
-  }
-}
-
 onKeyStroke("Escape", (e) => {
-  if (librarySuggestionsOpen.value && showLibraryBrowseSearch.value) {
-    e.preventDefault()
-    librarySuggestionsOpen.value = false
-    return
-  }
   if (mobileSidebarOpen.value && !isLgUp.value) {
     e.preventDefault()
     mobileSidebarOpen.value = false
   }
 })
 
-watch(
-  [
-    () => route.name,
-    () => route.query.q,
-    () => route.query.tag,
-    () => route.query.actor,
-    () => route.query.studio,
-  ],
-  () => {
-    if (isComicsRoute.value || isPhotosRoute.value) {
-      const next = getLibrarySearchQuery(route.query)
-      if (next !== searchDraft.value) {
-        searchDraft.value = next
-      }
-      return
-    }
-    if (!isLibraryRoute.value) {
-      return
-    }
-    if (!showLibraryBrowseSearch.value) {
-      searchDraft.value = ""
-      return
-    }
-    const qPart = getLibrarySearchQuery(route.query)
-    const tagFilters = getLibraryTagExactFilters(route.query)
-    const tagPart = tagFilters.length === 1 ? tagFilters[0]! : ""
-    const actorFilters = getLibraryActorExactFilters(route.query)
-    const actorPart = actorFilters.length === 1 ? actorFilters[0]! : ""
-    const studioFilters = getLibraryStudioExactFilters(route.query)
-    const studioPart = studioFilters.length === 1 ? studioFilters[0]! : ""
-    const next = qPart || tagPart || actorPart || studioPart
-    if (next !== searchDraft.value) {
-      searchDraft.value = next
-    }
-  },
-  { immediate: true },
-)
-
-watchDebounced(
-  searchDraft,
-  (value) => {
-    if (!showLibraryBrowseSearch.value) {
-      return
-    }
-    // 首页不自动同步搜索到 URL，由 Enter 或搜索建议点击主动导航
-    if (isHomeRoute.value) {
-      return
-    }
-    const normalized = value.trim()
-    const currentQ = getLibrarySearchQuery(route.query).trim()
-    if (isComicsRoute.value || isPhotosRoute.value) {
-      if (normalized === currentQ) {
-        return
-      }
-      void router.replace({
-        name: librarySearchTargetRoute.value,
-        query: patchBookLibraryQuery(route.query, { q: normalized }),
-      })
-      return
-    }
-    const currentTagFilters = getLibraryTagExactFilters(route.query)
-    const currentTag = currentTagFilters.length === 1 ? currentTagFilters[0]! : ""
-    const hasTagFilter = currentTagFilters.length > 0
-    const currentActorFilters = getLibraryActorExactFilters(route.query)
-    const currentActor = currentActorFilters.length === 1 ? currentActorFilters[0]! : ""
-    const hasActorFilter = currentActorFilters.length > 0
-    const currentStudioFilters = getLibraryStudioExactFilters(route.query)
-    const currentStudio = currentStudioFilters.length === 1 ? currentStudioFilters[0]! : ""
-    const hasStudioFilter = currentStudioFilters.length > 0
-    const syncedToTextSearch =
-      normalized === currentQ && (currentQ !== "" || (!hasTagFilter && !hasActorFilter && !hasStudioFilter))
-    const syncedToTagFilter =
-      currentTagFilters.length === 1 &&
-      normalized === currentTag &&
-      currentQ === "" &&
-      !hasActorFilter &&
-      !hasStudioFilter
-    const syncedToMultiTagFilter =
-      currentTagFilters.length > 1 &&
-      normalized === "" &&
-      currentQ === "" &&
-      !hasActorFilter &&
-      !hasStudioFilter
-    const syncedToActorFilter =
-      currentActorFilters.length === 1 &&
-      normalized === currentActor &&
-      currentQ === "" &&
-      !hasTagFilter &&
-      !hasStudioFilter
-    const syncedToMultiActorFilter =
-      currentActorFilters.length > 1 &&
-      normalized === "" &&
-      currentQ === "" &&
-      !hasTagFilter &&
-      !hasStudioFilter
-    const syncedToStudioFilter =
-      currentStudioFilters.length === 1 &&
-      normalized === currentStudio &&
-      currentQ === "" &&
-      !hasTagFilter &&
-      !hasActorFilter
-    const syncedToMultiStudioFilter =
-      currentStudioFilters.length > 1 &&
-      normalized === "" &&
-      currentQ === "" &&
-      !hasTagFilter &&
-      !hasActorFilter
-    if (
-      syncedToTextSearch ||
-      syncedToTagFilter ||
-      syncedToMultiTagFilter ||
-      syncedToActorFilter ||
-      syncedToMultiActorFilter ||
-      syncedToStudioFilter ||
-      syncedToMultiStudioFilter
-    ) {
-      return
-    }
-    void router.replace({
-      name: librarySearchTargetRoute.value,
-      query: mergeLibraryQuery(route.query, {
-        q: normalized || undefined,
-        tag: undefined,
-        actor: undefined,
-        studio: undefined,
-      }),
-    })
-  },
-  { debounce: 280 },
-)
-
-function clearLibrarySearch() {
-  searchDraft.value = ""
-  librarySuggestionsOpen.value = false
-  if (!showLibraryBrowseSearch.value) {
-    return
-  }
-  // 首页清除搜索仅清空输入框，留在首页
-  if (isHomeRoute.value) {
-    return
-  }
-  if (isComicsRoute.value || isPhotosRoute.value) {
-    void router.replace({
-      name: route.name ?? "comics",
-      query: patchBookLibraryQuery(route.query, { q: "" }),
-    })
-    return
-  }
-  void router.replace({
-    name: route.name ?? "library",
-    query: mergeLibraryQuery(route.query, {
-      q: undefined,
-      tag: undefined,
-      actor: undefined,
-      studio: undefined,
-    }),
-  })
-}
-
-/** 萃取帧库专用顶栏搜索（`cfq`） */
-const searchDraftFrames = ref("")
-
-watch(
-  [() => route.name, () => route.query.cfq],
-  () => {
-    if (!isCuratedFramesRoute.value) {
-      return
-    }
-    const part = getCuratedFrameSearchQuery(route.query)
-    if (part !== searchDraftFrames.value) {
-      searchDraftFrames.value = part
-    }
-  },
-  { immediate: true },
-)
-
-watchDebounced(
-  searchDraftFrames,
-  (value) => {
-    if (!isCuratedFramesRoute.value) {
-      return
-    }
-    const normalized = value.trim()
-    const current = getCuratedFrameSearchQuery(route.query).trim()
-    if (normalized === current) {
-      return
-    }
-    void router.replace({
-      name: "curated-frames",
-      query: mergeCuratedFramesQuery(route.query, {
-        cfq: normalized || undefined,
-      }),
-    })
-  },
-  { debounce: 280 },
-)
-
-function clearCuratedFramesSearch() {
-  searchDraftFrames.value = ""
-  if (!isCuratedFramesRoute.value) {
-    return
-  }
-  void router.replace({
-    name: "curated-frames",
-    query: mergeCuratedFramesQuery(route.query, { cfq: undefined }),
-  })
-}
-
-/** 演员库顶栏搜索（`actorsQ`） */
-const searchDraftActors = ref("")
-
-watch(
-  [() => route.name, () => route.query[ACTORS_SEARCH_QUERY_KEY]],
-  () => {
-    if (!isActorsRoute.value) {
-      return
-    }
-    const part = getActorsSearchQuery(route.query)
-    if (part !== searchDraftActors.value) {
-      searchDraftActors.value = part
-    }
-  },
-  { immediate: true },
-)
-
-watchDebounced(
-  searchDraftActors,
-  (value) => {
-    if (!isActorsRoute.value) {
-      return
-    }
-    const normalized = value.trim()
-    const current = getActorsSearchQuery(route.query).trim()
-    if (normalized === current) {
-      return
-    }
-    void router.replace({
-      name: "actors",
-      query: mergeActorsQuery(route.query, {
-        [ACTORS_SEARCH_QUERY_KEY]: normalized || undefined,
-      }),
-    })
-  },
-  { debounce: 280 },
-)
-
-function clearActorsSearch() {
-  searchDraftActors.value = ""
-  if (!isActorsRoute.value) {
-    return
-  }
-  void router.replace({
-    name: "actors",
-    query: mergeActorsQuery(route.query, {
-      [ACTORS_SEARCH_QUERY_KEY]: undefined,
-    }),
-  })
-}
 const subtitleJobs = useSubtitleJobs()
 onMounted(startTaskCenterTracking)
 onBeforeUnmount(stopTaskCenterTracking)
@@ -796,16 +231,16 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground">
+  <div class="flex h-full min-h-0 flex-col overflow-hidden text-foreground">
     <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div
         data-shell-layout="split"
         :class="shellGridClass"
       >
         <div
-          v-if="isLgUp"
+          v-if="isLgUp && !isBookReaderRoute"
           data-shell-sidebar
-          class="min-h-0 min-w-0 overflow-hidden border-r border-sidebar-border/80 bg-sidebar/95"
+          class="min-h-0 min-w-0 overflow-hidden rounded-r-3xl border-r border-sidebar-border/80"
         >
           <AppSidebar
             class="min-h-0"
@@ -815,13 +250,14 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
         <section
           data-shell-workspace
-          class="flex min-h-0 min-w-0 flex-col overflow-hidden bg-background/95"
+          class="flex min-h-0 min-w-0 flex-col overflow-hidden"
         >
           <!-- 桌面由共享顶栏高度控制并垂直居中，避免控件高度加 padding 和边框撑低分隔线。 -->
           <div
             v-if="!isBookReaderRoute"
             data-shell-header
-            class="flex min-h-[var(--app-header-min-height)] flex-wrap items-center justify-between gap-3 border-b border-border/60 px-[var(--app-header-px)] py-[var(--app-header-py)] sm:px-[var(--app-header-px-sm)] lg:px-[var(--app-header-px-lg)] lg:py-0"
+            :class="{ 'batch-only-header': isTrashRoute || isHistoryRoute, 'frames-header': isFramesRoute, 'books-header': isBookLibraryRoute }"
+            class="flex min-h-[var(--app-header-min-height)] flex-wrap items-center justify-between gap-3 border-b border-transparent px-[var(--app-header-px)] py-[var(--app-header-py)] sm:px-[var(--app-header-px-sm)] lg:px-[var(--app-header-px-lg)] lg:py-0"
           >
             <div class="flex flex-wrap items-center gap-2">
               <Button
@@ -829,8 +265,10 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 type="button"
                 variant="ghost"
                 size="icon"
-                class="hidden shrink-0 rounded-2xl text-muted-foreground hover:text-foreground lg:inline-flex"
+                class="hidden shrink-0 rounded-full hover:text-foreground lg:inline-flex"
+                :class="isMacWindow ? 'text-muted-foreground' : 'glass-control text-foreground'"
                 data-sidebar-toggle="desktop"
+                :aria-expanded="!desktopSidebarCollapsed"
                 :title="desktopSidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')"
                 :aria-label="desktopSidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')"
                 @click="desktopSidebarCollapsed = !desktopSidebarCollapsed"
@@ -844,201 +282,91 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 variant="ghost"
                 size="icon"
                 data-mobile-menu-trigger
-                class="size-11 shrink-0 rounded-2xl text-muted-foreground hover:text-foreground lg:hidden"
+                class="size-11 shrink-0 rounded-full glass-control text-foreground hover:text-foreground lg:hidden"
                 :aria-label="t('shell.openMenu')"
                 @click="mobileSidebarOpen = true"
               >
                 <Menu class="size-5" />
               </Button>
+              <LibrarySpotlight v-if="showSpotlight" :page="pageSearch" />
               <Button v-if="showHeaderBack" as-child variant="secondary" class="rounded-full">
-                <RouterLink :to="headerBackTarget">
+                <RouterLink :to="headerBackTarget" :title="headerBackLabel" :aria-label="headerBackLabel" data-header-back>
                   <LayoutDashboard data-icon="inline-start" />
-                  {{ headerBackLabel }}
+                  <span data-tool-label>{{ headerBackLabel }}</span>
                 </RouterLink>
               </Button>
             </div>
 
-            <div class="flex flex-1 justify-center px-0 lg:px-3">
-              <div
-                v-if="showLibraryBrowseSearch"
-                ref="librarySearchRootRef"
-                class="relative w-full max-w-xl"
-              >
-                <Search class="pointer-events-none absolute top-1/2 left-3 z-[1] -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  v-model="searchDraft"
-                  class="h-11 rounded-2xl border-border/70 bg-background/70 pl-10 transition-[border-color,background-color,box-shadow] hover:border-primary/60 hover:bg-background/85 hover:ring-1 hover:ring-primary/30 lg:h-10"
-                  :class="searchDraft.trim() ? 'pr-12' : ''"
-                  :placeholder="libraryBrowseSearchPlaceholder"
-                  autocomplete="off"
-                  role="combobox"
-                  :aria-expanded="
-                    showLibrarySearchSuggestions && librarySuggestionsOpen && !!searchDraft.trim()
-                  "
-                  :aria-activedescendant="
-                    librarySuggestHighlightIndex >= 0
-                      ? `library-search-suggest-${librarySuggestHighlightIndex}`
-                      : undefined
-                  "
-                  aria-autocomplete="list"
-                  aria-controls="library-search-suggest-list"
-                  @focus="onLibrarySearchFocus"
-                  @input="onLibrarySearchInput"
-                  @keydown="onLibrarySearchKeydown"
-                />
-                <Button
-                  v-if="searchDraft.trim()"
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  class="absolute top-1/2 right-0 z-[1] size-11 -translate-y-1/2 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground lg:right-1.5 lg:size-8"
-                  :aria-label="t('shell.clearSearch')"
-                  @click="clearLibrarySearch"
+            <div
+              v-if="hasLibraryTools"
+              data-shell-movie-tools
+              class="flex min-w-0 flex-1 items-center justify-end"
+            />
+            <div
+              v-else
+              :data-shell-frame-tools="isFramesRoute ? '' : undefined"
+              class="flex min-w-0 flex-1 items-center justify-end gap-2 has-[button]:min-w-11"
+            >
+              <Badge v-if="pageSearch?.keyword" as-child variant="secondary">
+                <button
+                  type="button" data-page-search-chip class="min-h-11 max-w-[min(100%,10rem)] lg:min-h-8"
+                  :title="pageSearch.keyword" :aria-label="t('library.savedViewClearChipAria', { label: pageSearch.keyword })"
+                  @click="router.replace({ query: pageSearch.patch('') })"
                 >
-                  <X class="size-4" />
-                </Button>
-                <div
-                  v-show="showLibrarySearchSuggestions && librarySuggestionsOpen && searchDraft.trim()"
-                  id="library-search-suggest-list"
-                  class="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-lg shadow-black/15"
-                  role="listbox"
-                  :aria-label="t('shell.searchSuggestPanel')"
-                >
-                  <ScrollArea class="max-h-72">
-                    <div class="p-1.5">
-                      <template
-                        v-if="librarySearchSuggestionsHasAny(librarySuggestGroups)"
-                      >
-                        <template
-                          v-for="(row, ri) in librarySuggestRows"
-                          :key="
-                            row.rowType === 'header'
-                              ? `h-${row.title}-${ri}`
-                              : `i-${row.flatIndex}`
-                          "
-                        >
-                          <Separator
-                            v-if="row.rowType === 'header' && ri > 0"
-                            class="my-1.5"
-                          />
-                          <p
-                            v-if="row.rowType === 'header'"
-                            class="px-2 pb-1 text-xs font-medium text-muted-foreground"
-                          >
-                            {{ t(suggestTitleKey(row.title)) }}
-                          </p>
-                          <button
-                            v-else
-                            :id="`library-search-suggest-${row.flatIndex}`"
-                            type="button"
-                            :data-suggest-idx="row.flatIndex"
-                            class="flex w-full rounded-xl px-2 py-2 text-left text-sm transition-colors hover:bg-muted"
-                            :class="
-                              librarySuggestHighlightIndex === row.flatIndex ? 'bg-muted' : ''
-                            "
-                            role="option"
-                            :aria-selected="librarySuggestHighlightIndex === row.flatIndex"
-                            @mousedown.prevent
-                            @click="applyLibrarySuggestRow(row)"
-                          >
-                            {{ row.label }}
-                          </button>
-                        </template>
-                      </template>
-                      <p
-                        v-else
-                        class="px-2 py-3 text-sm text-muted-foreground"
-                      >
-                        {{ t("shell.searchSuggestEmpty") }}
-                      </p>
-                    </div>
-                  </ScrollArea>
-                </div>
-              </div>
-              <div
-                v-else-if="isCuratedFramesRoute"
-                class="relative w-full max-w-xl"
-              >
-                <Search class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  v-model="searchDraftFrames"
-                  class="h-11 rounded-2xl border-border/70 bg-background/70 pl-10 transition-[border-color,background-color,box-shadow] hover:border-primary/60 hover:bg-background/85 hover:ring-1 hover:ring-primary/30 lg:h-10"
-                  :class="searchDraftFrames.trim() ? 'pr-12' : ''"
-                  :placeholder="t('shell.searchCuratedPlaceholder')"
-                />
-                <Button
-                  v-if="searchDraftFrames.trim()"
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  class="absolute top-1/2 right-0 size-11 -translate-y-1/2 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground lg:right-1.5 lg:size-8"
-                  :aria-label="t('shell.clearCuratedSearch')"
-                  @click="clearCuratedFramesSearch"
-                >
-                  <X class="size-4" />
-                </Button>
-              </div>
-              <div
-                v-else-if="isActorsRoute"
-                class="relative w-full max-w-xl"
-              >
-                <Search class="pointer-events-none absolute top-1/2 left-3 z-[1] -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  v-model="searchDraftActors"
-                  class="h-11 rounded-2xl border-border/70 bg-background/70 pl-10 transition-[border-color,background-color,box-shadow] hover:border-primary/60 hover:bg-background/85 hover:ring-1 hover:ring-primary/30 lg:h-10"
-                  :class="searchDraftActors.trim() ? 'pr-12' : ''"
-                  :placeholder="t('actors.searchPlaceholder')"
-                  autocomplete="off"
-                />
-                <Button
-                  v-if="searchDraftActors.trim()"
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  class="absolute top-1/2 right-0 z-[1] size-11 -translate-y-1/2 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground lg:right-1.5 lg:size-8"
-                  :aria-label="t('shell.clearSearch')"
-                  @click="clearActorsSearch"
-                >
-                  <X class="size-4" />
-                </Button>
-              </div>
+                  <span class="min-w-0 truncate">{{ pageSearch.keyword }}</span>
+                  <X aria-hidden="true" />
+                </button>
+              </Badge>
             </div>
 
             <div
-              class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-border/50 sm:border-l sm:pl-3 lg:pl-4"
+              class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3 [&_button]:transition-colors"
+              :class="{ 'max-md:contents': showPageActions }"
             >
-              <ImportMenu />
-              <Button
-                v-if="agentEnabled"
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-controls="agent-panel"
-                data-agent-entry
-                class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
-                :class="agentWindowOpen ? 'text-primary' : ''"
-                :aria-label="t('shell.agentWindowAria')"
-                :title="t('shell.agentWindowAria')"
-                :aria-expanded="agentWindowOpen ? 'true' : 'false'"
-                :aria-pressed="agentWindowOpen ? 'true' : 'false'"
-                @click="toggleAgentWindow"
+              <div v-if="isFramesRoute" data-shell-frame-tabs class="contents" />
+              <ImportMenu class="glass-control -my-[3px] ml-auto shrink-0 rounded-full p-[3px]" />
+              <div
+                data-shell-actions
+                class="glass-control -my-[3px] -mr-[3px] flex shrink-0 items-center gap-2 rounded-full p-[3px]"
+                :class="{ 'max-md:ml-auto': showPageActions }"
               >
-                <MessagesSquare class="size-5" aria-hidden="true" />
-              </Button>
-              <NotificationCenter />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                data-theme-toggle
-                class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
-                :aria-label="t('shell.themeToggleAria')"
-                :title="t('shell.themeToggleHint')"
-                @click="onShellAppearanceSwitch(resolvedMode !== 'dark')"
-              >
-                <Moon v-if="resolvedMode === 'dark'" class="size-5" aria-hidden="true" />
-                <Sun v-else class="size-5" aria-hidden="true" />
-              </Button>
+                <div v-if="hasLibraryTools" data-shell-movie-actions class="contents gap-[inherit]" />
+                <div v-else-if="isActorsRoute" data-shell-actor-actions class="contents gap-[inherit]" />
+                <div v-else-if="isFramesRoute" data-shell-frame-actions class="contents gap-[inherit]" />
+                <div data-shell-global-actions class="flex items-center gap-[inherit]">
+                  <Button
+                    v-if="agentEnabled"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-controls="agent-panel"
+                    data-agent-entry
+                    class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
+                    :class="agentWindowOpen ? 'text-primary' : ''"
+                    :aria-label="t('shell.agentWindowAria')"
+                    :title="t('shell.agentWindowAria')"
+                    :aria-expanded="agentWindowOpen ? 'true' : 'false'"
+                    :aria-pressed="agentWindowOpen ? 'true' : 'false'"
+                    @click="toggleAgentWindow"
+                  >
+                    <MessagesSquare class="size-5" aria-hidden="true" />
+                  </Button>
+                  <NotificationCenter />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    data-theme-toggle
+                    class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
+                    :aria-label="t('shell.themeToggleAria')"
+                    :title="t('shell.themeToggleHint')"
+                    @click="onShellAppearanceSwitch(resolvedMode !== 'dark')"
+                  >
+                    <Moon v-if="resolvedMode === 'dark'" class="size-5" aria-hidden="true" />
+                    <Sun v-else class="size-5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1047,6 +375,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               v-show="!(agentEnabled && agentWindowOpen && !isLgUp)"
               class="relative flex-1"
               data-router-view-frame
+              :data-movie-scroll-frame="route.name === 'detail' ? '' : undefined"
               :class="routerViewFrameClass"
             >
               <RouterView v-slot="{ Component }">
@@ -1090,8 +419,8 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
         />
         <aside
           data-shell-mobile-drawer
-          class="absolute top-0 bottom-0 left-0 flex w-[var(--app-sidebar-mobile-width)] max-w-full flex-col border-r border-border/60 bg-sidebar/98 shadow-2xl shadow-black/30 backdrop-blur-md transition-transform duration-200 ease-out"
-          :class="mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'"
+          class="absolute top-0 bottom-0 left-0 flex w-[var(--app-sidebar-mobile-width)] max-w-full flex-col rounded-r-3xl border-r border-border/60 glass-panel transition-transform duration-200 ease-out"
+          :class="mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full shadow-none'"
           role="dialog"
           aria-modal="true"
           :aria-label="t('shell.navDialog')"
@@ -1104,13 +433,264 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     </Teleport>
 
     <DevEnvironmentBadge
-      v-if="isDev"
+      v-if="isDev && !isBookReaderRoute"
       @show-debug-tools="debugOpen = true"
     />
   </div>
 </template>
 
 <style>
+[data-shell-movie-tools], [data-shell-frame-tools] {
+  container: library-tools / inline-size;
+  /* 两个 44px 触控区、各自两侧的 3px 内边距和 6px 间距。 */
+  --batch-actions-width: calc(2 * (44px + 6px) + 6px);
+}
+
+[data-shell-movie-tools] {
+  [data-library-filter-chips] {
+    justify-content: safe end;
+    scrollbar-width: none;
+
+    [data-library-filter-chip] { max-width: min(10rem, 100%); }
+  }
+}
+
+@media (width < 80rem) {
+  [data-shell-header]:has([data-library-search-trigger], [data-shell-movie-tools]) [data-header-back] {
+    width: 44px;
+    padding-inline: 0;
+    [data-tool-label] { display: none; }
+  }
+}
+
+@media (width < 64rem) {
+  [data-shell-movie-tools]:has([data-library-filter-chips]) { min-width: 5rem; }
+  [data-shell-movie-tools]:has([data-library-batch-actions]) { min-width: var(--batch-actions-width); }
+}
+
+/* 窄屏时将工具胶囊固定在第二行，避免切换批量模式或清除条件时封面跳动。 */
+@media (width < 38rem) {
+  .books-header:has([data-book-actions], [data-library-batch-actions]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    [data-shell-actions] { grid-column: 1 / -1; }
+  }
+}
+
+@media (width < 30rem) {
+  .batch-only-header {
+    column-gap: 4px;
+    [data-shell-actions] { gap: 2px; }
+
+    /* Reserve the same space before and after switching, minus the 44px toggle, divider and two gaps. */
+    &:has([data-library-batch-toggle]) [data-shell-movie-tools] { min-width: calc(var(--batch-actions-width) - 49px); }
+  }
+}
+
+@media (width < 26rem) {
+  [data-shell-actions]:has([data-library-saved-view-actions], [data-book-actions], [data-shell-actor-actions], [data-shell-frame-actions]) {
+    gap: 4px;
+  }
+}
+
+@media (width < 23.5rem) {
+  .batch-only-header { padding-inline: 8px; }
+  .frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) { padding-right: 8px; }
+}
+
+@media (width < 23.25rem) {
+  [data-shell-header]:has([data-library-search-trigger]) {
+    column-gap: 4px;
+    > div:first-child { column-gap: 4px; }
+  }
+
+  [data-shell-actions]:has([data-library-saved-view-actions], [data-book-actions], [data-shell-actor-actions], [data-shell-frame-actions]) {
+    gap: 2px;
+  }
+}
+
+/* Keep both groups intact when seven touch targets cannot fit side by side. */
+@media (width < 22.5rem) {
+  [data-shell-actions]:has([data-library-saved-view-actions]):has([data-agent-entry]) {
+    flex-direction: column;
+    gap: 4px;
+    border-radius: var(--radius-3xl);
+
+    [data-slot="separator"] { width: calc(100% - 2rem); height: 1px; }
+  }
+}
+
+@media (width < 48rem) {
+  [data-shell-header]:has([data-library-search-trigger], [data-shell-movie-tools]) [data-import-trigger] {
+    width: 44px;
+    padding-inline: 0;
+    [data-tool-label] { display: none; }
+  }
+  [data-shell-header]:has([data-library-search-trigger], [data-shell-movie-tools]) [data-header-back] { height: 44px; }
+}
+
+/* 返回按钮与首列共用页边距，超宽窗口还要计入图库居中的留白。 */
+.frames-header {
+  --frames-margin: max(0px, (100% - var(--app-page-scrollbar-width) - var(--frames-max-width)) / 2);
+  padding-left: max(var(--frames-controls-inset, 0px), var(--app-page-gutter) + var(--frames-margin));
+
+  [data-header-back] { order: -1; }
+}
+
+[data-shell-frame-tools] {
+  [data-library-batch-actions] { flex-shrink: 0; }
+  [data-page-search-chip] { min-width: 44px; flex-shrink: 1; }
+}
+
+/* Keep the same wrapping threshold when the trigger and its gap disappear. */
+.frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) [data-shell-frame-tools] {
+  --trigger-space: 0px;
+  --search-space: 0px;
+  min-width: calc(var(--batch-actions-width) + var(--search-space) - var(--trigger-space));
+  &:has([data-page-search-chip]) { --search-space: 52px; }
+  &:not(:has([data-library-batch-actions])) {
+    --trigger-space: 52px;
+    @media (width < 30rem) { --trigger-space: 46px; }
+    @media (width >= 64rem) { --trigger-space: 44px; }
+  }
+}
+
+/* Reserve space for selection controls and the search chip beside the gallery views. */
+@media (width < 72rem) {
+  .frames-header [data-import-trigger] {
+    width: 44px;
+    padding-inline: 0;
+    [data-tool-label] { display: none; }
+  }
+}
+
+@media (width < 30rem) {
+  .frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) {
+    column-gap: 4px;
+    [data-shell-frame-tools], [data-shell-actions] { order: 1; }
+    [data-shell-actions] { gap: 2px; }
+  }
+}
+
+/* Account for the back link, translations, optional Agent and the sidebar width. */
+@container library-tools (width < 38rem) {
+  [data-library-batch-actions] button {
+    width: 44px;
+    @media (width >= 64rem) { width: 36px; }
+    padding-inline: 0;
+    [data-tool-label] { display: none; }
+  }
+}
+
+/* On desktop the same initial inset scrolls away beneath the controls. */
+@media (min-width: 1024px) {
+  [data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(:has([data-agent-window], .home-library-drawer-leave-active)) {
+    --page-content-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--app-page-py-lg)));
+
+    [data-shell-header] {
+      position: relative;
+      z-index: 30;
+      /* Keep the top of the scrollbar draggable beneath the floating header. */
+      margin-right: var(--app-page-scrollbar-width);
+      padding-right: calc(var(--app-header-px-lg) - var(--app-page-scrollbar-width));
+      border-bottom: 0;
+      padding-bottom: 1px;
+    }
+
+    :is([data-shell-header], [data-page-toolbar]) .glass-control {
+      -webkit-backdrop-filter: var(--glass-blur);
+      backdrop-filter: var(--glass-blur);
+    }
+
+    [data-agent-workspace] {
+      margin-top: calc(-1 * var(--app-header-min-height));
+    }
+
+    /* Move the frame's top gutter into the scroller without changing the first screen. */
+    [data-router-view-frame]:has(> .shell-scroll, > [data-page-overlay], #settings-scroll-root) {
+      padding-top: 0;
+    }
+
+    nav:has(+ #settings-scroll-root) {
+      margin-top: var(--page-content-top);
+    }
+
+    .shell-scroll {
+      --page-inset: var(--app-header-min-height);
+    }
+
+    .shell-scroll, [data-page-results] :is(.page-scroll, .page-scroll-inset) {
+      isolation: isolate;
+      padding-top: var(--page-inset);
+      scroll-padding-top: var(--page-inset);
+    }
+
+    .shell-scroll.page-scroll-inset, [data-actors-page], [data-actor-detail-page] .shell-scroll, #settings-scroll-root {
+      --page-inset: var(--page-content-top);
+    }
+
+    &:has(.shell-scroll) [data-shell-header] {
+      background-image: linear-gradient(to bottom, color-mix(in srgb, var(--background) 64%, transparent), transparent);
+    }
+
+    [data-page-overlay] {
+      --page-toolbar-top: var(--page-content-top);
+      --page-toolbar-gap: calc(var(--spacing) * 3);
+      padding-top: var(--page-toolbar-top);
+    }
+
+    :is([data-page-overlay="movies"], [data-page-overlay="frames"], [data-page-overlay="books"]) {
+      --page-toolbar-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--spacing) * 2));
+      --page-toolbar-height: 0px;
+      --page-toolbar-gap: 0px;
+    }
+
+    :has(> [data-page-toolbar]) {
+      row-gap: var(--page-toolbar-gap);
+    }
+
+    [data-page-toolbar] {
+      flex-shrink: 0;
+      position: relative;
+      z-index: 20;
+
+      [data-page-count] {
+        padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+        border-radius: 9999px;
+      }
+
+      :is([data-variant="ghost"]:not(:hover), [data-slot="tabs-list"], [data-slot="input"], [data-page-count], [data-wishlist-plugin-status]) {
+        background-color: var(--glass-control);
+        -webkit-backdrop-filter: var(--glass-blur);
+        backdrop-filter: var(--glass-blur);
+      }
+    }
+
+    /* Match the toolbar's wrapped height and gap, keeping the first row in place. */
+    [data-page-results] {
+      --page-inset: calc(var(--page-toolbar-top) + var(--page-toolbar-height) + var(--page-toolbar-gap));
+      margin-top: calc(-1 * var(--page-inset));
+      position: relative;
+      isolation: isolate;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: var(--page-inset);
+        z-index: 10;
+        pointer-events: none;
+        background: linear-gradient(
+          to bottom,
+          color-mix(in srgb, var(--background) 88%, transparent),
+          color-mix(in srgb, var(--background) 54%, transparent) 68%,
+          transparent
+        );
+      }
+    }
+  }
+}
+
 .home-library-drawer-enter-active,
 .home-library-drawer-leave-active {
   position: absolute;

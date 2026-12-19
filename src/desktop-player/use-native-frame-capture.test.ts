@@ -13,7 +13,7 @@ function fixture() {
   const snapshot = ref<DesktopPlaybackSnapshot>({ sessionId: "one", revision: 1, engine: "native", windowOpen: true,
     fullscreen: false, queue: [], autoAdvance: false, locale: "zh-CN", movie: { id: "movie-one", code: "TEST", title: "Fixture", files: [] },
     state: { ...emptyNativePlayerState(), status: "paused", positionSec: 12, durationSec: 120 } })
-  const bridge = { capture: vi.fn().mockResolvedValue(frame), capturePreferences: vi.fn().mockResolvedValue({ keyCode: "KeyV", feedbackSoundEnabled: false }),
+  const bridge = { frameMarkers: vi.fn().mockResolvedValue([]), capture: vi.fn().mockResolvedValue(frame), capturePreferences: vi.fn().mockResolvedValue({ keyCode: "KeyV", feedbackSoundEnabled: false }),
     prepareCapture: vi.fn().mockResolvedValue({ ...frame, phase: "prepared" }), commitCapture: vi.fn().mockResolvedValue(frame), discardCapture: vi.fn().mockResolvedValue(undefined),
     cancelClip: vi.fn().mockResolvedValue(undefined), retryClip: vi.fn().mockResolvedValue(undefined) }
   let capture!: ReturnType<typeof useNativeFrameCapture>
@@ -24,6 +24,35 @@ function fixture() {
   return { snapshot, bridge, capture, wrapper }
 }
 describe("native frame receipt lifecycle", () => {
+  it("merges delayed history with saved markers by ID and drops results from previous parts", async () => {
+    const f = fixture()
+    const marker = { id: frame.id, positionSec: frame.positionSec }
+    const older = { id: "older", positionSec: 3 }
+    let finish!: (items: typeof marker[]) => void
+    try {
+      f.bridge.frameMarkers.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+      f.snapshot.value.sessionId = "two"
+      await nextTick()
+      f.capture.startPress()
+      f.capture.finishPress()
+      await flushPromises()
+      f.capture.dismiss()
+      expect(f.capture.frameMarkers.value).toEqual([marker])
+      finish([older, marker])
+      await flushPromises()
+      expect(f.capture.frameMarkers.value).toEqual([marker, older])
+      f.snapshot.value.sessionId = "three"
+      await nextTick()
+      expect(f.capture.frameMarkers.value).toEqual([])
+      const stale = finish
+      f.snapshot.value.sessionId = "four"
+      await nextTick()
+      stale([older])
+      finish([])
+      await flushPromises()
+      expect(f.capture.frameMarkers.value).toEqual([])
+    } finally { f.wrapper.unmount() }
+  })
   it("expires a saved still after two seconds, keeping image preview open until it is closed", async () => {
     vi.useFakeTimers()
     const f = fixture()
@@ -216,6 +245,7 @@ describe("native frame receipt lifecycle", () => {
       await f.capture.capture()
       expect(playCuratedCaptureTriggerCue).toHaveBeenLastCalledWith(false)
       expect(f.capture.receipt.value).toMatchObject({ positionSec: 12.125, phase: "error", error: "Translated CAPTURE_SAVE_FAILED" })
+      expect(f.capture.frameMarkers.value).toEqual([])
       expect(f.capture.retryable.value).toBe(true)
       f.snapshot.value.state.status = "ended"
       expect(f.capture.retryable.value).toBe(false)
@@ -226,6 +256,7 @@ describe("native frame receipt lifecycle", () => {
       await f.capture.capture(true)
       expect(f.bridge.capture.mock.calls).toEqual([["one", undefined], ["one", "frame-one"]])
       expect(f.capture.receipt.value).toMatchObject({ committed: true, positionSec: 12.125 })
+      expect(f.capture.frameMarkers.value).toEqual([{ id: frame.id, positionSec: 12.125 }])
       expect(f.capture.retryable.value).toBe(false)
       f.capture.previewOpen.value = true
       await nextTick()

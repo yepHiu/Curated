@@ -98,9 +98,9 @@
 
 当前仓库其实已经有一个接近的底层信号：
 
-- [web-library-service.ts](/C:/Users/wujiahui/code/jav-lib/jav-shadcn/src/services/adapters/web/web-library-service.ts:79) 内部已有私有变量 `loaded = false`
-- [ensureLoaded()](/C:/Users/wujiahui/code/jav-lib/jav-shadcn/src/services/adapters/web/web-library-service.ts:178) 在 `loadActiveMovies()` 完成后把它置为 `true`
-- [reloadMoviesFromApiImmediate()](/C:/Users/wujiahui/code/jav-lib/jav-shadcn/src/services/adapters/web/web-library-service.ts:162) 在重载完成后也会把它置为 `true`
+- [web-library-service.ts](../../src/services/adapters/web/web-library-service.ts:79) 内部已有私有变量 `loaded = false`
+- [ensureLoaded()](../../src/services/adapters/web/web-library-service.ts:178) 在 `loadActiveMovies()` 完成后把它置为 `true`
+- [reloadMoviesFromApiImmediate()](../../src/services/adapters/web/web-library-service.ts:162) 在重载完成后也会把它置为 `true`
 
 所以后续真正要做的，不是重新发明一个首页专用状态，而是：
 
@@ -155,12 +155,12 @@
 
 ## 7. 为什么首页优先看 movies，而不是每日推荐
 
-[HomeView.vue](/C:/Users/wujiahui/code/jav-lib/jav-shadcn/src/views/HomeView.vue:19) 当前是这样构建首页模型的：
+[HomeView.vue](../../src/views/HomeView.vue:19) 当前是这样构建首页模型的：
 
 - 主数据源是 `libraryService.movies.value`
 - 每日推荐只是 `homepageDailyRecommendations.snapshot.value ?? undefined`
 
-而 [use-homepage-daily-recommendations.ts](/C:/Users/wujiahui/code/jav-lib/jav-shadcn/src/composables/use-homepage-daily-recommendations.ts:21) 本身也有独立的 `loading`
+而 [use-homepage-daily-recommendations.ts](../../src/composables/use-homepage-daily-recommendations.ts:21) 本身也有独立的 `loading`
 
 但从首页是否“能稳定成型”这个角度看，真正的一手依赖仍然是电影主列表。
 

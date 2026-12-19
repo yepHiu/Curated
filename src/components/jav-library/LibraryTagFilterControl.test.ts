@@ -58,6 +58,8 @@ describe("LibraryTagFilterControl", () => {
     })
 
     const search = wrapper.get("[data-library-tag-filter-search]")
+    await search.setValue("missing")
+    expect(wrapper.text()).toContain("library.savedViewTagEmpty")
     await search.setValue("feat")
     await nextTick()
 
@@ -66,7 +68,7 @@ describe("LibraryTagFilterControl", () => {
     expect(wrapper.find('[data-library-tag-filter-chip="mine"]').exists()).toBe(true)
   })
 
-  it("shows the empty library copy when there are no tag facets", () => {
+  it("shows the empty state when there are no matching tags", () => {
     const wrapper = mountControl({
       metadataTags: [],
       userTags: [],

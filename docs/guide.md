@@ -27,7 +27,7 @@ Web 与连接 Server 的桌面端首次打开资料库时可以先浏览首批�
 
 搜索只高亮匹配节点，点击结果或按 Enter 定位；点击图上节点查看导入、被引用及文件详情。放大逐步显示文件名，选中节点突出直接连接，其他节点保留。圆点是文件，菱形是 Go 包；实线箭头表示静态导入，虚线表示文件属于 Go 包，不是函数调用。目录按稳定布局分组。切换视图或重新扫描保留缩放与选择，切换范围或重置视图恢复全景。离线 HTML 包含相同画布能力。
 
-源码行数为物理行（包含空行、注释和 Vue 模板/样式）；函数识别覆盖 JS/TS、Vue script 和 Go，包含匿名回调。统计 Git 已跟踪与未忽略的新文件，包含未提交修改；排除依赖、构建产物、运行数据及报告自身，仅覆盖本仓库。分支指标与静态导入不是完整运行时调用图或质量评分。完整口径与解析诊断在页面底部。
+源码行数为物理行（包含空行、注释和 Vue 模板/样式）；函数识别覆盖 JS/TS、Vue script 和 Go，包含匿名回调。动态页面扫描 Git 已跟踪文件与未忽略的新文件。命令行导出只读取已跟踪文件的当前内容，省略原始报错。两种方式都可能包含尚未提交的修改，浏览器下载的副本仅供本地使用。两种方式均排除依赖、构建产物、运行数据及报告自身，仅覆盖本仓库。分支指标与静态导入不是完整运行时调用图或质量评分。完整口径与解析诊断在页面底部。
 
 工具默认只监听 loopback，拒绝其他 Host 和跨来源请求。内部接口为 `GET /api/atlas/status`、`GET /api/atlas/snapshot`、`POST /api/atlas/scan`（需要 `X-Code-Atlas: 1`）、`GET /api/atlas/export`，不属于产品 Go API。代码不会接收任意仓库路径或写入业务数据。设计与验证见 [代码地形图记录](plan/2026-10-17-code-atlas.md)。
 
@@ -154,7 +154,7 @@ Staging keeps the complete prepared bundle for verification, then copies only ru
 
 The separate development QA pin remains `distributionReady=false` and is not used for production distribution. The production lock and preparation above supersede the earlier optional staging design. Local final-payload native playback/seek/frame capture/part replacement/cleanup and source restoration are checked before release; real installer upgrade/clean install/uninstall remain mandatory CD gates. Server Web UI and Desktop must both include the new source for existing play buttons to call this bridge; a new Desktop connected to old UI continues Web. Complete materials are published separately as `Curated-Desktop-Native-Sources-<version>-windows-x64.zip` in the same GitHub Release, at no charge. This ZIP includes the complete source archive, exact build inputs, licenses and restoration script; extract it and run `python licenses/restore-sources.py sources/complete-sources.tar.zst restored-sources`. Publication rejects missing/corrupt source assets or a mismatched engine lock, and uploads/verifies all assets before making the Release public. Desktop update feeds list only app installers/ZIPs; no source download is needed for normal playback. Exact installer sizes are recorded after building.
 
-Local evidence: 109 Electron tests, frontend/Electron builds and 21 packaging tests passed. Actual production main with an isolated profile played protected synthetic H.264/part-2 through the same HttpOnly session using d3d11va, saved file-specific progress and normal daily watch-time deltas, retained 40 seconds on duplicate focus, and closed its native resources on lock. The user-supplied FC2-4985807-CD1 was then tested for five minutes per engine: native d3d11va reported zero display/decoder drops, while Chromium direct reported 2498 dropped of 9037 frames (27.64%); native seek to 1200 seconds and 299.927 seconds of isolated watch-time accounting passed. See [the conditions and limits](plan/2026-10-05-windows-native-player-prototype.md#1410-用户指定-fc2-4985807-cd1-的实际对照2026-10-06). These counters have different engine semantics and do not establish all files are fixed. More formats, mixed-DPI monitor movement, full-film A/V sync, real LAN/HTTPS, actual Server switching/crash and native installation acceptance remain pending.
+Local evidence: 109 Electron tests, frontend/Electron builds and 21 packaging tests passed. Actual production main with an isolated profile played protected synthetic H.264/part-2 through the same HttpOnly session using d3d11va, saved file-specific progress and normal daily watch-time deltas, retained 40 seconds on duplicate focus, and closed its native resources on lock. A local H.264 sample was then tested for five minutes per engine: native d3d11va reported zero display/decoder drops, while Chromium direct reported 2498 dropped of 9037 frames (27.64%); native seek to 1200 seconds and 299.927 seconds of isolated watch-time accounting passed. See [the conditions and limits](plan/2026-10-05-windows-native-player-prototype.md). These counters have different engine semantics and do not establish all files are fixed. More formats, mixed-DPI monitor movement, full-film A/V sync, real LAN/HTTPS, actual Server switching/crash and native installation acceptance remain pending.
 
 ### Native playback information
 
@@ -190,9 +190,9 @@ Synthetic MP4 playback with actual native/Web composition, authenticated Range r
 
 Movies and FC2 are separate sidebar entries. Movies, its favorites/recent views and Home show ordinary titles; FC2 shows FC2 catalog codes, including FC2-PPV variants. Use FC2's Favorites button for FC2 favorites. Watch History combines ordinary movies and FC2 in viewing-time order with the same day grouping; it has no category selector, and old category links also show all records. Resuming a history record restores its file and position, then returns to the shared history page. Single and batch deletion work across both categories. Storage pools, actor records, metadata/user tags, ratings and notes remain shared. Files can stay together on disk.
 
-Several files with the same catalog code now belong to one movie with one poster. The card shows the file count; details and the player offer a part selector with original filenames. Explicit CD/PART/PT/DISC/DISK numbers and numeric suffixes after the catalog code sort numerically (1, 2, 10). A single A-Z letter attached directly to a standard catalog code also denotes a part: `STAR-380A.mp4` and `STAR-380B.mp4` belong to `STAR-380`, parts 1 and 2. `STAR-684A-C.mp4` / `STAR-684B-C.mp4` work the same way; separated `-C` / `-UC` version markers do not denote a part. `FC2-PPV-4942041-1.mp4` / `FC2-PPV-4942041-2.mp4` belong to `FC2-4942041`, parts 1 and 2. Unnumbered files remain available by filename; different catalog codes stay separate movies. Each file resumes its own progress. With auto-advance enabled, the next file of the same movie plays before the next movie in the queue.
+Several files with the same catalog code now belong to one movie with one poster. The card shows the file count; details and the player offer a part selector with original filenames. Explicit CD/PART/PT/DISC/DISK numbers and numeric suffixes after the catalog code sort numerically (1, 2, 10). A single A-Z letter attached directly to a standard catalog code also denotes a part: `DEMO-306A.mp4` and `DEMO-306B.mp4` belong to `DEMO-306`, parts 1 and 2. `DEMO-307A-C.mp4` / `DEMO-307B-C.mp4` work the same way; separated `-C` / `-UC` version markers do not denote a part. `FC2-PPV-1000004-1.mp4` / `FC2-PPV-1000004-2.mp4` belong to `FC2-1000004`, parts 1 and 2. Unnumbered files remain available by filename; different catalog codes stay separate movies. Each file resumes its own progress. With auto-advance enabled, the next file of the same movie plays before the next movie in the queue.
 
-To add another part to an indexed movie, use **Add media → Add movie**, select the new file with the same code and its part suffix, then start import. The preview distinguishes a new part from an already indexed part. Import copies files to the default movie storage directory and then starts a scan. If the file is already inside a configured storage directory, use that directory's **More actions → Rescan** under Settings → Library instead. The original movie does not need to be removed or renamed. Non-video sidecars such as `FC2-PPV-551638 description.txt` are ignored by the video scanner.
+To add another part to an indexed movie, use **Add media → Add movie**, select the new file with the same code and its part suffix, then start import. The preview distinguishes a new part from an already indexed part. Import copies files to the default movie storage directory and then starts a scan. If the file is already inside a configured storage directory, use that directory's **More actions → Rescan** under Settings → Library instead. The original movie does not need to be removed or renamed. Non-video sidecars such as `FC2-PPV-1000006 description.txt` are ignored by the video scanner.
 
 The new Server automatically migrates the old indexed location, progress and captures to a stable file record on startup. Existing preferences remain on the movie. Rescan after upgrading to discover additional files that older scans replaced in the index; migration alone cannot recover discarded paths. Automatic organization preserves explicit part numbers; an occupied destination keeps the source in place and indexes it without overwriting. No new library-config setting is required. The source is locally verified; this entry does not announce a production release.
 
@@ -208,7 +208,7 @@ An explicitly selected provider uses that provider alone. A custom chain contain
 
 HTTP 403 and verification pages are reported as access failures, including when a verification page returns HTTP 200. Automatic FC2 queries put blocked sources into a five-minute cooldown; selecting that source alone permits a retry. An official product-not-found page means the movie is unavailable from that source and does not mark the source unhealthy. When all sources fail, the task retains each source's error. Ordinary-title provider chains also continue after a detail-fetch failure and mark a source healthy only after a complete metadata fetch succeeds.
 
-The October 6, 2026 read-only check of `FC2-3977618`, using the installed Server's proxy and legacy ordinary-title chain, obtained its title, 85-minute runtime, cover and one preview image from PPVDataBank. The cover returned HTTP 200 and decoded successfully. Javten returned HTTP 403, JavDB returned a verification page, and FC2 official reported the product missing. Browser request characteristics do not guarantee passing site verification. This check did not alter the installed Server or production database. Rebuild/restart or upgrade Server, then use **More actions → Refresh metadata** to apply this behavior to existing movies. See the [implementation record](plan/2026-10-06-fc2-metadata-reliability.md).
+The October 6, 2026 read-only check of a sample title, using the installed Server's proxy and legacy ordinary-title chain, obtained its title, 85-minute runtime, cover and one preview image from PPVDataBank. The cover returned HTTP 200 and decoded successfully. Javten returned HTTP 403, JavDB returned a verification page, and FC2 official reported the product missing. Browser request characteristics do not guarantee passing site verification. This check did not alter the installed Server or production database. Rebuild/restart or upgrade Server, then use **More actions → Refresh metadata** to apply this behavior to existing movies. See the [implementation record](plan/2026-10-06-fc2-metadata-reliability.md).
 
 ## User cover from curated frames
 
@@ -232,11 +232,11 @@ Read `dist/bundle-report.md` after `pnpm build`, or the GitHub Actions job Summa
 
 ## Repository tracking policy
 
-Git tracks application source, tests, dependency locks, CI/release scripts, required fonts and licenses, shared project rules, and **all documentation and prototypes**. Build output, runtime data, machine-specific configuration and optional local tools stay on the developer's machine. In particular, `backend/frontend-dist/`, `.claude/settings.local.json` and `.agents/` are not part of a fresh checkout. Build the frontend from source when needed; release packaging assembles its own frontend output.
+Git tracks source, tests, shared development standards, public guides, API contracts and release records. Keep the required fonts, licenses and sample configuration in version control.
 
-`.gitignore` also excludes local frontend/FFmpeg staging, coverage and Playwright reports, and scratch exports under `output/`. Existing release installers and portable archives remain local and must not be deleted during repository cleanup. CI rejects files that are both tracked and ignored; check with `git ls-files -ci --exclude-standard` (expected: no output). To stop tracking an existing local artifact, use `git rm --cached -- <file>` (or `-r` for a directory); this preserves the current local copy.
+Share sanitized [requirements](prd/requirements.csv), [plans and prototypes](plan/README.md), product designs, the [dashboard](../project-overview-dashboard.html) and [Code Atlas](reference/code-atlas.html). Use role names, relative paths and synthetic examples. Review links, screenshots and embedded report data before committing. Keep raw incident reports, private evidence and one-off reviews local.
 
-This policy changes future commits, not Git history or existing GitHub uploads. Historical blobs remain until a separately agreed history cleanup. The [repository cleanup record](plan/2026-04-24-repository-structure-improvement-plan.zh-CN.md#2026-09-25github-跟踪范围精简) records the applied scope.
+Keep runtime data, backups, local configuration, signing material and build output out of Git. Check a new path with `git check-ignore -v -- <path>`. CI expects `git ls-files -ci --exclude-standard` to be empty. Use `git rm --cached` to stop tracking a file while preserving the current local copy. Back up private work before switching branches or updating another checkout. Earlier commits retain their contents.
 
 ---
 
@@ -340,7 +340,7 @@ MCP 服务默认关闭。启用后，持有效令牌的本机和局域网客户�
 2. 在 Server 本机的「设置 → AI 助手 → MCP 服务」启用 MCP，并保存首次签发的访问令牌。已启用 MCP 的用户可沿用原令牌。若遗失，可在本机重新生成，并更新已经接入的客户端。
 3. 在另一台设备上用浏览器或 Curated Desktop 直连该 Server。打开「设置 → AI 助手」，填入已保存的令牌，点击「复制 JSON」，将配置粘贴到支持 Streamable HTTP 的 MCP 客户端。
 
-配置使用本次连接到达的服务器网卡 IP 和实际监听端口，例如 `http://192.168.1.20:8081/api/mcp`。远程输入的令牌只保留在当前页面内存中。局域网连接使用 Server 已配置的 MCP 读写权限；令牌签发、轮换和快照回滚在 Server 本机管理。关闭局域网访问会立即停止接受新的局域网 MCP 请求。
+配置使用本次连接到达的服务器网卡 IP 和实际监听端口，例如 `http://192.0.2.20:8081/api/mcp`。远程输入的令牌只保留在当前页面内存中。局域网连接使用 Server 已配置的 MCP 读写权限；令牌签发、轮换和快照回滚在 Server 本机管理。关闭局域网访问会立即停止接受新的局域网 MCP 请求。
 
 ### AI settings and governance
 
@@ -431,11 +431,11 @@ Curated is the umbrella brand; Curated Server and Curated Desktop are the servic
 
 ### Electron
 
-On macOS, native window buttons sit in a 40px strip above the sidebar brand, with the sidebar background continuing behind them. There is no divider below the brand. In wide windows the content toolbar keeps its original top position and height; narrow windows reserve space for the window buttons. Drag the empty header area to move the window; search and toolbar controls remain interactive. Collapsed navigation reserves space for the system buttons. See [window chrome notes](plan/2026-09-26-macos-integrated-titlebar.md).
+On macOS, use the button next to the red, yellow and green window controls to collapse or expand the sidebar. The button stays in place as the sidebar below it shrinks to a column of icons. Drag the empty space in the top bar to move the window. Below 1024px, use the menu button to open the navigation drawer. See [window chrome notes](plan/2026-09-26-macos-integrated-titlebar.md).
 
 Server uses a dark `#141826` icon background; Desktop uses soft cool off-white `#F5F6F8`. Both keep the same central pink artwork. Desktop windows, trays and Windows installer shortcuts use the off-white assets; the Server tray, installer and Web favicon keep the dark assets. Regenerate Desktop assets with `python scripts/dev/generate-desktop-icon.py` (Pillow required).
 
-The macOS Dock and packaged ICNS use `public/Curated-desktop-icon-macos.png`, with the off-white artwork centered at about 84% of a transparent canvas to match typical Mac icon proportions. Fully quit and reopen Desktop after changing these assets; installed shortcuts and bundle icons require rebuilding and updating the package. See [the icon guide](../icon/README.md) and [the implementation record](plan/2026-04-13-desktop-icon-sync-plan.md).
+Finder and the Dock share the macOS bundle icon compiled from `icon/curated.icon`. After changing the mark or icon, run `sh scripts/release/macos/generate-dock-icon.sh` on a Mac with Icon Composer in the selected Xcode. This refreshes the foreground and exports a 1024 px PNG for Electron development and older build tools. Fully quit and reopen the development app to see the change. Installed apps need an updated bundle. See [the icon guide](../icon/README.md) and [the implementation record](plan/2026-04-13-desktop-icon-sync-plan.md).
 
 ```powershell
 pnpm dev:electron
@@ -604,6 +604,12 @@ In the web player, **D** steps backward and **F** steps forward while pausing pl
 ### Actor details and captured frames
 
 The actor profile card, filmography heading, movies, and **Curated Frames** share one scroll area; the profile card scrolls with the content. **Curated Frames** appears after the filmography as a flat responsive grid matching the frame library, without an enclosing card. Choose **Curated Frames** on the actor profile card to jump to that section. It filters by the resolved actor name, loads 12 frames per page, and uses the same cards and full detail dialog as the frame library, including actor-specific export context. The section remains available when the filmography is empty. See [actor-page implementation](plan/2026-07-04-actor-page-and-tag-visibility-plan.md).
+
+### Automatically fill missing actor photos
+
+Turn on **Settings → Metadata → Auto-scrape actor profiles** to look up missing photos. The switch is off by default. Curated checks actors after a successful movie scrape and checks the existing library as soon as you enable the switch. If it is already on when Server starts, the first check runs after about 20 seconds. Subsequent checks run every 15 minutes for up to 50 actors, starting with those in the most movies.
+
+A biography alone does not prevent a lookup. Curated skips actors with a saved photo URL or local photo path and keeps existing profile details when it fills gaps. A provider may have no photo available. In the same Server session, background checks wait 24 hours before retrying that actor. A new movie scrape or manual refresh can retry sooner.
 
 ### Merging duplicate actors
 
@@ -801,8 +807,6 @@ Use this table as the citation hub. Dated `docs/plan/*.md` files are working pap
 
 | Document | Use it for |
 | --- | --- |
-| [Backend notes](ops/2026-03-26-backend.md) | Historical backend notes |
-| [Backend improvement](ops/2026-03-26-backend-improvement.md) | Historical improvement notes |
 | [Settings page UI notes](ops/2026-03-31-settings-page-uiux-improvements.md) | Settings UX history |
 | [Settings information architecture](plan/2026-09-25-settings-information-architecture.md) | Current setting groups, item locations and legacy links |
 | [Package build history](ops/2026-04-02-package-build-history.md) | How packaging history is recorded |
@@ -819,7 +823,7 @@ Use this table as the citation hub. Dated `docs/plan/*.md` files are working pap
 | [Offline transcoding tool — proposed](plan/2026-10-05-offline-video-transcoding-tool.md) | Confirmed SSD work-only storage with copies published into a separate library directory, source retention, and proposed per-file renditions/detail hints; no runtime implementation yet |
 | [Public repository and distribution research](plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md#本轮研究2026-12-05) | December 5 research covers public documentation, sample assets and compatibility with existing workflows. The October Film/TV separation and extension proposals remain paused. |
 | [Multipart movies and dedicated FC2 browsing](plan/2026-10-04-multipart-movies-and-fc2-library.md) | Locally verified support for same-code video parts, separate Movies/FC2 browsing and shared Watch History; storage and tags remain shared |
-| [FC2 metadata reliability](plan/2026-10-06-fc2-metadata-reliability.md) | Dedicated sources, bounded field enrichment, access errors and image provenance; live FC2-3977618 metadata and cover verification |
+| [FC2 metadata reliability](plan/2026-10-06-fc2-metadata-reliability.md) | Dedicated sources, bounded field enrichment, access errors and image provenance; sample metadata and cover verification |
 | [Wishlist design and implementation plan](plan/2026-09-22-wishlist.md) | Implemented code-only intake, server enrichment, persistent images, import reuse and backup; includes local verification evidence and remaining live-site acceptance |
 | [September code review and fixes](plan/2026-09-05-project-code-review.md) | Installer lifetime, Agent proxy/session isolation, frame stepping, and regression evidence |
 | [Agent charter](plan/2026-08-18-agent-charter.md) | Constitutional rules for all Agent/AI features (principles, architecture, tool registry, roadmap) |
@@ -859,6 +863,16 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 漫画库或写真库启用后，Agent 可以查询、展示该库内容，并预览/润色个人笔记。未启用的库仍在范围外。个人洞察、Saved Views、源站检索、萃取帧和评分写工具仍只服务影片，不能把影片统计说成全部媒体。在漫画/写真页面打开 Agent 会附带该页的图册与筛选上下文。详见 [漫画 / 写真接入 Agent](plan/2026-09-12-comic-photo-agent.md)。
 
+## 搜索与顶栏（2026-12-15）
+
+点击侧栏开关旁的放大镜，或按 `⌘ K` / `Ctrl K` 打开搜索。输入时预览建议，使用 ↑ ↓ 选择，按 Enter 或点击结果确认。末行可按原关键词筛选列表。按 Esc、点击外侧空白或搜索栏与结果面板之间的空隙可取消，原列表保持不变。
+
+- 演员页只搜索演员，选择姓名打开演员详情。漫画、写真和愿望单页可直接打开对应的条目详情。萃取帧页按来源影片汇总建议，选择影片即可筛选该片的萃取帧。这些页面保留已有的筛选和排序。点击已应用的关键词即可单独清除搜索。
+- 首页同时搜索普通影片与 FC2，影片和 FC2 页只搜当前类别，收藏页只搜已收藏的普通影片。
+- 输入 `CAWD` 或 `SONE` 等已有番号前缀，选择系列即可浏览全部匹配影片。继续输入数字可打开影片详情。番号忽略大小写、空格、连字符与下划线，FC2 流水号可省略 `PPV`。
+- 片名、演员和标签支持按顺序输入部分字符。选择演员可直接查看其作品，完整资料可在演员详情页查看。选择标签可筛选同名元数据标签或用户标签。每组最多显示六条建议。
+- 选择系列、演员、标签或全文搜索会保留列表排序并替换之前的筛选。点击顶栏条件可逐项清除，也可用书签保存当前列表。「添加媒体」是顶栏右侧的独立胶囊按钮。在影片、FC2 和收藏列表中，旁边的工具栏用短竖线分组。左侧依次是筛选、排序、批量管理和书签，右侧是助手（启用时）、通知和主题。将鼠标悬停在图标上可查看提示。
+
 ## 添加媒体（2026-09-11）
 
 点击顶栏「添加媒体」，在同一个弹窗内选择「添加影片 / 添加漫画 / 添加写真」。影片 Tab 始终显示；漫画、写真 Tab 仅在「设置 → 资料库 → 漫画库 / 写真库」开启对应 Beta 后显示。首次打开默认选择影片。
@@ -871,7 +885,11 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 写真详情页的标签区提供「添加」：输入后点击添加或按 Enter 保存，Esc 取消；保存失败会保留草稿。标签去除首尾空白并去重，最多 64 个，每个最多 64 个 Unicode 字符。Web 模式保存到独立写真 SQLite 表，刷新后仍保留；Mock 模式保存在 `curated-mock-photo-tags` localStorage。保存后同步更新写真库缓存，便于按标签搜索；Agent 没有写真标签写工具。
 
-库页工具栏显示册数，排序通过右侧菜单选择；搜索条件可直接清除，加载失败可以重新加载。漫画墙和写真墙用与影片墙相同的分块虚拟滚动，封面按焦点块决定 eager/lazy。Web 模式会把列表按 500 本一批拉完，因此写真不会停在默认的 100 本。再次进入已加载的漫画/写真页不会重复拉列表；扫描、导入或目录监听完成后仍会刷新。详情封面可直接打开第一页；主按钮显示阅读或从上次页码继续，主区保留页数和添加日期。漫画和写真均可通过右上角三点菜单的“媒体信息”查看源文件名、完整存储位置、文件格式、页数、添加时间及更新时间，并在同一弹窗里修改展示标题；Agent 开启时可预览翻译。路径与页数保持只读。扫描会更新来源文件名标题，但不会清掉已保存的展示标题。漫画保留编辑、打开文件位置、单册删除操作；写真详情仍不显示未接通的单册操作。写真库页提供批量管理：选择可见写真集（最多 100 本），可批量收藏、取消收藏、追加标签或删除索引。删除前需确认，仅移除索引及其附属数据，不删除源 ZIP/CBZ；失败项保留选择以便重试。
+漫画库和写真库的筛选、排序和批量管理在顶栏「添加媒体」右侧。筛选和排序菜单会显示当前结果册数。两个库都能按个人标签筛选，漫画还可选已确认的作者，写真可选已确认的模特。标签旁的数字为全库册数，每次选择一个标签，选择「全部」可取消。写真库没有标签时隐藏筛选按钮。漫画可叠加收藏和阅读状态。点击顶栏的任一条件可单独清除，当前排序保持不变。
+
+进入批量管理后，点击封面或标题即可选中，再次点击取消。也可聚焦卡片后按空格键切换选择。全选当前可见和退出按钮在顶栏，已选数量和批量操作在底部浮条。
+
+加载失败可以重新加载。漫画墙和写真墙用与影片墙相同的分块虚拟滚动，封面按焦点块决定 eager/lazy。Web 模式会把列表按 500 本一批拉完，因此写真不会停在默认的 100 本。再次进入已加载的漫画/写真页不会重复拉列表；扫描、导入或目录监听完成后仍会刷新。详情封面可直接打开第一页；主按钮显示阅读或从上次页码继续，主区保留页数和添加日期。漫画和写真均可通过右上角三点菜单的“媒体信息”查看源文件名、完整存储位置、文件格式、页数、添加时间及更新时间，并在同一弹窗里修改展示标题；Agent 开启时可预览翻译。路径与页数保持只读。扫描会更新来源文件名标题，但不会清掉已保存的展示标题。漫画保留编辑、打开文件位置、单册删除操作；写真详情仍不显示未接通的单册操作。写真库页提供批量管理：选择可见写真集（最多 100 本），可批量收藏、取消收藏、追加标签或删除索引。删除前需确认，仅移除索引及其附属数据，不删除源 ZIP/CBZ；失败项保留选择以便重试。
 
 图片预览参考影片详情，以图片实际比例决定卡片宽度并自动换行，卡片不再固定为 2:3。每批数量根据实际容器宽度调整，窄屏通常 4 张，桌面自动增加，最多 20 张。使用「上一批 / 下一批」及数字分页查看全书；数字代表预览批次，当前批次高亮，批次较多时显示省略号并保留首末批入口。点击缩略图进入对应页阅读；不再显示页码输入框、定位或打开此页按钮。横图保留完整画面。每批替换旧节点，只加载接近可见区域的图片，失败时点击重试。
 
@@ -891,7 +909,7 @@ The browser plugin sends a catalog code and, when added from a supported movie p
 
 1. Restart Curated with the updated backend and frontend. Development requires `VITE_USE_WEB_API=true`; Mock mode does not support plugin intake.
 2. On the computer running Curated, open **Settings → Network & devices → Browser plugin integration** and turn it on. It defaults to off, persists across restarts, and applies immediately. No token or pairing is required.
-3. Reload the extension from `C:/Users/wujiahui/code/curated-plugin/dist` in Chrome. In its settings, set the Curated server address. Development commonly uses port 8080; packaged builds commonly use 8081. Use the actual running address.
+3. Reload the extension from `<path-to-curated-plugin>/dist` in Chrome. In its settings, set the Curated server address. Development commonly uses port 8080; packaged builds commonly use 8081. Use the actual running address.
 4. Click **加入愿望单** on a supported JAVDB, Jable or MissAV page. If extraction is unavailable, enter the code in the extension popup. When integration is off, Curated returns `403 BROWSER_PLUGIN_DISABLED` for wishlist intake/status and identified plugin API requests; the plugin prompts you to enable it. Existing wishlist entries remain intact.
 
 The updated plugin reads current-page membership through `POST /api/integrations/wishlist/status` (strict 1–100 `codes`, returning only a `statusMap` of `added` flags, no metadata or notes). Existing entries show a green **已加入** button; missing entries show gray **加入愿望单**. Completed or library-linked entries still count as added while retained. Adding succeeds immediately in the page UI. Initial load, **重新扫描**, returning to the page and every 15 seconds while visible refresh membership, including removals in Curated. Failed reads display an unknown-state hover explanation and allow retry; they do not claim the entry is missing. This requires restarting a Server built from the updated code and reloading the plugin/website; older installed Server binaries require an update. Both integration POST routes use the plugin switch without a token; ordinary wishlist details, images and application APIs retain their existing PIN/Origin protection.
@@ -909,7 +927,7 @@ The implementation and local test evidence are recorded in the [wishlist plan](p
 
 ### Browser plugin developer setting
 
-The plugin has one name (**Curated Plugin**) and one output directory (**dist**). Run `npm run dev` to watch source changes or `npm run build` for a single optimized build from `C:/Users/wujiahui/code/curated-plugin`. Both commands use the same runtime settings.
+The plugin has one name (**Curated Plugin**) and one output directory (**dist**). Run `npm run dev` to watch source changes or `npm run build` for a single optimized build from `<path-to-curated-plugin>`. Both commands use the same runtime settings.
 
 In plugin settings, enable **开发者模式**, enter **默认服务端地址** such as `http://127.0.0.1:8080`, and save. Disabling the switch uses local port 8081 while retaining the custom address for next time. Existing custom addresses remain valid. No wishlist credential field or saved-token lookup is needed.
 
@@ -989,6 +1007,16 @@ Remote uploads continue to use the configured Server destination. Directory read
 
 `POST /api/settings/logs/reveal` 无请求参数，成功返回 `204`，远端返回 `403 SERVER_SETTINGS_READ_ONLY`，系统目录打开失败返回 `500`；本机判定复用 `isDirectLocalRequest`，依赖实际连接地址而非客户端声称的来源。本机 Web 仅提供策略设置，不显示打开目录按钮。
 
+#### 从一次操作追到写入结果
+
+在网络面板找到响应头 `X-Request-ID`，在当天的 Server 日志中搜索这个值。异步操作再用 `task.created` 中的 `taskId` 继续查。HTTP `202` 只说明请求已受理。后台任务可能在 HTTP 响应前启动，也可能在响应之后继续执行。
+
+- **导入与扫描**。沿导入任务的 `scanTaskId` 找到扫描。查看 `scan.library completed` 的 `skipReasons` 区分已入库、无法识别、整理失败和写入失败。用 `parentScanTaskId` 找关联刮削，用 `parentTaskId` 找后续资源下载。命中愿望资料会记录 `scrape.wishlist.reused`。
+- **删除与回滚**。`movie.records_deleted` 表示数据库删除已提交，文件删除数量与失败数另见 `movie.file_cleanup`。设置批量保存失败时，查看 `settings.apply_failed` 和随后是否有 `settings.rolled_back` 或 `settings.rollback_failed`。
+- **迁移与合并**。启动升级查 `db.migration.committed` 和 `db.migration.failed`。离线路径迁移按 `operationId` 查预检、备份验证和事务提交。路径迁移及演员合并的 `auditId` 可关联各自的审计记录。
+
+默认 `info` 可查看这些业务结果。成功的常规读取、播放进度上报和分块上传请求降至 `debug`，HTTP 失败保留在 `warn`。访问日志的 `path` 使用路由模板，路由匹配前被拒的请求显示 `unmatched`。分享前仍要检查媒体标识、设备地址、既有路径和错误信息。详见[业务日志与验证范围](plan/2026-09-29-default-server-logging.md#业务操作追踪)。
+
 ### Remote settings access
 
 Server administration must be performed through `localhost` / loopback on the Server computer. Remote clients hide metadata, AI administration, maintenance/backup, server networking/proxy/plugin controls, startup and automatic updates, PIN administration and trusted devices, server logs, library automation, Beta toggles/cache controls, and server-wide playback/reader/capture-export defaults. Existing directory and installer protections still apply. The network page remains available in Desktop for local connection management; a remote browser has no network tab. Unavailable settings deep links return to Overview after connection verification.
@@ -1006,7 +1034,7 @@ If a page such as Wishlist or Curated frames stops opening after a Server upgrad
 
 - **Settings → Network & devices → Server connections** shows the current server name/address and health status, plus saved servers with a current-connection badge. **Add server** opens an in-page dialog with name/address fields; saving closes it and refreshes the list without switching servers. Invalid/duplicate addresses show inline errors; save failures preserve the draft. **Manage servers** opens the local manager; returning to settings refreshes the list. Other saved rows can request a switch, using the same native confirmation. The card requires the new Desktop bridge and is hidden in browsers/older Desktop versions.
 - Open **服务器 / Servers** in the tray; macOS also provides an application-menu entry. Older Server UIs can use the tray even without the settings card. The bundled management window works while disconnected or PIN-locked.
-- Add a name and HTTP/HTTPS root address, for example `http://192.168.1.10:8081` or `https://nas.example.com`. Bare `host:port` defaults to HTTP; an omitted port uses the protocol default. Subpaths, URL credentials, queries and fragments are rejected. Saving does not require the server to be online.
+- Add a name and HTTP/HTTPS root address, for example `http://192.0.2.10:8081` or `https://nas.example.com`. Bare `host:port` defaults to HTTP; an omitted port uses the protocol default. Subpaths, URL credentials, queries and fragments are rejected. Saving does not require the server to be online.
 - Select **连接** to validate Curated health and load its UI. A switch confirmation explains that playback, uploads and unsaved edits will stop; tasks already accepted by Server continue. Failed health/page loading preserves the current page. Unlock with the target Server's PIN when requested.
 - Edit names/addresses or delete saved records. The current connection can be renamed, but switch away before changing its address or deleting it. Removing a record never deletes Server data.
 - Desktop stores records and the last successful target in `app.getPath("userData")/servers.json` (development and installed app identities can have different directories). Authentication is stored separately in Electron persistent sessions partitioned by normalized origin, including port. Upgrading from the old shared session can require a fresh PIN unlock; old cookies are not copied between targets. Deleted records do not erase the partition's cached session.
@@ -1140,15 +1168,29 @@ Android 首轮对单视频/单音频、8-bit H.264 或 HEVC Main、AAC-LC/MP3 �
 
 ### Android 大 MP4 索引起播（2026-11-23）
 
-native-playback-v1 的支持源若 MP4 moov >4 MiB、推流可用、时间戳正常且可无损复制，则优先 remux-hls，reasonCode=native_large_mp4_index，避免手机先下载大索引。保持原文件与音视频编码；旧客户端、小索引、HEVC 不因此转码。只读扫描最多64个顶层box头；无新端点、配置或数据库迁移。MOGI-141 的 moov 为16,650,985字节，无损封装服务端准备约1秒；手机首帧需另测。证据见媒体性能计划。
+native-playback-v1 的支持源若 MP4 moov >4 MiB、推流可用、时间戳正常且可无损复制，则优先 remux-hls，reasonCode=native_large_mp4_index，避免手机先下载大索引。保持原文件与音视频编码；旧客户端、小索引、HEVC 不因此转码。只读扫描最多64个顶层box头；无新端点、配置或数据库迁移。大索引样本 的 moov 为16,650,985字节，无损封装服务端准备约1秒；手机首帧需另测。证据见媒体性能计划。
 
 Android HLS 播放必须按 descriptor.mode 使用 Media3 的 application/x-mpegURL；直接透传服务端 application/vnd.apple.mpegurl 会错误进入 progressive extractor。本次已修正、构建并覆盖安装测试 APK；首帧结论以真机日志为准。
 
 <a id="server-outbound-proxy-modes"></a>
 
-## Server 出站代理模式（2026-11-24）
+## 网络与设备中的服务器连接与代理
 
-设置 → 网络 → 出站 HTTP 代理提供「系统代理」「手动配置」「不使用代理」。选择后点击「保存代理设置」；系统/手动模式保存后会测试连通性，也可单独测试 Google / JavBus。设置影响 Server 的刮削、图片下载、AI 请求及更新检查，与 Desktop 的本机代理设置独立。需要升级 Server 与前端；保存后后续请求生效，已建立的下载或流式连接继续使用原连接。
+### 服务器列表
+
+首次连接、上次连接不可用或需要局域网发现时，可以使用独立的连接窗口。进入主界面后，在「设置 → 网络与设备 → 服务器列表」直接添加服务器，点击已保存条目旁的「连接」切换。确认切换后，Desktop 会先检查目标并加载新页面。取消或连接失败时保留原窗口。点击「打开连接窗口」仍可手动唤出引导页。
+
+可在任一窗口确认忘记未连接的服务器。此操作移除本机记录，并清除此服务器在 Desktop 中的本地会话和缓存，服务器数据保持不变。当前连接需先切换到其他服务器才能忘记。
+
+### 桌面端代理设置
+
+在「设置 → 网络与设备 → 桌面端代理设置」直接选择「跟随系统」「不使用代理」或「手动代理」，点击「保存代理设置」。无法连接时也可在连接窗口打开「此设备设置」。两个入口共用同一份本机配置，保存后同步显示。实际连接和 Desktop 更新检查会在完全退出并重新打开 Desktop 后使用新设置。
+
+连接远程 Server 时也能编辑本机代理，保存更改需在 Desktop 确认。主界面可读取已保存的代理模式和不含账号密码的手动地址。开机自启动仍由本机连接窗口单独管理。新功能需更新 Desktop 和 Server 提供的 Web 界面，浏览器和缺少对应接口的旧 Desktop 隐藏桌面代理卡片。
+
+### 服务端代理设置
+
+「设置 → 网络与设备 → 服务端代理设置」提供「系统代理」「手动配置」「不使用代理」。选择后点击「保存代理设置」；系统/手动模式保存后会测试连通性，也可单独测试 Google / JavBus。设置影响 Server 的刮削、图片下载、AI 请求及更新检查，与 Desktop 的本机代理设置独立。需要升级 Server 与前端；保存后后续请求生效，已建立的下载或流式连接继续使用原连接。
 
 - 系统代理：读取运行 Server 的账户，而不是浏览器或远程 Desktop 所在机器。Windows 使用 Internet Options，支持 HTTP/HTTPS 分协议地址、SOCKS、绕过列表、PAC 与 WPAD；未配置代理时直连，显式 PAC 解析失败时报告错误，不自动绕过。作为服务运行时应配置服务账户的代理。
 - macOS 系统模式读取活动网络服务的 HTTP/HTTPS/SOCKS 与绕过设置；自动配置脚本/自动发现暂不支持，会明确报错，可改用手动配置。
@@ -1156,4 +1198,4 @@ Android HLS 播放必须按 descriptor.mode 使用 Media3 的 application/x-mpeg
 - 手动配置：填写 HTTP 或 SOCKS5 地址、端口和可选认证。模式不借用系统代理；不使用代理模式直接连接。回环地址保持直连。
 - 旧配置未包含 mode 时，enabled=true 对应手动配置，false/缺省对应直连；升级不会自行开启系统代理。新配置以 mode 为准，enabled 继续返回给旧客户端。切换到系统/直连并保存会移除手动地址和认证字段。
 
-现有 GET/PATCH /api/settings 与 POST /api/proxy/ping-google、/api/proxy/ping-javbus 的 proxy 对象增加可选 mode（system/manual/direct）；不新增公共端点。远程连接继续只读展示 Server 范围设置，不允许更改或探测服务器出站代理。
+现有 GET/PATCH /api/settings 与 POST /api/proxy/ping-google、/api/proxy/ping-javbus 的 proxy 对象增加可选 mode（system/manual/direct）；不新增公共端点。仅在确认直连本机 Server 时显示「服务端代理设置」。远程连接无法更改或探测服务端代理。

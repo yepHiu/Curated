@@ -240,7 +240,7 @@ async function patchCache(maxBytes: number) {
 <template>
   <div class="flex flex-col gap-4">
     <section
-      class="rounded-xl border border-border bg-card p-6 shadow-sm"
+      class="glass-card rounded-3xl border border-border p-6"
       data-photo-enable-section
       :aria-busy="enableBusy"
     >
@@ -272,7 +272,7 @@ async function patchCache(maxBytes: number) {
       <p v-if="enableError" role="alert" class="mt-3 text-sm text-destructive">{{ enableError }}</p>
     </section>
 
-    <Card v-if="photoLibraryEnabled" data-photo-storage-settings class="gap-2 rounded-xl border border-border bg-card shadow-sm">
+    <Card v-if="photoLibraryEnabled" data-photo-storage-settings class="gap-2">
       <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0">
         <span
           class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary"

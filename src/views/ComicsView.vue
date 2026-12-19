@@ -2,9 +2,11 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOrganizationConfirmDialog.vue"
 import MediaBatchActionBar from "@/components/jav-library/MediaBatchActionBar.vue"
 import ComicLibraryPage from "@/components/jav-library/comics/ComicLibraryPage.vue"
+import { bookTagCounts } from "@/lib/book-metadata"
 import { pushAppToast } from "@/composables/use-app-toast"
 import type { ComicReadStatus } from "@/domain/comic/types"
 import {
@@ -28,6 +30,8 @@ const BATCH_SELECT_VISIBLE_MAX = 100
 
 const browse = computed(() => parseComicLibraryBrowse(route.query))
 const searchQuery = computed(() => browse.value.q)
+/** 使用全库标签，切换筛选时仍可直接选择其他标签。 */
+const tagOptions = computed(() => bookTagCounts(comicService.comics.value, "authors"))
 const activeSort = computed(() => browse.value.sort)
 const visibleComics = computed(() =>
   sortComics(
@@ -83,9 +87,9 @@ function updateSort(value: BookLibrarySortValue) {
   replaceBrowseQuery({ sort: value })
 }
 
-/** 清除精确标签筛选。 */
-function clearTag() {
-  replaceBrowseQuery({ tag: "" })
+/** 切换或清除精确标签，保留搜索和排序。 */
+function updateTag(tag: string) {
+  replaceBrowseQuery({ tag })
 }
 
 /** 切换是否只看收藏。 */
@@ -110,7 +114,11 @@ function clearFilters() {
 
 /** 打开漫画详情。 */
 function openDetails(comicId: string) {
-  void router.push({ name: "comic-detail", params: { id: comicId } })
+  void router.push({
+    name: "comic-detail",
+    params: { id: comicId },
+    query: Object.keys(route.query).length ? { returnTo: route.fullPath } : undefined,
+  })
 }
 
 /** 带着当前墙面地址进入阅读器，便于返回。 */
@@ -276,18 +284,21 @@ async function runBatchDeleteComics() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  <BatchActionLayout>
     <div
       data-comics-view-content
-      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-[var(--app-page-px)] py-[var(--app-page-py)] sm:px-[var(--app-page-px-sm)] lg:px-[var(--app-page-px-lg)] lg:py-[var(--app-page-py-lg)] xl:px-[var(--app-page-px-xl)]"
+      :data-page-overlay="comicService.loadError.value ? undefined : 'books'"
+      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
     >
       <ComicLibraryPage
+        :scroll-preserve-key="route.fullPath"
         :comics="visibleComics"
         :can-organize="bookAI?.canSubmit"
         @organize="bookAI?.openFor([$event])"
         :active-sort="activeSort"
         :search-query="searchQuery"
         :tag="browse.tag"
+        :tag-options="tagOptions"
         :favorite="browse.favorite"
         :read-status="browse.readStatus"
         :has-constraints="hasConstraints"
@@ -297,7 +308,7 @@ async function runBatchDeleteComics() {
         :batch-selected-ids="batchSelectedIdsList"
         @retry="reloadLibrary"
         @update-search="updateSearch"
-        @clear-tag="clearTag"
+        @update-tag="updateTag"
         @update-favorite="updateFavorite"
         @update-read-status="updateReadStatus"
         @clear-filters="clearFilters"
@@ -312,19 +323,21 @@ async function runBatchDeleteComics() {
       />
     </div>
 
-    <MediaBatchActionBar
-      kind="comics"
-      v-if="batchMode"
-      :can-organize="bookAI?.canSubmit"
-      @organize="bookAI?.openFor(visibleComics.filter(book => batchSelectedIds.has(book.id)))"
-      :selected-count="batchSelectedCount"
-      :operation-busy="batchOperationBusy"
-      @clear-selection="clearBatchSelection"
-      @add-favorite="runBatchAddFavorite"
-      @remove-favorite="runBatchRemoveFavorite"
-      @add-tag="runBatchAddTag"
-      @delete-selection="runBatchDeleteComics"
-    />
+    <template v-if="batchMode" #toolbar>
+      <MediaBatchActionBar
+        kind="comics"
+        :can-organize="bookAI?.canSubmit"
+        @organize="bookAI?.openFor(visibleComics.filter(book => batchSelectedIds.has(book.id)))"
+        :selected-count="batchSelectedCount"
+        :total-count="visibleComics.length"
+        :operation-busy="batchOperationBusy"
+        @clear-selection="clearBatchSelection"
+        @add-favorite="runBatchAddFavorite"
+        @remove-favorite="runBatchRemoveFavorite"
+        @add-tag="runBatchAddTag"
+        @delete-selection="runBatchDeleteComics"
+      />
+    </template>
     <BookOrganizationConfirmDialog ref="bookAI" kind="comic" />
-  </div>
+  </BatchActionLayout>
 </template>

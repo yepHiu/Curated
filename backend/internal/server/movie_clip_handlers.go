@@ -197,7 +197,7 @@ func (h *Handler) handleCreateMovieClip(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	task := h.tasks.Create("movie_clip_"+format, map[string]any{
+	task := h.tasks.CreateContext(r.Context(), "movie_clip_"+format, map[string]any{
 		"movieId":  movieID,
 		"format":   format,
 		"startSec": req.StartSec,

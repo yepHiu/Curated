@@ -174,6 +174,10 @@ export function installDesktopPlayback(options: DesktopPlaybackOptions) {
     return coordinator.open(context, input)
   })
   ipcMain.handle("curated:playback-snapshot", event => { assertController(event); return coordinator.snapshot() })
+  ipcMain.handle("curated:playback-frame-markers", (event, sessionId: string) => {
+    assertController(event)
+    return coordinator.frameMarkers(sessionId)
+  })
   ipcMain.handle("curated:playback-copy-diagnostics", (event, sessionId: string) => {
     assertController(event)
     clipboard.writeText(coordinator.diagnosticsReport(sessionId))

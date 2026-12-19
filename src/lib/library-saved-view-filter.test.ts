@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Movie } from "@/domain/movie/types"
-import { filterMoviesBySavedView } from "@/lib/library-saved-view-filter"
+import { createLibraryFilterResult, filterMoviesBySavedView } from "@/lib/library-saved-view-filter"
 
 function movie(id: string, overrides: Partial<Movie> = {}): Movie {
   return {
@@ -46,6 +46,55 @@ describe("filterMoviesBySavedView", () => {
     hasPlayedMovie: (id: string) => id === "in-progress" || id === "completed",
     getProgress: (id: string) => progress.get(id),
   }
+
+  it("offers only single-select values that match the remaining conditions", () => {
+    const result = createLibraryFilterResult(movies, {
+      schemaVersion: 1, playState: "in-progress", resolution: "1080p",
+    }, runtime)
+    expect(result.movies.map(item => item.id)).toEqual(["in-progress"])
+    expect(result.selectOptions()).toEqual({
+      playStates: ["unwatched", "in-progress", "completed"],
+      unrated: false,
+      ratings: [4, 3, 2, 1],
+      resolutions: ["1080p"],
+      addedWindows: [30, 90, 365],
+      years: [2026],
+      unknownYear: false,
+      runtimes: ["standard"],
+      catalogs: ["unscraped", "no-cover"],
+    })
+  })
+
+  it("treats minimum rating and unrated as one choice and allows replacing the year", () => {
+    const scope = [...movies, movie("older", { year: 2010 }), movie("unknown", { year: 0 })]
+    const result = createLibraryFilterResult(scope, {
+      schemaVersion: 1, unrated: true, year: "2026",
+    }, runtime)
+    expect(result.movies.map(item => item.id)).toEqual(["metadata-five"])
+    expect(result.selectOptions()).toMatchObject({
+      ratings: [5, 4, 3, 2, 1], unrated: true, years: [2026, 2010], unknownYear: true,
+    })
+  })
+
+  it("keeps AND co-stars and tags while allowing additional OR studios", () => {
+    const scope = [
+      movie("a", { actors: ["A", "B"], tags: ["Drama"], studio: "One" }),
+      movie("b", { actors: ["A", "C"], userTags: ["Drama"], studio: "Two" }),
+      movie("c", { actors: ["A"], tags: ["Comedy"], studio: "Three" }),
+      movie("d", { actors: ["B"], tags: ["Drama"], studio: "Four" }),
+    ]
+    const result = createLibraryFilterResult(scope, {
+      schemaVersion: 1, actor: "A", tag: "drama", studio: "One",
+    }, runtime)
+    expect(result.movies.flatMap(item => item.actors)).toEqual(["A", "B"])
+    expect(result.studioMovies().map(item => item.studio)).toEqual(["One", "Two"])
+  })
+
+  it("keeps a saved selection visible alongside valid replacements after a search changes", () => {
+    const result = createLibraryFilterResult(movies, { schemaVersion: 1, year: "1990" }, runtime)
+    expect(result.movies).toEqual([])
+    expect(result.selectOptions()).toMatchObject({ years: [2026, 1990], ratings: [], resolutions: [] })
+  })
 
   it("distinguishes unwatched in-progress and completed", () => {
     expect(filterMoviesBySavedView(movies, { schemaVersion: 1, playState: "unwatched" }, runtime).map((item) => item.id)).toEqual([

@@ -1,5 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { PhotoBook } from "@/domain/photo/types"
 import PhotoLibraryPage from "./PhotoLibraryPage.vue"
 
@@ -34,23 +34,36 @@ function makePhoto(id: string, title: string): PhotoBook {
   }
 }
 
+const header = document.createElement("header")
+beforeEach(/* 使用与 AppShell 一致的顶栏挂载位置。 */ () => {
+  header.innerHTML = '<div data-shell-movie-tools></div><div data-shell-movie-actions></div>'
+  document.body.append(header)
+})
+afterEach(/* 清理当前用例投影的按钮和条件。 */ () => header.remove())
+
 describe("PhotoLibraryPage", () => {
-  it("keeps content toolbar aligned with movie tabs and leaves search to the shell", () => {
+  it("puts icon actions and removable filters in the shared header", /* 验证工具不再占用封面上方的第二行。 */ () => {
     const wrapper = mount(PhotoLibraryPage, {
       props: {
         photos: [makePhoto("photo-1", "Summer Frame")],
         activeSort: "addedAt",
         searchQuery: "summer",
+        tagOptions: [{ tag: "portrait", count: 1 }],
       },
     })
 
     expect(wrapper.find("h1").exists()).toBe(true)
-    expect(wrapper.get("[data-photo-library-toolbar]").classes()).toContain("justify-end")
-    expect(wrapper.get("[data-photo-library-toolbar]").classes()).not.toContain("justify-between")
-    expect(wrapper.get("[data-photo-library-toolbar]").classes()).not.toContain("pb-1")
-    expect(wrapper.find("[data-photo-library-toolbar] input").exists()).toBe(false)
-    expect(wrapper.text()).not.toContain("photos.searchPlaceholder")
-    expect(wrapper.get("[data-book-sort-trigger]").text()).toBe("photos.sortByAdded")
+    expect(wrapper.find("[data-page-toolbar]").exists()).toBe(false)
+    expect(wrapper.find("[data-book-actions]").exists()).toBe(false)
+    const sort = header.querySelector("[data-shell-movie-actions] [data-book-sort-trigger]")
+    expect(sort?.textContent).toBe("")
+    expect(sort?.getAttribute("title")).toBe("photos.sortByAdded")
+    expect(sort?.getAttribute("aria-label")).toBe("library.savedViewSort")
+    expect(header.querySelector("[data-book-filter-trigger]")).not.toBeNull()
+    header.querySelector<HTMLButtonElement>("[data-shell-movie-tools] [data-library-filter-chip=q]")!.click()
+    expect(wrapper.emitted("updateSearch")).toEqual([[""]])
+    wrapper.unmount()
+    expect(header.querySelector("button")).toBeNull()
   })
 
   it("renders photo books in the photo wall", () => {
@@ -84,10 +97,15 @@ describe("PhotoLibraryPage", () => {
 })
 
 it("distinguishes an empty collection, filtered results, loading and errors", async () => {
+  // 空库隐藏所有工具，无匹配结果时仍可解除筛选。
   const wrapper = mount(PhotoLibraryPage, { props: { photos: [], activeSort: "addedAt" } })
+  expect(header.querySelector("[data-shell-movie-actions] *")).toBeNull()
   expect(wrapper.text()).toContain("mediaEmpty.title")
   expect(wrapper.text()).toContain("photos.emptyDesc")
-  await wrapper.setProps({ hasConstraints: true })
+  await wrapper.setProps({ hasConstraints: true, tag: "missing" })
+  expect(header.querySelector("[data-library-batch-toggle]")).toBeNull()
+  header.querySelector<HTMLButtonElement>("[data-library-filter-chip=tag]")!.click()
+  expect(wrapper.emitted("updateTag")).toEqual([[""]])
   expect(wrapper.text()).toContain("mediaEmpty.noResultsTitle")
   const action = wrapper.findAll("button").find(button => button.text().includes("bookBrowser.clearFilters"))!
   await action.trigger("click")

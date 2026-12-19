@@ -3,14 +3,13 @@ import type { Component } from "vue"
 import { computed, onMounted } from "vue"
 import { useI18n } from "vue-i18n"
 import {
-  BookOpen,
   Clapperboard,
   ChartNoAxesColumnIncreasing,
+  Film,
   History,
   House,
   Images,
   LibraryBig,
-  Film,
   Library,
   RefreshCw,
   Settings2,
@@ -29,7 +28,6 @@ import { buildBrowseRouteTarget } from "@/lib/library-query"
 import { statusDotClass } from "@/lib/ui/status-tone"
 import { useComicLibraryService } from "@/services/comic-library-service"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
-import curatedMark from "@/icon/curated-mark.png"
 
 const props = withDefaults(
   defineProps<{
@@ -144,12 +142,12 @@ const sidebarNavGroups = computed(/* 使用同一导航结构展示影片和 FC2
   void locale.value
   const browse: NavigationItem[] = [
     { label: t("nav.home"), page: "home", icon: House },
-    { label: t("nav.library"), page: "library", icon: LibraryBig },
-    { label: t("nav.fc2"), page: "fc2", icon: Clapperboard },
+    { label: t("nav.library"), page: "library", icon: Film },
+    { label: t("nav.fc2"), page: "fc2", icon: Film },
   ]
 
   if (comicLibraryEnabled.value) {
-    browse.push({ label: t("nav.comics"), page: "comics", icon: BookOpen })
+    browse.push({ label: t("nav.comics"), page: "comics", icon: Images })
   }
   if (photoLibraryEnabled.value) {
     browse.push({ label: t("nav.photos"), page: "photos", icon: Images })
@@ -239,44 +237,24 @@ const getNavigationTarget = ({ page, libraryId }: NavigationItem) => {
 <template>
   <aside
     :data-sidebar-compact="props.compact"
-    class="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden bg-sidebar text-sidebar-foreground motion-reduce:transition-none"
-    :class="props.compact ? 'px-2 pb-3 pt-0' : 'px-3.5 pb-3.5 pt-0'"
+    class="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden text-sidebar-foreground motion-reduce:transition-none"
+    :class="props.compact ? 'px-2 pb-3' : 'px-3.5 pb-3.5'"
   >
-    <div
-      data-sidebar-header
-      class="flex min-h-[var(--app-header-min-height)] shrink-0 items-center"
-      :class="props.compact ? 'justify-center py-[var(--app-header-py)] lg:py-[var(--app-header-py-lg)]' : 'justify-between gap-2 px-2 py-[var(--app-header-py)] sm:px-2 lg:px-2 lg:py-[var(--app-header-py-lg)]'"
-    >
-      <div
-        class="flex min-w-0 items-center"
-        :class="props.compact ? 'w-full justify-center' : 'w-full min-w-0 justify-start gap-2'"
+    <div v-if="!props.compact" data-sidebar-header class="flex shrink-0 items-center justify-center py-5">
+      <RouterLink
+        :to="brandHomeTarget"
+        data-sidebar-brand-link
+        class="font-curated min-w-0 truncate p-1 text-xl leading-6 font-semibold tracking-wide text-primary"
+        :title="`${brandName} · ${t('nav.home')}`"
+        :aria-label="`${brandName} · ${t('nav.home')}`"
       >
-        <RouterLink
-          :to="brandHomeTarget"
-          data-sidebar-brand-link
-          class="font-curated inline-flex items-center px-1 py-1 font-semibold tracking-wide text-primary"
-          :class="
-            props.compact
-              ? 'w-full max-w-full justify-center gap-0 text-base'
-              : 'min-w-0 w-fit max-w-full flex-1 gap-2 text-lg'
-          "
-          :title="`${brandName} · ${t('nav.home')}`"
-          :aria-label="`${brandName} · ${t('nav.home')}`"
-        >
-          <img :src="curatedMark" class="size-7 shrink-0 object-contain" alt="" aria-hidden="true" />
-          <span
-            class="truncate transition-[opacity,max-width] duration-200 motion-reduce:transition-none"
-            :class="props.compact ? 'max-w-0 opacity-0' : 'max-w-full opacity-100'"
-            :aria-hidden="props.compact"
-          >
-            {{ brandName }}
-          </span>
-        </RouterLink>
-      </div>
+        {{ brandName }}
+      </RouterLink>
     </div>
 
-    <div class="app-sidebar-scroll min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-      <div class="flex flex-col pt-1.5" :class="props.compact ? 'gap-3 pb-1' : 'gap-5'">
+    <!-- Give the focus ring room inside the scrollport without moving the links. -->
+    <div class="app-sidebar-scroll -mx-1 min-h-0 min-w-0 flex-1 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain px-1">
+      <div class="flex flex-col pt-1.5 pb-1" :class="props.compact ? 'gap-3' : 'gap-5'">
         <template v-for="section in sidebarSections" :key="section.key">
           <section
             class="flex flex-col gap-2"
@@ -298,14 +276,14 @@ const getNavigationTarget = ({ page, libraryId }: NavigationItem) => {
               :to="getNavigationTarget(item)"
               data-sidebar-nav-link
               :title="props.compact ? item.label : undefined"
-              class="group flex min-w-0 items-center text-sidebar-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
+              class="group flex min-w-0 items-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
               :class="[
                 isActive(item)
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                  ? 'glass-selected'
                   : 'hover:bg-sidebar-accent/60',
                 props.compact
-                  ? 'mx-auto size-10 shrink-0 justify-center rounded-lg p-0'
-                  : 'min-h-10 w-full justify-between rounded-2xl px-3',
+                  ? 'mx-auto size-10 shrink-0 justify-center rounded-full p-0'
+                  : 'min-h-10 w-full justify-between rounded-full px-3',
               ]"
             >
               <span
@@ -340,7 +318,7 @@ const getNavigationTarget = ({ page, libraryId }: NavigationItem) => {
       class="mb-2 flex min-w-0 flex-col gap-2"
     >
       <div
-        class="flex min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-background/45 px-3 py-2"
+        class="flex min-w-0 items-center gap-2 rounded-2xl border border-border/60 glass-card px-3 py-2"
         role="status"
         :aria-label="backendAriaLabel"
         :aria-live="backendUseWebApi ? 'polite' : 'off'"
@@ -399,14 +377,14 @@ const getNavigationTarget = ({ page, libraryId }: NavigationItem) => {
       data-sidebar-nav-link
       :to="{ name: 'settings' }"
       :title="props.compact ? t('nav.settings') : undefined"
-      class="group flex min-w-0 items-center text-sidebar-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
+      class="group flex min-w-0 items-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
       :class="[
         route.name === 'settings'
-          ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+          ? 'glass-selected'
           : 'hover:bg-sidebar-accent/60',
         props.compact
-          ? 'mx-auto size-10 shrink-0 justify-center rounded-lg p-0'
-          : 'min-h-10 w-full justify-between rounded-2xl px-3',
+          ? 'mx-auto size-10 shrink-0 justify-center rounded-full p-0'
+          : 'min-h-10 w-full justify-between rounded-full px-3',
       ]"
     >
       <span
@@ -427,6 +405,11 @@ const getNavigationTarget = ({ page, libraryId }: NavigationItem) => {
 </template>
 
 <style scoped>
+.glass-selected {
+  --glass-selection: var(--sidebar-accent);
+  --glass-selected-ink: var(--primary);
+}
+
 .app-sidebar-scroll {
   scrollbar-width: none;
 }

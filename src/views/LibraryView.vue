@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router"
 import { HttpClientError } from "@/api/http-client"
 import type { LibraryTopic } from "@/services/contracts/topic-service"
 import type { PatchMovieBody } from "@/api/types"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import LibraryBatchActionBar from "@/components/jav-library/LibraryBatchActionBar.vue"
 import { Button } from "@/components/ui/button"
 import LibraryPage from "@/components/jav-library/LibraryPage.vue"
@@ -17,7 +18,6 @@ import { isTerminalTaskStatus, waitForTrackedTaskTerminal } from "@/composables/
 import type { LibraryMode } from "@/domain/library/types"
 import type { Movie } from "@/domain/movie/types"
 import {
-  buildClearLibraryActorFilterQuery,
   buildSavedViewFiltersV1,
   getBrowseSourceMode,
   getLibraryActorExactFilters,
@@ -36,8 +36,8 @@ import { buildLibraryBrowseScrollKey } from "@/lib/library-scroll-key"
 import { buildDetailRouteFromBrowse, buildPlayerRouteFromBrowseIntent } from "@/lib/navigation-intent"
 import { isMovieRecentlyAdded } from "@/lib/library-stats"
 import { moviesInBrowseCategory } from "@/lib/movie-category"
-import { movieSearchHaystack } from "@/lib/movie-search"
-import { filterMoviesBySavedView } from "@/lib/library-saved-view-filter"
+import { movieSearchPredicate, seriesFromSearch } from "@/lib/movie-search"
+import { createLibraryFilterResult } from "@/lib/library-saved-view-filter"
 import { getProgress, playbackProgressRevision } from "@/lib/playback-progress-storage"
 import { hasPlayedMovie, playedMovieCount } from "@/lib/played-movies-storage"
 import { buildUserTagSuggestionPool } from "@/lib/user-tag-suggestions"
@@ -45,6 +45,7 @@ import { compareAddedAtDesc, compareMoviesByLibrarySort } from "@/lib/movie-sort
 import { useLibraryService } from "@/services/library-service"
 import { useTagOrganization } from "@/composables/use-tag-organization"
 
+const isDev = import.meta.env.DEV
 const USE_WEB_API = import.meta.env.VITE_USE_WEB_API === "true"
 
 const { t } = useI18n()
@@ -65,8 +66,8 @@ watch(() => route.query.topicId, async (value) => {
 
 const metadataRefreshBusy = ref(false)
 
-/** 资料库演员资料卡：与详情页「我的标签」同结构的联想池（全库影片 userTags） */
-const actorUserTagSuggestionPool = computed(() =>
+/** 批量添加标签时提供全库影片的用户标签。 */
+const batchUserTagSuggestions = computed(() =>
   buildUserTagSuggestionPool(libraryService.movies.value, []),
 )
 const libraryLoadError = computed(() => libraryService.loadError.value)
@@ -600,7 +601,6 @@ watch(
 const effectiveActorExactQuery = computed(
   () => canonicalActorExactQuery.value || actorExactQuery.value,
 )
-const studioExactFilters = computed(() => getLibraryStudioExactFilters(route.query))
 const savedViewFilters = computed(() => {
   const filters = buildSavedViewFiltersV1(libraryMode.value, route.query)
   if (actorExactFilters.value.length === 1 && effectiveActorExactQuery.value) {
@@ -617,7 +617,7 @@ const actorCanonicalByLower = computed(() => {
     return new Map<string, string>()
   }
   const q = searchQuery.value.trim()
-  if (!q) {
+  if (!q || seriesFromSearch(q)) {
     return new Map<string, string>()
   }
   const m = new Map<string, string>()
@@ -640,18 +640,13 @@ const actorResolvedFromSearch = computed(() => {
     return ""
   }
   const q = searchQuery.value.trim()
-  if (!q) {
+  if (!q || seriesFromSearch(q)) {
     return ""
   }
   return actorCanonicalByLower.value.get(q.toLowerCase()) ?? ""
 })
 
-/** 演员资料卡标题：URL `actor` 优先，否则为 `q` 解析出的演员名 */
-const actorProfileDisplayName = computed(
-  () => effectiveActorExactQuery.value || actorResolvedFromSearch.value,
-)
-
-const queryFilteredMovies = computed(() => {
+const filterScope = computed(() => {
   const qRaw = searchQuery.value.trim()
   const queryLower = qRaw.toLowerCase()
   const mode = libraryMode.value
@@ -675,7 +670,7 @@ const queryFilteredMovies = computed(() => {
   const actorViaQ = actorResolvedFromSearch.value
   const useQAsActorOnly = Boolean(actorViaQ)
   if (queryLower && !useQAsActorOnly) {
-    list = list.filter((movie) => movieSearchHaystack(movie).includes(queryLower))
+    list = list.filter(movieSearchPredicate(queryLower))
   }
 
   if (actorViaQ && actorExactFilters.value.length === 0) {
@@ -686,10 +681,15 @@ const queryFilteredMovies = computed(() => {
     ? list.filter((movie) => { /* 不能使用 movie.tags 的 NFO 关联。 */ return movie.userTags.includes(selectedTopic.value!.name) })
     : []
 
+  return list
+})
+
+const filterResult = computed(() => {
   // These revisions make the Saved View result reactive after playback writes or hydrate.
   void playbackProgressRevision.value
   void playedMovieCount.value
-  return filterMoviesBySavedView(list, savedViewFilters.value, {
+  const filters = libraryMode.value === "trash" ? { schemaVersion: 1 as const } : savedViewFilters.value
+  return createLibraryFilterResult(filterScope.value, filters, {
     hasPlayedMovie,
     getProgress,
   })
@@ -705,7 +705,7 @@ const hasContentConstraints = computed(/* 先限定类别，再计算影响作�
 
 const visibleMovies = computed(() => {
   const sort = getLibrarySortQuery(route.query)
-  return queryFilteredMovies.value
+  return filterResult.value.movies
     .slice()
     .sort((left, right) => compareMoviesByLibrarySort(left, right, sort))
 })
@@ -738,32 +738,19 @@ const toggleFavorite = async (payload: { movieId: string; nextValue: boolean }) 
   }
 }
 
-const clearExactActorFilter = async () => {
-  await router.replace({
-    name: libraryMode.value,
-    query: buildClearLibraryActorFilterQuery(route.query, actorProfileDisplayName.value),
-  })
-}
-
-const clearExactStudioFilter = async () => {
-  await router.replace({
-    name: libraryMode.value,
-    query: mergeLibraryQuery(route.query, { studio: undefined }),
-  })
-}
-
-/** 回收站不展示 URL 带入的演员 / 厂商筛选条（与无搜索一致） */
-const activeActorForPage = computed(() =>
-  libraryMode.value === "trash" ? "" : actorProfileDisplayName.value,
-)
-const activeStudioForPage = computed(() =>
-  libraryMode.value === "trash" ? "" : studioExactFilters.value.length === 1 ? studioExactFilters.value[0]! : "",
+// Keep extra banner rows in normal flow so the toolbar never covers them.
+const useLibraryOverlay = computed(() =>
+  !libraryLoadError.value && !route.query.topicId,
 )
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-[var(--app-page-px)] py-[var(--app-page-py)] sm:px-[var(--app-page-px-sm)] lg:px-[var(--app-page-px-lg)] lg:py-[var(--app-page-py-lg)] xl:px-[var(--app-page-px-xl)]">
+  <BatchActionLayout class="@container/movies" :class="{ 'is-dev': isDev }">
+    <div
+      data-movie-scroll-frame
+      :data-page-overlay="useLibraryOverlay ? 'movies' : undefined"
+      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-gutter) py-[var(--app-page-py)] lg:py-[var(--app-page-py-lg)]"
+    >
       <p
         v-if="libraryLoadError"
         data-library-load-error
@@ -781,20 +768,16 @@ const activeStudioForPage = computed(() =>
       <LibraryPage
         :mode="libraryMode"
         :visible-movies="visibleMovies"
+        :filter-result="filterResult"
         :has-constraints="hasContentConstraints"
         :loading="!libraryService.moviesLoaded.value"
         :load-error="libraryLoadError"
         :batch-mode="batchMode"
         :batch-selected-ids="batchSelectedIdsList"
-        :active-actor-filter="activeActorForPage"
-        :active-studio-filter="activeStudioForPage"
-        :actor-user-tag-suggestions="actorUserTagSuggestionPool"
         :scroll-preserve-key="libraryScrollKey"
         @open-details="openDetails"
         @open-player="openPlayer"
         @toggle-favorite="toggleFavorite"
-        @clear-exact-actor-filter="clearExactActorFilter"
-        @clear-exact-studio-filter="clearExactStudioFilter"
         @context-menu="onLibraryContextMenu"
         @enter-batch-mode="enterBatchMode"
         @exit-batch-mode="exitBatchMode"
@@ -803,28 +786,27 @@ const activeStudioForPage = computed(() =>
       />
     </div>
 
-    <LibraryBatchActionBar
-      v-if="batchMode"
-      :mode="libraryMode"
-      :selected-count="batchSelectedCount"
-      :use-web-api="USE_WEB_API"
-      :specialist-unavailable="libraryService.specialistMetadataUnavailable?.value"
-      :scrape-progress="batchScrapeProgress"
-      :scrape-busy="batchScrapeBusy"
-      :operation-busy="batchOperationBusy"
-      :user-tag-suggestions="actorUserTagSuggestionPool"
-      @exit="exitBatchMode"
-      @clear-selection="clearBatchSelection"
-      @select-all-visible="selectAllVisibleInBatch"
-      @add-favorite="runBatchAddFavorite"
-      @remove-favorite="runBatchRemoveFavorite"
-      @add-user-tag="runBatchAddUserTag"
-      @refresh-metadata="runBatchRefreshMetadata"
-      @organize-tags="tagOrganization.openSelected([...batchSelectedIds])"
-      @move-to-trash="runBatchMoveToTrash"
-      @restore="runBatchRestore"
-      @permanent-delete="runBatchPermanentDelete"
-    />
+    <template v-if="batchMode" #toolbar>
+      <LibraryBatchActionBar
+        :mode="libraryMode"
+        :selected-count="batchSelectedCount"
+        :use-web-api="USE_WEB_API"
+        :specialist-unavailable="libraryService.specialistMetadataUnavailable?.value"
+        :scrape-progress="batchScrapeProgress"
+        :scrape-busy="batchScrapeBusy"
+        :operation-busy="batchOperationBusy"
+        :user-tag-suggestions="batchUserTagSuggestions"
+        @clear-selection="clearBatchSelection"
+        @add-favorite="runBatchAddFavorite"
+        @remove-favorite="runBatchRemoveFavorite"
+        @add-user-tag="runBatchAddUserTag"
+        @refresh-metadata="runBatchRefreshMetadata"
+        @organize-tags="tagOrganization.openSelected([...batchSelectedIds])"
+        @move-to-trash="runBatchMoveToTrash"
+        @restore="runBatchRestore"
+        @permanent-delete="runBatchPermanentDelete"
+      />
+    </template>
 
     <MovieLibraryContextMenu
       v-if="libraryContextMenu"
@@ -861,5 +843,22 @@ const activeStudioForPage = computed(() =>
       variant="permanent"
       @confirm="onPermanentConfirmDialog"
     />
-  </div>
+  </BatchActionLayout>
 </template>
+
+<style scoped>
+/* The list owns its corner control even when the action bar wraps. */
+:deep([data-movie-back-to-top]) {
+  right: 0;
+}
+
+/* Leave the development badge accessible, including in a flush macOS window. */
+.is-dev :deep([data-movie-back-to-top]) {
+  bottom: 2.75rem;
+}
+
+@container movies (width < 70rem) {
+  :deep([data-movie-back-to-top] span) { display: none; }
+  :deep([data-movie-back-to-top]) { width: 44px; height: 44px; }
+}
+</style>

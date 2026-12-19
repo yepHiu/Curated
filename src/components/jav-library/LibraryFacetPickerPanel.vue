@@ -135,12 +135,12 @@ function isSelected(name: string): boolean {
 
     <div class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
       <p
-        v-if="!hasAnyOptions"
+        v-if="!hasVisibleOptions"
         class="px-2 py-1.5 text-sm text-muted-foreground"
       >
         {{ emptyLabel }}
       </p>
-      <template v-else-if="hasVisibleOptions">
+      <template v-else>
         <section
           v-for="(group, index) in visibleGroups"
           :key="group.id"

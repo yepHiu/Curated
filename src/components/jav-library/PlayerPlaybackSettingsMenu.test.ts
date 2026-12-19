@@ -140,8 +140,8 @@ describe("PlayerPlaybackSettingsMenu", () => {
     const content = wrapper.get("[data-dropdown-content]")
     const hlsButton = wrapper.get('[data-radio-value="hls"]')
 
-    expect(content.classes()).toContain("backdrop-blur-xl")
-    expect(content.classes()).toContain("bg-neutral-950/95")
+    expect(content.classes()).toContain("dark")
+    expect(content.classes()).toContain("text-white")
     expect(content.classes()).not.toContain("bg-white/8")
     expect(hlsButton.classes()).toContain("data-[state=checked]:bg-primary/18")
     expect(hlsButton.classes()).toContain("data-[state=checked]:text-primary")

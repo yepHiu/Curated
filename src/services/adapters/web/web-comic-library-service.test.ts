@@ -237,6 +237,25 @@ describe("webComicLibraryService", () => {
     })
   })
 
+  it("reads detail after the final queued turn even if the preceding save fails", async () => {
+    const { webComicLibraryService: service } = await import("./web-comic-library-service")
+    let rejectFirst!: (error: Error) => void
+    comicApiMocks.putComicProgress
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject }))
+      .mockResolvedValueOnce({ comicId: "book", pageIndex: 2, completed: true })
+    comicApiMocks.getComic.mockResolvedValueOnce(comicDetail("book", { currentPageIndex: 2 }))
+    const first = service.saveComicProgress("book", 1, false)
+    const last = service.saveComicProgress("book", 2, true)
+    const detail = service.loadComicDetail("book")
+    expect(comicApiMocks.putComicProgress).toHaveBeenCalledTimes(1)
+    expect(comicApiMocks.getComic).not.toHaveBeenCalled()
+    rejectFirst(new Error("offline"))
+    await expect(first).rejects.toThrow("offline")
+    await last
+    expect((await detail)?.currentPageIndex).toBe(2)
+    expect(comicApiMocks.putComicProgress.mock.invocationCallOrder[1]).toBeLessThan(comicApiMocks.getComic.mock.invocationCallOrder[0]!)
+  })
+
   it("syncs progress and reading preferences through comic book subresource endpoints", async () => {
     const progress: ComicReadingProgressDTO = {
       comicId: "comic-1",

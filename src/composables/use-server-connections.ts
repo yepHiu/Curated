@@ -9,6 +9,9 @@ export function useServerConnections() {
   const failed = ref(false)
   const actionFailed = ref(false)
   const opening = ref(false)
+  const forgetting = ref(false)
+  const canForget = Boolean(bridge?.forgetServer)
+  let unsubscribe: (() => void) | undefined
   let disposed = false
   let timer: ReturnType<typeof setInterval> | undefined
 
@@ -28,7 +31,7 @@ export function useServerConnections() {
   }
 
   async function openManager(serverId?: string) {
-    if (opening.value || snapshot.value?.connecting || !bridge?.openServerConnections) return
+    if (opening.value || forgetting.value || snapshot.value?.connecting || !bridge?.openServerConnections) return
     opening.value = true
     actionFailed.value = false
     try {
@@ -43,20 +46,34 @@ export function useServerConnections() {
     }
   }
 
+  async function forget(serverId: string) {
+    if (!bridge?.forgetServer || opening.value || forgetting.value || snapshot.value?.connecting) return
+    forgetting.value = true
+    actionFailed.value = false
+    try {
+      await bridge.forgetServer(serverId)
+      await refresh()
+    } catch {
+      actionFailed.value = true
+    } finally { forgetting.value = false }
+  }
+
   onMounted(() => {
     if (!available) return
+    unsubscribe = bridge?.onServersChanged?.(refresh)
     void refresh()
     window.addEventListener("focus", refresh)
     timer = setInterval(() => { if (document.visibilityState !== "hidden") void refresh() }, 5000)
   })
   onUnmounted(() => {
     disposed = true
+    unsubscribe?.()
     window.removeEventListener("focus", refresh)
     clearInterval(timer)
   })
 
   return {
-    available, snapshot, loading, failed, actionFailed, opening, refresh, openManager,
+    available, snapshot, loading, failed, actionFailed, opening, refresh, openManager, forgetting, canForget, forget,
     currentServer: computed(() => snapshot.value?.servers.find(server => server.url === snapshot.value?.currentServerUrl)),
   }
 }

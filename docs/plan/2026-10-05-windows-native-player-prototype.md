@@ -1,5 +1,7 @@
 # Windows 原生播放器原型与后续集成实施计划
 
+> 共享版本中的媒体编号和文件名为示例，保留原测试所需的命名格式。
+
 日期：2026-10-05（北京时间）
 状态：in-progress
 关联需求：REQ-0058（原型验收）、REQ-0059（正式 Desktop 接入）
@@ -87,7 +89,7 @@ IPC 按 request_id 匹配响应；处理拆包/合包，限制单条消息大小
 
 ### P3 · 问题影片对照实验（原型交付后实测）
 
-同一部片源、同一时间区间、同一机器对照 Chromium direct、现有 HLS 与 mpv raw HTTP。包括 DVDMS-981（如可取得原样本）、干净 CFR H.264/AAC、多文件第二片、HEVC、不完整/索引异常文件。记录片源指纹和 probe 摘要、播放区间、引擎/显卡/驱动、硬解状态、呈现掉帧、音画同步与人工观感。负 PTS 不是文件必然损坏的证明。
+同一部片源、同一时间区间、同一机器对照 Chromium direct、现有 HLS 与 mpv raw HTTP。包括 DEMO-310（如可取得原样本）、干净 CFR H.264/AAC、多文件第二片、HEVC、不完整/索引异常文件。记录片源指纹和 probe 摘要、播放区间、引擎/显卡/驱动、硬解状态、呈现掉帧、音画同步与人工观感。负 PTS 不是文件必然损坏的证明。
 
 最低观察：连续播放 5 分钟、至少 3 个 seek 点、暂停/恢复和两次换片；在问题片上至少复现旧路径症状，再确认原生路径改善。合成视频通过不能替代此项。LAN 另记录码率、吞吐与缓冲，原始流卡顿时要区分网络和解码瓶颈。
 
@@ -543,9 +545,9 @@ Server 前端与 Desktop 交付若都实际改变，按现有 Curated 日期批�
 其它完成细节：媒体先以暂停加载，在 main 应用本机 volume/speed 后按 autoplay 恢复，避免起播瞬间使用默认声音/速度；设置页仅修改 preferNative，不能用旧快照覆盖播放中保存的音量/倍速；成功提交 Server 切换的停止阶段与退出阶段拒绝新的主窗口起播请求。Win32 helper 嵌入现有 Curated Desktop 图标，构建还需 gcc 同目录的 MinGW windres；产物不依赖运行时资源编译器。
 
 
-### 14.10 用户指定 FC2-4985807-CD1 的实际对照（2026-10-06）
+### 14.10 同一分部的播放对照（2026-10-06）
 
-用户提供 `fc2-4985807-cd1` 后，已在当前开发 Server 查到作品 `fc2-4985807`、文件 `fc2-4985807:primary`（CD1）。源文件约 2.32 GB、50 分 31 秒：H.264 High 1920×1080、yuv420p、30000/1001 fps，AAC-LC 音频。使用正式 Electron main、隔离临时 profile、受限 native bridge，实际原始媒体经测试 HTTP relay 和生产认证媒体代理流式读取；没有整片下载/读入内存，业务记录写入隔离 sink，正式历史/进度没有改动。
+用户提供 `fc2-1000001-cd1` 后，已在当前开发 Server 查到作品 `fc2-1000001`、文件 `fc2-1000001:primary`（CD1）。源文件约 2.32 GB、50 分 31 秒：H.264 High 1920×1080、yuv420p、30000/1001 fps，AAC-LC 音频。使用正式 Electron main、隔离临时 profile、受限 native bridge，实际原始媒体经测试 HTTP relay 和生产认证媒体代理流式读取；没有整片下载/读入内存，业务记录写入隔离 sink，正式历史/进度没有改动。
 
 先 native 后 Chromium HTMLVideoElement direct，各从 60 秒开始连续观察 300 秒；浏览器页可见、readyState=4，测试都静音。没有使用正式 PlayerPage/HLS；这是同机顺序诊断，不是严格受控性能基准。两套引擎的掉帧计数口径不同，不能将其当作完全相同的指标或直接推导具体 Chromium 内部原因。
 
@@ -558,7 +560,7 @@ Server 前端与 Desktop 交付若都实际改变，按现有 Curated 日期批�
 | Chromium direct | 300.0007 秒，时间到 359.926428；totalVideoFrames=9037，droppedVideoFrames=2498（27.6419%）；首个样本仅掉 6 帧，之后持续累计，结束时仍 readyState=4 |
 | 生命周期 | native 转 Web 前关闭原生资源；比较完成后暂停 Web 并关闭本次临时 QA 实例；正式 Desktop/Server 未退出 |
 
-该样本在当前机器上复现 Chromium 直放掉帧，native 同片连续播放没有观察到掉帧，支持目前专用窗口方案对这一问题片的改善；不能泛化为所有 MP4/电脑/网络已修复，也不能只据计数判定是 codec、硬解还是合成器的具体缺陷。采样结果摘要保存为 `docs/ops/2026-10-06-windows-native-playback-qa.json`；本机原始日志在 ignored `output/playwright/desktop-player/problem-file-results.json` 和 `problem-file-avsync.json`。本轮没有生成媒体截图/图像。
+该样本在当前机器上复现 Chromium 直放掉帧，native 同片连续播放没有观察到掉帧，支持目前专用窗口方案对这一问题片的改善；不能泛化为所有 MP4/电脑/网络已修复，也不能只据计数判定是 codec、硬解还是合成器的具体缺陷。未脱敏的采样结果仅保存在本机；本机原始日志在 ignored `output/playwright/desktop-player/problem-file-results.json` 和 `problem-file-avsync.json`。本轮没有生成媒体截图/图像。
 
 REQ-0058 保留 in_progress 80（混合 DPI、更多真实场景等仍未通过）；REQ-0059 保留 in_progress 70（M4 分发资料/安装验收未完成）。其它格式/HEVC、真实 LAN/HTTPS、混合 DPI、50 分钟整片主观同步与成功/失败 Server 切换/崩溃仍待验收。
 
@@ -602,7 +604,7 @@ REQ-0058 保留 in_progress 80（混合 DPI、更多真实场景等仍未通过�
 
 helper 通过内部 `title` 命令调用 `SetWindowTextW`。标题以 UTF-16 单元的十六进制字段传递，避免中文/日文、引号及反斜线受 JSON 转义影响；去除控制字符并限制为 480 个 UTF-16 单元，使消息保持在现有 2048 字节管道上限内。
 
-验证：Electron/播放器/helper 构建及 18 文件/117 项 Electron 测试通过。测试 Desktop 已重启；此前打开的 STAR-684 在保存的位置约 3:16 恢复为暂停，读取真实 Win32 窗口列表确认宿主标题与影片详情中的日文名称完全一致。此轮未截取真实影片画面。
+验证：Electron/播放器/helper 构建及 18 文件/117 项 Electron 测试通过。测试 Desktop 已重启；此前打开的 DEMO-307 在保存的位置恢复为暂停，读取真实 Win32 窗口列表确认宿主标题与影片详情中的日文名称完全一致。此轮未截取真实影片画面。
 
 #### 14.14.1 窗口标题改为当前影片番号（2026-10-06）
 
@@ -650,7 +652,7 @@ native JSON 保存对话框已实际显示；Windows 窗口工具将其识别为
 
 验证：定向前端 2 文件/5 测试、`pnpm typecheck`、定向 ESLint、`pnpm desktop:test:build` 和最终 `pnpm build:desktop-player` 通过。使用正式 production main、隔离 profile、认证合成片源，在 986×763、640×480、626×444 renderer 尺寸各连续采样 8 秒；所有数字槽、单位槽、分隔符、面板边界和滚动值保持不变，实际视频/音频码率、A/V、缓存值仍持续更新。窄窗滚动位置 650px 保持；数据区高度 134px/98px，无横向溢出。另在同一 QA DOM 同步临时替换文本，检查 `—`/空单位、`0.00 B/s`、`1023.99 KiB/s`、`1.00 MiB/s`、`-1234.56 ms`、`+0.00 ms`，全部槽位与分隔符坐标不变；压力检查后恢复文本，未改产品数据。证据在 ignored `output/playwright/desktop-player/info-jitter-{normal,640,626}.log`。此为布局验证，不等同跨屏混合 DPI 或新性能基准；此次未改 Electron/Server 逻辑，未重复完整引擎测试。
 
-测试 Desktop 已退出、重建并重新启动；重启前保存当前影片/分部/队列及进度，恢复 `fc2-4985807:primary` 于 2932.663067 秒（48:52）为暂停，重新打开播放信息供检查。没有截取或萃取用户影片画面。未改版本、push、合并或发布。
+测试 Desktop 已退出、重建并重新启动；重启前保存当前影片/分部/队列及进度，恢复 `fc2-1000001:primary` 在原进度处暂停，重新打开播放信息供检查。没有截取或萃取用户影片画面。未改版本、push、合并或发布。
 
 #### 14.16.2 统一值列对齐与英文状态值（2026-10-06）
 
@@ -658,7 +660,7 @@ native JSON 保存对话框已实际显示；Windows 窗口工具将其识别为
 
 验证：信息格式/组件交互定向 2 文件/5 项通过，其中既有用例覆盖中文、英文、日文界面的 paused/playing 原始状态值；typecheck、定向 ESLint、desktop:test:build 与 diff 检查通过。在正式测试 Desktop 的实际原生页面中，986×763、640×480、626×444 renderer 尺寸的 28 行值均与值列左缘一致，每个尺寸连续采样 4 秒，数字/单位/分隔符与滚动位置稳定，无横向溢出。同步临时替换 —/空单位、0.00 B/s、1023.99 KiB/s、1.00 MiB/s、-1234.56 ms、+0.00 ms 后，槽位与分隔符边界均不变，检查后恢复原始文本和窗口 viewport。证据保存在 ignored output/playwright/desktop-player/info-align-layout.log。此为局部布局检查，未运行 test:display 或混合 DPI 验收，未重复无变化的 Electron/Server 引擎测试。
 
-测试 Desktop 已退出、重建、重启，保留原有影片/分部/队列与来源，恢复 fc2-4985807:primary 于 2932.663067 秒（48:52）为暂停；播放信息面板保持打开并实际显示 paused。没有截图/萃取用户影片或生成 GIF，没有修改版本、push、合并或发布。原生诊断的左对齐与状态显示约定同步回写 UI 规范及组件规则。
+测试 Desktop 已退出、重建、重启，保留原有影片/分部/队列与来源，恢复 fc2-1000001:primary 在原进度处暂停；播放信息面板保持打开并实际显示 paused。没有截图/萃取用户影片或生成 GIF，没有修改版本、push、合并或发布。原生诊断的左对齐与状态显示约定同步回写 UI 规范及组件规则。
 
 ### 14.17 原生 GIF 截取实施（2026-10-06）
 
@@ -674,7 +676,7 @@ UI：复用 usePlayerClipCapture 的媒体时钟状态机，起点以主进程�
 
 正式 production main + 隔离 profile + 认证合成 Server fixture 通过当前 Session 调用真实 HTTP/Range；fixture 按现有 Server 合约真实执行 FFmpeg GIF 生成（并非共享开发 Server 业务入库）。GIF 按钮录制区间 73.7–76.333333 秒，输出 640×360、10fps、26 帧/2.6 秒、GIF89a，UI 显示已入帧库，captureRevision 增加两次（静态/动图）。实际短按只上传一帧且无 clips 请求；实际 C 长按在 109.833333–115.833333 自动完成，按键抬起后累计仅一张新帧/一个 GIF 任务；6 秒 GIF 为 60 帧。保留静态帧的生成中任务按取消后 fixture 为 cancelled；640×480/626×444 面板均距底栏约 12px、取消按钮完整可见、无横向溢出。末尾 1 微秒上限与取消失败/认证分支修正由定向用例覆盖，最终产物已重建。证据在 ignored `output/playwright/desktop-player/native-gif-ui.log`、`native-gif-inputs.log`、`native-gif-qa-results.json`、`native-gif-qa.gif`。
 
-测试 Desktop 已重建/启动；保留 `fc2-4985807:primary`、队列/来源于 2932.663067 秒（48:52），恢复为暂停，读取 UI 确认 GIF 按钮可见且暂停时禁用。没有截图/萃取用户影片或向共享 Server 生成 GIF。当前原生只支持 GIF 片段格式，MP4/WebM/额外本机导出/逐帧等范围继续待做；REQ-0058/0059 状态、分发资料/安装边界不变。无版本、push、合并或发布。
+测试 Desktop 已重建/启动；保留 `fc2-1000001:primary`、队列/来源及原进度，恢复为暂停，读取 UI 确认 GIF 按钮可见且暂停时禁用。没有截图/萃取用户影片或向共享 Server 生成 GIF。当前原生只支持 GIF 片段格式，MP4/WebM/额外本机导出/逐帧等范围继续待做；REQ-0058/0059 状态、分发资料/安装边界不变。无版本、push、合并或发布。
 
 #### 14.17.1 截取成功反馈自动退出与位置对齐 Web（2026-10-06）
 

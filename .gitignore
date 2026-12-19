@@ -33,6 +33,7 @@ scripts/dev/*
 !scripts/dev/test_build_backend.py
 !scripts/dev/copy-electron-preload.cjs
 !scripts/dev/start-electron.cjs
+!scripts/dev/macos-dev-bundle.cjs
 !scripts/dev/start-desktop-test.cjs
 !scripts/dev/start-native-player-prototype.cjs
 !scripts/dev/copy-native-player-preload.cjs
@@ -103,6 +104,7 @@ coverage.html
 __pycache__/
 *.py[cod]
 .tmp-release-tests/
+.tmp-prd-tests/
 # Claude Code local permissions (machine-specific)
 .claude/settings.local.json
 backend/*.exe
@@ -137,6 +139,36 @@ log/
 /config/*
 !/config/library-config.example.cfg
 
+# Local runtime state, including copies exported outside config/ and backend/runtime/.
+/runtime/
+library-config.cfg
+library-config.cfg.*
+*.curated-backup
+.curated-backup-*.tmp
+*.server-id
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+
+# Machine-local signing material and editor settings.
+*.p12
+*.pfx
+*.key
+*.pem
+*.keystore
+*.jks
+/.cursor/mcp.json
+/.mcp.json
+
 # Preferred repo-local scratch namespace for future local-only workspace state
 /.workspace/
 /.local/
@@ -156,3 +188,13 @@ openspec/
 
 # Repo-local caches (e.g. Go build cache when GOCACHE points here)
 .cache/
+
+# Share sanitized plans, requirements, prototypes and named project snapshots.
+# One-off reviews, incident logs and downloaded working copies remain local.
+/docs/review/
+/docs/ops/2026-03-26-backend*.md
+/docs/ops/2026-04-09-Jellyin的播放链路实现.md
+/docs/ops/*-playback-qa.json
+/docs/plan/2026-10-07-production-playback-incident.md
+/docs/plan/2026-10-07-release-upload-recovery.md
+/curated-code-atlas*.html

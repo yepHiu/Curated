@@ -62,6 +62,20 @@ describe("curated frame export selection", () => {
     expect(result.state.selectedFrameIds).toEqual(selectedFrameIds)
   })
 
+  it("adds a range without toggling previously selected frames or replacing them at the limit", () => {
+    const current = { ...emptyState, selectedFrameIds: ["outside", "d"] }
+    const result = toggleCuratedFrameExportSelection(current, {
+      id: "d",
+      rangeIds: ["a", "b", "c", "d"],
+      mainTab: "movies",
+      max: 4,
+      anonymousActorLabel: "No actor",
+    })
+    expect(result.error).toBe("max")
+    expect(result.state.selectedFrameIds).toEqual(["outside", "d", "a", "b"])
+    expect(current.selectedFrameIds).toEqual(["outside", "d"])
+  })
+
   it("keeps actor tab selections inside one named actor bucket", () => {
     const first = toggleCuratedFrameExportSelection(emptyState, {
       id: "frame-a",

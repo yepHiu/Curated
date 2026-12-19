@@ -1,4 +1,5 @@
-import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from "vue"
+import { computed, onBeforeUnmount, ref, shallowReactive, shallowRef, watch, type Ref } from "vue"
+import type { FrameMarkerInput } from "@/lib/player-frame-markers"
 import type { DesktopPlaybackCapture, DesktopPlaybackSnapshot, DesktopPlayerBridge } from "../../electron/playback-contract"
 import type { CaptureJob } from "@/composables/use-curated-capture-queue"
 import { normalizeCuratedCaptureKeyCode } from "@/lib/player-shortcuts"
@@ -13,6 +14,8 @@ export function useNativeFrameCapture(bridge: DesktopPlayerBridge | undefined, s
   const busy = ref(false), receipt = ref<Receipt>(), previewOpen = ref(false)
   const keyCode = ref("KeyC"), feedbackSoundEnabled = ref(true)
   const result = shallowRef<DesktopPlaybackCapture>()
+  const markers = shallowReactive(new Map<string, FrameMarkerInput>())
+  const frameMarkers = computed(() => [...markers.values()])
   let receiptTimer: ReturnType<typeof setTimeout> | undefined
   let clipTimer: ReturnType<typeof setTimeout> | undefined
   const dismissedClip = ref("")
@@ -45,6 +48,21 @@ export function useNativeFrameCapture(bridge: DesktopPlayerBridge | undefined, s
     }
   }
   watch(() => snapshot.value?.sessionId, () => { invalidatePress(); clip.reset(); dismiss() }, { flush: "sync" })
+  // 窗口初次加载时主进程还在创建播放器，等分部进入播放或暂停状态再读取。
+  watch(() => {
+    const current = snapshot.value
+    return current && ["playing", "paused"].includes(current.state.status) ? current.sessionId : undefined
+  }, async sessionId => {
+    markers.clear()
+    if (!bridge || !sessionId) return
+    const history = await bridge.frameMarkers(sessionId).catch(() => [])
+    if (disposed || snapshot.value?.sessionId !== sessionId) return
+    for (const marker of history) markers.set(marker.id, marker)
+  }, { immediate: true })
+  // 静态帧、GIF 起始帧和重试共用保存结果。回执消失后只保留刻度，丢弃预览图。
+  watch(result, frame => {
+    if (frame?.phase === "saved") markers.set(frame.id, { id: frame.id, positionSec: frame.positionSec })
+  })
   watch(previewOpen, expire)
   watch(clipKey, () => {
     clearTimeout(clipTimer)
@@ -158,6 +176,6 @@ export function useNativeFrameCapture(bridge: DesktopPlayerBridge | undefined, s
     finally { busy.value = false }
   }
   onBeforeUnmount(() => { disposed = true; invalidatePress(); dismiss(); disposeCuratedCaptureFeedbackAudio() })
-  return { busy, receipt, previewOpen, keyCode, available, retryable, capture, dismiss, preferences, startPress, finishPress, cancelPress,
+  return { busy, receipt, frameMarkers, previewOpen, keyCode, available, retryable, capture, dismiss, preferences, startPress, finishPress, cancelPress,
     recording, phase: clip.phase, elapsedSec: clip.elapsedSec, progress: clip.progress, clipStatus, clipFeedback, clipAction }
 }

@@ -4,15 +4,10 @@ import { useI18n } from "vue-i18n"
 import { useRouter } from "vue-router"
 import type { ActorListItemDTO } from "@/api/types"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardTitle,
-} from "@/components/ui/card"
 
 const props = defineProps<{
   actor: ActorListItemDTO
+  compact?: boolean
 }>()
 
 const { t } = useI18n()
@@ -37,38 +32,39 @@ function goFilmography() {
 </script>
 
 <template>
-  <Card
-    class="group flex h-full min-w-0 w-full max-w-full flex-col gap-0 overflow-hidden rounded-2xl border-border/70 bg-card/90 py-0 shadow-sm transition-[box-shadow,border-color,transform] hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md"
+  <button
+    type="button"
+    class="group flex w-full min-w-0 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    :class="compact ? 'items-center gap-3 p-1 hover:bg-muted' : 'flex-col gap-1.5'"
+    :aria-label="`${actor.name} · ${t('actors.movieCount', { n: actor.movieCount })}`"
+    :title="actor.name"
+    @click="goFilmography"
   >
-    <button
-      type="button"
-      class="flex h-full min-w-0 flex-col items-center gap-3 px-3 py-4 text-center focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-      @click="goFilmography"
+    <Avatar
+      class="rounded-[0.625rem] bg-muted"
+      :class="compact ? 'size-14' : 'aspect-square h-auto w-full'"
     >
-      <Avatar
-        class="size-24 shrink-0 rounded-2xl border border-border/70 bg-muted shadow-sm transition-transform duration-200 group-hover:scale-[1.02]"
+      <AvatarImage
+        v-if="actor.avatarUrl"
+        :src="actor.avatarUrl"
+        :alt="actor.name"
+        class="object-cover motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.035]"
+      />
+      <AvatarFallback
+        class="rounded-none font-medium text-muted-foreground"
+        :class="compact ? 'text-base' : 'text-xl'"
       >
-        <AvatarImage
-          v-if="actor.avatarUrl"
-          :src="actor.avatarUrl"
-          :alt="actor.name"
-          class="object-cover"
-        />
-        <AvatarFallback
-          class="rounded-2xl bg-muted text-lg font-semibold text-muted-foreground"
-        >
-          {{ initials }}
-        </AvatarFallback>
-      </Avatar>
-
-      <CardContent class="flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-0">
-        <CardTitle class="line-clamp-2 text-base font-semibold leading-snug">
-          {{ actor.name }}
-        </CardTitle>
-        <CardDescription class="text-xs leading-tight">
-          {{ t("actors.movieCount", { n: actor.movieCount }) }}
-        </CardDescription>
-      </CardContent>
-    </button>
-  </Card>
+        {{ initials }}
+      </AvatarFallback>
+    </Avatar>
+    <span
+      class="flex min-w-0 text-sm leading-5"
+      :class="compact ? 'flex-1 flex-col gap-0.5' : 'w-full items-center justify-between gap-1'"
+    >
+      <span class="truncate font-medium group-hover:text-primary">{{ actor.name }}</span>
+      <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+        {{ t(compact ? 'actors.movieCount' : 'actors.shortMovieCount', { n: actor.movieCount }) }}
+      </span>
+    </span>
+  </button>
 </template>

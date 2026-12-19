@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { SubtitleDisplay, SubtitleDisplayMode } from "../../../electron/subtitle-format"
 
-const props = defineProps<{ modelValue: SubtitleDisplay; available: string[]; disabled?: boolean; error?: string; native?: boolean }>()
+const props = defineProps<{ modelValue: SubtitleDisplay; available: string[]; disabled?: boolean; error?: string }>()
 const emit = defineEmits<{ "update:modelValue": [value: SubtitleDisplay]; "update:open": [value: boolean] }>()
 const { t } = useI18n()
 const id = useId()
@@ -50,7 +50,7 @@ function commitNumeric(field: NumericField) {
 <template>
   <Popover v-model:open="open">
     <PopoverTrigger as-child>
-      <Button size="icon" :variant="native ? 'ghost' : 'secondary'" class="size-9 shrink-0 rounded-full" :disabled="disabled" :aria-pressed="enabled" :aria-label="t('subtitles.displaySettings')">
+      <Button size="icon" variant="ghost" class="size-9 shrink-0 rounded-full" :disabled="disabled" :aria-pressed="enabled" :aria-label="t('subtitles.displaySettings')">
         <Captions aria-hidden="true" />
       </Button>
     </PopoverTrigger>
@@ -60,7 +60,7 @@ function commitNumeric(field: NumericField) {
       align="end"
       :side-offset="8"
       :collision-padding="12"
-      class="max-h-[min(75dvh,var(--reka-popover-content-available-height))] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border-border/60 bg-popover p-4 text-popover-foreground shadow-lg"
+      class="max-h-[min(75dvh,var(--reka-popover-content-available-height))] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border-border/60 p-4 text-popover-foreground"
       :aria-labelledby="`${id}-title`"
       @click.stop
     >

@@ -267,7 +267,8 @@ describe("AppShell library search route sync", () => {
     const contentFrame = wrapper.get("[data-router-view-frame]")
 
     expect(wrapper.find("[data-shell-header]").exists()).toBe(false)
-    expect(contentFrame.classes().join(" ")).not.toContain("px-[var(--app-page-px)]")
+    expect(wrapper.find("[data-shell-sidebar]").exists()).toBe(false)
+    expect(contentFrame.classes().join(" ")).not.toContain("px-(--app-page-gutter)")
     expect(contentFrame.classes().join(" ")).not.toContain("py-[var(--app-page-py)]")
   })
 
@@ -305,35 +306,26 @@ describe("AppShell library search route sync", () => {
       const contentFrame = wrapper.get("[data-router-view-frame]")
       const contentFrameClasses = contentFrame.classes().join(" ")
 
-      expect(contentFrameClasses).not.toContain("px-[var(--app-page-px)]")
+      expect(contentFrameClasses).not.toContain("px-(--app-page-gutter)")
       expect(contentFrameClasses).not.toContain("py-[var(--app-page-py)]")
     },
   )
 
-  it("uses the shell search for the comic library route", () => {
-    routerMocks.route.fullPath = "/comics?q=rain"
-    routerMocks.route.name = "comics"
-    routerMocks.route.path = "/comics"
-    routerMocks.route.query = { q: "rain" }
-
+  it.each([
+    ["actors", "actorsQ", "Mina"],
+    ["comics", "q", "rain"],
+    ["photos", "q", "beach"],
+    ["curated-frames", "cfq", "frame"],
+    ["wishlist", "q", "wish"],
+  ])("opens the shared search with the current %s query", /* 核对各库的搜索范围与工具挂载点。 */ (name, key, value) => {
+    Object.assign(routerMocks.route, { name, path: `/${name}`, fullPath: `/${name}?${key}=${value}`, query: { [key]: value } })
     const wrapper = shallowMount(AppShell)
-
-    const searchInput = wrapper.get('[placeholder="comics.searchPlaceholder"]')
-
-    expect(searchInput.attributes("modelvalue")).toBe("rain")
-  })
-
-  it("uses the shell search for the photo library route", () => {
-    routerMocks.route.fullPath = "/photos?q=beach"
-    routerMocks.route.name = "photos"
-    routerMocks.route.path = "/photos"
-    routerMocks.route.query = { q: "beach" }
-
-    const wrapper = shallowMount(AppShell)
-
-    const searchInput = wrapper.get('[placeholder="photos.searchPlaceholder"]')
-
-    expect(searchInput.attributes("modelvalue")).toBe("beach")
+    expect(wrapper.getComponent({ name: "LibrarySpotlight" }).props("page")).toMatchObject({ scope: name, keyword: value })
+    expect(wrapper.find("[data-shell-header] input").exists()).toBe(false)
+    expect(wrapper.find("[data-shell-actions] [data-shell-actor-actions]").exists()).toBe(name === "actors")
+    const isBookLibrary = name === "comics" || name === "photos"
+    expect(wrapper.find("[data-shell-movie-actions]").exists()).toBe(isBookLibrary)
+    expect(wrapper.find("[data-shell-movie-tools]").exists()).toBe(isBookLibrary)
   })
 
   it("treats actor detail as an owned page with actor-library back navigation", () => {

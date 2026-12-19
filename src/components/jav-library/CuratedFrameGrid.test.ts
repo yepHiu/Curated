@@ -17,7 +17,7 @@ vi.mock("./CuratedFrameCard.vue", () => ({
     ],
     emits: ["toggleSelection", "open", "contextmenu"],
     template:
-      "<article data-card><span>{{ row.title }}</span><button data-toggle @click=\"$emit('toggleSelection', row.id, sectionActor)\">toggle</button><button data-open @click=\"$emit('open', row, sectionActor)\">open</button><button data-menu @click=\"$emit('contextmenu', $event, row, sectionActor)\">menu</button></article>",
+      "<article data-card><span>{{ row.title }}</span><button data-toggle @click=\"$emit('toggleSelection', { id: row.id, sectionActor, shiftKey: $event.shiftKey })\">toggle</button><button data-open @click=\"$emit('open', row, sectionActor)\">open</button><button data-menu @click=\"$emit('contextmenu', $event, row, sectionActor)\">menu</button></article>",
   },
 }))
 
@@ -82,7 +82,7 @@ describe("CuratedFrameGrid", () => {
     await wrapper.get("[data-open]").trigger("click")
     await wrapper.get("[data-menu]").trigger("click")
 
-    expect(wrapper.emitted("toggleSelection")).toEqual([["frame-a", "Alice"]])
+    expect(wrapper.emitted("toggleSelection")).toEqual([[{ id: "frame-a", sectionActor: "Alice", shiftKey: false }]])
     expect(wrapper.emitted("open")?.[0]?.[0]).toEqual({ row: rowA, url: "blob:a" })
     expect(wrapper.emitted("open")?.[0]?.[1]).toBe("Alice")
     expect(wrapper.emitted("contextmenu")?.[0]?.[1]).toEqual({ row: rowA, url: "blob:a" })

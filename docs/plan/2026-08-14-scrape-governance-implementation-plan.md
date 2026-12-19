@@ -1,8 +1,8 @@
 # 刮削治理实施计划
 
-日期：2026-08-14  
-状态：in-progress  
-关联需求：REQ-0023  
+日期：2026-08-14\
+状态：in-progress\
+关联需求：REQ-0023\
 上位调研：[2026-08-14-curated-core-scrape-decoupling-and-optimization.md](2026-08-14-curated-core-scrape-decoupling-and-optimization.md)、[2026-04-01-network-link-analysis.md](2026-04-01-network-link-analysis.md) 第 16 节
 
 ## 范围决策

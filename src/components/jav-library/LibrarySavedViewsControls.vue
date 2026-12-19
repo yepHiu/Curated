@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-vue-next"
 import type { SavedViewDTO, SavedViewFiltersV1 } from "@/api/types"
+import LibraryFilterChips, { type FilterChip } from "@/components/jav-library/LibraryFilterChips.vue"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -44,6 +45,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Separator } from "@/components/ui/separator"
 import {
   Select,
   SelectContent,
@@ -60,9 +62,9 @@ import {
   aggregateMetadataTagCounts,
   aggregateNamedCounts,
   aggregateUserTagCounts,
-  withCurrentNamedCounts,
 } from "@/lib/library-stats"
-import { summarizeSavedViewFilters } from "@/lib/saved-view-summary"
+import type { LibraryFilterResult } from "@/lib/library-saved-view-filter"
+import { summarizeMovieQuery, summarizeSavedViewFilters } from "@/lib/saved-view-summary"
 import {
   buildSavedViewFiltersV1,
   buildSavedViewRouteTarget,
@@ -86,6 +88,7 @@ import {
 import { librarySortKeys, libraryTabFromSortKey } from "@/lib/movie-sort"
 import { useLibraryService } from "@/services/library-service"
 
+const props = defineProps<{ filterResult: LibraryFilterResult }>()
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -150,52 +153,30 @@ const sortButtonLabel = computed(() =>
     ? t(`library.savedViewSortValue.${sort.value}`)
     : t("library.savedViewSort"),
 )
-const yearOptions = computed(() => {
-  const years = new Set<number>()
-  for (const movie of libraryService.movies.value) {
-    if (Number.isInteger(movie.year) && movie.year >= 1800 && movie.year <= 3000) {
-      years.add(movie.year)
-    }
-  }
-  return [...years].sort((left, right) => right - left)
-})
+const options = computed(() => props.filterResult.selectOptions())
 const userTagSuggestions = computed(() =>
-  aggregateUserTagCounts(libraryService.movies.value, locale.value),
+  aggregateUserTagCounts(props.filterResult.movies, locale.value),
 )
 const metadataTagSuggestions = computed(() =>
-  aggregateMetadataTagCounts(libraryService.movies.value, locale.value),
+  aggregateMetadataTagCounts(props.filterResult.movies, locale.value),
 )
 const actorSuggestions = computed(() =>
-  withCurrentNamedCounts(
-    aggregateNamedCounts(
-      libraryService.movies.value.flatMap((movie) => movie.actors),
-      locale.value,
-    ),
-    actorFilters.value,
-    locale.value,
-  ),
+  aggregateNamedCounts(props.filterResult.movies.flatMap((movie) => movie.actors), locale.value),
 )
 const studioSuggestions = computed(() =>
-  withCurrentNamedCounts(
-    aggregateNamedCounts(
-      libraryService.movies.value.map((movie) => movie.studio),
-      locale.value,
-    ),
-    studioFilters.value,
-    locale.value,
-  ),
+  aggregateNamedCounts(props.filterResult.studioMovies().map((movie) => movie.studio), locale.value),
 )
 const actorPickerGroups = computed(() => [
   {
     id: "actors",
-    ariaKey: "library.ariaFilterActor",
+    ariaKey: "detailPanel.ariaFilterActor",
     rows: actorSuggestions.value,
   },
 ])
 const studioPickerGroups = computed(() => [
   {
     id: "studios",
-    ariaKey: "library.ariaFilterStudio",
+    ariaKey: "detailPanel.ariaFilterStudio",
     rows: studioSuggestions.value,
   },
 ])
@@ -251,6 +232,7 @@ async function updateAdvancedFilters(
       | "actor"
       | "studio"
       | "sort"
+      | "q"
       | "tab",
       string | undefined
     >
@@ -399,8 +381,17 @@ function clearAdvancedFilters() {
   })
 }
 
+/** 将生效的影片条件转换为顶栏中可独立清除的按钮。 */
 const activeFilterChips = computed(() => {
-  const chips: { key: string; label: string; clear: () => void }[] = []
+  const chips: FilterChip[] = []
+  const query = currentFilters.value.q
+  if (query) {
+    chips.push({
+      key: "q",
+      label: summarizeMovieQuery(query, t),
+      clear: () => void updateAdvancedFilters({ q: undefined }),
+    })
+  }
   if (playState.value !== "all") {
     chips.push({
       key: "playState",
@@ -618,48 +609,22 @@ function filterSummary(filters: SavedViewFiltersV1): string {
 </script>
 
 <template>
-  <div
-    data-library-saved-view-controls
-    class="flex w-full min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto"
-  >
-    <div
-      v-if="mode !== 'trash' && activeFilterChips.length > 0"
-      data-library-filter-chips
-      class="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto"
-    >
-      <Badge
-        v-for="chip in activeFilterChips"
-        :key="chip.key"
-        as-child
-        variant="secondary"
-      >
-        <button
-          type="button"
-          class="min-h-11 max-w-[10rem] sm:min-h-8"
-          :data-library-filter-chip="chip.key"
-          :aria-label="t('library.savedViewClearChipAria', { label: chip.label })"
-          @click="chip.clear"
-        >
-          <span class="min-w-0 truncate">{{ chip.label }}</span>
-          <X data-icon="inline-end" aria-hidden="true" />
-        </button>
-      </Badge>
-    </div>
-    <div
-      data-library-saved-view-actions
-      class="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5"
-    >
+  <LibraryFilterChips v-if="mode !== 'trash' && activeFilterChips.length" :chips="activeFilterChips" />
+
+  <Teleport defer to="[data-shell-movie-actions]">
+    <div data-library-saved-view-actions class="flex shrink-0 items-center gap-[inherit]">
     <Popover v-if="mode !== 'trash'" v-model:open="filterOpen">
       <PopoverTrigger as-child>
         <Button
           type="button"
-          variant="outline"
-          class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
+          variant="ghost"
+          size="icon"
+          class="relative size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
           :aria-label="t('library.savedViewFilters')"
+          :title="t('library.savedViewFilters')"
         >
-          <Filter data-icon="inline-start" aria-hidden="true" />
-          {{ t("library.savedViewFilters") }}
-          <Badge v-if="advancedFilterCount > 0" variant="secondary">
+          <Filter class="size-5" aria-hidden="true" />
+          <Badge v-if="advancedFilterCount > 0" class="absolute top-0 right-0 h-4 min-w-4 px-1 py-0 text-[10px] tabular-nums">
             {{ advancedFilterCount }}
           </Badge>
         </Button>
@@ -716,9 +681,9 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="all">{{ t("library.savedViewPlay.all") }}</SelectItem>
-                    <SelectItem value="unwatched">{{ t("library.savedViewPlay.unwatched") }}</SelectItem>
-                    <SelectItem value="in-progress">{{ t("library.savedViewPlay.in-progress") }}</SelectItem>
-                    <SelectItem value="completed">{{ t("library.savedViewPlay.completed") }}</SelectItem>
+                    <SelectItem v-for="value in options.playStates" :key="value" :value="value">
+                      {{ t(`library.savedViewPlay.${value}`) }}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -736,8 +701,8 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="unrated">{{ t("library.savedViewUnrated") }}</SelectItem>
-                    <SelectItem v-for="value in [5, 4, 3, 2, 1]" :key="value" :value="String(value)">
+                    <SelectItem v-if="options.unrated" value="unrated">{{ t("library.savedViewUnrated") }}</SelectItem>
+                    <SelectItem v-for="value in options.ratings" :key="value" :value="String(value)">
                       {{ t("library.savedViewRatingAtLeast", { value }) }}
                     </SelectItem>
                   </SelectGroup>
@@ -757,10 +722,9 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="4k">4K</SelectItem>
-                    <SelectItem value="1080p">1080p</SelectItem>
-                    <SelectItem value="720p">720p</SelectItem>
-                    <SelectItem value="480p">480p</SelectItem>
+                    <SelectItem v-for="value in options.resolutions" :key="value" :value="value">
+                      {{ value === "4k" ? "4K" : value }}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -778,7 +742,7 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem v-for="days in [7, 30, 90, 365]" :key="days" :value="String(days)">
+                    <SelectItem v-for="days in options.addedWindows" :key="days" :value="String(days)">
                       {{ t("library.savedViewAddedDays", { days }) }}
                     </SelectItem>
                   </SelectGroup>
@@ -798,8 +762,8 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="unknown">{{ t("library.savedViewYearUnknown") }}</SelectItem>
-                    <SelectItem v-for="option in yearOptions" :key="option" :value="String(option)">
+                    <SelectItem v-if="options.unknownYear" value="unknown">{{ t("library.savedViewYearUnknown") }}</SelectItem>
+                    <SelectItem v-for="option in options.years" :key="option" :value="String(option)">
                       {{ option }}
                     </SelectItem>
                   </SelectGroup>
@@ -819,9 +783,9 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="short">{{ t("library.savedViewRuntimeValue.short") }}</SelectItem>
-                    <SelectItem value="standard">{{ t("library.savedViewRuntimeValue.standard") }}</SelectItem>
-                    <SelectItem value="long">{{ t("library.savedViewRuntimeValue.long") }}</SelectItem>
+                    <SelectItem v-for="value in options.runtimes" :key="value" :value="value">
+                      {{ t(`library.savedViewRuntimeValue.${value}`) }}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -839,8 +803,9 @@ function filterSummary(filters: SavedViewFiltersV1): string {
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="any">{{ t("library.savedViewAny") }}</SelectItem>
-                    <SelectItem value="unscraped">{{ t("library.savedViewCatalogValue.unscraped") }}</SelectItem>
-                    <SelectItem value="no-cover">{{ t("library.savedViewCatalogValue.no-cover") }}</SelectItem>
+                    <SelectItem v-for="value in options.catalogs" :key="value" :value="value">
+                      {{ t(`library.savedViewCatalogValue.${value}`) }}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -928,13 +893,14 @@ function filterSummary(filters: SavedViewFiltersV1): string {
         <Button
           type="button"
           data-library-sort-toggle
-          class="min-h-11 max-w-[13rem] shrink-0 rounded-full px-3 sm:min-h-8"
-          :variant="sortActive ? 'secondary' : 'outline'"
+          size="icon"
+          variant="ghost"
+          class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-pressed:text-primary lg:size-9"
           :aria-label="t('library.savedViewSort')"
+          :title="sortButtonLabel"
           :aria-pressed="sortActive"
         >
-          <ArrowUpDown data-icon="inline-start" aria-hidden="true" />
-          <span class="min-w-0 truncate">{{ sortButtonLabel }}</span>
+          <ArrowUpDown class="size-5" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -963,18 +929,21 @@ function filterSummary(filters: SavedViewFiltersV1): string {
       </DropdownMenuContent>
     </DropdownMenu>
 
+    <slot />
+
     <DropdownMenu v-model:open="savedViewsMenuOpen">
       <DropdownMenuTrigger as-child>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           data-library-saved-views-toggle
           ref="savedViewsTriggerRef"
-          class="min-h-11 shrink-0 rounded-full px-3 sm:min-h-8"
+          size="icon"
+          class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
           :aria-label="t('library.savedViews')"
+          :title="t('library.savedViews')"
         >
-          <Bookmark data-icon="inline-start" aria-hidden="true" />
-          {{ t("library.savedViews") }}
+          <Bookmark class="size-5" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -1070,9 +1039,9 @@ function filterSummary(filters: SavedViewFiltersV1): string {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-      <slot />
     </div>
-  </div>
+    <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+  </Teleport>
 
   <Dialog v-model:open="createDialogOpen">
     <DialogContent

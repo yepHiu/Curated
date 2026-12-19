@@ -17,7 +17,7 @@
 示例：
 
 ```bash
-node docs/demos/qwen-asr/filetrans.mjs --file .workspace/qwen-asr-demo/work/ebwh-273-42-45.wav --offset-sec 2520 --language ja
+node docs/demos/qwen-asr/filetrans.mjs --file .workspace/qwen-asr-demo/work/demo-311-42-45.wav --offset-sec 2520 --language ja
 node docs/demos/qwen-asr/translate.mjs --file .workspace/qwen-asr-demo/work/filetrans-42-45.txt
 ```
 

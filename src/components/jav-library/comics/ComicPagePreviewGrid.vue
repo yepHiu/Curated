@@ -5,5 +5,5 @@ defineProps<{ comic: ComicBook }>()
 const emit = defineEmits<{ openReader: [pageIndex: number] }>()
 </script>
 <template>
-  <BookPagePreviewGrid :book-id="comic.id" :pages="comic.pages ?? []" :total="comic.pageCount" kind="comics" @open="emit('openReader', $event)" />
+  <BookPagePreviewGrid :book-id="comic.id" :current="comic.currentPageIndex" :pages="comic.pages ?? []" :total="comic.pageCount" kind="comics" @open="emit('openReader', $event)" />
 </template>

@@ -1,7 +1,7 @@
 # Curated MCP 事务级行快照与可回滚写入能力设计（2026-11-29）
 
-日期：2026-11-29  
-状态：implemented（事务级行快照引擎、MCP 写入能力、冲突检测热回滚及 Settings → AI UI 已落地并通过验证）  
+日期：2026-11-29\
+状态：implemented（事务级行快照引擎、MCP 写入能力、冲突检测热回滚及 Settings → AI UI 已落地并通过验证）\
 前置文档：[`2026-11-29-mcp-readonly-interface.md`](2026-11-29-mcp-readonly-interface.md)
 
 ---

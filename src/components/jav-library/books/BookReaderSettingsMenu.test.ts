@@ -14,37 +14,6 @@ describe("BookReaderSettingsMenu", () => {
     document.body.innerHTML = ""
   })
 
-  it("exposes comic stitch actions only in page mode", async () => {
-    const wrapper = mount(BookReaderSettingsMenu, {
-      attachTo: document.body,
-      props: {
-        kind: "comics",
-        mode: "page",
-        fit: "contain",
-        direction: "ltr",
-        showStitch: true,
-        stitched: true,
-      },
-    })
-
-    await wrapper.get("[data-reader-settings-trigger]").trigger("click")
-    await flushPromises()
-
-    const stitchPrevious = document.querySelector("[data-reader-stitch-previous]")
-    const stitchNext = document.querySelector("[data-reader-stitch-next]")
-    const clearStitch = document.querySelector("[data-reader-clear-stitch]")
-
-    expect(stitchPrevious?.getAttribute("title")).toBe("comics.readerStitchPrevious")
-    expect(stitchPrevious?.textContent).toContain("comics.readerStitchPreviousShort")
-    expect(stitchNext?.getAttribute("title")).toBe("comics.readerStitchNext")
-    expect(clearStitch?.getAttribute("title")).toBe("comics.readerClearStitch")
-
-    stitchNext?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    await flushPromises()
-    expect(wrapper.emitted("stitchNext")).toHaveLength(1)
-    wrapper.unmount()
-  })
-
   it("does not show stitch actions for photos", async () => {
     const wrapper = mount(BookReaderSettingsMenu, {
       attachTo: document.body,
@@ -53,7 +22,6 @@ describe("BookReaderSettingsMenu", () => {
         mode: "page",
         fit: "contain",
         direction: "ltr",
-        showStitch: false,
       },
     })
 
@@ -73,6 +41,7 @@ describe("BookReaderSettingsMenu", () => {
     const wrapper = mount(BookReaderSettingsMenu, {
       attachTo: chrome,
       props: {
+        anchor: chrome,
         kind: "photos",
         mode: "page",
         fit: "contain",

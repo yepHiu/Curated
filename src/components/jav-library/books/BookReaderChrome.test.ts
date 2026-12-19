@@ -22,8 +22,6 @@ describe("BookReaderChrome", () => {
         mode: "page",
         fit: "contain",
         direction: "ltr",
-        showStitch: true,
-        stitched: true,
       },
     })
 
@@ -37,7 +35,7 @@ describe("BookReaderChrome", () => {
     expect(wrapper.text()).toContain("4 / 53")
   })
 
-  it("uses photo labels for the photo viewer chrome and omits stitch until settings open", () => {
+  it("uses photo labels for the photo viewer chrome and opens the shared picker from the toolbar", () => {
     const wrapper = mount(BookReaderChrome, {
       props: {
         kind: "photos",
@@ -51,7 +49,16 @@ describe("BookReaderChrome", () => {
 
     expect(wrapper.find("[data-photo-viewer-chrome]").exists()).toBe(true)
     expect(wrapper.get("[data-photo-viewer-previous]").attributes("title")).toBe("photos.viewerPrevious")
-    expect(wrapper.find("[data-reader-stitch-previous]").exists()).toBe(false)
+    expect(wrapper.get("[data-reader-stitch]").attributes("aria-haspopup")).toBe("dialog")
+  })
+
+  it("hides stitching and disables both turns on a single page", () => {
+    const wrapper = mount(BookReaderChrome, {
+      props: { kind: "photos", pageIndex: 0, pageCount: 1, mode: "page", fit: "contain", direction: "rtl" },
+    })
+    expect(wrapper.find("[data-reader-stitch]").exists()).toBe(false)
+    expect(wrapper.get("[data-reader-previous]").attributes()).toHaveProperty("disabled")
+    expect(wrapper.get("[data-reader-next]").attributes()).toHaveProperty("disabled")
   })
 
   it("opens the settings menu above the toolbar card with a gap", async () => {

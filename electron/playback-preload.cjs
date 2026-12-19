@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require("electron")
 contextBridge.exposeInMainWorld("curatedPlayer", {
   windowChrome: process.platform === "darwin" ? "macos" : "native",
   snapshot: () => ipcRenderer.invoke("curated:playback-snapshot"),
+  frameMarkers: sessionId => ipcRenderer.invoke("curated:playback-frame-markers", sessionId),
   copyDiagnostics: sessionId => ipcRenderer.invoke("curated:playback-copy-diagnostics", sessionId),
   saveDiagnostics: sessionId => ipcRenderer.invoke("curated:playback-save-diagnostics", sessionId),
   command: (sessionId, input) => ipcRenderer.invoke("curated:playback-command", sessionId, input),

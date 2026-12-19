@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/logging"
 )
 
 func (h *Handler) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
@@ -40,6 +41,7 @@ func (h *Handler) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeBackupCreateFailed, "failed to create backup")
 		return
 	}
+	logging.ForRequest(r.Context(), h.logger).Info("backup.created", zap.Int("files", len(manifest.Files)), zap.Int("migrations", len(manifest.SchemaMigrations)))
 	writeJSON(w, http.StatusCreated, manifest)
 }
 
@@ -60,6 +62,11 @@ func (h *Handler) handleVerifyBackup(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBackupVerifyFailed, "failed to read or verify backup")
 		return
 	}
+	level := zap.InfoLevel
+	if !verification.Valid {
+		level = zap.WarnLevel
+	}
+	logging.ForRequest(r.Context(), h.logger).Log(level, "backup.verified", zap.Bool("valid", verification.Valid), zap.Int("errors", len(verification.Errors)))
 	writeJSON(w, http.StatusOK, verification)
 }
 
@@ -80,6 +87,11 @@ func (h *Handler) handlePreflightBackupRestore(w http.ResponseWriter, r *http.Re
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBackupPreflightFailed, "failed to preflight backup restore")
 		return
 	}
+	level := zap.InfoLevel
+	if !preflight.CanRestore {
+		level = zap.WarnLevel
+	}
+	logging.ForRequest(r.Context(), h.logger).Log(level, "backup.preflight", zap.Bool("canRestore", preflight.CanRestore), zap.Int("errors", len(preflight.Errors)))
 	writeJSON(w, http.StatusOK, preflight)
 }
 

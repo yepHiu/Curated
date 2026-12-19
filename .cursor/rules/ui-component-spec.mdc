@@ -12,13 +12,15 @@ macOS 原生播放沿用同一 HUD，在窗口模式顶部保留红黄绿和 36p
 
 正式 Web / Desktop 原生底部动作统一为圆形图标，上一部/下一部在播放组，截图、片段、连续播放、设置、引擎切换、Info 和全屏在右侧。Web 特有的逐帧、源帧、片段格式放在捕获菜单，画中画仍按能力显示。PlayerTransportControls 按自身容器宽度收缩（不是浏览器视口）：≤960px 隐藏捕获高级菜单/画中画；≤760px 音量条收为静音按钮；≤640px 隐藏连续播放/引擎切换/Info；≤480px 隐藏非录制中的捕获按钮及上一部/下一部；≤360px 隐藏快退/快进。播放、静音、设置、全屏保留；录制中的停止按钮不隐藏。两端共用规则，详情/侧栏挤占可用宽度时同样生效。
 
-正式 Windows 原生播放窗口保留 Windows 系统标题栏和原生最小化、最大化/还原、关闭按钮，播放器 UI 不重复绘制这三个窗口动作。分部选择使用 `surface-muted` 实色表面；底部图标动作保持圆形，已开启/菜单展开时用 `primary` 弱填充。标题栏拖动/双击、缩放及窗口状态由 Win32 宿主管理，透明 Electron 不独立移动。独立页面及 body portal 都使用深色主题，不改共享 Web 默认。见原生播放计划 §14.13。
+Web 与原生播放器共用 `PlayerGlassHeader` 和 `PlayerControlPanel`，标题、分部选择和底部控制栏各使用一层 `glass-media`。Web 页面内按视频比例收拢圆角外框，全屏去掉圆角与阴影。原生窗口保持透明。`PlayerTransportControls` 的 `inGlassPanel` 模式不叠加按钮玻璃层，悬停提示避让进度条，开启或展开时使用玻璃选中色。详见 UI 规范「Web 与原生播放器」。
+
+正式 Windows 原生播放窗口保留 Windows 系统标题栏和原生最小化、最大化/还原、关闭按钮，播放器 UI 不重复绘制这三个窗口动作。标题栏拖动/双击、缩放及窗口状态由 Win32 宿主管理，透明 Electron 不独立移动。独立页面及 body portal 都使用深色主题，不改共享 Web 默认。见原生播放计划 §14.13。
 
 正式原生 Info / D 面板复用 Web 播放信息的两列字段布局，采用 `NativePlaybackInfo` 业务组件与语义实色表面；标题行复制/保存/关闭为圆形图标动作，数据区按可用高度内部滚动、避让底部实际控件高度。未测得值 `—` 与真实 0 区分，无音轨等缺失参数不假造；Esc/D 关闭恢复 Info 焦点，面板按键/点击不触发画面暂停。Web 与原生现共用 PlaybackInfoPanel 的语义实色表面、分组字段、数字/单位槽及复制/保存/关闭动作；Web 保留播放、视频、音频、会话与转码四组真实数据，不补造原生专有测量。此变更不改变全局 tokens 或 Windows 标题栏。
 
 原生播放诊断的动态数字保留固定小数位，数字与普通文字统一从值列左缘开始，数字与单位各自预留固定宽高，缺失值也保留单位槽；A/V 偏差含正负号，计数器用整数。播放状态直接显示小写英文状态值（如 paused、playing），字段标签仍按界面语言显示。合成值的分隔符、曲线区域与滚动条占位不随采样变化，实时更新不能推移相邻文字或滚动位置。
 
-原生 GIF 复用 Web 的短按静态/长按片段范式，另设圆形 GIF 开始/停止按钮。NativeClipCaptureFeedback 使用实色语义面板，录制时长/进度与取消、生成中/成功/失败与重试就地显示；位置参照 Web（GIF 底部 128px，静态帧桌面 96px/窄屏 176px），按实际进度条/按钮区域高度向上避让 12px，不把底栏渐变留白或时间行计入。静态帧成功 2 秒退出（大图预览暂停计时，关闭后重新计时），GIF 成功/已取消 1.6 秒退出；任务快照保留的终态不能让提示重新出现，GIF 退出后不再显示起始帧回执。处理中/失败保留取消/重试，下一次捕获清理旧提示与计时器。录制未提交前失焦、seek、换源取消；6 秒自动提交后的按键/指针释放不得再保存一张静态帧。未播放时 GIF 独立入口禁用，短按图片能力保留。
+原生 GIF 复用 Web 的短按静态/长按片段范式，另设圆形 GIF 开始/停止按钮。`NativeClipCaptureFeedback` 和静态回执使用 `glass-panel`，录制时长/进度与取消、生成中/成功/失败与重试就地显示；位置参照 Web（GIF 底部 128px，静态帧桌面 96px/窄屏 176px），同时与实测底栏顶部至少间隔 12px。静态帧成功 2 秒退出（大图预览暂停计时，关闭后重新计时），GIF 成功/已取消 1.6 秒退出；任务快照保留的终态不能让提示重新出现，GIF 退出后不再显示起始帧回执。处理中/失败保留取消/重试，下一次捕获清理旧提示与计时器。录制未提交前失焦、seek、换源取消；6 秒自动提交后的按键/指针释放不得再保存一张静态帧。未播放时 GIF 独立入口禁用，短按图片能力保留。
 
 Desktop 连接页 Debug 复用右下角入口与 Dialog/Tabs，限高内部滚动、关闭恢复焦点；仅提供本地诊断与无会话服务器探测，不依赖业务服务。发布版隐藏入口，主进程按真实开发状态限制 IPC。
 
@@ -38,7 +40,7 @@ Desktop 连接页 Debug 复用右下角入口与 Dialog/Tabs，限高内部滚�
 
 ## 视觉令牌（MUST / SHOULD）
 
-- **MUST** 使用语义 Tailwind / 主题类：`bg-background`、`text-foreground`、`border-border`、`bg-card`、`text-card-foreground`、`bg-muted`、`text-muted-foreground`、`primary`、`destructive`、`ring` 等。CSS 变量事实源：**`src/style.css`**（`:root` 已为深色主界面）。
+- **MUST** 使用语义 Tailwind / 主题类：`bg-background`、`text-foreground`、`border-border`、`bg-card`、`text-card-foreground`、`bg-muted`、`text-muted-foreground`、`primary`、`destructive`、`ring` 等。CSS 变量事实源：**`src/style.css`**（`:root` 浅色，`.dark` 深色）。
 - **MUST NOT** 在业务组件中随意写死 `#rrggbb` 或任意 `rgb()` 作为主色/背景（难以随主题维护）。
 - **字体**：全局正文由 `--app-font-stack` 控制；中文界面汉字使用 HarmonyOS Sans SC，日语界面假名与汉字使用 Noto Sans JP，拉丁字母与数字使用 Noto Sans。`html lang` 选择中日字形顺序，资源均本地打包。侧栏 **Curated** 字标继续使用 **`text-primary`** + **`font-curated`**，字型使用 Outfit（本地打包的可变字体）。
 
@@ -47,6 +49,16 @@ Desktop 连接页 Debug 复用右下角入口与 Dialog/Tabs，限高内部滚�
 - **影片文件数量**：`MovieCard` 海报左上角的番号下方显示多文件数量（仅 >1），左对齐、`gap-1`，使用 outline Badge 和弱背景；普通影片与 FC2 共用，不占底部元数据区域。
 
 - **分部选择条**：详情页/播放器共用 `MoviePartSelect`，SelectTrigger 使用 `rounded-full px-4`；保留手机 44px、`sm` 起 36px 高度、文件名省略、键盘选择及播放器全屏 portal。
+
+## Liquid Glass（2026-12-13）
+
+- 沿用 `src/style.css` 的主题底色 `--background` 和侧栏底色 `--sidebar`。用 `glass-panel` 做文字浮层、`glass-media` 做媒体上的暗底白字控件、`glass-control` / `glass-selected` 做操作与选中态、`glass-card` 做内容容器。见 UI 规范 §2.1。
+- 避免装饰性高光、模拟折射和彩色光斑。局部背景模糊仅用于浮层和悬浮控件，禁止给每张媒体卡片新增模糊。保留键盘焦点环、原生透明窗口与实色诊断面。无滤镜、减少透明度或增强对比度时使用实色材质。
+- 影片、FC2、收藏和回收站由 `LibraryPage` 将工具 `Teleport defer` 至 `AppShell` 顶栏，列表不再预留第二排。「添加媒体」使用独立的 `glass-control` 胶囊。旁边的工具胶囊左侧依次为筛选、排序、批量管理、书签，使用无描边的纯图标按钮，保留可访问名称和悬停提示。回收站和有记录的观看历史仅显示共用的 `LibraryBatchToggle`，进入批量模式后与影片列表共用顶栏全选和退出按钮。观看历史正文从日期分组开始，空列表隐藏批量入口与分隔线。右侧为助手（启用时）、通知和主题。两组之间放置上下留白的短竖线，随页面工具一起隐藏。首页、影片、FC2、收藏、演员、漫画、写真、萃取帧与愿望单共用 `LibrarySpotlight`。顶栏放大镜默认无底色，透明 Dialog 内分开展示中性边框的胶囊输入栏与可滚动的结果面板。按当前页面范围预览建议，确认后才导航，点击外侧空白或面板间隙可关闭。
+- 萃取帧与影片列表共用首行留白和 `LibraryBatchToggle` / `LibraryBatchActions`，按演员分组时只做组内选择。`CuratedFrameLibraryToolbar` 将三个分段视图、标签筛选与批量操作传至 AppShell 顶栏，空库不保留分隔线。筛选菜单展示已选项和帧数，勾选绑定 `modelValue`。详情图片切换使用 `glass-media`，标签与影片详情一致，导出按可用宽度换行。
+- 漫画和写真由 `BookLibraryToolbar` 将筛选、排序和批量管理放入影片库共用的顶栏工具区。册数放在菜单内，条件共用 `LibraryFilterChips`，空库隐藏工具与分隔线，无匹配结果可清除条件。批量模式共用 `LibraryBatchActions`，卡片整张点选，用内描边和 `aria-pressed` 表示选中，不叠加复选框。
+- 桌面内容滚动复用 `AppShell` 的顶部渐变与控件层。单滚动区使用 `shell-scroll`，带第二排固定操作的列表参照 `WishlistView` 和 `usePageToolbar`，按实测高度留白。宽度不足 1024px、助手分栏和首页抽屉切换期间沿用常规布局。
+- 批量管理共用 `BatchActionLayout` 和 `BatchActionToolbar`。全选当前可见与退出只在顶部展示。底部 `glass-panel` 在内容区居中悬浮，包含已选计数、清空选择和 `ghost` 操作按钮。按实测高度为列表底部和键盘滚动留白。「回到顶部」独立定位于列表右下角，不读取浮条高度。桌面浮条距底边 8px，窄屏 16px，避让安全区，窄屏保留 44px 触控区与操作名。
 
 ## 深色与 `dark:`（MUST 理解）
 
@@ -143,6 +155,12 @@ Desktop 连接页 Debug 复用右下角入口与 Dialog/Tabs，限高内部滚�
 
 参考：`LibrarySavedViewsControls` 的书签菜单与「保存当前视图为书签」命名面板。
 
+## 写真与漫画阅读（MUST）
+
+- 两库复用 BookReaderSurface、BookReaderChrome 与 BookStitchPicker。阅读时临时收起侧栏，保留用户的侧栏偏好。底栏使用 glass-media，隐藏层要移出命中测试和焦点顺序。
+- 拼页只能选相邻一张，按阅读方向同时展示两侧候选，当前页固定居中。拼合原图等高贴合。临时组合、互换和拆分不写文件或进度，翻页跨过整个组合。关闭选页后焦点回到底栏入口。
+- 书墙复用 useBookGrid，窄屏两列最小宽度为 160px × 2 加 12px 间距。卡片沿用 glass-card，预览按实际宽高比确定两行容量，以作品内页索引恢复位置。详见 UI 规范 §7.3–7.4。
+
 ## 阅读器底栏 HUD 菜单（MUST）
 
 漫画 / 写真阅读器底栏的设置菜单必须出现在**整条工具栏上方**，与工具栏外缘保持 **8px** 间距，不得覆盖底栏。以底栏卡片为定位锚点（`data-book-reader-chrome`），`side="top"`、`sideOffset: 8`，并关闭 `sideFlip`，避免空间不足时翻到工具栏下方。这是播放/阅读面的局部例外，不改变普通页面一级菜单默认 `sideOffset: 4`。
@@ -157,7 +175,13 @@ Desktop 连接页 Debug 复用右下角入口与 Dialog/Tabs，限高内部滚�
 
 ## macOS 融合窗口栏（2026-09-26）
 
-仅在 preload 提供 `windowChrome: "macos"` 时启用：原生红黄绿按钮位于侧栏独立的 40px 顶部区域，品牌标题位于其下方，品牌与导航之间不画分割线。宽窗口右侧工具栏从窗口顶部开始，沿用原有高度，不增加 40px 留白。顶部区域延续侧栏背景；折叠侧栏保留品牌图案，窄窗口隐藏侧栏后，内容区及抽屉仍预留顶部空间以避让按钮。顶部空白区域可拖动，交互控件区域使用 `no-drag`。主题沿用 sidebar/background 令牌；Web 与其它桌面平台保持原样。阅读器与独立锁屏/故障页保留顶部拖动区域。
+仅在 preload 提供 `windowChrome: "macos"` 时启用。宽窗口（≥1024px）的左上角保留 54px 高的窗口操作区，折叠键固定在原生红黄绿按钮右侧，与工具栏控件垂直居中对齐。顶栏与侧栏共用 `--app-window-controls-height`，`--app-page-top-gap` 设为 `12px`。首页轮播、影片库首排海报、演员列表从侧栏上沿下方 12px 开始。有第二排工具栏时，留白放在该工具栏上方。折叠时保留图标导航，工具栏左侧避让窗口按钮。空白处可拖动，折叠键和工具栏控件使用 `no-drag`。窄窗口内容区、抽屉及独立锁屏和故障页保留 40px 顶部空间。阅读器沿用隐藏主工具栏的行为。Web 与其他桌面平台沿用原布局。
+
+macOS 宽窄窗口中的影片列表与影片详情使用 `data-movie-scroll-frame` 去掉滚动区外的底部留白。批量模式下滚动区仍延伸至窗口底边，列表末行可滚至浮动工具条上方。
+
+## Desktop 管理服务器（2026-12-17）
+
+独立连接窗口的地址框与主按钮同排等高 44px。最近连接和局域网共用 ConnectionRow，鼠标下列表按钮高 32px，触控下至少 44px。当前地址只显示状态，保留多地址分别连接。主题与设置共用顶部非拖动工具组。详见 UI 规范「Desktop 管理服务器」。
 
 ## 开发调试入口
 

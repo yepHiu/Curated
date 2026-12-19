@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -95,27 +96,27 @@ func (s *SQLiteStore) ActorNameExists(ctx context.Context, name string) (bool, e
 	}
 }
 
-// ActorProfileNeedsScrape reports whether the exact actors row exists and still lacks both
-// a remote avatar URL and a summary. This matches the current frontend lazy auto-scrape rule.
-func (s *SQLiteStore) ActorProfileNeedsScrape(ctx context.Context, name string) (bool, error) {
+const sqlActorMissingAvatar = `TRIM(a.avatar) = '' AND TRIM(a.avatar_local_path) = ''`
+
+// ActorNeedingProfileScrape returns the canonical name, or an empty string if
+// the actor is unknown or already has a remote or local avatar.
+func (s *SQLiteStore) ActorNeedingProfileScrape(ctx context.Context, name string) (string, error) {
 	identity, err := resolveActorIdentity(ctx, s.db, name)
 	if errors.Is(err, contracts.ErrActorNotFound) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	var avatar string
-	var summary string
-	err = s.db.QueryRowContext(ctx, `SELECT avatar, summary FROM actors WHERE id = ?`, identity.ID).Scan(&avatar, &summary)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return false, nil
-	case err != nil:
-		return false, err
-	default:
-		return strings.TrimSpace(avatar) == "" && strings.TrimSpace(summary) == "", nil
+	var missing bool
+	err = s.db.QueryRowContext(ctx, `SELECT `+sqlActorMissingAvatar+` FROM actors a WHERE a.id = ?`, identity.ID).Scan(&missing)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
 	}
+	if err != nil || !missing {
+		return "", err
+	}
+	return identity.Name, nil
 }
 
 const (
@@ -123,15 +124,18 @@ const (
 	maxActorsNeedingProfileScrapeLimit     = 100
 )
 
-// ListActorsNeedingProfileScrape returns canonical names of library actors who still
-// lack both avatar and summary and appear in at least one active (non-trash) movie.
-// Results prefer actors with more titles, then name, and are capped by limit.
-func (s *SQLiteStore) ListActorsNeedingProfileScrape(ctx context.Context, limit int) ([]string, error) {
+// ListActorsNeedingProfileScrape prefers actors with more active titles. Exclude
+// normalized names before LIMIT so cooling actors cannot block later batches.
+func (s *SQLiteStore) ListActorsNeedingProfileScrape(ctx context.Context, limit int, excludedKeys ...string) ([]string, error) {
 	if limit <= 0 {
 		limit = defaultActorsNeedingProfileScrapeLimit
 	}
 	if limit > maxActorsNeedingProfileScrapeLimit {
 		limit = maxActorsNeedingProfileScrapeLimit
+	}
+	excluded, err := json.Marshal(excludedKeys)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.name
@@ -139,12 +143,12 @@ func (s *SQLiteStore) ListActorsNeedingProfileScrape(ctx context.Context, limit 
 		INNER JOIN movie_actors ma ON ma.actor_id = a.id
 		INNER JOIN movies m ON m.id = ma.movie_id
 		WHERE `+sqlMovieActiveClause+`
-		  AND TRIM(a.avatar) = ''
-		  AND TRIM(a.summary) = ''
+		  AND `+sqlActorMissingAvatar+`
+		  AND a.normalized_name NOT IN (SELECT value FROM json_each(?) WHERE value IS NOT NULL)
 		GROUP BY a.id, a.name
 		HAVING COUNT(DISTINCT ma.movie_id) > 0
 		ORDER BY COUNT(DISTINCT ma.movie_id) DESC, a.name COLLATE NOCASE ASC
-		LIMIT ?`, limit)
+		LIMIT ?`, string(excluded), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +170,31 @@ func (s *SQLiteStore) ListActorsNeedingProfileScrape(ctx context.Context, limit 
 		return nil, err
 	}
 	return names, nil
+}
+
+// FillMissingActorProfile supplements an automatic scrape without replacing
+// existing data. Check the avatar again at write time in case a manual scrape
+// finished while the provider was running. Only download if the update won.
+func (s *SQLiteStore) FillMissingActorProfile(ctx context.Context, p scraper.ActorProfile) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE actors AS a SET
+			avatar = ?,
+			summary = CASE WHEN TRIM(summary) = '' THEN ? ELSE summary END,
+			homepage = CASE WHEN TRIM(homepage) = '' THEN ? ELSE homepage END,
+			provider = CASE WHEN provider = '' AND provider_actor_id = '' THEN ? ELSE provider END,
+			provider_actor_id = CASE WHEN provider = '' AND provider_actor_id = '' THEN ? ELSE provider_actor_id END,
+			height = CASE WHEN height = 0 THEN ? ELSE height END,
+			birthday = CASE WHEN birthday = '' THEN ? ELSE birthday END,
+			profile_updated_at = ?
+		WHERE a.name = ? AND `+sqlActorMissingAvatar, strings.TrimSpace(p.AvatarURL),
+		strings.TrimSpace(p.Summary), strings.TrimSpace(p.Homepage),
+		strings.TrimSpace(p.Provider), strings.TrimSpace(p.ProviderActorID),
+		p.Height, strings.TrimSpace(p.Birthday), nowUTC(), strings.TrimSpace(p.DisplayName))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // UpdateActorProfile persists scraped fields for the library actor row keyed by DisplayName.

@@ -65,7 +65,7 @@
 本计划基于以下材料整理：
 
 - 后端代码审查文档：
-  [2026-04-25-backend-code-review-bilingual.md](/C:/Users/wujiahui/code/jav-lib/jav-shadcn/docs/plan/2026-04-25-backend-code-review-bilingual.md)
+  [2026-04-25-backend-code-review-bilingual.md](../../docs/plan/2026-04-25-backend-code-review-bilingual.md)
 - 当前后端实现目录：
   - `backend/internal/server`
   - `backend/internal/app`

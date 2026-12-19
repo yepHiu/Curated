@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import type { Movie } from "@/domain/movie/types"
 import MediaStill from "@/components/jav-library/MediaStill.vue"
@@ -29,6 +29,7 @@ const activeIndex = ref(0)
 const activeTrackIndex = ref(0)
 const trackTransitionEnabled = ref(true)
 const trackTransitionMs = ref(props.autoplayTransitionMs)
+const autoplayCycle = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
 let snapTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -96,6 +97,8 @@ function stopAutoplay() {
 function startAutoplay() {
   stopAutoplay()
   if (total.value <= 1) return
+  // Recreate the fill even when the current indicator is selected again.
+  autoplayCycle.value++
   timer = setInterval(() => {
     setActiveMovieIndex(normalizeIndex(activeIndex.value + 1), false, "autoplay")
   }, props.autoplayMs)
@@ -206,9 +209,7 @@ watch(total, (nextTotal) => {
   startAutoplay()
 }, { immediate: true })
 
-onMounted(() => {
-  startAutoplay()
-})
+watch(() => props.autoplayMs, startAutoplay)
 
 onBeforeUnmount(() => {
   stopAutoplay()
@@ -219,7 +220,7 @@ onBeforeUnmount(() => {
 <template>
   <section
     data-home-hero
-    class="relative isolate bg-[radial-gradient(circle_at_top,_hsl(var(--primary)/0.24),_transparent_52%),linear-gradient(180deg,hsl(var(--background)),hsl(var(--background)))]"
+    class="relative isolate"
   >
     <div
       data-home-hero-shell
@@ -234,7 +235,7 @@ onBeforeUnmount(() => {
         >
           <div
             data-home-hero-stage
-            class="relative w-full overflow-hidden bg-[radial-gradient(circle_at_top,_hsl(var(--primary)/0.24),_transparent_68%),linear-gradient(180deg,rgba(8,10,14,0.92),rgba(8,10,14,0.98))] [--hero-card-fraction:0.82] [--hero-card-gap:0.75rem] [--hero-card-width:calc(var(--hero-card-fraction)*100%)] sm:[--hero-card-fraction:0.76] sm:[--hero-card-gap:0.9rem] lg:[--hero-card-fraction:0.68] lg:[--hero-card-gap:1rem] xl:[--hero-card-fraction:0.64]"
+            class="relative w-full overflow-hidden [--hero-card-fraction:0.82] [--hero-card-gap:0.75rem] [--hero-card-width:calc(var(--hero-card-fraction)*100%)] sm:[--hero-card-fraction:0.76] sm:[--hero-card-gap:0.9rem] lg:[--hero-card-fraction:0.68] lg:[--hero-card-gap:1rem] xl:[--hero-card-fraction:0.64]"
             :class="activeMovie ? 'aspect-[calc(1.5/var(--hero-card-fraction))]' : 'h-[clamp(22rem,44vw,40rem)] sm:h-[clamp(25rem,46vw,44rem)]'"
           >
             <template v-if="activeMovie">
@@ -302,14 +303,14 @@ onBeforeUnmount(() => {
                       >
                         <button
                           type="button"
-                          class="rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                          class="glass-media rounded-full px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-black/70"
                           @click.stop="emit('openDetails', slide.movie.id)"
                         >
                           {{ t("home.heroDetailsAction") }}
                         </button>
                         <button
                           type="button"
-                          class="rounded-full bg-primary/35 px-4 py-2 text-sm font-medium text-white backdrop-blur-xl transition-colors hover:bg-primary/50"
+                          class="glass-control rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
                           @click.stop="emit('openPlayer', slide.movie.id)"
                         >
                           {{ t("home.heroPlayAction") }}
@@ -342,7 +343,7 @@ onBeforeUnmount(() => {
 
         <div
           data-home-hero-progress-rail
-          class="relative mx-auto mt-3 w-3/4 max-w-[28rem] rounded-[1.4rem] bg-background/72 px-5 py-4 backdrop-blur-md"
+          class="relative mx-auto mt-3 w-3/4 max-w-[28rem] rounded-[1.4rem] glass-control px-5 py-4"
         >
           <div class="grid grid-cols-8 gap-2">
             <button
@@ -351,18 +352,46 @@ onBeforeUnmount(() => {
               type="button"
               data-hero-progress-item
               :data-hero-progress-item-active="index === activeIndex ? 'true' : undefined"
-              class="h-1.5 rounded-full transition-colors duration-200"
+              class="h-1.5 overflow-hidden rounded-full transition-colors duration-200"
               :class="
                 index === activeIndex
-                  ? 'bg-primary'
+                  ? 'bg-primary/35'
                   : 'bg-foreground/12 hover:bg-foreground/24'
               "
+              :aria-current="index === activeIndex ? 'true' : undefined"
               :aria-label="`${t('home.heroProgressLabel')} ${index + 1}`"
               @click="selectIndex(index)"
-            />
+            >
+              <span
+                v-if="index === activeIndex"
+                :key="autoplayCycle"
+                data-hero-progress-fill
+                aria-hidden="true"
+                class="block h-full rounded-full bg-primary"
+                :class="{ 'hero-countdown': total > 1 }"
+                :style="{ animationDuration: `${autoplayMs}ms` }"
+              />
+            </button>
           </div>
         </div>
       </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+.hero-countdown {
+  animation: hero-fill linear both;
+}
+
+@keyframes hero-fill {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-countdown {
+    animation-timing-function: steps(6);
+  }
+}
+</style>

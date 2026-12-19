@@ -1,8 +1,8 @@
 # Curated Personalization 实施计划
 
-日期：2026-07-20  
-状态：in-progress  
-关联需求：REQ-0019～REQ-0022  
+日期：2026-07-20\
+状态：in-progress\
+关联需求：REQ-0019～REQ-0022\
 上位计划：[2026-07-19-project-feature-quality-audit.md](2026-07-19-project-feature-quality-audit.md)
 
 ## 执行快照

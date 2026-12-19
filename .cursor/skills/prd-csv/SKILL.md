@@ -5,7 +5,7 @@ description: Use when the user asks to add, refine, triage, update, or track pro
 
 # PRD CSV
 
-Use this repo-local skill to manage Curated requirements in git-tracked CSV form.
+Maintain the shared PRD in Git. Use role labels for owners, repository-relative paths and sanitized evidence. Keep private records in the ignored workspace.
 
 ## Workflow
 

@@ -208,6 +208,21 @@ async function fetchPagedComics(params: ComicListParams = {}, isCurrent: () => b
 }
 
 function createWebComicLibraryService(): ComicLibraryService {
+  // 同一本书的进度按翻页顺序提交。快速退出后，详情读取也等待最后一次写入。
+  const progressWrites = new Map<string, Promise<void>>()
+
+  function enqueueProgress<T>(id: string, write: () => Promise<T>): Promise<T> {
+    const previous = progressWrites.get(id)
+    const result = previous ? previous.then(write) : write()
+    // 失败交给写入方处理，不能阻止后续保存或详情读取。
+    const done = result.then(() => {}, () => {})
+    progressWrites.set(id, done)
+    void done.then(() => {
+      if (progressWrites.get(id) === done) progressWrites.delete(id)
+    })
+    return result
+  }
+
   const impl: ComicLibraryService = {
     comics: computed(() => comicsState.value),
     comicsLoaded: computed(() => comicsLoadedState.value),
@@ -350,6 +365,9 @@ function createWebComicLibraryService(): ComicLibraryService {
       if (!id) return undefined
       const generation = libraryGeneration
       try {
+        const pending = progressWrites.get(id)
+        if (pending) await pending
+        if (generation !== libraryGeneration) return undefined
         const detail = mapComicDetail(await comicApi.getComic(id))
         if (generation !== libraryGeneration) return undefined
         mergeComicIntoCache(detail)
@@ -401,15 +419,19 @@ function createWebComicLibraryService(): ComicLibraryService {
     },
 
     async saveComicProgress(comicId: string, pageIndex: number, completed: boolean) {
-      const progress = await comicApi.putComicProgress(comicId.trim(), { pageIndex, completed })
-      applyProgressToCache(progress)
-      return progress
+      const id = comicId.trim()
+      const generation = libraryGeneration
+      return enqueueProgress(id, async () => {
+        const progress = await comicApi.putComicProgress(id, { pageIndex, completed })
+        if (generation === libraryGeneration) applyProgressToCache(progress)
+        return progress
+      })
     },
 
     async resetComicProgress(comicId: string) {
       const id = comicId.trim()
       if (!id) return
-      await comicApi.deleteComicProgress(id)
+      await enqueueProgress(id, () => comicApi.deleteComicProgress(id))
       comicsState.value = comicsState.value.map((comic) =>
         comic.id === id
           ? {

@@ -203,7 +203,6 @@ def assemble_release(
     library_config_example_path = _validated_release_library_config_example(repo_root)
     app_dir = resolved_output_dir / "resources" / "app"
     runtime_dir = app_dir / "runtime"
-    docs_dir = resolved_output_dir / "docs"
 
     if not resolved_binary_path.exists():
         raise FileNotFoundError(f"Release binary not found: {resolved_binary_path}")
@@ -234,7 +233,6 @@ def assemble_release(
     (runtime_dir / "data").mkdir(parents=True, exist_ok=True)
     (runtime_dir / "cache").mkdir(parents=True, exist_ok=True)
     (runtime_dir / "logs").mkdir(parents=True, exist_ok=True)
-    docs_dir.mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(resolved_binary_path, app_dir / "curated.exe")
     icon_path = repo_root / "icon" / "curated-desktop.ico"
@@ -256,10 +254,6 @@ def assemble_release(
     shutil.copy2(
         library_config_example_path,
         runtime_dir / "config" / "library-config.example.cfg",
-    )
-    shutil.copy2(
-        repo_root / "docs" / "plan" / "2026-03-31-production-packaging-and-config-strategy.md",
-        docs_dir / "production-packaging-and-config-strategy.md",
     )
 
     notes = (
@@ -488,7 +482,7 @@ def package_portable(
             "notes": notes,
         }
     except Exception as exc:
-        notes = f"{notes}; error={exc}"
+        notes = f"{notes}; error={type(exc).__name__}"
         raise
     finally:
         if not skip_history and version_info["version"]:
@@ -571,7 +565,7 @@ def package_installer(
             "notes": notes,
         }
     except Exception as exc:
-        notes = f"{notes}; error={exc}"
+        notes = f"{notes}; error={type(exc).__name__}"
         raise
     finally:
         if not skip_history and version_info["version"]:
@@ -700,7 +694,7 @@ def publish_release(
             "notes": notes,
         }
     except Exception as exc:
-        notes = f"{notes}; error={exc}"
+        notes = f"{notes}; error={type(exc).__name__}"
         raise
     finally:
         if version_info["version"]:
@@ -802,7 +796,8 @@ def _safe_resolve_commit(repo_root: Path, commit: str) -> str | None:
 
 
 def _release_operator() -> str:
-    return os.environ.get("USERNAME") or os.environ.get("USER") or "unknown"
+    # The history CSV is committed. Keep OS account names out of it.
+    return "ci" if os.environ.get("CI") == "true" else "local"
 
 
 def _status_label(status: str) -> str:

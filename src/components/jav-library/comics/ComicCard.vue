@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { BookOpen, Star } from "lucide-vue-next"
+import { BookOpen } from "lucide-vue-next"
 import type { ComicBook } from "@/domain/comic/types"
-import { Badge } from "@/components/ui/badge"
+import { bookDisplayTags } from "@/lib/book-metadata"
+import BookCardTagRow from "@/components/jav-library/books/BookCardTagRow.vue"
 import {
   Card,
   CardContent,
@@ -51,15 +52,7 @@ const progressPercent = computed(() => {
   if (props.comic.pageCount <= 0 || props.comic.currentPageIndex === 0) return 0
   return Math.min(100, Math.max(0, ((props.comic.currentPageIndex + 1) / props.comic.pageCount) * 100))
 })
-const ratingLabel = computed(() =>
-  props.comic.rating == null ? t("comics.noRating") : String(props.comic.rating),
-)
-const cardTags = computed(() => [...new Set([
-  ...(props.comic.metadata?.authors?.map(author => author.name) ?? []),
-  ...props.comic.tags,
-])])
-const visibleTags = computed(() => cardTags.value.slice(0, 3))
-const hiddenTagCount = computed(() => Math.max(0, cardTags.value.length - visibleTags.value.length))
+const cardTags = computed(/* 与库页筛选共用已确认人物名称和个人标签。 */ () => bookDisplayTags(props.comic, "authors"))
 
 /** 批量模式下改勾选当前卡片，否则打开详情。 */
 function handleOpenDetails() {
@@ -69,21 +62,16 @@ function handleOpenDetails() {
   }
   emit("openDetails", props.comic.id)
 }
-
-/** 把复选框变化转成批量选中事件，并阻止冒泡到整卡点击。 */
-function onBatchCheckboxChange() {
-  emit("toggleBatchSelect", props.comic.id)
-}
 </script>
 
 <template>
   <Card
     data-comic-card
     :data-comic-card-id="comic.id"
-    class="group gap-0 overflow-hidden rounded-[1.2rem] bg-card/80 py-0 shadow-md shadow-black/5 transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
+    class="group gap-0 overflow-hidden rounded-[1.2rem] py-0 transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
     :class="
       props.selected || props.batchChecked
-        ? 'border-2 border-primary shadow-lg shadow-primary/20'
+        ? 'border-0 ring-2 ring-inset ring-primary shadow-lg shadow-primary/20'
         : 'border-0 hover:ring-1 hover:ring-inset hover:ring-primary/50 hover:shadow-lg'
     "
   >
@@ -91,6 +79,7 @@ function onBatchCheckboxChange() {
       type="button"
       data-comic-card-open
       :aria-label="comic.title"
+      :aria-pressed="props.batchMode ? props.batchChecked : undefined"
       class="flex w-full flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       @click="handleOpenDetails"
     >
@@ -99,21 +88,6 @@ function onBatchCheckboxChange() {
           data-comic-poster
           class="relative flex w-full items-start overflow-hidden rounded-[0.95rem] border border-border/60 bg-muted/30 aspect-[358/537]"
         >
-          <label
-            v-if="props.batchMode"
-            class="absolute top-2 right-2 z-[4] flex cursor-pointer items-center justify-center rounded-md border border-border/45 bg-background/25 p-1.5 shadow-sm backdrop-blur-md backdrop-saturate-150 dark:border-white/20 dark:bg-black/30"
-            @click.stop
-          >
-            <input
-              type="checkbox"
-              data-comic-batch-checkbox
-              class="size-4 cursor-pointer rounded accent-primary"
-              :checked="props.batchChecked"
-              :aria-label="t('comics.batchCardToggleAria')"
-              @change="onBatchCheckboxChange"
-            >
-          </label>
-
           <img
             v-if="coverSrc"
             :src="coverSrc"
@@ -130,12 +104,6 @@ function onBatchCheckboxChange() {
           >
             <BookOpen class="size-10" />
           </div>
-
-          <div
-            v-if="coverSrc"
-            class="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-t from-black/50 via-transparent to-black/25"
-            aria-hidden="true"
-          />
 
           <div
             v-if="progressPercent > 0"
@@ -159,32 +127,7 @@ function onBatchCheckboxChange() {
           </CardDescription>
         </div>
 
-        <div class="flex min-h-6 items-center gap-1 overflow-hidden">
-          <Badge
-            v-if="comic.rating != null"
-            variant="outline"
-            class="shrink-0 rounded-full border-primary/40 px-1.5 text-[10px] leading-tight text-primary"
-          >
-            <Star class="size-3 fill-current" aria-hidden="true" />
-            {{ ratingLabel }}
-          </Badge>
-          <Badge
-            v-for="tag in visibleTags"
-            :key="tag"
-            :title="tag"
-            variant="secondary"
-            class="max-w-[4.75rem] truncate rounded-full border border-border/60 bg-secondary/70 px-1.5 text-[10px] leading-tight"
-          >
-            {{ tag }}
-          </Badge>
-          <Badge
-            v-if="hiddenTagCount > 0"
-            variant="outline"
-            class="shrink-0 rounded-full border-muted-foreground/35 px-1.5 text-[10px] leading-tight text-muted-foreground"
-          >
-            +{{ hiddenTagCount }}
-          </Badge>
-        </div>
+        <BookCardTagRow :rating="comic.rating" :tags="cardTags" />
       </CardContent>
     </button>
   </Card>

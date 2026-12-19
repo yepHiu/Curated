@@ -55,6 +55,7 @@ func (s *Service) Scan(ctx context.Context, taskID string, paths []string, hooks
 		return contracts.ScanSummaryDTO{}, err
 	}
 
+	s.logger.Info("scanner discovered files", zap.String("taskId", taskID), zap.Int("count", len(discoveredFiles)))
 	summary := contracts.ScanSummaryDTO{
 		TaskID:          taskID,
 		Paths:           slices.Clone(paths),
@@ -155,7 +156,6 @@ func (s *Service) findVideoFiles(ctx context.Context, paths []string) ([]string,
 	}
 
 	slices.Sort(files)
-	s.logger.Info("scanner discovered files", zap.Int("count", len(files)))
 	return files, nil
 }
 

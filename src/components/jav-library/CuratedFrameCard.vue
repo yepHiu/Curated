@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CuratedFrameSelectionToggle } from "@/lib/curated-frames/selection"
 import { computed, ref } from "vue"
 import { usePreferredReducedMotion } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
@@ -16,7 +17,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  toggleSelection: [id: string, sectionActor?: string]
+  toggleSelection: [payload: CuratedFrameSelectionToggle]
   open: [row: CuratedFrameDbRow, sectionActor?: string]
   contextmenu: [event: MouseEvent, row: CuratedFrameDbRow, sectionActor?: string]
 }>()
@@ -30,38 +31,35 @@ const hasMotion = computed(() => props.row.motion?.status === "ready" && Boolean
 function setMotionActive(active: boolean) {
   if (hasMotion.value) motionActive.value = active && reducedMotion.value !== 'reduce' && !motionFailed.value
 }
+
+function onCardClick(event: MouseEvent) {
+  if (props.batchMode) {
+    emit("toggleSelection", { id: props.row.id, sectionActor: props.sectionActor || undefined, shiftKey: event.shiftKey })
+    return
+  }
+  emit("open", props.row, props.sectionActor || undefined)
+}
 </script>
 
 <template>
   <div
-    class="group relative min-w-0 overflow-hidden rounded-2xl border bg-card/90 shadow-md transition hover:border-primary/40 hover:shadow-lg"
-    :class="nearDuplicate ? 'border-amber-400/70' : 'border-border/70'"
+    class="@container relative min-w-0 overflow-hidden rounded-2xl border glass-card transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
+    :class="batchMode && selected
+      ? 'border-primary ring-1 ring-primary shadow-lg shadow-primary/20'
+      : ['hover:border-primary/40 hover:shadow-lg', nearDuplicate ? 'border-warning/70' : 'border-border/70']"
     @mouseenter="setMotionActive(true)"
     @mouseleave="setMotionActive(false)"
+    @contextmenu.prevent="emit('contextmenu', $event, row, sectionActor || undefined)"
   >
-    <label
-      v-if="batchMode"
-      class="absolute top-2 left-2 z-10 flex cursor-pointer items-center justify-center rounded-md p-1.5 text-primary transition-colors hover:bg-foreground/12 focus-within:outline-none focus-within:ring-2 focus-within:ring-ring dark:hover:bg-black/50"
-      :title="t('curated.exportToggleAria')"
-      @click.stop
-    >
-      <input
-        type="checkbox"
-        class="size-4 cursor-pointer rounded accent-primary"
-        :checked="selected"
-        :aria-label="t('curated.exportToggleAria')"
-        @change="emit('toggleSelection', row.id, sectionActor || undefined)"
-      />
-    </label>
     <span
       v-if="nearDuplicate"
-      class="absolute top-2 right-2 z-10 rounded-full bg-amber-500/90 px-2 py-0.5 text-[11px] font-medium text-white shadow-sm"
+      class="pointer-events-none absolute top-2 right-2 z-10 rounded-full bg-warning px-2 py-0.5 text-[11px] font-medium text-warning-foreground shadow-sm"
     >
       {{ t("curated.duplicateReviewBadge") }}
     </span>
     <span
       v-if="row.motion"
-      class="absolute bottom-12 right-2 z-10 inline-flex items-center gap-1 rounded-full bg-background/90 px-2 py-1 text-[11px] font-medium text-foreground shadow-sm"
+      class="pointer-events-none absolute bottom-12 right-2 z-10 inline-flex items-center gap-1 rounded-full bg-background/90 px-2 py-1 text-[11px] font-medium text-foreground shadow-sm"
       :title="row.motion.status === 'ready' ? t('curated.motionAvailable') : t('curated.motionProcessing')"
     >
       <Film class="size-3" aria-hidden="true" />
@@ -69,9 +67,12 @@ function setMotionActive(active: boolean) {
     </span>
     <button
       type="button"
-      class="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      @contextmenu.prevent="emit('contextmenu', $event, row, sectionActor || undefined)"
-      @click="emit('open', row, sectionActor || undefined)"
+      class="block w-full cursor-pointer text-left select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      :data-frame-batch-toggle="batchMode ? '' : undefined"
+      :aria-pressed="batchMode ? selected : undefined"
+      :title="batchMode ? t('curated.multiSelectHint') : undefined"
+      :aria-label="`${t(batchMode ? 'curated.batchSelectFrame' : 'curated.viewFrameDetails')} · ${row.code} · ${positionLabel}`"
+      @click="onCardClick"
       @focusin="setMotionActive(true)"
       @focusout="setMotionActive(false)"
     >
@@ -105,11 +106,16 @@ function setMotionActive(active: boolean) {
           decoding="async"
         />
       </div>
-      <div class="p-3">
-        <p class="text-xs text-muted-foreground">
-          {{ row.code }} · {{ positionLabel }}
-        </p>
-      </div>
+      <span
+        class="flex h-11 items-center gap-1 px-2 text-xs sm:px-3"
+        :class="batchMode && selected ? 'bg-primary/10 text-primary' : 'text-muted-foreground'"
+      >
+        <span class="flex min-w-0 gap-1 @max-[11rem]:flex-col @max-[11rem]:gap-0">
+          <span class="truncate" :title="row.code">{{ row.code }}</span>
+          <span class="shrink-0 whitespace-nowrap"><span class="@max-[11rem]:hidden"> · </span>{{ positionLabel }}</span>
+        </span>
+        <span v-if="batchMode && selected" class="ml-auto shrink-0 font-medium">{{ t('curated.batchSelectedFrame') }}</span>
+      </span>
     </button>
   </div>
 </template>

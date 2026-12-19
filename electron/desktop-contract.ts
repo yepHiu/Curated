@@ -1,3 +1,14 @@
+/** Desktop proxy preferences exclude login and Server settings. */
+export type DesktopProxyMode = "system" | "direct" | "manual"
+export interface DesktopProxyPreferences {
+  proxyMode: DesktopProxyMode
+  proxyUrl: string
+}
+export interface DesktopProxyStatus extends DesktopProxyPreferences {
+  active: DesktopProxyMode
+  restartRequired: boolean
+}
+
 export interface DesktopInfo {
   /** Actual backend origin selected by main; absent on older Desktop versions. */
   serverOrigin?: string

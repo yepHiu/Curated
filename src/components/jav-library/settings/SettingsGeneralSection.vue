@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useDesktopSidebarCollapsed } from "@/composables/use-desktop-sidebar-collapsed"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
+import SettingsHint from "./SettingsHint.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
@@ -38,6 +40,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { isServerLocal } = useServerLocalAccess()
+const desktopSidebarCollapsed = useDesktopSidebarCollapsed()
 
 const selectedLocaleLabel = computed(() => {
   if (props.locale === "en") return t("settings.langEn")
@@ -62,7 +65,7 @@ function updateLocale(value: unknown) {
   <div class="flex w-full flex-col gap-8">
     <div class="space-y-4">
       <div class="break-inside-avoid">
-        <Card class="gap-2 rounded-xl border border-border bg-card shadow-sm">
+        <Card class="gap-2">
           <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 pb-0">
             <span
               class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary"
@@ -122,11 +125,20 @@ function updateLocale(value: unknown) {
                 </SelectContent>
               </Select>
             </div>
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4">
+              <SettingsHint :text="t('settings.collapseSidebarByDefaultHint')">
+                <p class="text-sm font-semibold text-foreground">{{ t("settings.collapseSidebarByDefault") }}</p>
+              </SettingsHint>
+              <Switch
+                v-model="desktopSidebarCollapsed"
+                :aria-label="t('settings.collapseSidebarByDefault')"
+              />
+            </div>
           </CardContent>
         </Card>
       </div>
       <div v-if="isServerLocal" class="break-inside-avoid">
-        <Card class="gap-2 rounded-xl border border-border bg-card shadow-sm">
+        <Card class="gap-2">
           <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 pb-0">
             <span
               class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary"

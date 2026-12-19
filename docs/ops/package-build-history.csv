@@ -1,20 +1,20 @@
 ﻿date,version,commit,branch,build_type,artifact_paths,status,operator,change_summary,notes
 2026-04-01,0.0.0-local,a52143a,master,release:publish,release/portable/Curated-0.0.0-local-windows-x64.zip; release/installer/Curated-Setup-0.0.0-local.exe,成功,Codex,历史记录补齐前未采集,BuildStamp=20260401.151209; 同时生成 release/manifest/release.json; 为兼容当前 Windows 环境，发布脚本改为前端使用 vite --configLoader native、后端使用仓库内 .gocache/
 2026-04-02,0.0.1-master,c517ddb,master,release:publish,release/portable/Curated-0.0.1-master-windows-x64.zip; release/installer/Curated-Setup-0.0.1-master.exe,成功,Codex（补记）,历史记录补齐前未采集,BuildStamp=20260402.160705; release/manifest/release.json 生成时间为 2026-04-02T16:07:26Z; SHA256 已写入 manifest; 本条根据现存 manifest、产物时间戳与 git 历史补记。
-2026-04-12,1.1.1,6d16780c,master,release:publish,release/portable/Curated-1.1.1-windows-x64.zip,失败,wujiahui,历史记录补齐前未采集,versionSource=explicit; BuildStamp=20260412.062321; error=The property 'ArtifactPaths' cannot be found on this object. Verify that the property exists.
-2026-04-12,1.1.1,6d16780c,master,release:publish,release/portable/Curated-1.1.1-windows-x64.zip; release/installer/Curated-Setup-1.1.1.exe; release/manifest/release.json,失败,wujiahui,历史记录补齐前未采集,versionSource=explicit; BuildStamp=20260412.063010; error=The property 'Count' cannot be found on this object. Verify that the property exists.
-2026-04-12,1.1.1,6d16780c,master,release:publish,release/portable/Curated-1.1.1-windows-x64.zip; release/installer/Curated-Setup-1.1.1.exe; release/manifest/release.json,成功,wujiahui,历史记录补齐前未采集,versionSource=explicit; BuildStamp=20260412.063217; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-12,1.1.2,6d16780c,master,release:portable,release/portable/Curated-1.1.2-windows-x64.zip,成功,wujiahui,历史记录补齐前未采集,versionSource=auto-patch
-2026-04-12,1.1.2,6d16780c,master,release:portable,release/portable/Curated-1.1.2-windows-x64.zip,成功,wujiahui,历史记录补齐前未采集,versionSource=explicit
-2026-04-12,1.1.2,6d16780c,master,release:installer,release/installer/Curated-Setup-1.1.2.exe,成功,wujiahui,历史记录补齐前未采集,versionSource=explicit
-2026-04-12,1.1.3,d58e8d85,master,release:publish,release/portable/Curated-1.1.3-windows-x64.zip; release/installer/Curated-Setup-1.1.3.exe; release/manifest/release.json,成功,wujiahui,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260412.085211; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-12,1.1.4,d58e8d85,master,release:publish,release/portable/Curated-1.1.4-windows-x64.zip; release/installer/Curated-Setup-1.1.4.exe; release/manifest/release.json,成功,wujiahui,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260412.100459; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-13,1.2.1,8b1ef9b0,master,release:publish,release/portable/Curated-1.2.1-windows-x64.zip; release/installer/Curated-Setup-1.2.1.exe; release/manifest/release.json,成功,wujiahui,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260412.173621; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-13,1.2.1,8b1ef9b0,master,release:installer,release/installer/Curated-Setup-1.2.1.exe,成功,wujiahui,历史记录补齐前未采集,versionSource=explicit
-2026-04-13,1.2.2,cacfa022,master,release:publish,release/portable/Curated-1.2.2-windows-x64.zip; release/installer/Curated-Setup-1.2.2.exe; release/manifest/release.json,成功,wujiahui,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260412.180713; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-14,1.2.3,89131f08,master,release:publish,release/portable/Curated-1.2.3-windows-x64.zip; release/installer/Curated-Setup-1.2.3.exe; release/manifest/release.json,成功,wujiahui,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260413.162833; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-16,1.2.4,7a7b2981,master,release:publish,release/portable/Curated-1.2.4-windows-x64.zip; release/installer/Curated-Setup-1.2.4.exe; release/manifest/release.json,成功,wujiahui,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260415.165606; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-17,1.2.5,4319daf7,master,release:publish,release/portable/Curated-1.2.5-windows-x64.zip; release/installer/Curated-Setup-1.2.5.exe; release/manifest/release.json,成功,wujiahui,"4319daf7 docs(plan): home and detail sidebar optimization follow-up
+2026-04-12,1.1.1,6d16780c,master,release:publish,release/portable/Curated-1.1.1-windows-x64.zip,失败,local,历史记录补齐前未采集,versionSource=explicit; BuildStamp=20260412.062321; error=The property 'ArtifactPaths' cannot be found on this object. Verify that the property exists.
+2026-04-12,1.1.1,6d16780c,master,release:publish,release/portable/Curated-1.1.1-windows-x64.zip; release/installer/Curated-Setup-1.1.1.exe; release/manifest/release.json,失败,local,历史记录补齐前未采集,versionSource=explicit; BuildStamp=20260412.063010; error=The property 'Count' cannot be found on this object. Verify that the property exists.
+2026-04-12,1.1.1,6d16780c,master,release:publish,release/portable/Curated-1.1.1-windows-x64.zip; release/installer/Curated-Setup-1.1.1.exe; release/manifest/release.json,成功,local,历史记录补齐前未采集,versionSource=explicit; BuildStamp=20260412.063217; portable=versionSource=explicit; installer=versionSource=explicit
+2026-04-12,1.1.2,6d16780c,master,release:portable,release/portable/Curated-1.1.2-windows-x64.zip,成功,local,历史记录补齐前未采集,versionSource=auto-patch
+2026-04-12,1.1.2,6d16780c,master,release:portable,release/portable/Curated-1.1.2-windows-x64.zip,成功,local,历史记录补齐前未采集,versionSource=explicit
+2026-04-12,1.1.2,6d16780c,master,release:installer,release/installer/Curated-Setup-1.1.2.exe,成功,local,历史记录补齐前未采集,versionSource=explicit
+2026-04-12,1.1.3,d58e8d85,master,release:publish,release/portable/Curated-1.1.3-windows-x64.zip; release/installer/Curated-Setup-1.1.3.exe; release/manifest/release.json,成功,local,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260412.085211; portable=versionSource=explicit; installer=versionSource=explicit
+2026-04-12,1.1.4,d58e8d85,master,release:publish,release/portable/Curated-1.1.4-windows-x64.zip; release/installer/Curated-Setup-1.1.4.exe; release/manifest/release.json,成功,local,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260412.100459; portable=versionSource=explicit; installer=versionSource=explicit
+2026-04-13,1.2.1,8b1ef9b0,master,release:publish,release/portable/Curated-1.2.1-windows-x64.zip; release/installer/Curated-Setup-1.2.1.exe; release/manifest/release.json,成功,local,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260412.173621; portable=versionSource=explicit; installer=versionSource=explicit
+2026-04-13,1.2.1,8b1ef9b0,master,release:installer,release/installer/Curated-Setup-1.2.1.exe,成功,local,历史记录补齐前未采集,versionSource=explicit
+2026-04-13,1.2.2,cacfa022,master,release:publish,release/portable/Curated-1.2.2-windows-x64.zip; release/installer/Curated-Setup-1.2.2.exe; release/manifest/release.json,成功,local,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260412.180713; portable=versionSource=explicit; installer=versionSource=explicit
+2026-04-14,1.2.3,89131f08,master,release:publish,release/portable/Curated-1.2.3-windows-x64.zip; release/installer/Curated-Setup-1.2.3.exe; release/manifest/release.json,成功,local,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260413.162833; portable=versionSource=explicit; installer=versionSource=explicit
+2026-04-16,1.2.4,7a7b2981,master,release:publish,release/portable/Curated-1.2.4-windows-x64.zip; release/installer/Curated-Setup-1.2.4.exe; release/manifest/release.json,成功,local,历史记录补齐前未采集,versionSource=auto-patch; BuildStamp=20260415.165606; portable=versionSource=explicit; installer=versionSource=explicit
+2026-04-17,1.2.5,4319daf7,master,release:publish,release/portable/Curated-1.2.5-windows-x64.zip; release/installer/Curated-Setup-1.2.5.exe; release/manifest/release.json,成功,local,"4319daf7 docs(plan): home and detail sidebar optimization follow-up
 063793dd feat(frontend): home scroll preserve, sidebar layout, expandable text
 51e59511 docs(plan): curated frame menu and home detail sidebar notes
 0f8d371f feat(frontend): context menu for curated frames library
@@ -25,8 +25,8 @@ b877ad1a feat(scripts): auto-fill package history change column
 b2b2f092 chore(release): bump package version to 1.2.4 and record publish
 f4e71dc2 feat(frontend): homepage daily picks, portal, and player shortcuts
 b71b1775 feat(backend): persist homepage daily recommendations",versionSource=auto-patch; BuildStamp=20260416.164557; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-17,1.2.6,4319daf7,master,release:publish,release/portable/Curated-1.2.6-windows-x64.zip; release/installer/Curated-Setup-1.2.6.exe; release/manifest/release.json,成功,wujiahui,无代码差异（同一提交重复打包）,versionSource=auto-patch; BuildStamp=20260416.165419; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-19,1.2.7,185c6a33,master,release:publish,release/portable/Curated-1.2.7-windows-x64.zip; release/installer/Curated-Setup-1.2.7.exe; release/manifest/release.json,成功,wujiahui,"185c6a33 docs: homepage recommendation freshness plans and facts
+2026-04-17,1.2.6,4319daf7,master,release:publish,release/portable/Curated-1.2.6-windows-x64.zip; release/installer/Curated-Setup-1.2.6.exe; release/manifest/release.json,成功,local,无代码差异（同一提交重复打包）,versionSource=auto-patch; BuildStamp=20260416.165419; portable=versionSource=explicit; installer=versionSource=explicit
+2026-04-19,1.2.7,185c6a33,master,release:publish,release/portable/Curated-1.2.7-windows-x64.zip; release/installer/Curated-Setup-1.2.7.exe; release/manifest/release.json,成功,local,"185c6a33 docs: homepage recommendation freshness plans and facts
 951661d5 feat(backend): ladder exclusions for homepage daily picks
 064d3047 docs(plan): player seek time sync bugfix notes
 6684d120 fix(frontend): sync player seek UI with playback clock
@@ -34,10 +34,10 @@ d11eda1a docs: Python release CLI, CSV history, and packaging skill
 f6873df8 feat(scripts): replace PowerShell release pipeline with Python CLI
 1e3e7acd chore(release): bump package version to 1.2.6 and record publish
 796d8c1f fix(backend): dedupe Windows tray cancel and inject syscall seams",versionSource=auto-patch; BuildStamp=20260419.111519; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-20,1.2.8,e82542f0,master,release:publish,release/portable/Curated-1.2.8-windows-x64.zip; release/installer/Curated-Setup-1.2.8.exe; release/manifest/release.json,成功,wujiahui,"e82542f0 docs: app update PRD, API, release notes, and packaging version 1.2.7
+2026-04-20,1.2.8,e82542f0,master,release:publish,release/portable/Curated-1.2.8-windows-x64.zip; release/installer/Curated-Setup-1.2.8.exe; release/manifest/release.json,成功,local,"e82542f0 docs: app update PRD, API, release notes, and packaging version 1.2.7
 488fef75 feat(frontend): app update check settings and sidebar badge
 932f0c2e feat(backend): app update manifest fetch and status persistence",versionSource=auto-patch; BuildStamp=20260419.165433; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-26,1.3.1,26273e1f,master,release:publish,release/portable/Curated-1.3.1-windows-x64.zip; release/installer/Curated-Setup-1.3.1.exe; release/manifest/release.json,成功,wujiahui,"26273e1f docs: sync API, README, CLAUDE, and project-facts with new behavior
+2026-04-26,1.3.1,26273e1f,master,release:publish,release/portable/Curated-1.3.1-windows-x64.zip; release/installer/Curated-Setup-1.3.1.exe; release/manifest/release.json,成功,local,"26273e1f docs: sync API, README, CLAUDE, and project-facts with new behavior
 d9ec3d04 feat(frontend): export format, homepage skeleton, immersive player, settings and library UX
 c0207e31 feat(backend): curated frame JPG export, library path reveal, playback and scan wiring
 0460be57 docs: add plans for export, player chrome, homepage skeleton, and backend review
@@ -55,7 +55,7 @@ e94f169b chore(release): bump to 1.2.8 and extend package ledger
 19d3a065 feat(frontend): batch tag suggestions and actor detail external links
 52faca31 docs: PRD CSV samples, actor link plans, and prd-csv skill
 7018b0d1 feat(scripts): PRD requirements CSV linter",versionSource=explicit; BuildStamp=20260425.193341; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-27,1.3.2,3b372674,master,release:publish,release/portable/Curated-1.3.2-windows-x64.zip; release/installer/Curated-Setup-1.3.2.exe; release/manifest/release.json,成功,wujiahui,"3b372674 Revert ""build(frontend): sync packaged assets""
+2026-04-27,1.3.2,3b372674,master,release:publish,release/portable/Curated-1.3.2-windows-x64.zip; release/installer/Curated-Setup-1.3.2.exe; release/manifest/release.json,成功,local,"3b372674 Revert ""build(frontend): sync packaged assets""
 e133bba2 build(frontend): sync packaged assets
 30223411 fix(backend): smooth HLS startup buffering
 3a6d93c6 fix(sidebar): separate navigation sections
@@ -64,12 +64,12 @@ e133bba2 build(frontend): sync packaged assets
 af4885f9 docs: align packaged app version baseline to 1.3.1
 1a09dab9 chore(release): bump to 1.3.1, extend package ledger, add release notes
 8a11090c chore: ignore repo-local .cache directory",versionSource=auto-patch; BuildStamp=20260426.163342; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-27,1.3.2,c09ed800,master,release:publish,release/portable/Curated-1.3.2-windows-x64.zip; release/installer/Curated-Setup-1.3.2.exe; release/manifest/release.json,成功,wujiahui,"c09ed800 fix(release): bundle ffmpeg runtime in packages
+2026-04-27,1.3.2,c09ed800,master,release:publish,release/portable/Curated-1.3.2-windows-x64.zip; release/installer/Curated-Setup-1.3.2.exe; release/manifest/release.json,成功,local,"c09ed800 fix(release): bundle ffmpeg runtime in packages
 5f9ee393 chore(release): prepare 1.3.2 package",versionSource=explicit; BuildStamp=20260426.172610; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-28,1.3.3,3a7b298a,master,release:publish,release/portable/Curated-1.3.3-windows-x64.zip; release/installer/Curated-Setup-1.3.3.exe; release/manifest/release.json,成功,wujiahui,"3a7b298a feat: add weighted homepage recommendation state
+2026-04-28,1.3.3,3a7b298a,master,release:publish,release/portable/Curated-1.3.3-windows-x64.zip; release/installer/Curated-Setup-1.3.3.exe; release/manifest/release.json,成功,local,"3a7b298a feat: add weighted homepage recommendation state
 8526cc4f docs(rules): preserve release artifacts
 e9c27d08 chore(release): refresh 1.3.2 package with ffmpeg",versionSource=auto-patch; BuildStamp=20260427.171351; portable=versionSource=explicit; installer=versionSource=explicit
-2026-04-29,1.3.4,02989270,master,release:publish,release/portable/Curated-1.3.4-windows-x64.zip; release/installer/Curated-Setup-1.3.4.exe; release/manifest/release.json,成功,wujiahui,"02989270 chore(dev): expose vite server on local network
+2026-04-29,1.3.4,02989270,master,release:publish,release/portable/Curated-1.3.4-windows-x64.zip; release/installer/Curated-Setup-1.3.4.exe; release/manifest/release.json,成功,local,"02989270 chore(dev): expose vite server on local network
 d02e2754 fix(player): simplify native player control
 50f0732c docs(ui): require consent for display smoke tests
 fae9d79c docs(plan): pause multidevice scaling rollout
@@ -86,7 +86,7 @@ e11161db docs(ui): add display scaling checklist
 9ab3b9e3 fix(frontend): keep native player optional behind services
 45b04287 chore(dev): add Curated dev start skill
 1b932bd0 chore(release): prepare 1.3.3 package",versionSource=auto-patch; BuildStamp=20260428.180530; portable=versionSource=explicit; installer=versionSource=explicit
-2026-05-02,1.4.1,dca2e846,feature/settings-watch-time-heatmap,release:publish,release/portable/Curated-1.4.1-windows-x64.zip; release/installer/Curated-Setup-1.4.1.exe; release/manifest/release.json,成功,wujiahui,"dca2e846 docs(plan): add May feature planning notes
+2026-05-02,1.4.1,dca2e846,feature/settings-watch-time-heatmap,release:publish,release/portable/Curated-1.4.1-windows-x64.zip; release/installer/Curated-Setup-1.4.1.exe; release/manifest/release.json,成功,local,"dca2e846 docs(plan): add May feature planning notes
 b17ae9f9 feat: add movie import and watch time insights
 36e04b0e fix(release): align packaging preview history path
 b83e5d69 test: normalize render hint source line endings
@@ -164,7 +164,7 @@ b952d7a5 docs(frontend): add optimization review plan
 86c449a7 fix(scan): clean up task tracker polling
 2ee92cda fix(api): add client request timeout
 def4e00e chore(release): prepare 1.3.4 package",versionSource=auto-patch; BuildStamp=20260502.093720; portable=versionSource=explicit; installer=versionSource=explicit
-2026-05-03,1.4.2,c9f96c30,master,release:publish,release/portable/Curated-1.4.2-windows-x64.zip; release/installer/Curated-Setup-1.4.2.exe; release/manifest/release.json,成功,wujiahui,"c9f96c30 docs: refine electron migration plan
+2026-05-03,1.4.2,c9f96c30,master,release:publish,release/portable/Curated-1.4.2-windows-x64.zip; release/installer/Curated-Setup-1.4.2.exe; release/manifest/release.json,成功,local,"c9f96c30 docs: refine electron migration plan
 19e5ac3b test: serialize installer version health checks
 4683336b docs: add electron migration plan
 b576770d feat: download latest installer from update card
@@ -187,12 +187,12 @@ a8870e7b feat: refresh homepage recommendations only
 118192c5 docs(plan): record notification center optimization
 0ac13b5f fix: harden notification center behavior
 b5c077f1 chore(release): prepare 1.4.1 package",versionSource=auto-patch; BuildStamp=20260502.165208; portable=versionSource=explicit; installer=versionSource=explicit
-2026-05-04,1.4.3,4c2dbd49,master,release:publish,release/portable/Curated-1.4.3-windows-x64.zip; release/installer/Curated-Setup-1.4.3.exe; release/manifest/release.json,成功,wujiahui,"4c2dbd49 docs(storage): explain movie query helpers
+2026-05-04,1.4.3,4c2dbd49,master,release:publish,release/portable/Curated-1.4.3-windows-x64.zip; release/installer/Curated-Setup-1.4.3.exe; release/manifest/release.json,成功,local,"4c2dbd49 docs(storage): explain movie query helpers
 8e355681 fix: preserve loaded poster state
 817d986c docs: add connected clients design
 24b4e9e0 docs: add feature inventory
 78df7735 chore(release): prepare 1.4.2 package",versionSource=auto-patch; BuildStamp=20260504.085202; portable=versionSource=explicit; installer=versionSource=explicit
-2026-05-12,1.4.4,4ef6e215,master,release:publish,release/portable/Curated-1.4.4-windows-x64.zip; release/installer/Curated-Setup-1.4.4.exe; release/manifest/release.json,成功,wujiahui,"4ef6e215 chore(license): declare MIT project license
+2026-05-12,1.4.4,4ef6e215,master,release:publish,release/portable/Curated-1.4.4-windows-x64.zip; release/installer/Curated-Setup-1.4.4.exe; release/manifest/release.json,成功,local,"4ef6e215 chore(license): declare MIT project license
 559bc507 style(settings): align card titles and hints
 4fce3e1a feat(detail): autosave movie comments
 f86b398f fix(app-update): show full release notes on expand
@@ -265,18 +265,18 @@ cad1249b fix: route manual scan feedback through notifications
 0642a4f0 fix: refresh library after watched scrapes
 f13f497a feat: expand notification coverage
 9f79f31c chore(release): prepare 1.4.3 package",versionSource=auto-patch; BuildStamp=20260511.170115; portable=versionSource=explicit; installer=versionSource=explicit
-2026-05-13,1.4.5,76b75ec3,master,release:publish,release/portable/Curated-1.4.5-windows-x64.zip; release/installer/Curated-Setup-1.4.5.exe; release/manifest/release.json,成功,wujiahui,"76b75ec3 feat(app-update): add auto-download setting
+2026-05-13,1.4.5,76b75ec3,master,release:publish,release/portable/Curated-1.4.5-windows-x64.zip; release/installer/Curated-Setup-1.4.5.exe; release/manifest/release.json,成功,local,"76b75ec3 feat(app-update): add auto-download setting
 fd1d5b46 feat(app-update): add verified installer flow
 d63c281b chore(release): prepare 1.4.4 package",versionSource=auto-patch; BuildStamp=20260512.174356; portable=versionSource=explicit; installer=versionSource=explicit
-2026-05-14,1.4.6,a30f261a,master,release:publish,release/portable/Curated-1.4.6-windows-x64.zip; release/installer/Curated-Setup-1.4.6.exe; release/manifest/release.json,成功,wujiahui,"a30f261a docs(electron): document desktop shell lifecycle
+2026-05-14,1.4.6,a30f261a,master,release:publish,release/portable/Curated-1.4.6-windows-x64.zip; release/installer/Curated-Setup-1.4.6.exe; release/manifest/release.json,成功,local,"a30f261a docs(electron): document desktop shell lifecycle
 711157c5 feat(electron): add desktop shell MVP
 54d179eb fix(homepage): preserve daily recommendation snapshot size
 5c31c8e2 fix(library): handle large scan and list counts
 e2666ad2 chore(release): prepare 1.4.5 package",versionSource=auto-patch; BuildStamp=20260513.180832; portable=versionSource=explicit; installer=versionSource=explicit
-2026-05-14,1.4.7,ba55b4a2,master,release:publish,release/portable/Curated-1.4.7-windows-x64.zip; release/installer/Curated-Setup-1.4.7.exe; release/manifest/release.json,成功,wujiahui,"ba55b4a2 feat(electron): package desktop shell in release
+2026-05-14,1.4.7,ba55b4a2,master,release:publish,release/portable/Curated-1.4.7-windows-x64.zip; release/installer/Curated-Setup-1.4.7.exe; release/manifest/release.json,成功,local,"ba55b4a2 feat(electron): package desktop shell in release
 d095b028 fix(scan): handle path collisions during library watch
 bf6e848b chore(release): prepare 1.4.6 package",versionSource=auto-patch; BuildStamp=20260513.192311; portable=versionSource=explicit; installer=versionSource=explicit
-2026-05-17,1.4.8,61ba17a7,master,release:publish,release/manifest/release.json,失败,wujiahui,"61ba17a7 feat(frontend): refine curated frames and authenticated playback
+2026-05-17,1.4.8,61ba17a7,master,release:publish,release/manifest/release.json,失败,local,"61ba17a7 feat(frontend): refine curated frames and authenticated playback
 330482ab docs: document PIN lock and desktop clients
 cd550430 feat(electron): identify desktop client OS
 b2929bb1 feat(auth): add PIN app lock
@@ -285,18 +285,18 @@ a3f7d282 docs(plan): record access control ideas
 38cd9916 feat(settings): show connected clients
 e759ac21 fix(electron): remove desktop menu bar
 aedd5abc chore(release): prepare 1.4.7 package",versionSource=auto-patch; BuildStamp=20260516.174252; error=pnpm build:electron:main failed with exit code 2
-2026-05-17,1.4.8,89726526,master,release:publish,release/portable/Curated-1.4.8-windows-x64.zip; release/installer/Curated-Setup-1.4.8.exe; release/manifest/release.json,成功,wujiahui,89726526 fix(electron): type desktop marker headers,versionSource=explicit; BuildStamp=20260516.174515; portable=versionSource=explicit; installer=versionSource=explicit
-2026-06-07,1.4.9,c1043060,master,release:publish,release/manifest/release.json,失败,wujiahui,c1043060 chore(release): prepare 1.4.8 package,versionSource=auto-patch; BuildStamp=20260606.165121; error=go build -tags release -ldflags -H=windowsgui -X curated-backend/internal/version.BuildStamp=20260606.165121 -X curated-backend/internal/version.InstallerVersion=1.4.9 -o C:\Users\wujiahui\code\jav-lib\jav-shadcn\release\backend\curated.exe ./cmd/curated failed with exit code 1
-2026-06-07,1.4.9,c1043060,master,release:publish,release/manifest/release.json,失败,wujiahui,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260606.165220; error=go build -tags release -ldflags -H=windowsgui -X curated-backend/internal/version.BuildStamp=20260606.165220 -X curated-backend/internal/version.InstallerVersion=1.4.9 -o C:\Users\wujiahui\code\jav-lib\jav-shadcn\release\backend\curated.exe ./cmd/curated failed with exit code 1
-2026-06-07,1.4.9,c1043060,master,release:publish,release/manifest/release.json,失败,wujiahui,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260606.165252; error=go build -tags release -ldflags -H=windowsgui -X curated-backend/internal/version.BuildStamp=20260606.165252 -X curated-backend/internal/version.InstallerVersion=1.4.9 -o C:\Users\wujiahui\code\jav-lib\jav-shadcn\release\backend\curated.exe ./cmd/curated failed with exit code 1
-2026-06-07,1.4.9,c1043060,master,release:publish,release/portable/Curated-1.4.9-windows-x64.zip; release/installer/Curated-Setup-1.4.9.exe; release/manifest/release.json,成功,wujiahui,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260606.165611; portable=versionSource=explicit; installer=versionSource=explicit
-2026-06-07,1.4.9,ff9823be,master,release:publish,release/portable/Curated-1.4.9-windows-x64.zip; release/installer/Curated-Setup-1.4.9.exe; release/manifest/release.json,成功,wujiahui,"ff9823be fix(release): allow explicit go build temp dirs
+2026-05-17,1.4.8,89726526,master,release:publish,release/portable/Curated-1.4.8-windows-x64.zip; release/installer/Curated-Setup-1.4.8.exe; release/manifest/release.json,成功,local,89726526 fix(electron): type desktop marker headers,versionSource=explicit; BuildStamp=20260516.174515; portable=versionSource=explicit; installer=versionSource=explicit
+2026-06-07,1.4.9,c1043060,master,release:publish,release/manifest/release.json,失败,local,c1043060 chore(release): prepare 1.4.8 package,versionSource=auto-patch; BuildStamp=20260606.165121; error=go build -tags release -ldflags -H=windowsgui -X curated-backend/internal/version.BuildStamp=20260606.165121 -X curated-backend/internal/version.InstallerVersion=1.4.9 -o release\backend\curated.exe ./cmd/curated failed with exit code 1
+2026-06-07,1.4.9,c1043060,master,release:publish,release/manifest/release.json,失败,local,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260606.165220; error=go build -tags release -ldflags -H=windowsgui -X curated-backend/internal/version.BuildStamp=20260606.165220 -X curated-backend/internal/version.InstallerVersion=1.4.9 -o release\backend\curated.exe ./cmd/curated failed with exit code 1
+2026-06-07,1.4.9,c1043060,master,release:publish,release/manifest/release.json,失败,local,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260606.165252; error=go build -tags release -ldflags -H=windowsgui -X curated-backend/internal/version.BuildStamp=20260606.165252 -X curated-backend/internal/version.InstallerVersion=1.4.9 -o release\backend\curated.exe ./cmd/curated failed with exit code 1
+2026-06-07,1.4.9,c1043060,master,release:publish,release/portable/Curated-1.4.9-windows-x64.zip; release/installer/Curated-Setup-1.4.9.exe; release/manifest/release.json,成功,local,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260606.165611; portable=versionSource=explicit; installer=versionSource=explicit
+2026-06-07,1.4.9,ff9823be,master,release:publish,release/portable/Curated-1.4.9-windows-x64.zip; release/installer/Curated-Setup-1.4.9.exe; release/manifest/release.json,成功,local,"ff9823be fix(release): allow explicit go build temp dirs
 2b1d9533 fix(frontend): remove curated frame duplicate summary",versionSource=explicit; BuildStamp=20260606.170226; portable=versionSource=explicit; installer=versionSource=explicit
-2026-06-19,1.4.10,d7b4492e,master,release:publish,release/manifest/release.json,失败,wujiahui,"d7b4492e feat(frontend): auto load actor and frame lists
+2026-06-19,1.4.10,d7b4492e,master,release:publish,release/manifest/release.json,失败,local,"d7b4492e feat(frontend): auto load actor and frame lists
 ef4a8d7b docs(api): expand backend api and android foundation
-592be22b chore(release): prepare 1.4.9 package",versionSource=auto-patch; BuildStamp=20260619.053619; error=go build -tags release -ldflags -H=windowsgui -X curated-backend/internal/version.BuildStamp=20260619.053619 -X curated-backend/internal/version.InstallerVersion=1.4.10 -o C:\Users\wujiahui\code\jav-lib\jav-shadcn\release\backend\curated.exe ./cmd/curated failed with exit code 1
-2026-06-19,1.4.10,d7b4492e,master,release:publish,release/portable/Curated-1.4.10-windows-x64.zip; release/installer/Curated-Setup-1.4.10.exe; release/manifest/release.json,成功,wujiahui,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260619.053836; portable=versionSource=explicit; installer=versionSource=explicit
-2026-07-05,1.4.11,96548b72,master,release:publish,release/manifest/release.json,失败,wujiahui,"96548b72 fix(frontend): preserve detail return from actor page
+592be22b chore(release): prepare 1.4.9 package",versionSource=auto-patch; BuildStamp=20260619.053619; error=go build -tags release -ldflags -H=windowsgui -X curated-backend/internal/version.BuildStamp=20260619.053619 -X curated-backend/internal/version.InstallerVersion=1.4.10 -o release\backend\curated.exe ./cmd/curated failed with exit code 1
+2026-06-19,1.4.10,d7b4492e,master,release:publish,release/portable/Curated-1.4.10-windows-x64.zip; release/installer/Curated-Setup-1.4.10.exe; release/manifest/release.json,成功,local,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260619.053836; portable=versionSource=explicit; installer=versionSource=explicit
+2026-07-05,1.4.11,96548b72,master,release:publish,release/manifest/release.json,失败,local,"96548b72 fix(frontend): preserve detail return from actor page
 5deb611a feat(frontend): add dedicated actor detail page
 99af4698 docs: plan dedicated actor detail page
 2a0fe57e style(frontend): tighten actor card grid
@@ -311,9 +311,9 @@ efe3c505 feat: stream task updates over SSE
 955a9a8a fix(frontend): preserve detail return from filters
 519d5dfe docs(plan): add Curated Android UI color style guide
 6609ad44 feat(frontend): export active movie library to CSV
-293e9fe7 chore(release): prepare 1.4.10 package",versionSource=auto-patch; BuildStamp=20260704.201339; error=Electron runtime not found: C:\Users\wujiahui\code\jav-lib\jav-shadcn\node_modules\.pnpm\electron@42.0.1\node_modules\electron\dist\electron.exe
-2026-07-05,1.4.11,96548b72,master,release:publish,release/portable/Curated-1.4.11-windows-x64.zip; release/installer/Curated-Setup-1.4.11.exe; release/manifest/release.json,成功,wujiahui,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260704.201819; portable=versionSource=explicit; installer=versionSource=explicit
-2026-07-24,1.4.12,a3de3335,master,release:publish,release/portable/Curated-1.4.12-windows-x64.zip; release/installer/Curated-Setup-1.4.12.exe; release/manifest/release.json,成功,wujiahui,"a3de3335 test(e2e): stabilize personalization release gate
+293e9fe7 chore(release): prepare 1.4.10 package",versionSource=auto-patch; BuildStamp=20260704.201339; error=Electron runtime not found: node_modules\.pnpm\electron@42.0.1\node_modules\electron\dist\electron.exe
+2026-07-05,1.4.11,96548b72,master,release:publish,release/portable/Curated-1.4.11-windows-x64.zip; release/installer/Curated-Setup-1.4.11.exe; release/manifest/release.json,成功,local,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260704.201819; portable=versionSource=explicit; installer=versionSource=explicit
+2026-07-24,1.4.12,a3de3335,master,release:publish,release/portable/Curated-1.4.12-windows-x64.zip; release/installer/Curated-Setup-1.4.12.exe; release/manifest/release.json,成功,local,"a3de3335 test(e2e): stabilize personalization release gate
 f01d9e6a docs(product): record personalization delivery status
 6c583b59 docs(readme): describe personalization features
 ee0779e4 docs(api): document personalization endpoints
@@ -367,7 +367,7 @@ eebe3f68 feat(security): manage trusted auth sessions
 8b00e69c fix(release): stage sanitized config example
 6fb3752b fix(installer): close running desktop app during install
 586bc1f6 chore(release): prepare 1.4.11 package",versionSource=auto-patch; BuildStamp=20260723.171425; portable=versionSource=explicit; installer=versionSource=explicit
-2026-08-07,1.4.13,896f16b0,master,release:publish,release/manifest/release.json,失败,wujiahui,"896f16b0 docs: document release cache safeguards
+2026-08-07,1.4.13,896f16b0,master,release:publish,release/manifest/release.json,失败,local,"896f16b0 docs: document release cache safeguards
 30410c6f test: keep release fixtures date independent
 4c3afcdd fix(release): refresh packaged frontend assets
 a67b592a fix(metadata): preserve distinct poster thumbnails
@@ -376,8 +376,8 @@ be6ca0c4 feat(settings): persist backup directory
 e53787e6 fix(api): encode empty backup arrays
 5a0a0a54 feat(settings): generate backup filename from directory
 64f291fa chore(release): prepare 1.4.12 package","versionSource=auto-patch; BuildStamp=20260807.154548; error=Release library config example must match the sanitized baseline and must not contain machine paths, proxy details, provider selections, library ids, or player commands"
-2026-08-07,1.4.13,0b314359,master,release:publish,release/portable/Curated-1.4.13-windows-x64.zip; release/installer/Curated-Setup-1.4.13.exe; release/manifest/release.json,成功,wujiahui,0b314359 fix(release): include persisted backup setting,versionSource=explicit; BuildStamp=20260807.154802; portable=versionSource=explicit; installer=versionSource=explicit
-2026-08-09,1.5.1,1b162bd1,master,release:publish,release/portable/Curated-1.5.1-windows-x64.zip; release/installer/Curated-Setup-1.5.1.exe; release/manifest/release.json,成功,wujiahui,"1b162bd1 fix: smooth GIF capture progress
+2026-08-07,1.4.13,0b314359,master,release:publish,release/portable/Curated-1.4.13-windows-x64.zip; release/installer/Curated-Setup-1.4.13.exe; release/manifest/release.json,成功,local,0b314359 fix(release): include persisted backup setting,versionSource=explicit; BuildStamp=20260807.154802; portable=versionSource=explicit; installer=versionSource=explicit
+2026-08-09,1.5.1,1b162bd1,master,release:publish,release/portable/Curated-1.5.1-windows-x64.zip; release/installer/Curated-Setup-1.5.1.exe; release/manifest/release.json,成功,local,"1b162bd1 fix: smooth GIF capture progress
 8b23acf8 fix: remove player curated toolbar button
 0d5bdfda fix: simplify home section headers
 d21f4762 fix: align recommendation actions with tags
@@ -412,7 +412,7 @@ b099c92a fix: preserve completed GIF clip state
 6943a999 feat: improve curated frame capture feedback
 cf93e6d3 feat: add watermarked curated frame export
 f6b3a9f9 chore(release): prepare 1.4.13 package",versionSource=auto-patch; BuildStamp=20260808.190310; portable=versionSource=explicit; installer=versionSource=explicit
-2026-08-16,1.5.2,aaefd417,master,release:publish,release/manifest/release.json,失败,wujiahui,"aaefd417 docs: sync project facts after tonight library and scrape work
+2026-08-16,1.5.2,aaefd417,master,release:publish,release/manifest/release.json,失败,local,"aaefd417 docs: sync project facts after tonight library and scrape work
 6a78f1e9 docs: keep README short and move the handbook to docs/guide
 525f158c fix: hide empty continue-watching row and show more titles
 0a53deb1 feat: allow AND multi-tag filtering for curated frames
@@ -428,8 +428,8 @@ edbe7f7c feat: share scrape slots and skip duplicate movie scrapes
 5d6129ca fix: run GIF clip capture through executil
 5ee801c6 chore(release): publish Curated 1.5.1
 e293c1d2 feat: streamline media capture and library navigation",versionSource=auto-patch; BuildStamp=20260815.195953; error=pnpm typecheck failed with exit code 2
-2026-08-16,1.5.2,6fb6119d,master,release:publish,release/portable/Curated-1.5.2-windows-x64.zip; release/installer/Curated-Setup-1.5.2.exe; release/manifest/release.json,成功,wujiahui,6fb6119d fix: unblock production typecheck for library and message tests,versionSource=auto-patch; BuildStamp=20260815.200138; portable=versionSource=explicit; installer=versionSource=explicit
-2026-08-17,1.5.3,e8309dd1,master,release:publish,release/portable/Curated-1.5.3-windows-x64.zip; release/installer/Curated-Setup-1.5.3.exe; release/manifest/release.json,成功,wujiahui,"e8309dd1 chore(release): record Curated 1.5.2 package
+2026-08-16,1.5.2,6fb6119d,master,release:publish,release/portable/Curated-1.5.2-windows-x64.zip; release/installer/Curated-Setup-1.5.2.exe; release/manifest/release.json,成功,local,6fb6119d fix: unblock production typecheck for library and message tests,versionSource=auto-patch; BuildStamp=20260815.200138; portable=versionSource=explicit; installer=versionSource=explicit
+2026-08-17,1.5.3,e8309dd1,master,release:publish,release/portable/Curated-1.5.3-windows-x64.zip; release/installer/Curated-Setup-1.5.3.exe; release/manifest/release.json,成功,local,"e8309dd1 chore(release): record Curated 1.5.2 package
 ee3a905c feat: show paired primary triangles over the progress bar on hover
 03a5d112 fix: hide slider thumb on player progress bar
 dd21af3e docs: note narrower marker tick widths in frame marker docs
@@ -452,7 +452,7 @@ e099d1c1 perf: persist media probe results across restarts
 51b31c9a perf: pace ffmpeg session input at 2.5x realtime
 8aadc8bc perf: keyframe-aligned remux for mid-stream HLS starts
 806df1d8 feat: add pure clustering util for player frame markers",versionSource=auto-patch; BuildStamp=20260816.162419; portable=versionSource=explicit; installer=versionSource=explicit
-2026-08-18,1.5.4,acfa1062,master,release:publish,release/manifest/release.json,失败,wujiahui,"acfa1062 i18n: add playlist, import resume, and bookmark copy
+2026-08-18,1.5.4,acfa1062,master,release:publish,release/manifest/release.json,失败,local,"acfa1062 i18n: add playlist, import resume, and bookmark copy
 3b3d88b5 docs: record AI integration research notes
 af63aa18 fix: keep saved-view nested menus as separate panels
 776173db docs: capture player playlist first-slice requirements
@@ -462,8 +462,8 @@ cb219c13 feat: double-click library cards to play and shift-select in batch
 6bb0782a feat: resume interrupted movie import uploads
 76d166a4 fix: scan imported video types and preflight import disk space
 b1ce2dcc chore(release): publish Curated 1.5.3",versionSource=auto-patch; BuildStamp=20260817.165452; error=pnpm typecheck failed with exit code 2
-2026-08-18,1.5.4,d620ebb9,master,release:publish,release/portable/Curated-1.5.4-windows-x64.zip; release/installer/Curated-Setup-1.5.4.exe; release/manifest/release.json,成功,wujiahui,d620ebb9 fix: drop invalid exists() check in playlist reveal tab test,versionSource=auto-patch; BuildStamp=20260817.165606; portable=versionSource=explicit; installer=versionSource=explicit
-2026-09-06,1.5.5,a05923de,master,release:publish,release/portable/Curated-1.5.5-windows-x64.zip; release/installer/Curated-Setup-1.5.5.exe; release/manifest/release.json,成功,wujiahui,"a05923de test(e2e): align theme selector and await responsive controls
+2026-08-18,1.5.4,d620ebb9,master,release:publish,release/portable/Curated-1.5.4-windows-x64.zip; release/installer/Curated-Setup-1.5.4.exe; release/manifest/release.json,成功,local,d620ebb9 fix: drop invalid exists() check in playlist reveal tab test,versionSource=auto-patch; BuildStamp=20260817.165606; portable=versionSource=explicit; installer=versionSource=explicit
+2026-09-06,1.5.5,a05923de,master,release:publish,release/portable/Curated-1.5.5-windows-x64.zip; release/installer/Curated-Setup-1.5.5.exe; release/manifest/release.json,成功,local,"a05923de test(e2e): align theme selector and await responsive controls
 b96284f3 test(curated): install i18n for virtual frame grid
 a1110307 fix(deps): patch PostCSS and nanoid security advisories
 00aedbda Merge branch 'agent-enhance'
@@ -561,7 +561,7 @@ d4eafec1 docs: record experimental agent E1 endpoints, facts, and requirement pr
 94183f61 test: make movie import upload ledger dates relative to now
 4ffd9888 docs: add agent charter, user PRD, and E1-E4 milestone plan
 79b8ebb9 chore(release): publish Curated 1.5.4",versionSource=auto-patch; BuildStamp=20260906.154156; portable=versionSource=explicit; installer=versionSource=explicit
-2026-09-16,1.5.6,712a9fe4,master,release:publish,release/portable/Curated-1.5.6-windows-x64.zip; release/installer/Curated-Setup-1.5.6.exe; release/manifest/release.json,成功,wujiahui,"712a9fe4 fix(library): sort added movies by ingestion time, not catalog codes
+2026-09-16,1.5.6,712a9fe4,master,release:publish,release/portable/Curated-1.5.6-windows-x64.zip; release/installer/Curated-Setup-1.5.6.exe; release/manifest/release.json,成功,local,"712a9fe4 fix(library): sort added movies by ingestion time, not catalog codes
 e5dd8c1c docs(shell): record desktop sidebar animation performance review
 39a1934c docs(playback): note Electron libmpv integration options
 369fa98d docs: add Figma, SMB, Agent icon, and requirements review plans
@@ -658,7 +658,7 @@ c9ba0bf7 feat(backend): add comic scanner
 14c975a1 feat(backend): add comic archive reader
 b62647da feat(backend): add comic repositories
 ab814699 feat(backend): add comic schema and settings",versionSource=auto-patch; BuildStamp=20260915.161823; portable=versionSource=explicit; installer=versionSource=explicit
-2026-09-25,1.5.7,69986453,master,release:publish,release/manifest/release.json,失败,wujiahui,"69986453 style(player): align capture toolbar with truncated title
+2026-09-25,1.5.7,69986453,master,release:publish,release/manifest/release.json,失败,local,"69986453 style(player): align capture toolbar with truncated title
 c3bf26f5 style(player): move time labels closer to progress bar
 c556755d docs(photos): describe batch management and API
 0f6bea4b feat(photos): add library batch management
@@ -769,5 +769,5 @@ f0251dd9 fix(books): check AI note preconditions inside write transactions
 d48d57d5 docs: record LAN access settings and PIN independence
 54034ab6 feat(settings): allow LAN access without requiring a PIN
 ffb32bbb chore(release): record published Curated 1.5.6",versionSource=auto-patch; BuildStamp=20260925.054725; error=pnpm exec vite build --configLoader native failed with exit code 1
-2026-09-25,1.5.7,69986453,master,release:publish,release/manifest/release.json,失败,wujiahui,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260925.055329; error=pnpm exec vite build --configLoader native failed with exit code 1
-2026-09-25,1.5.7,80c46d6c,master,release:publish,release/portable/Curated-1.5.7-windows-x64.zip; release/installer/Curated-Setup-1.5.7.exe; release/manifest/release.json,成功,wujiahui,80c46d6c refactor(library): share comic and photo batch toolbar,versionSource=explicit; BuildStamp=20260925.055548; portable=versionSource=explicit; installer=versionSource=explicit
+2026-09-25,1.5.7,69986453,master,release:publish,release/manifest/release.json,失败,local,无代码差异（同一提交重复打包）,versionSource=explicit; BuildStamp=20260925.055329; error=pnpm exec vite build --configLoader native failed with exit code 1
+2026-09-25,1.5.7,80c46d6c,master,release:publish,release/portable/Curated-1.5.7-windows-x64.zip; release/installer/Curated-Setup-1.5.7.exe; release/manifest/release.json,成功,local,80c46d6c refactor(library): share comic and photo batch toolbar,versionSource=explicit; BuildStamp=20260925.055548; portable=versionSource=explicit; installer=versionSource=explicit

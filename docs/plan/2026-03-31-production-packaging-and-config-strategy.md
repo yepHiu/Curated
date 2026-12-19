@@ -902,7 +902,7 @@ powershell -ExecutionPolicy Bypass -File scripts/release/publish.ps1 -Version <v
 
 当前发布态路径逻辑已经在以下代码中存在：
 
-- [datapaths_release.go](C:/Users/wujiahui/code/jav-lib/jav-shadcn/backend/internal/config/datapaths_release.go)
+- [datapaths_release.go](../../backend/internal/config/datapaths_release.go)
 
 当前行为：
 
@@ -921,9 +921,9 @@ powershell -ExecutionPolicy Bypass -File scripts/release/publish.ps1 -Version <v
 
 当前版本机制已经在后端存在：
 
-- [version.go](C:/Users/wujiahui/code/jav-lib/jav-shadcn/backend/internal/version/version.go)
-- [channel_dev.go](C:/Users/wujiahui/code/jav-lib/jav-shadcn/backend/internal/version/channel_dev.go)
-- [channel_release.go](C:/Users/wujiahui/code/jav-lib/jav-shadcn/backend/internal/version/channel_release.go)
+- [version.go](../../backend/internal/version/version.go)
+- [channel_dev.go](../../backend/internal/version/channel_dev.go)
+- [channel_release.go](../../backend/internal/version/channel_release.go)
 
 当前能力：
 

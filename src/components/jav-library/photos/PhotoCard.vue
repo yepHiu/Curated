@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { Check, Images, Star } from "lucide-vue-next"
+import { Images } from "lucide-vue-next"
 import type { PhotoBook } from "@/domain/photo/types"
-import { Badge } from "@/components/ui/badge"
+import { bookDisplayTags } from "@/lib/book-metadata"
+import BookCardTagRow from "@/components/jav-library/books/BookCardTagRow.vue"
 import {
   Card,
   CardContent,
@@ -48,17 +49,9 @@ const progressPercent = computed(() => {
   if (props.photo.pageCount <= 0 || props.photo.currentPageIndex === 0) return 0
   return Math.min(100, Math.max(0, ((props.photo.currentPageIndex + 1) / props.photo.pageCount) * 100))
 })
-const ratingLabel = computed(() =>
-  props.photo.rating == null ? t("photos.noRating") : String(props.photo.rating),
-)
-const cardTags = computed(() => [...new Set([
-  ...(props.photo.metadata?.models?.map(model => model.name) ?? []),
-  ...props.photo.tags,
-])])
-const visibleTags = computed(() => cardTags.value.slice(0, 3))
-const hiddenTagCount = computed(() => Math.max(0, cardTags.value.length - visibleTags.value.length))
+const cardTags = computed(/* 与库页筛选共用已确认人物名称和个人标签。 */ () => bookDisplayTags(props.photo, "models"))
 
-/** 单击封面或正文打开写真详情。 */
+/** 单击封面或正文时，批量模式切换选中状态，浏览模式打开详情。 */
 function openDetails() {
   if (props.batchMode) {
     emit("toggleBatchSelect", props.photo.id)
@@ -72,8 +65,8 @@ function openDetails() {
   <Card
     data-photo-card
     :data-photo-card-id="photo.id"
-    class="group gap-0 overflow-hidden rounded-[1.2rem] bg-card/80 py-0 shadow-md shadow-black/5 transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
-    :class="props.batchChecked ? 'border-2 border-primary shadow-lg shadow-primary/20' : 'border-0 hover:ring-1 hover:ring-inset hover:ring-primary/50 hover:shadow-lg'"
+    class="group gap-0 overflow-hidden rounded-[1.2rem] py-0 transition-[box-shadow,border-color] duration-150 motion-reduce:transition-none"
+    :class="props.batchChecked ? 'border-0 ring-2 ring-inset ring-primary shadow-lg shadow-primary/20' : 'border-0 hover:ring-1 hover:ring-inset hover:ring-primary/50 hover:shadow-lg'"
   >
     <button
       type="button"
@@ -89,11 +82,6 @@ function openDetails() {
           data-photo-poster
           class="relative flex w-full items-start overflow-hidden rounded-[0.95rem] border border-border/60 bg-muted/30 aspect-[358/537]"
         >
-          <span v-if="props.batchMode" class="absolute top-2 right-2 z-[4] flex size-8 items-center justify-center rounded-md border border-border/45 bg-background/75 shadow-sm backdrop-blur-md" aria-hidden="true">
-            <span class="flex size-4 items-center justify-center rounded border border-primary bg-background text-primary-foreground" :class="props.batchChecked ? 'bg-primary' : ''">
-              <Check v-if="props.batchChecked" class="size-3" />
-            </span>
-          </span>
           <img
             v-if="coverSrc"
             :src="coverSrc"
@@ -110,12 +98,6 @@ function openDetails() {
           >
             <Images class="size-10" />
           </div>
-
-          <div
-            v-if="coverSrc"
-            class="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-t from-black/50 via-transparent to-black/25"
-            aria-hidden="true"
-          />
 
           <div
             v-if="progressPercent > 0"
@@ -139,32 +121,7 @@ function openDetails() {
           </CardDescription>
         </div>
 
-        <div class="flex min-h-6 items-center gap-1 overflow-hidden">
-          <Badge
-            v-if="photo.rating != null"
-            variant="outline"
-            class="shrink-0 rounded-full border-primary/40 px-1.5 text-[10px] leading-tight text-primary"
-          >
-            <Star class="size-3 fill-current" aria-hidden="true" />
-            {{ ratingLabel }}
-          </Badge>
-          <Badge
-            v-for="tag in visibleTags"
-            :key="tag"
-            :title="tag"
-            variant="secondary"
-            class="max-w-[4.75rem] truncate rounded-full border border-border/60 bg-secondary/70 px-1.5 text-[10px] leading-tight"
-          >
-            {{ tag }}
-          </Badge>
-          <Badge
-            v-if="hiddenTagCount > 0"
-            variant="outline"
-            class="shrink-0 rounded-full border-muted-foreground/35 px-1.5 text-[10px] leading-tight text-muted-foreground"
-          >
-            +{{ hiddenTagCount }}
-          </Badge>
-        </div>
+        <BookCardTagRow :rating="photo.rating" :tags="cardTags" />
       </CardContent>
     </button>
   </Card>

@@ -1456,11 +1456,11 @@ GPU 调试通过后，生产 runtime、开发容器和 `gpu-debug` 应继续保�
 
 ### 16.10 目标主机首次盘点结果（2026-07-18）
 
-目标主机首次终端信息已经确认：
+目标主机盘点摘要如下，主机名、账号及目录已替换为示例：
 
 | 项目 | 实际结果 | 当前判断 |
 |---|---|---|
-| 主机 | `jiahui-nas` | 单台目标 Linux 主机 |
+| 主机 | `example-nas` | 单台目标 Linux 主机 |
 | 发行版 | Debian 12（bookworm） | 可选择 Debian 12 系列作为首轮调试镜像基线 |
 | 内核 | `6.18.18-trim`，定制 NAS 内核 | 后续需记录 DRM 驱动为 `i915` 还是 `xe`，不能完全按 Debian 官方内核假设 |
 | 架构 | `x86_64` | 与 Curated 首期 `linux/amd64` 目标一致 |
@@ -1471,7 +1471,7 @@ GPU 调试通过后，生产 runtime、开发容器和 `gpu-debug` 应继续保�
 | Docker | Engine CLI 28.5.2，Compose v2.40.3 | 工具已安装，但当前用户无法连接 daemon |
 | FFmpeg | 列出 `qsv`、`vaapi`、`drm` 等 hwaccel，以及多种 QSV / VAAPI encoder | 只证明 FFmpeg build 包含接口，尚未证明硬件会话可初始化 |
 | `vainfo` | `Failed to open the given device!` | 结合设备权限，优先怀疑当前 SSH 用户不在 `render` 组；修复权限后才能判断驱动 |
-| SSH 用户 | `jiahui.wu` 的 `/home/jiahui.wu` 不存在 | 在容器化开发前必须修复有效 home，供 SSH、Git、Docker 配置和开发缓存使用 |
+| SSH 用户 | `curated-dev` 的 `/home/curated-dev` 不存在 | 在容器化开发前必须修复有效 home，供 SSH、Git、Docker 配置和开发缓存使用 |
 
 当前用户执行 `docker version` 时连接 `/var/run/docker.sock` 返回 `permission denied`，因此现在还不能由该账户构建或启动调试容器。首次 `getent group render` 与 `getent group video` 的成员列表为空，但是否存在目录服务、主组或其他补充组情况仍以 `id` 输出为最终依据。
 
@@ -1479,9 +1479,9 @@ GPU 调试通过后，生产 runtime、开发容器和 `gpu-debug` 应继续保�
 
 ```bash
 id
-getent passwd jiahui.wu
+getent passwd curated-dev
 getent group docker
-ls -ld /home /home/jiahui.wu
+ls -ld /home /home/curated-dev
 ls -l /var/run/docker.sock
 lspci -k -s 00:02.0
 readlink -f /sys/class/drm/renderD128/device/driver
@@ -1489,16 +1489,16 @@ test -r /dev/dri/renderD128 && echo render-readable || echo render-not-readable
 test -w /dev/dri/renderD128 && echo render-writable || echo render-not-writable
 ```
 
-如果该主机的管理方式允许通过标准 Debian 用户管理命令修改账户，并且 `jiahui.wu` 是受信任的容器开发账号，可以由管理员处理：
+如果该主机的管理方式允许通过标准 Debian 用户管理命令修改账户，并且 `curated-dev` 是受信任的容器开发账号，可以由管理员处理：
 
 ```bash
-sudo usermod -aG render,video jiahui.wu
-sudo usermod -aG docker jiahui.wu
+sudo usermod -aG render,video curated-dev
+sudo usermod -aG docker curated-dev
 ```
 
 加入 `docker` 组意味着该用户通常可以借助 Docker 获得近似宿主机 root 的能力，不应给普通或不受信任账号授予该组。若 NAS 系统要求通过管理界面维护用户和组，应使用管理界面，避免系统升级覆盖手工修改。
 
-home 目录应由管理员按 `getent passwd jiahui.wu` 中记录的 home 和该用户实际主组创建；不要在尚未确认用户主组时直接假定组名也叫 `jiahui.wu`。修复组成员关系和 home 后需要完全退出 SSH 并重新登录，再检查：
+home 目录应由管理员按 `getent passwd curated-dev` 中记录的 home 和该用户实际主组创建；不要在尚未确认用户主组时直接假定组名也叫 `curated-dev`。修复组成员关系和 home 后需要完全退出 SSH 并重新登录，再检查：
 
 ```bash
 id

@@ -7,8 +7,13 @@ interface Window {
   javLibrary?: {
     playback?: import("../electron/playback-contract").DesktopPlaybackBridge
     openServerConnections?: (serverId?: string) => Promise<void>
+    forgetServer?: (id: string) => Promise<void>
+    onServersChanged?: (callback: () => void) => () => void
     addServer?: (input: { name: string; url: string }) => Promise<void>
     getServerConnections?: () => Promise<import("../electron/desktop-contract").DesktopServerConnections>
+    getDesktopProxyStatus?: () => Promise<import("../electron/desktop-contract").DesktopProxyStatus>
+    onDesktopProxyChanged?: (callback: () => void) => () => void
+    saveDesktopProxy?: (input: import("../electron/desktop-contract").DesktopProxyPreferences) => Promise<import("../electron/desktop-contract").DesktopProxyStatus | null>
     readonly windowChrome?: "macos" | "native"
     getDesktopInfo?: () => Promise<import("../electron/desktop-contract").DesktopInfo>
     checkDesktopUpdate?: () => Promise<import("../electron/desktop-contract").DesktopUpdateResult>

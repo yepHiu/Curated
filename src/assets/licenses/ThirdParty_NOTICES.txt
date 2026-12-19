@@ -1154,7 +1154,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-Desktop | electron | 42.0.1 | MIT
+Desktop | electron | 42.11.18 | MIT
 Source: node_modules/electron
 ==============================================================================
 
