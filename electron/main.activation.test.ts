@@ -1,7 +1,12 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { pathToFileURL } from "node:url"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // 隔离主进程状态，使用真实事件注册验证 Dock 激活入口。
 const runtime = vi.hoisted(() => ({
+  profile: "",
   ready: true,
   savedServer: true,
   dockPng: true,
@@ -44,7 +49,10 @@ vi.mock("./server-connections.js", async (importOriginal) => {
     ServerConnectionStore: class {
       /** 根据场景提供上次连接记录，无磁盘副作用。 */
       snapshot() {
-        return { servers: runtime.savedServer ? [{ id: "test", name: "Test", url: "http://test.local:8081" }] : [], lastServerId: "test" }
+        return { servers: runtime.savedServer ? [
+          { id: "test", name: "Test", url: "http://test.local:8081" },
+          { id: "second", name: "Second", url: "http://second.local:8081" },
+        ] : [], lastServerId: "test" }
       }
       /** 身份绑定在此测试中仅记录调用。 */
       bindIdentity = vi.fn()
@@ -64,8 +72,9 @@ vi.mock("electron", async () => {
     whenReady: () => Promise.resolve(),
     // 测试是唯一实例。
     requestSingleInstanceLock: () => true,
-    // 返回不会写入的配置目录。
-    getPath: () => "/tmp/curated-activation-test",
+    // 使用每个用例独立的临时配置目录。
+    getPath: () => runtime.profile,
+    getLoginItemSettings: () => ({ openAtLogin: false }),
     // 提供模拟应用安装路径。
     getAppPath: () => "/tmp/curated-activation-test",
     // 提供 renderer 入口版本参数。
@@ -138,6 +147,7 @@ vi.mock("electron", async () => {
     Tray: TestTray,
     nativeImage: { /** 返回不会访问磁盘的图标。 */ createFromPath: () => icon },
     ipcMain: { handle: vi.fn() },
+    dialog: { showMessageBox: vi.fn().mockResolvedValue({ response: 1 }) },
     session: { /** 启动只使用内存会话。 */ fromPartition: () => testSession },
     Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: vi.fn() },
   }
@@ -151,12 +161,16 @@ beforeEach(async () => {
   app.removeAllListeners()
   vi.clearAllMocks()
   vi.resetModules()
+  runtime.profile = mkdtempSync(path.join(tmpdir(), "curated-desktop-ipc-"))
   runtime.ready = true
   runtime.savedServer = true
   runtime.dockPng = true
 })
 // 环境变量不会泄漏到其他 Electron 测试。
-afterEach(() => { vi.unstubAllEnvs() })
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(runtime.profile, { recursive: true, force: true })
+})
 
 /** 启动真实主入口并等待连接页或业务窗口准备完毕。 */
 async function startDesktop(savedServer = true) {
@@ -268,4 +282,38 @@ describe("Desktop Dock activation", () => {
     app.emit("activate")
     expect(window.show).not.toHaveBeenCalled()
   })
+})
+
+it("syncs saved proxy settings in both windows and preserves them when switching servers", async () => {
+  const { BrowserWindow } = await startDesktop()
+  const { ipcMain, dialog } = await import("electron")
+  const invoke = async (owner: Electron.BrowserWindow, channel: string, value?: unknown) => {
+    const handler = vi.mocked(ipcMain.handle).mock.calls.find(([name]) => name === channel)?.[1]
+    if (!handler) throw new Error("Missing handler " + channel)
+    const sender = owner.webContents
+    const url = sender.getURL() || pathToFileURL(vi.mocked(owner.loadFile).mock.calls[0]![0]).href
+    const senderFrame = { url }
+    Object.assign(sender, { mainFrame: senderFrame })
+    return handler({ sender, senderFrame } as Electron.IpcMainInvokeEvent, value)
+  }
+  const current = BrowserWindow.getAllWindows()[0]!
+  await invoke(current, "curated:open-servers")
+  const launcher = BrowserWindow.getAllWindows().find(win => win !== current)!
+  const manual = { proxyMode: "manual", proxyUrl: "http://127.0.0.1:8989" }
+  await invoke(current, "curated:save-desktop-proxy", manual)
+  expect(launcher.webContents.send).toHaveBeenCalledWith("curated:desktop-proxy-changed")
+  expect(await invoke(launcher, "curated:settings-read")).toMatchObject({ ...manual, restartRequired: true })
+  await invoke(launcher, "curated:settings-save", { proxyMode: "direct", proxyUrl: "", launchAtLogin: false })
+  expect(current.webContents.send).toHaveBeenCalledWith("curated:desktop-proxy-changed")
+  vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+  await invoke(current, "curated:open-servers", "second")
+  expect(current.isDestroyed()).toBe(false)
+  await invoke(current, "curated:open-servers", "second")
+  expect(current.isDestroyed()).toBe(true)
+  const next = BrowserWindow.getAllWindows()[0]!
+  expect(await invoke(next, "curated:server-connections")).toMatchObject({ currentServerUrl: "http://second.local:8081" })
+  expect(await invoke(next, "curated:desktop-proxy-status")).toEqual({
+    active: "system", proxyMode: "direct", proxyUrl: "", restartRequired: true,
+  })
+  await expect(invoke(next, "curated:forget-server", "second")).rejects.toThrow("请先更换服务器")
 })
