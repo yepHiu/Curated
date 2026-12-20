@@ -149,6 +149,8 @@ test("history switches batch controls in the shell and hides them after the last
   await page.evaluate(() => document.fonts.ready)
   for (const width of [1440, 1280, 430, 375, 360, 320]) {
     await page.setViewportSize({ width, height: 812 })
+    // Wait for the desktop sidebar or mobile drawer layout before measuring the heading.
+    await expect(page.locator("[data-shell-sidebar]")).toHaveCount(width >= 1024 ? 1 : 0)
     await expect(divider).toBeVisible()
     const top = (await day.boundingBox())!.y
     await toggle.click()
