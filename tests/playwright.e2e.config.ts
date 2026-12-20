@@ -26,12 +26,14 @@ export default defineConfig({
   },
   webServer: [
     {
+      cwd: "..",
       command: "pnpm exec vite --mode e2e-mock --host 127.0.0.1 --port 4173 --strictPort",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
       url: MOCK_BASE_URL,
     },
     {
+      cwd: "..",
       command: "pnpm exec vite --mode e2e-web --host 127.0.0.1 --port 4174 --strictPort",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
