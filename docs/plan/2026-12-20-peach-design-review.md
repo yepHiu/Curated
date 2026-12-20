@@ -4,7 +4,18 @@
 
 对照 [Peach 945ae9b](https://github.com/peach-mitao/peach/tree/945ae9b) 与 Curated 的 d9328d11。依据为源码、设计决策和手册，未运行跨产品实测。下文的优先顺序和验收场景是建议，尚未排期。范围在演员订阅和网盘接入之外。
 
-## 优先考虑的三个场景
+## 已登记的需求
+
+2026-12-20 将以下四项登记到 [PRD 台账](../prd/requirements.csv)。需求已写明验收条件，具体技术选择仍在评审，尚未排期。编号按依赖关系排列，两组需求可以分别推进。其余调研方向保留为备选。
+
+| 编号 | 用户能完成的事 | 关键验收场景 | 技术提案 |
+|---|---|---|---|
+| REQ-0071 | 查看元数据来源并保护单个字段 | 手动清空标题再重刮，标题仍为空、发行日可补全。解除保护后该字段允许更新，旧资料来源不详时显示未知 | [ADR-0002](../reference/adr/2026-12-20-0002-metadata-ownership.md) |
+| REQ-0072 | 按任务复核自动刮削结果，逐项或整批撤销 | 一批改了两项，后来人工改过其中一项。撤销时只恢复未冲突项的旧值与来源，列明跳过原因，重复撤销不重复写入 | [ADR-0002](../reference/adr/2026-12-20-0002-metadata-ownership.md) |
+| REQ-0073 | 查看文件失联状态 `vanished` 并保留个人记录 | 拔盘不新增失联标记。存储恢复后只缺 CD2，CD1 仍能播放，重启后 CD2 的进度、字幕关联和萃取记录仍可查 | [ADR-0003](../reference/adr/2026-12-20-0003-vanished-files.md) |
+| REQ-0074 | 自动找回同一文件，人工确认有歧义的候选 | 外部改名后保留文件 ID，连续扫描不重复。原路径被另一版占用、跨盘身份不明或同番号多候选时可对比、拒绝，拒绝后旧记录仍保留 | [ADR-0003](../reference/adr/2026-12-20-0003-vanished-files.md) |
+
+## 需求依据与边界
 
 ### 1. 重刮时保留人工修正，允许撤回自动改动
 
@@ -28,7 +39,9 @@ Peach [优先按文件身份找回，严格限制番号匹配](https://github.co
 
 验收以外部改名、拔盘、CD1 与 CD2 并存、整片替换分片四组样本为准。仅在确认是同一文件改名后自动关联。用户主动删除沿用原有语义。
 
-### 3. 在愿望单里区分「想看」和「想换版本」
+## 未纳入本次需求的备选方向
+
+### 在愿望单里区分「想看」和「想换版本」
 
 Peach 有[高清版目标列表](https://github.com/peach-mitao/peach/blob/945ae9b/frontend/src/react/quality-goals/quality-goals.ts)和[按发行日期更新资料的规则](https://github.com/peach-mitao/peach/blob/945ae9b/docs/zh-CN/guide/JAV_DISCOVERY.md)。Curated [愿望单](../guide.md#wishlist)已有插件添加、入库匹配和资料复用。建议在同一入口提供两类目标，分别判断完成条件。
 
@@ -36,7 +49,7 @@ Peach 有[高清版目标列表](https://github.com/peach-mitao/peach/blob/945ae
 - 「想换版本」允许从已入库影片详情标记「想要高清版」「想补字幕」「想找完整版本」。出现新文件后对比新旧版本，用户确认后完成，保留旧文件。分辨率只作为对比信息。
 - 验收时为已有的 720p 影片导入第二分片，高清目标继续保留。现有待入库筛选与插件状态含义不变。
 
-## 其他可独立采用的细节
+### 其他可独立采用的细节
 
 | 场景 | Peach 参考 | Curated 建议与验证方式 |
 |---|---|---|
@@ -44,5 +57,3 @@ Peach 有[高清版目标列表](https://github.com/peach-mitao/peach/blob/945ae
 | 让不同目录按需处理 | [按库选择处理步骤](https://github.com/peach-mitao/peach/blob/945ae9b/docs/zh-CN/adr/0116-library-processing-policy.md) | 沿用现有资料库路径配置。已整理目录只读已有资料，新片目录允许联网补全。让预览生成与联网许可分别可选，验证批量扫描、监听入库、重试都遵守同一设置。 |
 | 演员合并后还能打开旧链接 | [合并重定向](https://github.com/peach-mitao/peach/blob/945ae9b/docs/zh-CN/adr/0088-entity-merge-leaves-a-redirect.md) | 在[别名和合并审计](../../backend/internal/storage/actor_merge.go)之外保留旧 ID 的指向。连续合并 A → B → C 后，从旧书签、历史消息打开 A 或 B 都到 C。删除最终目标后不跳转到无关人物。 |
 | 扫描期间快速打开筛选和统计 | [后台写入后的聚合刷新](https://github.com/peach-mitao/peach/blob/945ae9b/docs/zh-CN/adr/0146-background-writes-serve-the-previous-aggregate.md) | Curated [列表刷新](../guide.md#library-refresh-and-daily-recommendations)已能保留上一份成功结果。先测批量刮削期间筛选与统计的等待时间，有瓶颈时合并重复计算。后台补图可短暂显示旧统计，用户刚改的评分、收藏和删除必须立即生效。 |
-
-若只选一个切入点，先验证三项资料的保护和撤回。它直接覆盖每次重刮，能独立验证，也不依赖网盘、订阅或多库改造。
