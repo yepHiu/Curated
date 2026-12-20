@@ -1,1 +1,0 @@
-The repeated lookups yielded no new evidence. Retrieval has ended for this turn. Give the confirmed part of the answer and identify what remains unresolved. Use submit_answer alone for specific movie records. Otherwise give a short explanation or ask for the missing input.

@@ -10,7 +10,7 @@ const books = ["a", "b", "c"].map(id => ({ id, title: id, sourceFileName: `${id}
 vi.mock("@/services/book-organization-service", () => ({ useBookOrganizationService: () => api }))
 vi.mock("@/services/comic-library-service", () => ({ useComicLibraryService: () => ({ comics: ref(books), comicsLoaded: ref(true), loadError: ref(null), ensureComicsLoaded: api.ensure }) }))
 vi.mock("@/services/photo-library-service", () => ({ usePhotoLibraryService: () => ({ photos: ref(books), photosLoaded: ref(true), loadError: ref(null), ensurePhotosLoaded: api.ensure }) }))
-vi.mock("@/lib/experimental-agent", () => ({ useExperimentalAgent: () => ({ writeEnabled: ref(true) }) }))
+vi.mock("@/lib/ai-permissions", () => ({ useAIPermissions: () => ({ writeEnabled: ref(true) }) }))
 vi.mock("@/composables/use-server-local-access", () => ({ useServerLocalAccess: () => ({ isServerLocal: ref(true) }) }))
 vi.mock("@/composables/use-app-toast", () => ({ pushAppToast: vi.fn() }))
 vi.mock("vue-router", () => ({ useRoute: () => ({ query: {}, fullPath: "/" }), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))

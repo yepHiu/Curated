@@ -21,7 +21,6 @@ import (
 )
 
 type stubMCPProvider struct {
-	stubAIChatProvider
 	cfg      config.MCPConfig
 	mcpSrv   *mcp.Server
 	rawToken string
@@ -150,10 +149,10 @@ func TestMCPProtocolSecurityAndPINIndependence(t *testing.T) {
 
 	mcpProv := newStubMCPProvider(t)
 	h := NewHandler(Deps{
-		Cfg:            config.Config{HttpAddr: "127.0.0.1:8080"},
-		Logger:         zap.NewNop(),
-		Store:          store,
-		AIChatProvider: mcpProv,
+		Cfg:    config.Config{HttpAddr: "127.0.0.1:8080"},
+		Logger: zap.NewNop(),
+		Store:  store,
+		MCP:    mcpProv,
 	})
 	routes := h.Routes()
 
@@ -277,7 +276,7 @@ func TestMCPLANConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	lan := &stubLANAccessCtl{enabled: true, listening: true}
-	h := NewHandler(Deps{Cfg: config.Config{HttpAddr: ":9123", LANEnabled: true}, Logger: zap.NewNop(), AIChatProvider: provider, LANAccessCtl: lan})
+	h := NewHandler(Deps{Cfg: config.Config{HttpAddr: ":9123", LANEnabled: true}, Logger: zap.NewNop(), MCP: provider, LANAccessCtl: lan})
 	routes := h.Routes()
 	request := func(method, path, peer, token string, headers map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "http://192.168.1.100:9123"+path, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))

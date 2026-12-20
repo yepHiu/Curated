@@ -16,14 +16,12 @@ func (a *App) runOrganizationTranslations(ctx context.Context, id string) bool {
 	if err := a.store.UpdateTagOrganization(ctx, id, "running", "translating_metadata", ""); err != nil {
 		return false
 	}
-	lanes, release := a.organizationLanes(ctx)
-	defer release()
 	for ctx.Err() == nil {
 		job, err := a.store.GetTagOrganization(ctx, id)
 		if err != nil || job.Status != "running" {
 			return false
 		}
-		inputs, err := a.store.PendingOrganizationTranslations(ctx, id, len(lanes))
+		inputs, err := a.store.PendingOrganizationTranslations(ctx, id, organizationConcurrency)
 		if err != nil {
 			return false
 		}
@@ -32,7 +30,7 @@ func (a *App) runOrganizationTranslations(ctx context.Context, id string) bool {
 		}
 		unchanged := a.organizationSettingsUnchanged()
 		results := make([]translationResult, len(inputs))
-		lanes.run(len(inputs), func(ctx context.Context, i int) {
+		runOrganizationWindow(ctx, len(inputs), func(ctx context.Context, i int) {
 			results[i] = a.translateOrganizationField(ctx, inputs[i], job.Locale)
 		})
 		for i, input := range inputs {
@@ -104,12 +102,12 @@ func (a *App) applyOrganizationTranslation(ctx context.Context, id string, input
 			err := a.store.CompleteOrganizationTranslation(ctx, id, input, proposed, "succeeded", "")
 			return core.Result{OK: err == nil}, err
 		}})
-	gw := a.ensureAgentGateway().WithRegistry(reg)
+	gw := a.ensureToolGateway().WithRegistry(reg)
 	args, _ := json.Marshal(map[string]string{"movieId": input.MovieID})
 	for {
-		a.agentRT.applyMu.Lock()
+		a.aiRT.applyMu.Lock()
 		result := gw.Invoke(core.WithUserTagTaskGrant(ctx, id), core.Call{Name: core.OrganizationTranslationApplyName, SessionID: id, Channel: core.ChannelAction, Args: args})
-		a.agentRT.applyMu.Unlock()
+		a.aiRT.applyMu.Unlock()
 		if result.Error == nil {
 			break
 		}

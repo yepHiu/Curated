@@ -133,7 +133,7 @@ const metadataMovieProviderChainMock = ref<string[]>([])
 const metadataMovieScrapeModeMock = ref<MetadataMovieScrapeMode>("auto")
 /** Mock：HTTP 代理配置 */
 const proxyMock = ref<import("@/api/types").ProxySettingsDTO>({ enabled: false })
-/** Mock：实验性 Agent provider 配置（localStorage 持久化，便于刷新后保留演示配置） */
+/** Mock：专项 AI 模型 配置（localStorage 持久化，便于刷新后保留演示配置） */
 const AI_PROVIDER_MOCK_STORAGE_KEY = "curated-ai-provider-mock-v1"
 
 function readAIProviderMock(): import("@/api/types").AIProviderSettingsDTO {

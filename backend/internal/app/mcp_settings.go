@@ -25,8 +25,8 @@ func (a *App) MCPConfig() config.MCPConfig {
 
 // MCPServer returns the lazily initialized MCP Streamable HTTP server.
 func (a *App) MCPServer() *mcp.Server {
-	a.agentRT.mcpOnce.Do(func() {
-		a.agentRT.mcpServer = mcp.NewServer(a.ensureAgentGateway(), mcp.Options{
+	a.aiRT.mcpOnce.Do(func() {
+		a.aiRT.mcpServer = mcp.NewServer(a.ensureToolGateway(), mcp.Options{
 			ServerVersion: version.ProductVersion(),
 			SanitizeLevel: func() string {
 				if a.MCPConfig().Privacy == config.MCPPrivacyMinimal {
@@ -43,7 +43,7 @@ func (a *App) MCPServer() *mcp.Server {
 			},
 		})
 	})
-	return a.agentRT.mcpServer
+	return a.aiRT.mcpServer
 }
 
 // MCPSettings builds the settings DTO; remote callers never see token metadata.

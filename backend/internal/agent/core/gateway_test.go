@@ -86,10 +86,10 @@ func TestGatewaySchemaPermissionBudgetConfirmAndAudit(t *testing.T) {
 
 	audit := &memoryAudit{}
 	gateway := NewGateway(reg, NewConfirmStore(), audit, func() Settings {
-		return Settings{WriteEnabled: true, StepLimit: 2, WritePerMinute: 1}
+		return Settings{WritePerMinute: 1}
 	})
 
-	ok := gateway.Invoke(context.Background(), Call{Name: "get_ping", Args: json.RawMessage(`{}`), SessionID: "s1"})
+	ok := gateway.Invoke(context.Background(), Call{Channel: ChannelAction, Name: "get_ping", Args: json.RawMessage(`{}`), SessionID: "s1"})
 	if !ok.OK {
 		t.Fatalf("read = %+v", ok)
 	}
@@ -97,18 +97,19 @@ func TestGatewaySchemaPermissionBudgetConfirmAndAudit(t *testing.T) {
 		t.Fatalf("data not json: %v", ok.Data)
 	}
 
-	unknown := gateway.Invoke(context.Background(), Call{Name: "get_ping", Args: json.RawMessage(`{"nope":true}`), SessionID: "s1"})
+	unknown := gateway.Invoke(context.Background(), Call{Channel: ChannelAction, Name: "get_ping", Args: json.RawMessage(`{"nope":true}`), SessionID: "s1"})
 	if unknown.OK || unknown.Error == nil || unknown.Error.Code != "AI_TOOL_INVALID_ARGS" {
 		t.Fatalf("unknown field = %+v", unknown)
 	}
 
-	missing := gateway.Invoke(context.Background(), Call{Name: "nope", Args: json.RawMessage(`{}`), SessionID: "s1"})
+	missing := gateway.Invoke(context.Background(), Call{Channel: ChannelAction, Name: "nope", Args: json.RawMessage(`{}`), SessionID: "s1"})
 	if missing.OK || missing.Error.Code != "AI_TOOL_NOT_FOUND" {
 		t.Fatalf("missing tool = %+v", missing)
 	}
 
 	noTok := gateway.Invoke(context.Background(), Call{
-		Name: "set_note", Args: json.RawMessage(`{"body":"hi"}`), SessionID: "s2",
+		Channel: ChannelAction,
+		Name:    "set_note", Args: json.RawMessage(`{"body":"hi"}`), SessionID: "s2",
 	})
 	if noTok.OK || noTok.Error.Code != "AI_CONFIRM_REQUIRED" {
 		t.Fatalf("missing token = %+v", noTok)
@@ -119,7 +120,8 @@ func TestGatewaySchemaPermissionBudgetConfirmAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	drift := gateway.Invoke(context.Background(), Call{
-		Name: "set_note", Args: json.RawMessage(`{"body":"other"}`), SessionID: "s2", ConfirmTok: rec.Token,
+		Channel: ChannelAction,
+		Name:    "set_note", Args: json.RawMessage(`{"body":"other"}`), SessionID: "s2", ConfirmTok: rec.Token,
 	})
 	if drift.OK || drift.Error == nil {
 		t.Fatalf("arg drift = %+v", drift)
@@ -131,43 +133,32 @@ func TestGatewaySchemaPermissionBudgetConfirmAndAudit(t *testing.T) {
 	}
 	gateway.confirm.now = func() time.Time { return time.Now().Add(20 * time.Minute) }
 	expired := gateway.Invoke(context.Background(), Call{
-		Name: "set_note", Args: json.RawMessage(`{"body":"hi"}`), SessionID: "s2", ConfirmTok: rec2.Token,
+		Channel: ChannelAction,
+		Name:    "set_note", Args: json.RawMessage(`{"body":"hi"}`), SessionID: "s2", ConfirmTok: rec2.Token,
 	})
 	if expired.OK || expired.Error.Code != "AI_CONFIRM_EXPIRED" {
 		t.Fatalf("expired = %+v", expired)
 	}
 	gateway.confirm.now = time.Now
 	gateway.now = time.Now
-	gateway.ResetSessionSteps("s2")
 
 	rec3, err := gateway.IssuePreview("s2", "set_note", json.RawMessage(`{"body":"hi"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	applied := gateway.Invoke(context.Background(), Call{
-		Name: "set_note", Args: json.RawMessage(`{"body":"hi"}`), SessionID: "s2", ConfirmTok: rec3.Token,
+		Channel: ChannelAction,
+		Name:    "set_note", Args: json.RawMessage(`{"body":"hi"}`), SessionID: "s2", ConfirmTok: rec3.Token,
 	})
 	if !applied.OK {
 		t.Fatalf("apply = %+v error=%+v", applied, applied.Error)
 	}
 
-	limited := gateway.Invoke(context.Background(), Call{
-		Name: "get_ping", Args: json.RawMessage(`{}`), SessionID: "limit-session",
-	})
-	if !limited.OK {
-		t.Fatalf("first step = %+v", limited)
-	}
-	second := gateway.Invoke(context.Background(), Call{
-		Name: "get_ping", Args: json.RawMessage(`{}`), SessionID: "limit-session",
-	})
-	if !second.OK {
-		t.Fatalf("second step = %+v", second)
-	}
-	third := gateway.Invoke(context.Background(), Call{
-		Name: "get_ping", Args: json.RawMessage(`{}`), SessionID: "limit-session",
-	})
-	if third.OK || third.Error.Code != "AI_RATE_LIMITED" {
-		t.Fatalf("step limit = %+v", third)
+	for _, channel := range []string{"chat", "", "unknown"} {
+		denied := gateway.Invoke(context.Background(), Call{Name: "get_ping", Args: json.RawMessage(`{}`), Channel: channel})
+		if denied.OK || denied.Error == nil || denied.Error.Code != "AI_TOOL_PERMISSION_DENIED" {
+			t.Fatalf("retired channel %q accepted: %+v", channel, denied)
+		}
 	}
 
 	audit.mu.Lock()
@@ -199,7 +190,7 @@ func TestGatewayDefaultWriteBudgetAllowsBatchAndStillLimitsExtremeTraffic(t *tes
 	}); err != nil {
 		t.Fatal(err)
 	}
-	gateway := NewGateway(reg, nil, nil, func() Settings { return Settings{WriteEnabled: true, GlobalWriteLimit: true} })
+	gateway := NewGateway(reg, nil, nil, func() Settings { return Settings{GlobalWriteLimit: true} })
 	now := time.Now()
 	gateway.now = func() time.Time { return now }
 	invoke := func(session string) Result {
@@ -209,7 +200,7 @@ func TestGatewayDefaultWriteBudgetAllowsBatchAndStillLimitsExtremeTraffic(t *tes
 		if err != nil {
 			t.Fatal(err)
 		}
-		return gateway.Invoke(context.Background(), Call{Name: "batch_write", Args: args, SessionID: session, ConfirmTok: preview.Token})
+		return gateway.Invoke(context.Background(), Call{Channel: ChannelAction, Name: "batch_write", Args: args, SessionID: session, ConfirmTok: preview.Token})
 	}
 	// A full 600-book task must fit within one minute, across action sessions.
 	for i := 0; i < 600; i++ {
@@ -266,7 +257,7 @@ func TestGatewayMCPChannelEnforcesEnableAndReadOnly(t *testing.T) {
 	mcpEnabled := false
 	audit := &memoryAudit{}
 	gw := NewGateway(reg, NewConfirmStore(), audit, func() Settings {
-		return Settings{Disabled: true, MCPEnabled: mcpEnabled, MCPWriteExposed: false, StepLimit: 1}
+		return Settings{Disabled: true, MCPEnabled: mcpEnabled, MCPWriteExposed: false}
 	})
 
 	// Disabled MCP must reject even read tools.
@@ -275,7 +266,7 @@ func TestGatewayMCPChannelEnforcesEnableAndReadOnly(t *testing.T) {
 		t.Fatalf("disabled mcp = %+v", denied)
 	}
 
-	// Enabled MCP allows read tools even when built-in AI chat is disabled, and applies projection.
+	// Enabled MCP allows read tools even when specialist AI is disabled, and applies projection.
 	mcpEnabled = true
 	for i := 0; i < 3; i++ {
 		res := gw.Invoke(context.Background(), Call{Name: "get_ping", Args: json.RawMessage(`{}`), SessionID: "mcp_1", Channel: ChannelMCP, Sanitize: SanitizeSanitized})

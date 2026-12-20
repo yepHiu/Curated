@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useAIActionRequest } from "@/composables/use-ai-action-request"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { useAIService } from "@/services/ai-service"
 import { AIServiceError } from "@/services/contracts/ai-service"
 
@@ -42,7 +42,7 @@ const open = defineModel<boolean>("open", { required: true })
 const { t, locale } = useI18n()
 const aiService = useAIService()
 const { run: runAIAction, pending: aiActionPending, cancel: cancelAIAction } = useAIActionRequest(aiService)
-const { writeEnabled: agentEnabled } = useExperimentalAgent()
+const { writeEnabled: aiEnabled } = useAIPermissions()
 
 const titleDraft = ref("")
 const saveError = ref("")
@@ -50,7 +50,7 @@ const saving = ref(false)
 const aiBusy = ref(false)
 const preview = ref<AIActionPreviewDTO | null>(null)
 const previewOpen = ref(false)
-const showAgentActions = computed(() => agentEnabled.value)
+const showAIActions = computed(() => aiEnabled.value)
 
 /** 把 ISO 时间格式化为本地可读标签。 */
 function dateLabel(value: string) {
@@ -107,7 +107,7 @@ watch(() => props.book.title, (title) => {
 })
 
 watch([() => props.entityId, open], cancelAIAction)
-watch(agentEnabled, cancelAIAction)
+watch(aiEnabled, cancelAIAction)
 
 /** 校验并提交展示标题。 */
 function submitTitle() {
@@ -135,7 +135,7 @@ function submitTitle() {
 
 /** 请求标题翻译预览。 */
 async function runTitleTranslation() {
-  if (!showAgentActions.value || aiBusy.value || !trimmedTitle.value) {
+  if (!showAIActions.value || aiBusy.value || !trimmedTitle.value) {
     return
   }
   aiBusy.value = true
@@ -231,7 +231,7 @@ function discardTitlePreview() {
               autocomplete="off"
               data-book-media-title
             />
-            <div v-if="showAgentActions" class="flex items-center justify-end px-1 pb-1">
+            <div v-if="showAIActions" class="flex items-center justify-end px-1 pb-1">
               <Button
                 type="button"
                 variant="ghost"

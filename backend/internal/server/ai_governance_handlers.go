@@ -21,8 +21,8 @@ type AIGovernanceProvider interface {
 }
 
 func (h *Handler) handleAIGovernance(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.aiChatProvider.(AIGovernanceProvider)
-	if !ok {
+	p := h.aiGovernance
+	if p == nil {
 		writeAppError(w, 503, contracts.ErrorCodeInternal, "AI governance unavailable")
 		return
 	}
@@ -86,8 +86,8 @@ func parseAIReportQuery(r *http.Request, audit bool) (contracts.AIReportQuery, e
 }
 
 func (h *Handler) handleAIReport(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.aiChatProvider.(AIGovernanceProvider)
-	if !ok {
+	p := h.aiGovernance
+	if p == nil {
 		writeAppError(w, 503, contracts.ErrorCodeInternal, "AI governance unavailable")
 		return
 	}
@@ -104,8 +104,8 @@ func (h *Handler) handleAIReport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, result)
 }
 func (h *Handler) handleAIAudit(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.aiChatProvider.(AIGovernanceProvider)
-	if !ok {
+	p := h.aiGovernance
+	if p == nil {
 		writeAppError(w, 503, contracts.ErrorCodeInternal, "AI governance unavailable")
 		return
 	}
@@ -122,8 +122,8 @@ func (h *Handler) handleAIAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, result)
 }
 func (h *Handler) handleAICleanup(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.aiChatProvider.(AIGovernanceProvider)
-	if !ok {
+	p := h.aiGovernance
+	if p == nil {
 		writeAppError(w, 503, contracts.ErrorCodeInternal, "AI governance unavailable")
 		return
 	}

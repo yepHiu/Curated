@@ -13,7 +13,7 @@ import (
 
 	"curated-backend/internal/agent/core"
 	"curated-backend/internal/agent/prompts"
-	"curated-backend/internal/agent/run"
+	"curated-backend/internal/config"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
 	"curated-backend/internal/storage"
@@ -228,6 +228,17 @@ func (a *App) wakeTagOrganization() {
 	}
 }
 
+// organizationBudget reserves a quarter of the window (up to 32K tokens) for
+// completion and 5% for overhead. Count each serialized input byte conservatively.
+func organizationBudget(window int) (inputBytes, outputTokens int) {
+	if !config.ValidAIContextWindow(window) {
+		window = 0
+	}
+	window = config.EffectiveAIContextWindow(window)
+	outputTokens = min(32768, window/4)
+	return window - outputTokens - window/20, outputTokens
+}
+
 // topicCompleteAttempt 复用配置、代理与用量统计；每次请求超时有界。
 func (a *App) topicCompleteAttempt(ctx context.Context, prompt prompts.Definition, data any) (raw string, retErr error) {
 	if err := a.aiPermission(true); err != nil {
@@ -255,23 +266,20 @@ func (a *App) topicCompleteAttempt(ctx context.Context, prompt prompts.Definitio
 	if err != nil {
 		return "", err
 	}
-	budget := run.BudgetForContext(cfg.ContextWindow)
+	inputBytes, outputTokens := organizationBudget(cfg.ContextWindow)
 	messages := []llm.ChatMessage{{Role: "system", Content: prompt.Text}, {Role: "user", Content: "<source>" + string(encoded) + "</source>"}}
 	serialized, _ := json.Marshal(messages)
-	if len(serialized) > budget.Input {
+	if len(serialized) > inputBytes {
 		return "", &core.ToolError{Code: "AI_CONTEXT_TOO_LARGE", Message: "Organization input exceeds model context budget"}
 	}
-	ctx, engine, closeEngine := a.withOrganizationEngine(ctx)
-	defer closeEngine()
-	model := run.OrganizationModel{Engine: engine, Provider: c, InputBudget: budget.Input}
-	raw, retErr = model.Complete(ctx, messages, budget.Output)
+	raw, retErr = c.Complete(ctx, messages, outputTokens)
 	if retErr == nil && (a.currentAIProviderConfig() != requestedConfig || a.AIGovernanceSettings() != requestedPolicy) {
 		return "", &core.ToolError{Code: "AI_SETTINGS_CHANGED", Message: "AI settings changed during organization"}
 	}
 	return raw, retErr
 }
 
-// newTopicApplyGateway 使用独立内部注册表，后台写工具不会被 chat/MCP 发现。
+// newTopicApplyGateway 使用独立内部注册表，后台写工具不会被 MCP 发现。
 func (a *App) newTopicApplyGateway() *core.Gateway {
 	reg := core.NewRegistry()
 	_ = reg.Register(core.ToolDefinition{Name: core.UserTagTaskApplyName, Permission: core.PermissionUserTagTask, Domain: core.DomainUserWrite,
@@ -293,13 +301,11 @@ func (a *App) newTopicApplyGateway() *core.Gateway {
 			}
 			return core.Result{OK: err == nil}, err
 		}})
-	return a.ensureAgentGateway().WithRegistry(reg)
+	return a.ensureToolGateway().WithRegistry(reg)
 }
 
 // runTagOrganization 执行固定范围并在每片提交后保存检查点。
 func (a *App) runTagOrganization(ctx context.Context, id string) {
-	ctx, _, closeEngine := a.withOrganizationEngine(ctx)
-	defer closeEngine()
 	defer a.publishTagOrganization(id)
 	// Unexpected storage/checkpoint exits must not strand an active job while the
 	// worker sleeps. Shutdown keeps the active checkpoint for startup recovery.
@@ -355,12 +361,12 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 	if err != nil || job.Status != "running" {
 		return
 	}
-	a.agentRT.applyMu.Lock()
+	a.aiRT.applyMu.Lock()
 	err = a.aiPermission(true)
 	if err == nil {
 		err = a.store.SaveTopicVocabularyForJob(ctx, id, defs)
 	}
-	a.agentRT.applyMu.Unlock()
+	a.aiRT.applyMu.Unlock()
 	if err != nil {
 		_ = a.store.UpdateTagOrganization(ctx, id, "failed", "vocabulary", "AI_VOCABULARY_INVALID")
 		return
@@ -369,8 +375,6 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 		return
 	}
 	gw := a.newTopicApplyGateway()
-	lanes, release := a.organizationLanes(ctx)
-	defer release()
 	batchSize := 5
 	for ctx.Err() == nil {
 		job, err = a.store.GetTagOrganization(ctx, id)
@@ -381,7 +385,7 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 			_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_PERMISSION_REQUIRED")
 			return
 		}
-		items, err := a.store.TagOrganizationItems(ctx, id, true, batchSize*len(lanes), 0)
+		items, err := a.store.TagOrganizationItems(ctx, id, true, batchSize*organizationConcurrency, 0)
 		if err != nil {
 			return
 		}
@@ -417,7 +421,7 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 		batches := slices.Collect(slices.Chunk(inputs, batchSize))
 		unchanged := a.organizationSettingsUnchanged()
 		results := make([]topicBatchResult, len(batches))
-		lanes.run(len(batches), func(ctx context.Context, i int) {
+		runOrganizationWindow(ctx, len(batches), func(ctx context.Context, i int) {
 			r := &results[i]
 			r.decisions, r.matches, r.err = a.classifyTopicBatch(ctx, defs, batches[i])
 		})
@@ -527,9 +531,9 @@ func (a *App) applyTopicBatch(ctx context.Context, id string, gw *core.Gateway, 
 		}
 		args, _ := json.Marshal(map[string]any{"movieId": input.MovieID, "fingerprint": input.Fingerprint, "revision": input.Revision, "names": batch.matches[input.MovieID]})
 		for {
-			a.agentRT.applyMu.Lock()
+			a.aiRT.applyMu.Lock()
 			result := gw.Invoke(core.WithUserTagTaskGrant(ctx, id), core.Call{Name: core.UserTagTaskApplyName, SessionID: id, Channel: core.ChannelAction, Args: args})
-			a.agentRT.applyMu.Unlock()
+			a.aiRT.applyMu.Unlock()
 			if result.Error != nil && result.Error.Code == "AI_RATE_LIMITED" {
 				if job.Stage != "waiting_quota" {
 					if err = a.store.UpdateTagOrganization(ctx, id, "running", "waiting_quota", ""); err != nil {
@@ -652,9 +656,6 @@ func (a *App) buildTopicVocabulary(ctx context.Context, id string) ([]storage.To
 
 // topicOrganizationErrorCode exposes useful failure categories without returning source text or provider bodies.
 func topicOrganizationErrorCode(err error) string {
-	if errors.Is(err, run.ErrOrganizationEngine) {
-		return "AI_ORGANIZATION_ENGINE_UNAVAILABLE"
-	}
 	if llm.IsContextOverflow(err) {
 		return "AI_CONTEXT_TOO_LARGE"
 	}

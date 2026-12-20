@@ -417,3 +417,12 @@ func TestTopicLabelLocaleIsFrozen(t *testing.T) {
 		t.Fatal("unsupported locale accepted")
 	}
 }
+
+func TestOrganizationBudgetIndependentOfChat(t *testing.T) {
+	for _, window := range []int{32768, 65536, 204800, 1000000, 2097152} {
+		input, output := organizationBudget(window)
+		if input+output+window/20 != window || output != min(32768, window/4) {
+			t.Fatalf("window %d: input %d output %d", window, input, output)
+		}
+	}
+}

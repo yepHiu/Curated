@@ -2,7 +2,7 @@
 import { computed, onMounted, defineAsyncComponent, onBeforeUnmount, provide, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { onKeyStroke, useFullscreen, useMediaQuery } from "@vueuse/core"
-import { MessagesSquare, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-vue-next"
+import { LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-vue-next"
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
 import LibrarySpotlight from "@/components/jav-library/LibrarySpotlight.vue"
 import AppSidebar from "@/components/jav-library/AppSidebar.vue"
@@ -26,20 +26,10 @@ import NotificationCenter from "@/components/notification-center/NotificationCen
 import { useDesktopSidebarCollapsed } from "@/composables/use-desktop-sidebar-collapsed"
 import { useTheme } from "@/composables/use-theme"
 import { useLibraryService } from "@/services/library-service"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
-import { useAgentWindow } from "@/composables/use-agent-window"
 import { useAIGovernanceSync } from "@/composables/use-ai-governance-sync"
 import { openLibraryFromHomeKey } from "@/lib/home-library-navigation"
 import { providePlaybackHost } from "@/composables/use-playback-host"
 import { clearLibraryScrollSnapshot } from "@/composables/use-library-scroll-preserve"
-
-/** 实验性 Agent Window：懒加载，不进首屏 bundle（开关默认关闭时零成本） */
-const AgentWindowPanel = defineAsyncComponent(
-  () => import("@/components/agent-window/AgentWindow.vue"),
-)
-
-const { enabled: agentEnabled } = useExperimentalAgent()
-const { open: agentWindowOpen, toggleWindow: toggleAgentWindow } = useAgentWindow()
 
 useLibraryWatchToasts()
 useLibraryStorageStatusAlerts()
@@ -335,23 +325,6 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 <div v-else-if="isActorsRoute" data-shell-actor-actions class="contents gap-[inherit]" />
                 <div v-else-if="isFramesRoute" data-shell-frame-actions class="contents gap-[inherit]" />
                 <div data-shell-global-actions class="flex items-center gap-[inherit]">
-                  <Button
-                    v-if="agentEnabled"
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-controls="agent-panel"
-                    data-agent-entry
-                    class="size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground lg:size-9"
-                    :class="agentWindowOpen ? 'text-primary' : ''"
-                    :aria-label="t('shell.agentWindowAria')"
-                    :title="t('shell.agentWindowAria')"
-                    :aria-expanded="agentWindowOpen ? 'true' : 'false'"
-                    :aria-pressed="agentWindowOpen ? 'true' : 'false'"
-                    @click="toggleAgentWindow"
-                  >
-                    <MessagesSquare class="size-5" aria-hidden="true" />
-                  </Button>
                   <NotificationCenter />
                   <Button
                     type="button"
@@ -371,9 +344,8 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
             </div>
           </div>
 
-          <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden" data-agent-workspace>
+          <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden" data-shell-content>
             <div
-              v-show="!(agentEnabled && agentWindowOpen && !isLgUp)"
               class="relative flex-1"
               data-router-view-frame
               :data-movie-scroll-frame="route.name === 'detail' ? '' : undefined"
@@ -392,7 +364,6 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               </RouterView>
               <ActivePlaybackHost v-if="playbackHost.target.value" :host="playbackHost" />
             </div>
-            <AgentWindowPanel v-if="agentEnabled" />
           </div>
         </section>
       </div>
@@ -513,17 +484,6 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
   }
 }
 
-/* Keep both groups intact when seven touch targets cannot fit side by side. */
-@media (width < 22.5rem) {
-  [data-shell-actions]:has([data-library-saved-view-actions]):has([data-agent-entry]) {
-    flex-direction: column;
-    gap: 4px;
-    border-radius: var(--radius-3xl);
-
-    [data-slot="separator"] { width: calc(100% - 2rem); height: 1px; }
-  }
-}
-
 @media (width < 48rem) {
   [data-shell-header]:has([data-library-search-trigger], [data-shell-movie-tools]) [data-import-trigger] {
     width: 44px;
@@ -576,7 +536,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
   }
 }
 
-/* Account for the back link, translations, optional Agent and the sidebar width. */
+/* Account for the back link, translations, and the sidebar width. */
 @container library-tools (width < 38rem) {
   [data-library-batch-actions] button {
     width: 44px;
@@ -588,7 +548,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
 /* On desktop the same initial inset scrolls away beneath the controls. */
 @media (min-width: 1024px) {
-  [data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(:has([data-agent-window], .home-library-drawer-leave-active)) {
+  [data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(:has(.home-library-drawer-leave-active)) {
     --page-content-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--app-page-py-lg)));
 
     [data-shell-header] {
@@ -606,7 +566,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
       backdrop-filter: var(--glass-blur);
     }
 
-    [data-agent-workspace] {
+    [data-shell-content] {
       margin-top: calc(-1 * var(--app-header-min-height));
     }
 

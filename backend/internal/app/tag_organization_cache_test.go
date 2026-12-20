@@ -27,8 +27,8 @@ func TestTopicClassificationSharesVocabularyPrefixAcrossBatches(t *testing.T) {
 			http.Error(w, "invalid request", 400)
 			return
 		}
-		if !strings.Contains(request.Messages[0].Content, "running in OpenCode") || strings.Contains(request.Messages[0].Content, "curated-opencode-") {
-			t.Error("missing native organization instructions or exposed workspace path")
+		if request.Messages[0].Role != "system" || request.Messages[0].Content == "" || strings.Contains(request.Messages[0].Content, "curated-opencode-") {
+			t.Error("missing organization instructions or exposed workspace path")
 		}
 		payloads = append(payloads, request.Messages[1].Content)
 		var source topicScaleRequest

@@ -80,21 +80,19 @@ func (a *App) processBookOrganization(ctx context.Context, id string, recognize 
 	if err = a.store.SetBookOrganizationRunning(ctx, id); err != nil {
 		return
 	}
-	lanes, release := a.organizationLanes(ctx)
-	defer release()
 	for offset := 0; offset < job.Total; offset += 25 {
 		items, err := a.store.BookOrganizationItems(ctx, id, 25, offset)
 		if err != nil {
 			return
 		}
 		pending := slices.DeleteFunc(items, func(item contracts.BookOrganizationItem) bool { return item.Status != "pending" })
-		for window := range slices.Chunk(pending, len(lanes)) {
+		for window := range slices.Chunk(pending, organizationConcurrency) {
 			if ctx.Err() != nil {
 				return
 			}
 			previews := make([]contracts.AIActionPreviewDTO, len(window))
 			errs := make([]error, len(window))
-			lanes.run(len(window), func(ctx context.Context, i int) {
+			runOrganizationWindow(ctx, len(window), func(ctx context.Context, i int) {
 				item := window[i]
 				req := contracts.AIActionRequest{TargetLocale: job.Locale}
 				if job.Kind == "comic" {
@@ -165,7 +163,7 @@ func (a *App) ReviewBookOrganization(ctx context.Context, id string, req contrac
 	snapshot, _ := json.Marshal(item.Before)
 	args, _ := json.Marshal(tools.BookMetadataArgs{Kind: job.Kind, ID: item.BookID, Metadata: item.Metadata, Snapshot: string(snapshot)})
 	session := newAgentID("review_")
-	result := a.ensureAgentGateway().Invoke(ctx, core.Call{Name: tools.UpdateBookMetadataName, Args: args, SessionID: session, Channel: core.ChannelAction, Sanitize: core.SanitizeFull})
+	result := a.ensureToolGateway().Invoke(ctx, core.Call{Name: tools.UpdateBookMetadataName, Args: args, SessionID: session, Channel: core.ChannelAction, Sanitize: core.SanitizeFull})
 	err = result.Error
 	if result.Error == nil {
 		if result.ConfirmToken == "" {

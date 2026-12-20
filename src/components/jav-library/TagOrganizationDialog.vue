@@ -7,7 +7,7 @@ import { ChevronDown, MoreHorizontal, X } from "lucide-vue-next"
 import { useLibraryService } from "@/services/library-service"
 import { useAIService } from "@/services/ai-service"
 import type { TagOrganizationItem, LibraryTopic } from "@/services/contracts/topic-service"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -17,7 +17,7 @@ import { useTagOrganization, isOrganizationActive, organizationProgressText, org
 
 const { t, locale } = useI18n()
 const state = useTagOrganization()
-const { writeEnabled } = useExperimentalAgent()
+const { writeEnabled } = useAIPermissions()
 const hiddenTopics = ref<LibraryTopic[]>([])
 const scopeLabel = computed(() => {
   const selected = state.selection.value

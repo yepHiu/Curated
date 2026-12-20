@@ -20,6 +20,8 @@ import (
 )
 
 const (
+	ActionChatExport       = "chat-export"
+	ActionChatClear        = "chat-clear"
 	ActionBackupCreate     = "backup-create"
 	ActionBackupVerify     = "backup-verify"
 	ActionBackupPreflight  = "backup-preflight"
@@ -43,6 +45,8 @@ type Options struct {
 	LibraryConfigPath    string
 	AppVersion           string
 	AppChannel           string
+	ChatPath             string
+	ConfirmChatClear     bool
 	ConfirmRestore       bool
 	PathFrom             string
 	PathTo               string
@@ -55,7 +59,7 @@ type Options struct {
 func Run(ctx context.Context, options Options, output io.Writer) error {
 	action := strings.TrimSpace(options.Action)
 	switch action {
-	case ActionBackupCreate, ActionBackupVerify, ActionBackupPreflight, ActionBackupRestore, ActionPathMigratePlan, ActionPathMigrateApply:
+	case ActionChatExport, ActionChatClear, ActionBackupCreate, ActionBackupVerify, ActionBackupPreflight, ActionBackupRestore, ActionPathMigratePlan, ActionPathMigrateApply:
 	default:
 		return fmt.Errorf("unknown maintenance action %q", action)
 	}
@@ -77,6 +81,8 @@ func Run(ctx context.Context, options Options, output io.Writer) error {
 
 func runAction(ctx context.Context, action string, options Options, output io.Writer) error {
 	switch action {
+	case ActionChatExport, ActionChatClear:
+		return runChatArchive(ctx, options, output, action)
 	case ActionBackupCreate:
 		absBackupPath, err := requiredAbsolutePath("-backup-path", options.BackupPath)
 		if err != nil {

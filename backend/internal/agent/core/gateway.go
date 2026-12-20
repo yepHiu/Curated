@@ -20,16 +20,12 @@ var (
 
 // Gateway runs the seven-step tool pipeline. Every channel must enter here.
 type Gateway struct {
-	registry   *Registry
-	confirm    *ConfirmStore
-	audit      AuditSink
-	settings   func() Settings
-	budget     *budgetTracker
-	movieRefs  *MovieRefStore
-	bookRefs   *BookRefStore
-	actorRefs  *ActorRefStore
-	sourceURLs *SourceURLStore
-	now        func() time.Time
+	registry *Registry
+	confirm  *ConfirmStore
+	audit    AuditSink
+	settings func() Settings
+	budget   *budgetTracker
+	now      func() time.Time
 }
 
 func NewGateway(registry *Registry, confirm *ConfirmStore, audit AuditSink, settings func() Settings) *Gateway {
@@ -40,16 +36,12 @@ func NewGateway(registry *Registry, confirm *ConfirmStore, audit AuditSink, sett
 		confirm = NewConfirmStore()
 	}
 	return &Gateway{
-		registry:   registry,
-		confirm:    confirm,
-		audit:      audit,
-		settings:   settings,
-		budget:     newBudgetTracker(),
-		movieRefs:  NewMovieRefStore(),
-		bookRefs:   NewBookRefStore(),
-		actorRefs:  NewActorRefStore(),
-		sourceURLs: NewSourceURLStore(),
-		now:        time.Now,
+		registry: registry,
+		confirm:  confirm,
+		audit:    audit,
+		settings: settings,
+		budget:   newBudgetTracker(),
+		now:      time.Now,
 	}
 }
 
@@ -62,9 +54,6 @@ func (g *Gateway) WithRegistry(registry *Registry) *Gateway {
 
 func (g *Gateway) Invoke(ctx context.Context, call Call) Result {
 	started := g.now()
-	if call.Channel == "" {
-		call.Channel = ChannelChat
-	}
 	if call.Sanitize == "" {
 		call.Sanitize = SanitizeFull
 	}
@@ -122,18 +111,6 @@ func (g *Gateway) invoke(ctx context.Context, call Call) (Result, string, string
 		return fail(ErrPermissionDenied, code, err.Error()), def.Permission, ResultRejected, code
 	}
 
-	// Human confirmation and external read-only MCP sessions are outside the
-	// internal chat per-turn step budget (MCP enforces its own read rate limit).
-	if !apply && call.Channel != ChannelMCP {
-		stepKey := call.SessionID
-		if refs := AnswerRefsFromContext(ctx); refs != nil {
-			stepKey = refs.Scope()
-		}
-		step := g.budget.addStep(stepKey)
-		if limit := settings.stepLimit(); limit > 0 && step > limit {
-			return fail(ErrRateLimited, "AI_RATE_LIMITED", "tool step limit reached"), def.Permission, ResultRejected, "AI_RATE_LIMITED"
-		}
-	}
 	if apply {
 		if g.budget.writeCount(writeBudgetKey, g.now()) >= settings.writePerMinute() {
 			return fail(ErrRateLimited, "AI_RATE_LIMITED", "write rate limit reached"), def.Permission, ResultRejected, "AI_RATE_LIMITED"
@@ -159,12 +136,7 @@ func (g *Gateway) invoke(ctx context.Context, call Call) (Result, string, string
 	if apply && def.Apply != nil {
 		handler = def.Apply
 	}
-	handlerCall := call
-	if refs := AnswerRefsFromContext(ctx); refs != nil && def.Permission == PermissionRead {
-		// Read anchors use a request scope; audit and confirmation keep the real session.
-		handlerCall.SessionID = refs.Scope()
-	}
-	raw, err := handler(callCtx, handlerCall)
+	raw, err := handler(callCtx, call)
 	if err != nil {
 		return fail(err, "AI_CHAT_FAILED", err.Error()), def.Permission, ResultError, "AI_CHAT_FAILED"
 	}
@@ -190,9 +162,6 @@ func (g *Gateway) invoke(ctx context.Context, call Call) (Result, string, string
 
 	if !raw.OK && raw.Error == nil {
 		raw.OK = true
-	}
-	if refs := AnswerRefsFromContext(ctx); refs != nil && def.Permission == PermissionRead {
-		raw.AnswerRefs = refs.capture(call.Name, raw, call.Sanitize != SanitizeMinimal)
 	}
 	raw.Data = Project(raw.Data, call.Sanitize)
 	kind := ResultOK
@@ -220,109 +189,6 @@ func fail(err error, code, message string) Result {
 }
 
 func (g *Gateway) Registry() *Registry { return g.registry }
-
-func (g *Gateway) StepLimit() int {
-	if g == nil {
-		return DefaultStepLimit
-	}
-	return g.settings().stepLimit()
-}
-
-// ResetSessionSteps clears the per-turn tool-step counter. P-10 bounds one
-// user turn, not the lifetime of a persisted session.
-func (g *Gateway) ResetSessionSteps(sessionID string) {
-	if g == nil || g.budget == nil {
-		return
-	}
-	g.budget.resetSteps(sessionID)
-}
-
-func (g *Gateway) MovieRefs() *MovieRefStore {
-	if g == nil {
-		return nil
-	}
-	return g.movieRefs
-}
-
-func (g *Gateway) RememberMovieRefs(sessionID string, refs []MovieRef) {
-	if g == nil || g.movieRefs == nil {
-		return
-	}
-	g.movieRefs.Remember(sessionID, refs)
-}
-
-func (g *Gateway) ResetMovieRefs(sessionID string) {
-	if g == nil || g.movieRefs == nil {
-		return
-	}
-	g.movieRefs.Reset(sessionID)
-}
-
-// BookRefs 返回本轮漫画/写真引用库，供 present 工具校验。
-func (g *Gateway) BookRefs() *BookRefStore {
-	if g == nil {
-		return nil
-	}
-	return g.bookRefs
-}
-
-// RememberBookRefs 把本轮搜索/详情读到的书记录进独立引用库。
-func (g *Gateway) RememberBookRefs(sessionID string, refs []BookRef) {
-	if g == nil || g.bookRefs == nil {
-		return
-	}
-	g.bookRefs.Remember(sessionID, refs)
-}
-
-// ResetBookRefs 清空本轮书引用，避免跨轮授信。
-func (g *Gateway) ResetBookRefs(sessionID string) {
-	if g == nil || g.bookRefs == nil {
-		return
-	}
-	g.bookRefs.Reset(sessionID)
-}
-
-func (g *Gateway) ActorRefs() *ActorRefStore {
-	if g == nil {
-		return nil
-	}
-	return g.actorRefs
-}
-
-func (g *Gateway) RememberActorNames(sessionID string, names []string) {
-	if g == nil || g.actorRefs == nil {
-		return
-	}
-	g.actorRefs.Remember(sessionID, names)
-}
-
-func (g *Gateway) ResetActorRefs(sessionID string) {
-	if g == nil || g.actorRefs == nil {
-		return
-	}
-	g.actorRefs.Reset(sessionID)
-}
-
-func (g *Gateway) SourceURLs() *SourceURLStore {
-	if g == nil {
-		return nil
-	}
-	return g.sourceURLs
-}
-
-func (g *Gateway) RememberSourceURLs(sessionID string, urls []string) {
-	if g == nil || g.sourceURLs == nil {
-		return
-	}
-	g.sourceURLs.Remember(sessionID, urls)
-}
-
-func (g *Gateway) ResetSourceURLs(sessionID string) {
-	if g == nil || g.sourceURLs == nil {
-		return
-	}
-	g.sourceURLs.Reset(sessionID)
-}
 
 func ResultJSON(result Result) json.RawMessage {
 	encoded, err := json.Marshal(result)

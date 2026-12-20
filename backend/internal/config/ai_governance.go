@@ -6,7 +6,7 @@ type AIGovernanceConfig struct {
 	Enabled        bool   `json:"enabled"`
 	ReadOnly       bool   `json:"readOnly"`
 	Privacy        string `json:"privacy"`
-	StepLimit      int    `json:"stepLimit"` // 0 disables the per-turn tool limit.
+	StepLimit      int    `json:"stepLimit"` // Preserved for older clients. Ignored by tasks and MCP.
 	WritePerMinute int    `json:"writePerMinute"`
 	RetentionDays  int    `json:"retentionDays"`
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
@@ -44,25 +43,12 @@ func TestAIReceiptSurvivesRestartAndDoesNotRepeatWrite(t *testing.T) {
 			}
 			encoded, _ := json.Marshal(args)
 			a := &App{store: store, cfg: enabledAITestConfig(), comicLibraryEnabled: true, photoLibraryEnabled: true}
-			session, err := store.CreateAIChatSession(ctx, "receipt test")
-			if err != nil {
-				t.Fatal(err)
-			}
-			preview := a.ensureAgentGateway().Invoke(ctx, core.Call{Name: tool, Args: encoded, SessionID: session.ID, Channel: core.ChannelAction})
+			sessionID := newAgentID("act_")
+			preview := a.ensureToolGateway().Invoke(ctx, core.Call{Name: tool, Args: encoded, SessionID: sessionID, Channel: core.ChannelAction})
 			if !preview.OK || preview.ConfirmToken == "" {
 				t.Fatalf("preview: %+v", preview)
 			}
-			key := storage.NewAIApplyReceiptKey(preview.ConfirmToken, session.ID, tool, core.HashArgs(preview.ConfirmArgs))
-			_, err = store.AppendAIChatMessage(ctx, session.ID, "assistant", "preview", "", "", contracts.AIChatSSEEvent{Type: "confirm_required", Name: tool, ReceiptID: key.TokenHash},
-				contracts.AIChatSSEEvent{Type: "message_done", Outcome: &contracts.AIChatOutcomeDTO{Status: "needs_confirmation", ReasonCode: "confirmation_required"}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			pending, err := a.GetAIChatSession(ctx, session.ID)
-			if err != nil || pending.Messages[0].Events[1].Outcome.ReasonCode != "confirmation_unavailable" {
-				t.Fatalf("unconfirmed historical preview should need a new request: %+v %v", pending, err)
-			}
-			req := contracts.AIToolApplyRequest{Name: tool, SessionID: session.ID, Arguments: encoded, ConfirmToken: preview.ConfirmToken}
+			req := contracts.AIToolApplyRequest{Name: tool, SessionID: sessionID, Arguments: encoded, ConfirmToken: preview.ConfirmToken}
 			var results [2]contracts.AIToolApplyDTO
 			var failures [2]error
 			var wg sync.WaitGroup
@@ -140,17 +126,6 @@ func TestAIReceiptSurvivesRestartAndDoesNotRepeatWrite(t *testing.T) {
 					t.Fatal("receipt replay rewrote title")
 				}
 			}
-			detail, err := restarted.GetAIChatSession(ctx, session.ID)
-			if err != nil || !detail.Messages[0].Events[0].Applied {
-				t.Fatalf("history receipt missing: %+v %v", detail, err)
-			}
-			if outcome := detail.Messages[0].Events[1].Outcome; outcome.Status != "completed" || outcome.ReasonCode != "write_applied" {
-				t.Fatalf("confirmed history outcome = %+v", outcome)
-			}
-			history, err := restarted.prepareAIHistory(ctx, session.ID, nil, nil)
-			if err != nil || len(history) != 1 || !strings.Contains(history[0].Content, "write_applied") || strings.Contains(history[0].Content, key.TokenHash) {
-				t.Fatalf("model missed the durable write outcome or received a receipt identifier: %v", err)
-			}
 			drift := req
 			drift.SessionID = "another-session"
 			if _, err := restarted.ApplyAITool(ctx, drift); err == nil {
@@ -167,12 +142,7 @@ func TestAIReceiptSurvivesRestartAndDoesNotRepeatWrite(t *testing.T) {
 					t.Fatal("duplicate saved view")
 				}
 			}
-			if err := store.DeleteAIChatSession(ctx, session.ID); err != nil {
-				t.Fatal(err)
-			}
-			if _, found, err := store.GetAIApplyReceipt(ctx, key); err != nil || found {
-				t.Fatal("deleted session retained receipts")
-			}
+
 		})
 	}
 }

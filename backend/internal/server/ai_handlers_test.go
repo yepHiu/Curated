@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,74 +12,18 @@ import (
 	"go.uber.org/zap"
 
 	"curated-backend/internal/contracts"
-	"curated-backend/internal/llm"
 )
 
-type stubAIChatProvider struct {
-	request  contracts.AIChatRequest
-	events   []contracts.AIChatSSEEvent
-	failWith error
-	sessions []contracts.AIChatSessionDTO
-}
+type stubAIActionProvider struct{}
 
-func (s *stubAIChatProvider) StreamAIChat(_ context.Context, req contracts.AIChatRequest, emit func(contracts.AIChatSSEEvent)) error {
-	s.request = req
-	if s.failWith != nil {
-		return s.failWith
-	}
-	events := s.events
-	if len(events) == 0 {
-		events = []contracts.AIChatSSEEvent{
-			{Type: "message_start", SessionID: "ses_test", MessageID: "msg_test", Seq: 1},
-			{Type: "text_delta", SessionID: "ses_test", MessageID: "msg_test", Seq: 2, Delta: "你好"},
-			{Type: "text_delta", SessionID: "ses_test", MessageID: "msg_test", Seq: 3, Delta: "，世界"},
-			{Type: "message_done", SessionID: "ses_test", MessageID: "msg_test", Seq: 4},
-		}
-	}
-	for _, ev := range events {
-		if emit != nil {
-			emit(ev)
-		}
-	}
-	return nil
-}
-
-func (s *stubAIChatProvider) TestAIProvider(_ context.Context, override *contracts.AIProviderSettingsDTO) contracts.AIProviderTestResponse {
+func (s *stubAIActionProvider) TestAIProvider(_ context.Context, override *contracts.AIProviderSettingsDTO) contracts.AIProviderTestResponse {
 	if override != nil && override.BaseURL == "" {
 		return contracts.AIProviderTestResponse{OK: false, Message: "missing baseUrl"}
 	}
 	return contracts.AIProviderTestResponse{OK: true, LatencyMs: 12}
 }
 
-func (s *stubAIChatProvider) ListAIChatSessions(_ context.Context) (contracts.AIChatSessionListDTO, error) {
-	items := s.sessions
-	if items == nil {
-		items = []contracts.AIChatSessionDTO{}
-	}
-	return contracts.AIChatSessionListDTO{Items: items}, nil
-}
-
-func (s *stubAIChatProvider) CreateAIChatSession(_ context.Context, title string) (contracts.AIChatSessionDTO, error) {
-	dto := contracts.AIChatSessionDTO{ID: "ses_new", Title: title, CreatedAt: "t", UpdatedAt: "t"}
-	s.sessions = append(s.sessions, dto)
-	return dto, nil
-}
-
-func (s *stubAIChatProvider) GetAIChatSession(_ context.Context, id string, cursor ...string) (contracts.AIChatSessionDetailDTO, error) {
-	return contracts.AIChatSessionDetailDTO{
-		AIChatSessionDTO: contracts.AIChatSessionDTO{ID: id, Title: "hi"},
-		Messages:         []contracts.AIChatStoredMessageDTO{},
-	}, nil
-}
-
-func (s *stubAIChatProvider) DeleteAIChatSession(_ context.Context, id string) error {
-	if id == "missing" {
-		return fmt.Errorf("ai chat session not found")
-	}
-	return nil
-}
-
-func (s *stubAIChatProvider) RunAIAction(_ context.Context, name string, req contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error) {
+func (s *stubAIActionProvider) RunAIAction(_ context.Context, name string, req contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error) {
 	switch name {
 	case "polish_comment", "translate_summary", "translate_title", "insights_narrative":
 	default:
@@ -98,7 +41,7 @@ func (s *stubAIChatProvider) RunAIAction(_ context.Context, name string, req con
 	}, nil
 }
 
-func (s *stubAIChatProvider) ApplyAITool(_ context.Context, req contracts.AIToolApplyRequest) (contracts.AIToolApplyDTO, error) {
+func (s *stubAIActionProvider) ApplyAITool(_ context.Context, req contracts.AIToolApplyRequest) (contracts.AIToolApplyDTO, error) {
 	if req.ConfirmToken == "" {
 		return contracts.AIToolApplyDTO{}, fmt.Errorf("confirm token is required")
 	}
@@ -128,11 +71,11 @@ func (s *stubAISettingsController) SetAIProviderSettingsPatch(p contracts.PatchA
 	return nil
 }
 
-func newAIHandler(t *testing.T, chat *stubAIChatProvider, settings *stubAISettingsController) *httptest.Server {
+func newAIHandler(t *testing.T, actions *stubAIActionProvider, settings *stubAISettingsController) *httptest.Server {
 	t.Helper()
 	deps := Deps{Logger: zap.NewNop()}
-	if chat != nil {
-		deps.AIChatProvider = chat
+	if actions != nil {
+		deps.AIActionProvider = actions
 	}
 	if settings != nil {
 		deps.AISettingsCtl = settings
@@ -142,151 +85,23 @@ func newAIHandler(t *testing.T, chat *stubAIChatProvider, settings *stubAISettin
 	return server
 }
 
-func TestAIChatStreamsSSEEvents(t *testing.T) {
-	t.Parallel()
-	chat := &stubAIChatProvider{}
-	server := newAIHandler(t, chat, nil)
-
-	resp, err := http.Post(server.URL+"/api/ai/chat", "application/json",
-		strings.NewReader(`{"messages":[{"role":"system","content":"You are Curated."},{"role":"user","content":"打个招呼"}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d", resp.StatusCode)
-	}
-	if got := resp.Header.Get("Content-Type"); !strings.Contains(got, "text/event-stream") {
-		t.Fatalf("Content-Type = %q", got)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	text := string(body)
-	for _, want := range []string{
-		"event: message_start",
-		"event: text_delta",
-		`"delta":"你好"`,
-		`"delta":"，世界"`,
-		"event: message_done",
+func TestRetiredChatRoutesUnavailable(t *testing.T) {
+	h := NewHandler(Deps{Logger: zap.NewNop(), AIActionProvider: &stubAIActionProvider{}}).Routes()
+	for _, tc := range []struct{ method, path string }{
+		{"POST", "/api/ai/chat"}, {"POST", "/api/ai/sessions"}, {"GET", "/api/ai/sessions"},
+		{"GET", "/api/ai/sessions/old"}, {"DELETE", "/api/ai/sessions/old"},
 	} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("SSE body missing %q:\n%s", want, text)
-		}
-	}
-	if strings.Contains(text, "event: error") {
-		t.Fatalf("unexpected error event:\n%s", text)
-	}
-	if len(chat.request.Messages) != 2 || chat.request.Messages[0].Role != "system" || chat.request.Messages[1].Content != "打个招呼" {
-		t.Fatalf("provider messages = %+v", chat.request.Messages)
-	}
-}
-
-func TestAIChatProviderUnconfiguredEmitsUnavailableError(t *testing.T) {
-	t.Parallel()
-	chat := &stubAIChatProvider{failWith: fmt.Errorf("%w: provider baseUrl and model are required", llm.ErrInvalidConfig)}
-	server := newAIHandler(t, chat, nil)
-
-	resp, err := http.Post(server.URL+"/api/ai/chat", "application/json",
-		strings.NewReader(`{"messages":[{"role":"user","content":"hi"}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	text := string(body)
-	if !strings.Contains(text, "event: error") || !strings.Contains(text, contracts.ErrorCodeAIProviderUnavailable) {
-		t.Fatalf("missing %s error event:\n%s", contracts.ErrorCodeAIProviderUnavailable, text)
-	}
-	if strings.Contains(text, "event: message_done") {
-		t.Fatalf("unexpected message_done:\n%s", text)
-	}
-}
-
-func TestAIChatRejectsInvalidBodies(t *testing.T) {
-	t.Parallel()
-	server := newAIHandler(t, &stubAIChatProvider{}, nil)
-
-	cases := []struct {
-		name string
-		body string
-	}{
-		{"empty messages", `{"messages":[]}`},
-		{"no user turn", `{"messages":[{"role":"system","content":"s"}]}`},
-		{"bad role", `{"messages":[{"role":"tool","content":"x"}]}`},
-		{"empty content", `{"messages":[{"role":"user","content":" "}]}`},
-		{"broken json", `{"messages":`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			resp, err := http.Post(server.URL+"/api/ai/chat", "application/json", strings.NewReader(tc.body))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode != http.StatusBadRequest {
-				t.Fatalf("status = %d, want 400", resp.StatusCode)
-			}
-		})
-	}
-}
-
-func TestAIChatNormalizesBoundedContextV1(t *testing.T) {
-	t.Parallel()
-	chat := &stubAIChatProvider{}
-	server := newAIHandler(t, chat, nil)
-
-	resp, err := http.Post(server.URL+"/api/ai/chat", "application/json", strings.NewReader(`{
-  "messages":[{"role":"user","content":"find one"}],
-  "context":{
-    "contextVersion":1,
-    "route":" library ",
-    "selectedMovieIds":["m1","m1","m2"],
-    "selectedActors":[" Ada ","Ada"],
-    "activeFilters":{"query":" hello ","playState":"unwatched","runtime":"short"}
-  }
-}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d", resp.StatusCode)
-	}
-	if chat.request.Context == nil {
-		t.Fatal("context was not passed to provider")
-	}
-	got := chat.request.Context
-	if got.Route != "library" || len(got.SelectedMovieIDs) != 2 || got.SelectedMovieIDs[0] != "m1" || len(got.SelectedActors) != 1 || got.SelectedActors[0] != "Ada" {
-		t.Fatalf("normalized context = %+v", got)
-	}
-	if got.ActiveFilters == nil || got.ActiveFilters.Query != "hello" || got.ActiveFilters.PlayState != "unwatched" {
-		t.Fatalf("filters = %+v", got.ActiveFilters)
-	}
-}
-
-func TestAIChatRejectsUnsupportedOrUnversionedContextV1(t *testing.T) {
-	t.Parallel()
-	server := newAIHandler(t, &stubAIChatProvider{}, nil)
-	cases := []string{
-		`{"messages":[{"role":"user","content":"hi"}],"context":{"contextVersion":2}}`,
-		`{"messages":[{"role":"user","content":"hi"}],"context":{"selectedMovieIds":["m1"]}}`,
-		`{"messages":[{"role":"user","content":"hi"}],"context":{"contextVersion":1,"activeFilters":{"playState":"invented"}}}`,
-	}
-	for _, body := range cases {
-		resp, err := http.Post(server.URL+"/api/ai/chat", "application/json", strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusBadRequest {
-			t.Fatalf("status = %d for %s", resp.StatusCode, body)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		if w.Code != http.StatusNotFound && w.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("%s %s still handled: %d", tc.method, tc.path, w.Code)
 		}
 	}
 }
 
 func TestAIProviderTestEndpoint(t *testing.T) {
 	t.Parallel()
-	server := newAIHandler(t, &stubAIChatProvider{}, nil)
+	server := newAIHandler(t, &stubAIActionProvider{}, nil)
 
 	resp, err := http.Post(server.URL+"/api/ai/provider/test", "application/json", strings.NewReader(`{}`))
 	if err != nil {
@@ -313,47 +128,6 @@ func TestAIProviderTestEndpoint(t *testing.T) {
 	}
 	if got2.OK || got2.Message == "" {
 		t.Fatalf("draft test = %+v, want ok=false with message", got2)
-	}
-}
-
-func TestAIChatSessionCRUD(t *testing.T) {
-	t.Parallel()
-	chat := &stubAIChatProvider{}
-	server := newAIHandler(t, chat, nil)
-
-	create, err := http.Post(server.URL+"/api/ai/sessions", "application/json", strings.NewReader(`{"title":"今晚看什么"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer create.Body.Close()
-	if create.StatusCode != http.StatusCreated {
-		t.Fatalf("create status = %d", create.StatusCode)
-	}
-
-	list, err := http.Get(server.URL + "/api/ai/sessions")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer list.Body.Close()
-	var listed contracts.AIChatSessionListDTO
-	if err := json.NewDecoder(list.Body).Decode(&listed); err != nil {
-		t.Fatal(err)
-	}
-	if len(listed.Items) != 1 || listed.Items[0].Title != "今晚看什么" {
-		t.Fatalf("list = %+v", listed)
-	}
-
-	del, err := http.NewRequest(http.MethodDelete, server.URL+"/api/ai/sessions/ses_new", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := server.Client().Do(del)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("delete status = %d", resp.StatusCode)
 	}
 }
 
@@ -403,7 +177,7 @@ func TestSettingsExposeAndPatchAIProvider(t *testing.T) {
 
 func TestAIActionAndConfirm(t *testing.T) {
 	t.Parallel()
-	server := newAIHandler(t, &stubAIChatProvider{}, nil)
+	server := newAIHandler(t, &stubAIActionProvider{}, nil)
 	defer server.Close()
 
 	resp, err := server.Client().Post(server.URL+"/api/ai/actions/polish_comment", "application/json",

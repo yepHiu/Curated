@@ -31,8 +31,8 @@ func (a *App) SetAIGovernanceSettings(value contracts.AIGovernanceDTO) error {
 	if a.librarySettingsPath == "" {
 		return fmt.Errorf("library settings path not configured")
 	}
-	a.agentRT.applyMu.Lock()
-	defer a.agentRT.applyMu.Unlock()
+	a.aiRT.applyMu.Lock()
+	defer a.aiRT.applyMu.Unlock()
 	a.aiProviderMu.Lock()
 	defer a.aiProviderMu.Unlock()
 	if err := config.WriteLibrarySettingsMerge(a.librarySettingsPath, func(m map[string]any) error { m["aiGovernance"] = cfg; return nil }); err != nil {
@@ -40,11 +40,11 @@ func (a *App) SetAIGovernanceSettings(value contracts.AIGovernanceDTO) error {
 	}
 	a.cfg.AIGovernance = &cfg
 	// Stop active generations before another model/tool request can use old policy.
-	a.agentRT.runsMu.Lock()
-	for _, cancel := range a.agentRT.activeRuns {
+	a.aiRT.runsMu.Lock()
+	for _, cancel := range a.aiRT.activeRuns {
 		cancel()
 	}
-	a.agentRT.runsMu.Unlock()
+	a.aiRT.runsMu.Unlock()
 	return nil
 }
 
@@ -99,7 +99,7 @@ type aiRunObservation struct {
 
 func (a *App) beginAIRun(ctx context.Context, channel, action string) (context.Context, *aiRunObservation, func(error)) {
 	cfg := a.currentAIProviderConfig()
-	r := &aiRunObservation{started: time.Now(), row: contracts.AIRunDTO{ID: newAgentID("run_"), Channel: channel, Action: action, Provider: config.NormalizeAIProviderKind(cfg.Kind), Model: cfg.Model, PromptVersion: prompts.Version, Status: "completed"}}
+	r := &aiRunObservation{started: time.Now(), row: contracts.AIRunDTO{ID: newAgentID("run_"), Channel: channel, Action: action, Provider: config.NormalizeAIProviderKind(cfg.Kind), Model: cfg.Model, Status: "completed"}}
 	if channel == "action" {
 		r.row.PromptVersion = "agent-actions-v3"
 		if action == prompts.ActionRecognizeBookMetadata {
@@ -112,16 +112,22 @@ func (a *App) beginAIRun(ctx context.Context, channel, action string) (context.C
 	r.row.StartedAt = r.started.UTC().Format(time.RFC3339Nano)
 	r.logger = a.logger
 	ctx, cancel := context.WithCancel(context.WithValue(ctx, aiRunContextKey{}, r))
-	a.agentRT.runsMu.Lock()
-	if a.agentRT.activeRuns == nil {
-		a.agentRT.activeRuns = map[string]context.CancelFunc{}
+	// Subtitle translation shares usage reporting, but its job context and
+	// subtitle settings own cancellation independently of action permissions.
+	if channel != "subtitle" {
+		a.aiRT.runsMu.Lock()
+		if a.aiRT.activeRuns == nil {
+			a.aiRT.activeRuns = map[string]context.CancelFunc{}
+		}
+		a.aiRT.activeRuns[r.row.ID] = cancel
+		a.aiRT.runsMu.Unlock()
 	}
-	a.agentRT.activeRuns[r.row.ID] = cancel
-	a.agentRT.runsMu.Unlock()
 	finish := func(err error) {
-		a.agentRT.runsMu.Lock()
-		delete(a.agentRT.activeRuns, r.row.ID)
-		a.agentRT.runsMu.Unlock()
+		if channel != "subtitle" {
+			a.aiRT.runsMu.Lock()
+			delete(a.aiRT.activeRuns, r.row.ID)
+			a.aiRT.runsMu.Unlock()
+		}
 		defer cancel()
 		if err != nil {
 			r.row.Status = "failed"

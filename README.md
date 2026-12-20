@@ -29,6 +29,7 @@ On the Server computer, open `http://127.0.0.1:8081` (the installed default). Un
 - **Play and capture.** Resume a movie in your browser or the desktop player. Save stills and GIFs and revisit them on the movie’s detail page. [Frame and clip capture](docs/guide.md#curated-capture-and-inspection)
 - **Use AI for metadata and subtitles.** Connect an AI service to organize tags, translate titles and descriptions, or generate subtitles from Japanese audio. You can also translate a subtitle track again using its existing timing. [Subtitles](docs/guide.md#ai-subtitle-recognition-and-translation) · [Task Center](docs/guide.md#task-center)
 - **Read comics and browse photo collections.** Enable either Beta library under **Settings → Libraries**, add a folder, and browse each work page by page. [Comic and photo libraries](docs/guide.md#comic-and-photo-library-beta)
+- **Connect an external AI client.** Use [MCP](docs/guide.md#用-mcp-查询与整理资料库) for library queries and snapshot-backed edits. Built-in chat has been retired. [Export archived conversations](docs/guide.md#旧聊天记录) on the Server computer.
 
 ## Run from source
 
@@ -59,5 +60,3 @@ Open the address printed in the terminal, usually `http://localhost:5173`. To pr
 Copyright © 2026 yepHiu and Curated contributors. Curated is licensed under [GPL-3.0-only](LICENSE). Third-party components retain their respective licenses.
 
 Models that contributed to development include Composer 2.5, DeepSeek V4, GPT 5.5, GPT 5.6 Terra sol, Grok 4.6, and GPT-6.
-
-Server chat and AI organization for movies, comics and photo books share one on-demand OpenCode process per Server instance. [Source setup and model configuration](docs/guide.md#opencode-server-chat).

@@ -53,7 +53,7 @@ func TestAIWritePreviewRejectsInterveningEdit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			preview := a.ensureAgentGateway().Invoke(ctx, core.Call{Name: tool, Args: encoded, SessionID: "action", Channel: core.ChannelAction})
+			preview := a.ensureToolGateway().Invoke(ctx, core.Call{Name: tool, Args: encoded, SessionID: "action", Channel: core.ChannelAction})
 			if !preview.OK || preview.ConfirmToken == "" {
 				t.Fatalf("preview: %+v", preview)
 			}
@@ -97,7 +97,7 @@ func TestAIWritePreviewRejectsInterveningEdit(t *testing.T) {
 			if !errors.As(err, &toolErr) || toolErr.Code != "AI_CONFIRM_EXPIRED" {
 				t.Fatalf("ticket reused: %v", err)
 			}
-			fresh := a.ensureAgentGateway().Invoke(ctx, core.Call{Name: tool, Args: encoded, SessionID: "action", Channel: core.ChannelAction})
+			fresh := a.ensureToolGateway().Invoke(ctx, core.Call{Name: tool, Args: encoded, SessionID: "action", Channel: core.ChannelAction})
 			request.ConfirmToken = fresh.ConfirmToken
 			if result, err := a.ApplyAITool(ctx, request); err != nil || !result.OK {
 				t.Fatalf("fresh preview cannot apply: %+v %v", result, err)

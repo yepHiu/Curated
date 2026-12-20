@@ -15,7 +15,7 @@ vi.mock("@/composables/use-subtitle-jobs", () => ({ useSubtitleJobs: () => api }
 vi.mock("@/services/library-service", () => ({ useLibraryService: () => api }))
 vi.mock("@/services/ai-service", () => ({ useAIService: () => api }))
 vi.mock("@/services/subtitle-service", () => ({ useSubtitleService: () => ({}) }))
-vi.mock("@/lib/experimental-agent", () => ({ useExperimentalAgent: () => ({ writeEnabled: ref(true) }) }))
+vi.mock("@/lib/ai-permissions", () => ({ useAIPermissions: () => ({ writeEnabled: ref(true) }) }))
 vi.mock("@/components/ui/dialog", () => ({ Dialog: { props: ["open"], template: '<section v-if="open" role="dialog"><slot /></section>' }, ...Object.fromEntries(["DialogContent", "DialogHeader", "DialogTitle", "DialogDescription", "DialogFooter"].map(name => [name, { template: '<div><slot /></div>' }])) }))
 vi.mock("@/components/jav-library/TaskProcessingItem.vue", () => ({ default: { props: ["title", "status"], template: '<button data-processing-item>{{ title }} {{ status }}</button>' } }))
 const job = projectSubtitle({ id: "a", movieId: "movie", fileId: "file", fileName: "part.mp4", state: "running", stage: "translating", completed: 8, total: 12, assets: [], createdAt: "2026-10-17T00:00:00Z", updatedAt: "2026-10-17T00:01:00Z", translationModel: "qwen-flash" })

@@ -118,21 +118,11 @@ func TestAIProviderSettingsPatchRejectsInvalidValues(t *testing.T) {
 	}
 }
 
-func TestStreamAIChatNotConfiguredWrapsInvalidConfig(t *testing.T) {
-	t.Parallel()
-	a := &App{
-		cfg:                 config.Default(),
-		logger:              zap.NewNop(),
-		librarySettingsPath: filepath.Join(t.TempDir(), "library-config.cfg"),
-	}
-	err := a.StreamAIChat(context.Background(), contracts.AIChatRequest{
-		Messages: []contracts.AIChatMessage{{Role: "user", Content: "hi"}},
-	}, nil)
-	if err == nil {
-		t.Fatal("StreamAIChat() = nil, want not-configured error")
-	}
+func TestAIActionNotConfiguredWrapsInvalidConfig(t *testing.T) {
+	a := &App{cfg: enabledAITestConfig()}
+	_, err := a.RunAIAction(context.Background(), "polish_comment", contracts.AIActionRequest{MovieID: "movie", Body: "note"})
 	if !errors.Is(err, llm.ErrInvalidConfig) {
-		t.Fatalf("StreamAIChat() error = %v, want wrapped llm.ErrInvalidConfig", err)
+		t.Fatalf("missing provider: %v", err)
 	}
 }
 

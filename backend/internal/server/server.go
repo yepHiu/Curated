@@ -132,20 +132,15 @@ type PlayerSettingsController interface {
 	SetPlayerSettingsPatch(p contracts.PatchPlayerSettingsDTO) error
 }
 
-// AISettingsController exposes and updates the experimental agent provider configuration (library-config.cfg).
+// AISettingsController exposes and updates the specialist AI provider configuration (library-config.cfg).
 type AISettingsController interface {
 	AIProviderSettings() contracts.AIProviderSettingsDTO
 	SetAIProviderSettingsPatch(p contracts.PatchAIProviderSettings) error
 }
 
-// AIChatProvider streams experimental agent chat completions and tests provider connectivity.
-type AIChatProvider interface {
-	StreamAIChat(ctx context.Context, req contracts.AIChatRequest, emit func(contracts.AIChatSSEEvent)) error
+// AIActionProvider handles explicit, single-purpose actions and provider checks.
+type AIActionProvider interface {
 	TestAIProvider(ctx context.Context, override *contracts.AIProviderSettingsDTO) contracts.AIProviderTestResponse
-	ListAIChatSessions(ctx context.Context) (contracts.AIChatSessionListDTO, error)
-	CreateAIChatSession(ctx context.Context, title string) (contracts.AIChatSessionDTO, error)
-	GetAIChatSession(ctx context.Context, id string, cursor ...string) (contracts.AIChatSessionDetailDTO, error)
-	DeleteAIChatSession(ctx context.Context, id string) error
 	RunAIAction(ctx context.Context, name string, req contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error)
 	ApplyAITool(ctx context.Context, req contracts.AIToolApplyRequest) (contracts.AIToolApplyDTO, error)
 }
@@ -341,7 +336,10 @@ type Handler struct {
 	backendLogCtl                  BackendLogSettingsController
 	playerSettingsCtl              PlayerSettingsController
 	aiSettingsCtl                  AISettingsController
-	aiChatProvider                 AIChatProvider
+	aiActionProvider               AIActionProvider
+	aiGovernance                   AIGovernanceProvider
+	bookOrganization               BookOrganizationProvider
+	mcp                            MCPProvider
 	movieMetadataRefresher         MovieMetadataRefresher
 	actorProfileRefresher          ActorProfileRefresher
 	libraryWatchReloader           LibraryWatchReloader
@@ -407,7 +405,10 @@ type Deps struct {
 	BackendLogCtl                    BackendLogSettingsController
 	PlayerSettingsCtl                PlayerSettingsController
 	AISettingsCtl                    AISettingsController
-	AIChatProvider                   AIChatProvider
+	AIActionProvider                 AIActionProvider
+	AIGovernance                     AIGovernanceProvider
+	BookOrganization                 BookOrganizationProvider
+	MCP                              MCPProvider
 	MovieMetadataRefresher           MovieMetadataRefresher
 	ActorProfileRefresher            ActorProfileRefresher
 	LibraryWatchReloader             LibraryWatchReloader
@@ -490,7 +491,10 @@ func NewHandler(deps Deps) *Handler {
 		aiSettingsCtl:                  deps.AISettingsCtl,
 		subtitles:                      deps.Subtitles,
 		subtitleSettingsCtl:            deps.SubtitleSettingsCtl,
-		aiChatProvider:                 deps.AIChatProvider,
+		aiActionProvider:               deps.AIActionProvider,
+		aiGovernance:                   deps.AIGovernance,
+		bookOrganization:               deps.BookOrganization,
+		mcp:                            deps.MCP,
 		movieMetadataRefresher:         deps.MovieMetadataRefresher,
 		actorProfileRefresher:          deps.ActorProfileRefresher,
 		libraryWatchReloader:           deps.LibraryWatchReloader,
@@ -707,11 +711,6 @@ func (h *Handler) Routes() http.Handler {
 	h.registerSubtitleRoutes(mux)
 	h.registerTaskCenterRoutes(mux)
 	mux.HandleFunc("POST /api/ai/provider/test", localServerManagement(h.handleAIProviderTest))
-	mux.HandleFunc("POST /api/ai/chat", h.handleAIChat)
-	mux.HandleFunc("GET /api/ai/sessions", h.handleListAIChatSessions)
-	mux.HandleFunc("POST /api/ai/sessions", h.handleCreateAIChatSession)
-	mux.HandleFunc("GET /api/ai/sessions/{sessionId}", h.handleGetAIChatSession)
-	mux.HandleFunc("DELETE /api/ai/sessions/{sessionId}", h.handleDeleteAIChatSession)
 	mux.HandleFunc("POST /api/ai/actions/{name}", h.handleAIAction)
 	mux.HandleFunc("POST /api/ai/confirm", h.handleAIConfirm)
 	mux.HandleFunc("GET /api/ai/settings", h.handleAIGovernance)
@@ -2213,7 +2212,7 @@ func (h *Handler) buildSettingsDTO(ctx context.Context) (contracts.SettingsDTO, 
 	if h.subtitleSettingsCtl != nil {
 		dto.SubtitleProvider = h.subtitleSettingsCtl.SubtitleSettings()
 	}
-	if p, ok := h.aiChatProvider.(AIGovernanceProvider); ok {
+	if p := h.aiGovernance; p != nil {
 		settings := p.AIGovernanceSettings()
 		dto.AIGovernance = &settings
 	}

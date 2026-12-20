@@ -1,7 +1,7 @@
 import { webTopicLibrary } from "./web-topic-service"
 import { webWishlistService } from "./web-wishlist-service"
 import { computed, ref, watch, type Ref } from "vue"
-import { applyAIGovernance } from "@/lib/experimental-agent"
+import { applyAIGovernance } from "@/lib/ai-permissions"
 import type {
   BackendLogSettingsDTO,
   ActorMergeAuditDTO,

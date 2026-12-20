@@ -78,7 +78,7 @@ func TestAIGovernancePersistenceAndEnforcement(t *testing.T) {
 	if a.aiProjection("http://127.0.0.1/v1") != core.SanitizeMinimal {
 		t.Fatal("privacy not applied")
 	}
-	preview := a.ensureAgentGateway().Invoke(ctx, core.Call{Name: core.SaveMovieCommentName, SessionID: "test", Args: json.RawMessage(`{"movieId":"m1","body":"private"}`)})
+	preview := a.ensureToolGateway().Invoke(ctx, core.Call{Channel: core.ChannelAction, Name: core.SaveMovieCommentName, SessionID: "test", Args: json.RawMessage(`{"movieId":"m1","body":"private"}`)})
 	if preview.OK || preview.Error.Code != "AI_TOOL_PERMISSION_DENIED" {
 		t.Fatalf("read-only bypass: %+v", preview)
 	}
@@ -95,42 +95,25 @@ func TestAIGovernancePersistenceAndEnforcement(t *testing.T) {
 	}
 }
 
-func TestAIChatUsagePersistenceAndDisabledBackend(t *testing.T) {
+func TestDisabledActionsCannotReachProvider(t *testing.T) {
 	a := governanceTestApp(t)
-	calls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2,\"total_tokens\":12}}\n\ndata: [DONE]\n\n")
-	}))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("disabled action reached model") }))
 	defer server.Close()
 	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: server.URL, Model: "fixture"}
-	req := contracts.AIChatRequest{Messages: []contracts.AIChatMessage{{Role: "user", Content: "hello"}}}
-	if err := a.StreamAIChat(context.Background(), req, nil); err != nil {
+	settings := a.AIGovernanceSettings()
+	settings.Enabled = false
+	if err := a.SetAIGovernanceSettings(settings); err != nil {
 		t.Fatal(err)
 	}
-	report, err := a.GetAIReport(context.Background(), contracts.AIReportQuery{Days: 30, Limit: 25})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if report.Total != 1 || report.Summary.TotalTokens != 12 || report.Items[0].FirstTextMs == nil || report.Items[0].Status != "completed" {
-		t.Fatalf("report %+v", report)
-	}
-	value := a.AIGovernanceSettings()
-	value.Enabled = false
-	if err := a.SetAIGovernanceSettings(value); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.StreamAIChat(context.Background(), req, nil); err == nil {
-		t.Fatal("disabled request succeeded")
-	}
-	if calls != 1 {
-		t.Fatal("disabled request reached model")
+	_, err := a.RunAIAction(context.Background(), "polish_comment", contracts.AIActionRequest{MovieID: "movie", Body: "note"})
+	if e, ok := err.(*core.ToolError); !ok || e.Code != "AI_DISABLED" {
+		t.Fatalf("expected disabled action: %v", err)
 	}
 }
 
 func TestAIObservationsAggregateMissingUsageAndCancellation(t *testing.T) {
 	a := governanceTestApp(t)
-	ctx, r, finish := a.beginAIRun(context.Background(), "chat", "")
+	ctx, r, finish := a.beginAIRun(context.Background(), "action", "polish_comment")
 	r.observe(llm.Observation{Usage: &llm.Usage{PromptTokens: 5, CompletionTokens: 2, TotalTokens: 7}})
 	r.observe(llm.Observation{})
 	value := a.AIGovernanceSettings()
@@ -160,7 +143,7 @@ func TestAIConfirmationRateLimitSpansActionSessions(t *testing.T) {
 	ctx := context.Background()
 	for i, session := range []string{"act_one", "act_two"} {
 		args := mustJSON(map[string]any{"name": session, "filters": map[string]any{"schemaVersion": 1, "mode": "library"}})
-		preview := a.ensureAgentGateway().Invoke(ctx, core.Call{Name: core.CreateSavedViewName, Channel: core.ChannelAction, SessionID: session, Args: args})
+		preview := a.ensureToolGateway().Invoke(ctx, core.Call{Name: core.CreateSavedViewName, Channel: core.ChannelAction, SessionID: session, Args: args})
 		if !preview.OK || preview.ConfirmToken == "" {
 			t.Fatalf("preview %+v", preview)
 		}

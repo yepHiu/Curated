@@ -5,6 +5,12 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-18 外部 MCP 对话与专项 AI（REQ-0069）
+
+- 已退役内置对话入口、聊天与会话 HTTP 路由、通用对话循环、聊天卡片与源站工具。旧会话表保留。仅 Server 本机离线维护提供 `chat-export` 和先备份校验再执行的 `chat-clear`。使用说明在 `docs/guide.md`。
+- `app/ai_runtime.go` 共享工具网关只接受 `action` 和 `mcp`。Server 分别注入 `AIActionProvider`、`AIGovernanceProvider`、`BookOrganizationProvider` 和 `MCPProvider`。模型测试、就地操作与确认保留。整理写入继续校验任务授权、版本与额度，字幕翻译保留独立任务取消和用量统计。关闭专项 AI 时仍可配置 MCP、字幕和查看审计。
+- 影片分类、字段翻译及书籍识别直接请求配置的模型，最多两路并发，保留任务检查点、重试和应用前的权限校验。
+
 ## 按平台构建 · 2026-12-18
 
 Linux Server 与 Docker 共用 `release,headless` Go 产物和 Web 客户端。`linux-server.yml` 由 CI 双架构矩阵调用，生成测试包。Windows Server 复用 Web，Desktop 分平台独立编译。无新 HTTP 路由或库配置字段。 见 `docs/guide.md` 的 Linux Server and Docker 节。
@@ -12,14 +18,6 @@ Linux Server 与 Docker 共用 `release,headless` Go 产物和 Web 客户端。`
 ## 2026-12-13 影片分页与任务补查
 
 迁移 `0073` 增加稳定排序索引和 `orderRevision`。`GET /api/library/movies` 可用 `movieIds` JSON 数组补取最多 50 部。Web 的 `movie-list-cache.ts` 独立维护活动库与回收站，后续刷新成功后才替换列表。`task.updated` 可带 `resync`，目录监听在健康连接下每分钟补查，断线时每两秒补查，最近终态上限 100。首页按题材保留六部代表影片，超万部普通影片的推荐池按 UTC 日期轮换两千部旧藏。详见 [API](../../API.md) 与[实施记录](../../docs/plan/2026-07-19-project-feature-quality-audit.md)。
-
-## 2026-12-09 OpenCode AI 整理
-
-影片题材归纳、复用、分类及整理中的标题和简介翻译，漫画与写真资料识别均使用 Server 管理的 OpenCode 2.4.5。同一 Server 的聊天、后台任务与单次书籍识别共用一个按需启动的进程。词表按页归纳，独立分类批次、翻译字段与书籍各开会话，每个整理任务最多两路并发，书籍校验纠正仅在本书会话续问。Go 核对当前输入、来源证据和写权限，保存检查点、书籍审核与影片撤销。启动方式见[操作手册](../../docs/guide.md#opencode-for-movie-comic-and-photo-organization)。
-
-## 2026-12-08 Agent 多步执行
-
-当前 Server 聊天在共享 OpenCode 2.4.5 进程的独立原生会话中续问（`agent-opencode-v5`）。普通闲聊、偏好讨论与纠正可直接接话。口味分析默认用文字说明观察、依据和局限；用户索要例片时才展示记录。影片推荐和比较可在已核实的卡片前附上结合用户偏好的判断。引擎读取原生工作区指令并推进工具步骤。Go 仅在校验后发布正文，界面消费原生首个分块和重试状态。可恢复的空闲聊天会话保留五分钟，最多四个，回环 MCP 调用按原生会话 ID 进入当轮网关，使用聊天权限，写入走现有确认回执。Windows x64 Server 打包固定校验和的 CLI 与 MIT 许可；开发机准备命令见 guide 的 OpenCode Server chat。模型历史保留已展示卡片的顺序、可重新读取的 ID 和确认回执状态。Go 记录失败与未完成分页，并验证提交的答案引用。用户启用步数上限时，最后一步也可生成写入预览。详见[实施与复现记录](../../docs/plan/2026-09-09-agent-early-completion-analysis.md)。
 
 ## 2026-12-07 字幕生成效率
 
@@ -34,9 +32,9 @@ Linux Server 与 Docker 共用 `release,headless` Go 产物和 Web 客户端。`
 ## 2026-11-29 MCP 服务与事务级行快照回滚（外部 Agent 接口）
 
 - 后端新增零第三方依赖的 MCP Streamable HTTP 服务（`backend/internal/mcp`），暴露 `/api/mcp`（JSON-RPC 2.0，支持 `initialize` / `ping` / `tools/list` / `tools/call` / `resources/list` / `resources/read` / `prompts/list` / `prompts/get`）、`/api/ai/mcp/{settings,token/rotate,token}` 与 `/api/ai/mcp/snapshots*` 管理端点。
-- 安全防线：与内置 AI 聊天开关和 LLM Provider 解耦，默认关闭；`/api/mcp` 接受直接本机回环，或已开启并监听 LAN 时的局域网直连（拒绝 `Forwarded`/`X-Forwarded-*`）、拒绝任何非空浏览器 `Origin`、强制独立随机 Bearer Token 校验（`library-config.cfg.mcp` 仅存 SHA-256 哈希，不落盘明文）；关闭写入时仅开放本机 `DomainQuery` 下的 `PermissionRead` 工具，强制 `sanitized` 或 `minimal` 脱敏投影（永不 `full`），全部调用记入 `ai_tool_invocations`（`channel="mcp"`，`/api/ai/audit` 支持 `channel=mcp`）。
-- 事务级行快照与受控写入：迁移 `0071_mcp_snapshots.sql` 新增 `mcp_snapshot_batches` / `mcp_snapshot_entries`；`mcp.writeEnabled` 默认为 `true`，服务启用后默认额外开放 13 个 `PermissionSnapshotWrite` 工具（批次管理、影片个人数据与评论、题材与已保存视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置，且内部聊天通道禁止调用）。所有写入与前后快照在同一 SQLite 事务内提交，支持每分钟/单批次上限护栏，及单条、整批与回退到某批次前的冲突感知热回滚。
-- 共享只读工具扩展：在 `backend/internal/agent/tools/catalog.go` 新增 `list_saved_views`、`search_wishlist`、`list_topics`、`list_recent_tasks`，内部 Agent 与 MCP 共同复用；同步提供只读 Resources（`curated://overview`、`curated://saved-views`、`curated://topics`）与 Prompts。
+- 安全防线：与专项 AI 开关和 LLM Provider 解耦，默认关闭；`/api/mcp` 接受直接本机回环，或已开启并监听 LAN 时的局域网直连（拒绝 `Forwarded`/`X-Forwarded-*`）、拒绝任何非空浏览器 `Origin`、强制独立随机 Bearer Token 校验（`library-config.cfg.mcp` 仅存 SHA-256 哈希，不落盘明文）；关闭写入时仅开放本机 `DomainQuery` 下的 `PermissionRead` 工具，强制 `sanitized` 或 `minimal` 脱敏投影（永不 `full`），全部调用记入 `ai_tool_invocations`（`channel="mcp"`，`/api/ai/audit` 支持 `channel=mcp`）。
+- 事务级行快照与受控写入：迁移 `0071_mcp_snapshots.sql` 新增 `mcp_snapshot_batches` / `mcp_snapshot_entries`；`mcp.writeEnabled` 默认为 `true`，服务启用后默认额外开放 13 个 `PermissionSnapshotWrite` 工具（批次管理、影片个人数据与评论、题材与已保存视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置，且专项操作通道禁止调用）。所有写入与前后快照在同一 SQLite 事务内提交，支持每分钟/单批次上限护栏，及单条、整批与回退到某批次前的冲突感知热回滚。
+- 共享只读工具扩展：在 `backend/internal/agent/tools/catalog.go` 新增 `list_saved_views`、`search_wishlist`、`list_topics`、`list_recent_tasks`，供 MCP 使用；同步提供只读 Resources（`curated://overview`、`curated://saved-views`、`curated://topics`）与 Prompts。
 - `backend/internal/agent/tools/curation.go` 注册五个共享只读查询：执行已保存视图、题材整理统计、按分片续播、元数据缺项及影片题材变更预览。参数与返回见 `API.md` 的 MCP 小节。
 - 前端在「设置 → AI」新增独立 `SettingsMCPSection.vue` 与 `SettingsMCPSnapshotsPanel.vue`（Web/Mock 双适配与三语 i18n），支持开关、写入护栏、脱敏级别、令牌轮换/吊销、一次性明文展示、客户端 JSON 配置一键复制，以及快照批次 Diff 展开与冲突感知回滚；远程 AI 分区提供 MCP 接入卡片，填入已有令牌即可复制配置，`lanEndpointUrl` 取自 Server 收到连接的实际 IP 和端口。详见 `docs/plan/2026-11-29-mcp-readonly-interface.md` 与 `docs/plan/2026-11-29-mcp-snapshots-and-writes.md`。
 
@@ -60,15 +58,15 @@ Mac 正式包内置固定版本 libmpv、arm64 dylib 依赖闭包、对应源码
 
 实现使用 Node-API/Cocoa NSOpenGLView + libmpv Render API，透明 Electron 控件同窗叠加。VideoToolbox/advanced control 支持 GPU 原图截图；Unix IPC 复用现有 Session、代理、协调器、分片进度和萃取。系统按钮、Retina、系统全屏和最小化恢复已适配；引擎仍在主进程中。
 
-## 2026-10-07 Agent 缓存复用（源码已实现）
+## 专项 AI 提示词缓存
 
-聊天固定 system / 历史在前，本轮页面 system 在最新 user 前；历史截断说明不再改基础 system。动作规则与源资料分离，源文本/洞察 JSON 只发一次，正文沿用 prompts/*.txt。版本 agent-system-v8 / agent-actions-v2。DeepSeek 缓存自动启用；客户端解析命中/未命中计数，可信计数写 AI prompt cache usage Info 日志，未知不记零，输入总 token 不重复累计命中部分。无新增 API、数据库迁移、library-config 或报表列；需重编译/重启 Server。真实命中率/费用提升待观察，见 docs/plan/2026-10-07-agent-prompt-cache-optimization.md。
+源资料和规则分开发送。独立操作沿用 `agent-actions-v3`，服务商返回缓存用量时记录实际统计。
 
 ## 2026-10-06 FC2 元数据（源码已实现）
 
 `internal/scraper/fc2` 独立适配 Javten（`fc2hub`）、FC2 官方、PPVDataBank、JavDB；参照 MDCz v0.18.0 的搜索/解析与字段聚合行为。`req/v3` 提供 Chrome 请求特征和动态代理，20 秒请求上限、4 MiB 响应上限、同站最多 5 次跳转。FC2 自动查询最多两路并发、45 秒总预算；按上述顺序保留主标题/来源，补齐缺失字段和更长简介。官方不存在页与 403/HTTP 200 验证页分开处理；访问受阻五分钟冷却，指定单源可重试；全失败保留逐源错误。
 
-自动策略忽略生成的普通来源链并使用完整 FC2 专用链；显式单源保持单源，自定义链过滤 FC2 兼容来源，没有兼容来源时使用默认 FC2 链。PPVDataBank/JavDB 已出现在来源选择与健康探测中；本轮 JavDB 适配器只支持 FC2，SDK v1.3.2 未注册 JavDB，不加入普通影片自动链。愿望清单与 Agent FC2 标题查询复用适配器。补全图片的原 provider/详情 Referer 保存到现有 media_assets 字段；wishlist 下载同样传递 Referer。普通影片链在详情失败后继续，只有完整成功才记健康。无新 API、配置键或迁移。
+自动策略忽略生成的普通来源链并使用完整 FC2 专用链；显式单源保持单源，自定义链过滤 FC2 兼容来源，没有兼容来源时使用默认 FC2 链。PPVDataBank/JavDB 已出现在来源选择与健康探测中；本轮 JavDB 适配器只支持 FC2，SDK v1.3.2 未注册 JavDB，不加入普通影片自动链。愿望清单复用适配器。补全图片的原 provider/详情 Referer 保存到现有 media_assets 字段；wishlist 下载同样传递 Referer。普通影片链在详情失败后继续，只有完整成功才记健康。无新 API、配置键或迁移。
 
 2026-10-06 当前 Server 代理只读实测：FC2 示例影片 由 PPVDataBank 返回标题、85 分钟、封面和一张预览；封面 HTTP 200 / WebP 可解码。Javten 403、JavDB 验证页、官方商品不存在；TLS/HTTP2 浏览器特征不保证绕过验证。源码生效需新 Server 编译并重启/升级，未替换生产二进制或写生产数据库。记录：`docs/plan/2026-10-06-fc2-metadata-reliability.md`。
 
@@ -185,46 +183,20 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 
 2026-09-26 的版本快照是 Desktop 0.1.0、Server 1.5.8、Full 1.6.0，不是现行版本。现行 Server / Desktop 只读 `docs/reference/component-versions.md`。`release_cli.py plan-component` 只读生成新包名和 tag。Electron 构建生成本地 `desktop-release.json`，preload 的 `getDesktopInfo()` / `checkDesktopUpdate()` 验证当前主窗口 frame 与 renderer origin；关于页并列显示 Desktop/Server。仓库提交的 Electron 更新配置仍可能是 legacy 且没有 feed。独立 Server/Desktop 安装包和旧一体包迁移已经实现；Desktop 自动安装不是默认行为。详情见版本计划 §11.5 与组件版本说明。
 
-## 2026-09-21 Agent 上下文连续性
+## 页面内专项操作
 
-- 当前提示词 `agent-system-v7`。聊天近期窗口随 aiProvider.contextWindow 缩放（默认最多 24 条/约 22.4 KiB，候选最多 200 条），另加迁移 `0052_ai_context_checkpoints.sql` 的持久摘要；从检查点位置向前分批回填旧对话，原聊天消息不变，删除会话级联删除摘要。同会话聊天串行，不同会话独立，等待可取消。
-- 总窗口默认 65536 tokens、可设 32768–2097152 整数；扣除 min(32768, W/4) 输出与 W/20 安全余量后得到输入预算，80% 触发整理，输入预算为硬边界。以 JSON 字节保守计数（不是实际 token 数）；保留最新输入/系统规则与近期完整工具批次。供应商明确上下文溢出只恢复一次；不可压缩时 `context_input_too_large`，缩短当前输入后仍在原会话续聊。
-- SSE `context_status` / `context.phase=compacting|ready|limited` 复用 events_json 持久化与 AgentChatProcess 三语反馈；摘要不发给 UI、不提升旧引用/写权限。摘要请求使用现有 provider，单次最多 45 秒、历史准备最多 60 秒，摘要失败不推进持久位置。
-- 配置模型新增 contextWindow 数字输入与官方模型容量预设，经 GET/PATCH /api/settings 保存到 aiProvider，下一请求生效；不新增 HTTP 端点。后台运行、断线自动接续、真实 token 估算校准与工具全文归档尚未实现。研究、实现与验收见 `docs/plan/2026-09-21-agent-context-continuity.md`。
-
-## 2026-09-09 Agent 作品事实发布约束
-
-- `agent-system-v3`：新增只读 `submit_answer`，只接收本请求 `answerRefs` 和字段名；Go 从同一来源快照生成番号、标题、演员等事实、卡片与三语来源说明。查询原文只能经 `queryRef: user_input` 显示为未核实，不授予作品身份。
-- `core/answer_refs.go` 按随机请求作用域隔离引用和只读工具锚点，允许本地 search/detail/history、唯一影片解析及 Provider 结构化记录；来源不混拼，先保存服务端字段再执行 auto/minimal 模型投影。库外记录不生成本地卡片；页面 ID 必须读取资料后才能展示；旧 `present_movies.reason` 不再显示。
-- `run/answer_guard.go` 在输出前检查正文中的可识别番号、链接、已知标题/引用，最多修正一次；失败 `partial/answer_rejected`，写预览拒绝新引入的无依据番号（允许用户原文）。不能据此保证任意自然语言事实或元数据来源绝对正确；独立翻译/润色 Action 不在此保证范围。
-- SSE 新增 `answer_progress`，不再转发模型原始 thinking_delta，正文通过校验后发送；15 秒注释心跳、单次模型调用 2 分钟期限及 256 KiB 累积正文/工具参数上限。message_done 可带 `answerEvidence: {version:1,items:[...]}`，复用 events_json 保存来源快照；历史引用不授予下一轮权限。聊天 FirstTextMs 统计首个实际发布正文。
-- 合成真实模型验证：查询→submit_answer→持久化成功，两次调用、8249 tokens；后端全量测试/vet、前端 220 文件/1024 测试、构建通过。完整浏览器回归中 Personal Insights 加载超时，单独复跑仍失败；CGO 环境导致 race 检测未能运行。详见 milestone plan §16.6。
-
-## 2026-08 Experimental Agent (E1–E2)
-
-- 实验性 Agent（charter `docs/plan/2026-08-18-agent-charter.md`、执行计划 `docs/plan/2026-08-19-agent-milestone-plan.md`，分支 `agent-enhance`）：`backend/internal/llm` 是零依赖的 OpenAI 兼容 chat completions 客户端（流式 + 非流式 + tool_calls 增量累积）。provider 配置存 `library-config.cfg` 的 `aiProvider`（`kind`/`baseUrl`/`apiKey`/`model`/`contextWindow`，仅 `openai-compatible`），经 `GET/PATCH /api/settings` 的 `aiProvider` 字段读写。
-- 端点（均在 PIN 中间件内）：`POST /api/ai/provider/test`（草稿或已存配置的最小 chat completion 探测，失败也返回 `200` + `ok:false`，契约同 proxy ping）；`POST /api/ai/chat`（SSE：`message_start` → `thinking_delta`* / `text_delta`* / `tool_call_started` / `tool_call_result` / `movie_cards` → `message_done`，或 `error`；可选 `sessionId`/`context`/`locale`，`context.mentions` 为 `@` 引用；消息上限 50 条/单条 64K runes/总量 256K runes，必须含 `user`）；`GET/POST /api/ai/sessions`、`GET/DELETE /api/ai/sessions/{sessionId}`。出站均走现有 `proxyenv` 代理；流式请求无整体 client 超时，靠请求 ctx 取消。
-- **2026-08 Context v1 / R0–R1 baseline**：聊天 `contextVersion: 1` 可带最多 8 项 `selectedMovieIds`、最多 8 项 `selectedActors`（公开 Actor 契约当前使用规范名称而非稳定 actor ID）和小型 `activeFilters` allowlist（`query`/`tag`/`actor`/`playState`/`runtime`）。HTTP 层限制/规范化长度和枚举；应用层确认电影存在、将演员解析为本地规范名后才给本轮 Movie/Actor Ref Store 作 `present_movies` / provider 查询锚点。`resolve_entities` 提供本地影片番号/标题及演员 canonical/alias 的 `matched` / `ambiguous` / `unmatched` 结果；歧义候选只显示在 Agent Window，必须由用户点选后才在**下一次**请求中作为显式选择投影，绝不自动授信。影片查询同时匹配 effective display title 与底层 scraped title，故 user title 覆盖不会令原题检索失效。Agent Window 将页面筛选显示为可移除的单次 chips，不持久化为会话记忆。`backend/internal/agent/prompts/system.txt` 是 Go embed 加载的静态提示词（当前 `agent-system-v7`，2026-10-02 由 system.md 迁移）；动态上下文保持在 Go 投影层。每个 `tool_call_result` 还携带来源、UTC 时间、筛选、cursor、截断/错误状态的 evidence，Provider 查询额外透出逐条 `inLibrary` / `movieId` 对账行，以明确标记“源站结果，尚未入库”；`message_done` 带 `completed` / `partial` / `needs_input` / `needs_confirmation` / `cancelled` / `failed` outcome，窗口展示状态和候选选择。`backend/internal/agent/eval` 现含 R0 安全基线和 R1 歧义选择案例。
-- E3.1 增加用户数据写工具 `save_movie_comment`（preview→用户确认→apply）与 Action `polish_comment`。E3.2–E3.4 增加 `update_movie_display_overrides`（`translate_summary` / `translate_title` 分别写 `user_summary`/`user_title`，不改刮削列；两按钮独立忙碌）、只读 `insights_narrative`、以及 `create_saved_view`（Agent Window 解析筛选后确认创建；缺 schemaVersion / 片长分钟数 / 多余导航字段会规范化）。就地 Action 不设 `max_tokens`，避免思考模型把额度用尽后 `content` 为空。云端 provider 默认脱敏投影；单轮工具调用默认不设上限（`stepLimit: 0`），用户可选 1–30 次上限；已有正数配置保留。
-- E5：`get_movie_detail` / `get_actor_profile` 暴露刮削 `homepage`、影片 `metadataRating`/`metadataProvider`；`search_provider_titles` 按本轮已见 `movieId`/`actorName` 走 Metatube 有界检索并对账本地 `code`（库外条目无 `movieId`，不能 `present_movies`）；`get_source_page` 只读本轮已出现的 https 源站 URL（拒绝私网/非 https，跳转限允许 host，正文约 32KiB）。无 `search_web`。MCP 仍未做。
-- 前端呈现状态：`src/lib/experimental-agent.ts` 在 Web 模式从后端 `aiGovernance` 同步，初始关闭；旧 `curated-agent-experimental-v1` 仅留作 Mock 兼容。正式配置在 `SettingsAISection.vue` / `section=ai`；实验区保留跳转入口。
-- Agent Window 为内容区右侧面板（`src/components/agent-window/AgentWindow.vue`，AppShell 内懒加载）。桌面端（≥1024 CSS px）与页面并排、独立滚动，默认宽 400px，上限为内容容器一半且不超过 960px；左分隔线支持拖动/键盘调宽，宽度及历史侧栏状态记忆于 `curated-agent-panel-state-v1`。窄屏占用内容区，关闭后恢复原页面；保留 Escape/顶部按钮关闭、聊天历史、Markdown/GFM、过程与思考流、影片卡和 composer @ 引用；关闭即 abort 进行中的流。旧浮窗位置与尺寸不再使用。
-- AI 前端服务层：`src/services/contracts/ai-service.ts` + `adapters/web/web-ai-service.ts`（fetch + ReadableStream 解析 SSE，**不走 30s 超时的 http-client**）+ `adapters/mock/mock-ai-service.ts`（假流式 + 假工具结果）；切换在 `src/services/ai-service.ts`（`VITE_USE_WEB_API`）。provider 设置方法挂在 libraryService 契约上（`aiProvider`/`setAIProvider`/`testAIProvider`；Mock 持久化 localStorage `curated-ai-provider-mock-v1`）。
-
-- **2026-09-05 AI 可靠性**：续聊只提交本次输入；存储读取最近 200 条 user/assistant 候选，模型近期窗口随 contextWindow 缩放（默认最多 24 条、约 22.4 KiB）并衔接持久摘要；每次模型调用前按 JSON UTF-8 字节保守估算配置预算（非真实 usage），整理后仍超限返回 needs_input/partial，不截断本次输入或工具 JSON。历史接口支持 `?cursor` / `nextCursor`，按 `(seq,id)` 向前翻页，每页 80 行正序。迁移 `0042_ai_chat_events.sql` 保存结构化结果；取消后用独立最多 5 秒上下文收尾。Web 聊天 90 秒无数据超时；Action 前后端 2 分钟期限且可取消。空正文终态清除转圈并保留工具证据。
-- **2026-09-09 Agent 结束状态**：达到可选工具次数上限时，下一次模型请求前直接返回 `partial` + `reasonCode: tool_step_limit`，避免把未执行完的工具批次发回模型。写入预览返回 `needs_confirmation` + `confirmation_required`；界面确认成功后显示“已保存”，失败保留重试/放弃。历史按成功回执投影 `completed/write_applied`，没有回执的历史预览为 `needs_input/confirmation_unavailable`；兼容旧 completed + waiting-for-confirmation 记录。运行统计保留生成结束时状态，确认结果以回执为准。
-- **AI 确认回执**：预览旧值由服务端票据绑定，SQLite 事务内比较后写入，冲突返回 `409 AI_WRITE_CONFLICT`。迁移 `0043_ai_apply_receipts.sql` 将成功快照与业务写入原子提交；同 token/session/tool/规范化参数重试返回 `replayed: true`，跨后端重启不重复写入。编辑器收到重放结果后读取当前资料；聊天历史根据 token 哈希回执显示 applied，不恢复 token/arguments 或写权限。删除会话同步删除对应回执；独立 Action 回执现在按 aiGovernance.retentionDays 清理。Mock 仅模拟，不提供持久化回执。
-- **AI 验收**：连通探针 1024 输出 token / 30 秒，避免推理模型在 16 token 上限内无法生成正文。`agent_live_eval_test.go` 是需显式设置 `CURATED_AI_EVAL_SETTINGS` 才运行的真实 Provider 合成评测；仅使用配置中的模型/代理和临时 SQLite，不挂载真实资料库及 metadata/source-page 工具。2026-09-05 DeepSeek 合计 22 个合成场景已有通过记录，详见 milestone plan §14；完整 R1 源站/演员/跨语言验收仍未完成；最小用量治理已于 2026-09-06 实施。
+- `POST /api/ai/provider/test`、`POST /api/ai/actions/{name}`、`POST /api/ai/confirm` 继续服务模型测试、评论润色、标题与简介翻译、洞察解读和书籍识别。更新前端与 Server 后生效。`src/lib/ai-permissions.ts` 在 Web 模式从后端同步专项操作权限。Web 与 Mock 服务不提供会话接口。
+- **AI 确认回执**：预览旧值由服务端票据绑定，SQLite 事务内比较后写入，冲突返回 `409 AI_WRITE_CONFLICT`。迁移 `0043_ai_apply_receipts.sql` 将成功快照与业务写入原子提交；同 token/session/tool/规范化参数重试返回 `replayed: true`，跨后端重启不重复写入。编辑器收到重放结果后读取当前资料；旧聊天回执保留至主动执行离线清理；独立 Action 回执现在按 aiGovernance.retentionDays 清理。Mock 仅模拟，不提供持久化回执。
 
 ## 2026-09-06 正式 AI 设置与治理
 
 - **AI 自动保存**：`SettingsAISection.vue` 使用 `use-ai-settings-autosave.ts` 分组串行保存治理/Provider；开关和策略选项立即提交，数字和文本输入停顿 550ms 或失焦后提交，切换分区前提交待保存有效草稿。加载初始化不写回，失败保留草稿并就地重试，服务层乐观更新/回滚不覆盖新输入。治理成功响应后才更新全局权限；自动保存不触发连通测试、清理或统计刷新。
 
-- `Settings → AI`（`section=ai`，`SettingsAISection.vue` 懒加载）提供模型配置、全局启用、只读模式、auto/minimal 工具结果投影、默认不限且可选 1–30 次工具上限、1–1,000,000 次全局每分钟确认限制（默认 10,000，已有显式配置保留）、7–365 天记录保留。`aiGovernance` 存 `library-config.cfg`；缺省关闭，不把历史浏览器实验开关自动升级为全局授权。后端 Chat/Action/确认及 Gateway 都执行权限；保存治理设置取消正在生成的请求。连通测试在禁用状态仍可显式运行。
+- `Settings → AI` 管理专项模型、启用、只读、auto/minimal 投影、1–1,000,000 次全局每分钟写入限制（默认 10,000）和 7–365 天保留期。`aiGovernance` 保存到 `library-config.cfg`，旧 `stepLimit` 值仅兼容回读。
 - 新 PIN 保护端点：`GET/PATCH /api/ai/settings`、`GET /api/ai/usage`、`GET /api/ai/audit`、`POST /api/ai/cleanup`。`GET /api/settings` 也返回 `aiGovernance`。页面重新获得焦点时同步策略；后端始终为权限事实源。
-- 迁移 `0044_ai_observations.sql`：每轮聊天、Action、探针记录 model/provider kind/promptVersion、总耗时、首正文延迟（非流式 null）、模型调用数/usage 覆盖数/工具数、结果及错误类别。使用 `stream_options.include_usage`，处理末尾空 choices 用量包；只保存完整提供方计数，缺失为未知，部分缺失显示部分已知。没有价格表或推算账单。
-- 新统计和工具审计不保存 prompt、原始参数、响应正文、密钥、URL 或原始错误体；工具审计端点也不投影旧 args_summary。auto 对远程模型隐藏路径，minimal 进一步隐藏工具正文；用户消息、历史上下文和显式 Action 文本仍会发送，不能称为绝对匿名。
-- 查询统计/审计、结束新请求时按保留期清理；按钮仅删除到期统计、工具审计和不关联聊天的 Action 回执。聊天正文及聊天回执由会话删除管理，不撤销资料。不是定时后台清扫，也不保证进程崩溃时完成中的统计入库。
+- 迁移 `0044_ai_observations.sql` 记录实际模型用量、提示词版本、请求耗时与错误类别。历史 chat 记录仍可筛选。
+- 新统计和工具审计不保存 prompt、原始参数、响应正文、密钥、URL 或原始错误体；工具审计端点也不投影旧 args_summary。auto 对远程模型隐藏路径，minimal 进一步隐藏工具正文；主动提交给专项操作的文本仍会发送，不能称为绝对匿名。
+- 查询统计/审计、结束新请求时按保留期清理；按钮仅删除到期统计、工具审计和不关联聊天的 Action 回执。旧聊天及其回执由离线维护管理，不撤销资料。不是定时后台清扫，也不保证进程崩溃时完成中的统计入库。
 
 ## 2026-08 GIF Clip Capture
 
@@ -466,12 +438,9 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 - Photo Beta supports ZIP/CBZ scanning, list/detail and page viewing only. Photo import, per-book progress/preferences APIs and concrete photo cache cleanup are not implemented. Thumbnails currently serve the original image; photo cache limits are reserved persisted settings.
 - Production builds extract pinyin-pro pure dictionaries into a hashed same-origin JSON asset via `scripts/build/vite.pinyin-data.ts`, retaining the existing match algorithm. Bundle governance now uses `scripts/build/bundle-policy.json` tiered warnings/absolute limits and recent/reviewed baselines; reports include the complete frontend output. See `docs/ops/2026-04-08-agent-build-and-test.md` (2026-09-25 policy). See `docs/plan/2026-09-10-comic-photo-beta-integration.md` for integration evidence.
 
-## AI Agent 与漫画 / 写真库（2026-09-12）
+## 漫画 / 写真与专项 AI
 
-- 漫画库或写真库 **启用后**，Agent 按影片同款能力接入该库：页面上下文、`@` 提及、搜索/详情、聊天书卡、个人笔记预览写入与详情页 `polish_comment`。未启用的库工具返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。
-- 前端 `agent-page-context.ts` 采集 `comics` / `comic-detail` / `comic-reader` / `photos` / `photo-detail` / `photo-viewer` 的 `comicId`/`photoId` 与 `q`/`tag`，漫画另含 `favorite`/`readStatus`；书路由不再注入 `movieId`/演员锚点。独立 `BookRefStore` 只认 `comicId`/`photoId`，不把书 ID 写入 `MovieRefStore`。
-- 只读工具：`search_comics` / `get_comic_detail` / `search_photos` / `get_photo_detail`。呈现：`present_comics` / `present_photos`（最多 6 张），SSE `book_cards`。写入预览：`save_comic_comment` / `save_photo_comment` / `update_comic_title` / `update_photo_title`。`get_library_overview` 在启用时附带册数；`get_task_status` 在对应 Beta 开启时可读取 `scan.comics` / `import.comics` / `comic.cache.cleanup` / `scan.photos` / `import.photos`。
-- `agent-system-v6` 允许已启用书库；源站检索、Personal Insights、Saved Views、萃取帧、简介翻译、评分写工具仍只服务影片。`translate_title` 三选一 `movieId` XOR `comicId` XOR `photoId`。`submit_answer` / `present_movies` 不得使用书 ID。书卡不暴露 `location`。Mock 漫画/写真问题走书工具和书卡，不再拒答。
+- 启用对应 Beta 后可使用 MCP 搜索与详情查询。保留页面内评论润色、展示标题翻译、书籍识别以及任务中心的批量确认。
 
 ## 2026-09-11 unified media import
 
@@ -485,26 +454,26 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 - Shared presentation in `components/jav-library/books` accepts page metadata only; movie/comic/photo services remain independent. Page previews use natural image ratios for card widths and wrap like movie previews, bound batch capacity by container width (4–20 nodes), replace the batch on navigation, use numbered batch pagination with current/first/last pages and ellipses, open images by clicking thumbnails, and defer image src until near the viewport. Thumbnails preserve the whole image and failures can retry.
 - `GET /api/library/photos/books/{id}/pages/{index}/thumbnail` now returns a JPEG with longest side <=420 px via `internal/photothumb`. Process memory LRU is capped at 32 MiB, generation is serialized, source image bytes are limited to 32 MiB / 24M pixels before decoding. Archive path/entry/size/mtime form the revision key. Private ETag revalidation supports 304 and requires the Beta gate. Full image endpoint is unchanged; disk cache settings and manual photo cache cleanup remain reserved.
 
-- Photo detail tag editing: PATCH /api/library/photos/books/{id}/tags accepts a required tags array (max 64 tags, 64 Unicode characters each), normalizes and transactionally persists independent photo tables, returns updated detail, and requires photo Beta. Web updates the shared photo cache; Mock persists curated-mock-photo-tags in localStorage. Agent has no photo-tag write tool.
+- Photo detail tag editing: PATCH /api/library/photos/books/{id}/tags accepts a required tags array (max 64 tags, 64 Unicode characters each), normalizes and transactionally persists independent photo tables, returns updated detail, and requires photo Beta. Web updates the shared photo cache; Mock persists curated-mock-photo-tags in localStorage. MCP has no photo-tag write tool.
 
 ## 2026-09-12 comic and photo personal notes
 
 - Comic and photo detail pages reuse the movie notes card (Chinese title 我的评论) with autosave and a 10000-rune limit, placed below page previews. Presentation lives in `BookCommentSection`; reads/writes stay on `useComicLibraryService()` / `usePhotoLibraryService()`.
 - Web API: `GET/PUT /api/library/comics/books/{id}/comment` and `GET/PUT /api/library/photos/books/{id}/comment` return `{ body, updatedAt }`. Independent tables `comic_book_comments` / `photo_book_comments` (migration `0049`) cascade with the book. Disabled Beta returns `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`. Missing books return `COMIC_BOOK_NOT_FOUND` / `PHOTO_BOOK_NOT_FOUND`.
-- Mock persists `curated-mock-comic-comments-v1` and `curated-mock-photo-comments-v1`. Agent can preview and polish these notes when the matching library Beta is enabled (`save_comic_comment` / `save_photo_comment` / `polish_comment`).
+- Mock persists `curated-mock-comic-comments-v1` and `curated-mock-photo-comments-v1`. In-page AI can preview and polish these notes when the matching library Beta is enabled (`save_comic_comment` / `save_photo_comment` / `polish_comment`).
 
 ## 2026-09-12 comic and photo ratings
 
 - Movie, comic, and photo detail pages place the rating card below tags in the info column at 250px (`max-w-full` on narrow screens). Books reuse `BookRatingCard` + `MovieRatingStars` and have no site/metadata score, only a local 0–5 half-star rating.
 - Comics keep `PATCH /api/library/comics/{id}` (`ratingSet` / `ratingClear` / `rating` against `comic_books.user_rating`). Photos add `PATCH /api/library/photos/{id}` against `photo_books.user_rating`.
-- Mock photo ratings persist `curated-mock-photo-ratings-v1`. Agent cannot read or write these ratings.
+- Mock photo ratings persist `curated-mock-photo-ratings-v1`. MCP book queries include ratings. The write tools do not change them.
 
 ## 2026-09-14 comic and photo display titles
 
 - Detail media-info dialogs edit the display title; source filename, path, and page count stay read-only. Comic Edit still writes the same overlay without a second translate button.
 - Independent `comic_books.user_title` / `photo_books.user_title` (migration `0050`). List/detail `title` prefers the overlay. Scan updates the filename `title` and does not clear the overlay. Empty titles are rejected; the limit is 500 Unicode scalars.
 - Comics keep `PATCH /api/library/comics/{id}` `title`; photos add `title` on `PATCH /api/library/photos/{id}`. Mock photo titles persist `curated-mock-photo-titles-v1`.
-- Agent `translate_title` accepts `movieId` XOR `comicId` XOR `photoId`; confirmation writes `update_comic_title` / `update_photo_title` (`display.userTitle`). Prompt version is `agent-system-v6`. `translate_summary` remains movie-only.
+- The `translate_title` action accepts `movieId` XOR `comicId` XOR `photoId`; confirmation writes `update_comic_title` / `update_photo_title` (`display.userTitle`). Prompt version is `agent-actions-v3`. `translate_summary` remains movie-only.
 
 ## 2026-09-11 comic/photo library performance
 
@@ -567,12 +536,12 @@ GitHub Latest now selects the highest public stable Full SemVer; standalone Serv
 
 2026-10-02 大库可靠性补充：全库任务用单个 SQLite 事务固定活跃影片范围，selected 上限仍为 600。累计词汇不设160上限；单响应至多12项、归纳提示6KB有界，所有用户标签及既有题材进入复用候选，精确名称/别名直接复用，同义近义提议再分页对照（初始100项，超预算缩页），同响应提议也去重；不全局合并旧标签。分类从 5 片起，输入/输出超限或无效结果时缩小批次，单片仍因词汇过长超预算时再分页词汇并验证合并结果，单片坏数据不牵连整批。临时模型故障最多三次尝试（1/2 秒可取消退避）；持续故障保留 pending 并 blocked，修复 Provider 后手动重试。检查点写入失败明确阻塞；服务关闭保留运行任务供启动恢复，成功项不重复写。无新 API/cfg/迁移；测试与边界见 `docs/plan/2026-10-02-tag-organization-large-library.md`。
 
-首页全库、单片右键/详情更多、批量已选均提供 AI 整理，预览范围后显式开始；selected 1–600，单个活动任务。侧栏播放区附近显示进度条/阶段/任务数，不占设置；历史最近50条限高窄行显示时间/影片数/状态，按需展开和取证据。词汇每批至多50片、超预算自动减半、只返回新增词汇；归纳摘要至多600字并标记摘录，分类仍用完整证据；分类5片、逐片事务/检查点、恢复/取消/重试/撤销、依据分页，迁移0057/0058/0059；归纳批次持久检查点与独立进度、具体失败码、等待写额度状态。NFO只读；user题材同名隔离、人工排除/保留及修订冲突保护，独立内部网关共用写频控/审计。`GET /api/homepage/topics` 最多3×6，`library/topics`目录与隐藏，`movies?topicId`只匹配user，`ai/tag-organizations`持久任务。播放静默、重连不重放；Web/Mock均已接入。聊天发起、自动增量、详情推荐及真实Provider质量验收待做。无新增cfg键；详见guide与用户PRD§11。
+首页全库、单片右键/详情更多、批量已选均提供 AI 整理，预览范围后显式开始；selected 1–600，单个活动任务。侧栏播放区附近显示进度条/阶段/任务数，不占设置；历史最近50条限高窄行显示时间/影片数/状态，按需展开和取证据。词汇每批至多50片、超预算自动减半、只返回新增词汇；归纳摘要至多600字并标记摘录，分类仍用完整证据；分类5片、逐片事务/检查点、恢复/取消/重试/撤销、依据分页，迁移0057/0058/0059；归纳批次持久检查点与独立进度、具体失败码、等待写额度状态。NFO只读；user题材同名隔离、人工排除/保留及修订冲突保护，独立内部网关共用写频控/审计。`GET /api/homepage/topics` 最多3×6，`library/topics`目录与隐藏，`movies?topicId`只匹配user，`ai/tag-organizations`持久任务。播放静默、重连不重放；Web/Mock均已接入。自动增量、详情推荐及真实Provider质量验收待做。无新增cfg键；详见guide与用户PRD§11。
 
 
 ### 2026-10-01 用户标签命名
 
-整理请求附界面 `locale`（zh-CN/en/ja，省略默认中文），迁移0060固定任务语言，重试/恢复不变；词汇提示词v4要求自然短名（中文通常2–6字）和独立说明，已有词汇不自动翻译出重复项。`PATCH /api/library/topics/{topicId}` 支持互斥的 `{hidden}` 或 `{name,expectedName}`；改名保留题材/标签ID、关联、人工决定，同步历史标签快照和依据的题材名（不改引用原文），迁移0061保留改名审计，原名作为别名。活动整理、重名/别名冲突、旧名不符拒绝；不开放普通Agent自动全局改名工具。NFO只读，无新增cfg键。
+整理请求附界面 `locale`（zh-CN/en/ja，省略默认中文），迁移0060固定任务语言，重试/恢复不变；词汇提示词v4要求自然短名（中文通常2–6字）和独立说明，已有词汇不自动翻译出重复项。`PATCH /api/library/topics/{topicId}` 支持互斥的 `{hidden}` 或 `{name,expectedName}`；改名保留题材/标签ID、关联、人工决定，同步历史标签快照和依据的题材名（不改引用原文），迁移0061保留改名审计，原名作为别名。活动整理、重名/别名冲突、旧名不符拒绝；MCP 不提供自动全局改名工具。NFO只读，无新增cfg键。
 
 ## 2026-10-02 application-owned Picture-in-Picture
 
@@ -581,7 +550,7 @@ GitHub Latest now selects the highest public stable Full SemVer; standalone Serv
 
 ## 2026-10-02 AI 独立 TXT 提示词
 
-内置提示词正文统一存于 `backend/internal/agent/prompts/*.txt`（15 个）：聊天主模板/语言/页面/筛选/提及、题材归纳/复用/分类、润色/翻译/洞察、摘要/纠正/历史截断、连接探针。`templates.go` 用 Go embed 一次解析 text/template，严格缺变量、源资料不二次求值，去掉文件末尾一个换行且保留其他空白；不依赖安装目录或工作目录，不热更新，改 TXT 需重编译/重启 Server。模型消息、规则和版本保持原样；题材使用正文+版本对象，不再比较文本识别用途。硬验证/权限仍在 Go。任务级提示词冻结、在线编辑及模型分支尚未实施；无 API/cfg/迁移新增。详见 guide 的 AI prompt TXT resources 和 `docs/plan/2026-10-02-agent-prompt-management-research.md`。
+内置提示词正文统一存于 `backend/internal/agent/prompts/*.txt`，包括题材归纳、复用、分类、润色、翻译、洞察、书籍资料识别与纠正、字幕翻译和连接探针。由 `templates.go` 嵌入，修改后重建 Server。
 
 
 ## 2026-10-07 AI 整理历史删除

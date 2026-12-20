@@ -47,7 +47,7 @@ for (const [kind, item, tag] of [["comics", "comic", "cyberpunk"], ["photos", "p
     const cards = page.locator(`[data-${item}-card]`)
     await expect(page.locator("[data-page-toolbar]")).toHaveCount(0)
     await expect(cards).toHaveCount(3)
-    await expect(header.locator("[data-agent-entry]")).toBeVisible()
+    await expect(header.locator("[data-agent-entry]")).toHaveCount(0)
     const top = (await cards.first().boundingBox())!.y
     expect(top - (await header.boundingBox())!.height).toBe(8)
     await sort.click()

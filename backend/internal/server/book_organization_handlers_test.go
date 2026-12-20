@@ -12,7 +12,6 @@ import (
 )
 
 type bookOrganizationStub struct {
-	AIChatProvider
 	started   int
 	reviewErr error
 }
@@ -30,7 +29,7 @@ func (s *bookOrganizationStub) ReviewBookOrganization(context.Context, string, c
 
 func TestBookOrganizationSubmissionLocalAndStrict(t *testing.T) {
 	stub := &bookOrganizationStub{}
-	h := &Handler{aiChatProvider: stub}
+	h := &Handler{bookOrganization: stub}
 	handler := localServerManagement(h.handleBookOrganizations)
 	for _, tc := range []struct {
 		host, remote, body string
@@ -55,7 +54,7 @@ func TestBookOrganizationSubmissionLocalAndStrict(t *testing.T) {
 }
 
 func TestBookReviewRateLimitIsRetryableHTTP(t *testing.T) {
-	h := &Handler{aiChatProvider: &bookOrganizationStub{reviewErr: &core.ToolError{Code: "AI_RATE_LIMITED", Message: "write rate limit reached"}}}
+	h := &Handler{bookOrganization: &bookOrganizationStub{reviewErr: &core.ToolError{Code: "AI_RATE_LIMITED", Message: "write rate limit reached"}}}
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/book-organizations/job/review", strings.NewReader(`{"bookId":"book","revision":1,"decision":"apply"}`))
 	req.SetPathValue("jobId", "job")
 	req.SetPathValue("operation", "review")

@@ -16,7 +16,7 @@ func TestResolveEntitiesMatchesMovieCode(t *testing.T) {
 	if err := reg.Register(resolveEntities(query)); err != nil {
 		t.Fatal(err)
 	}
-	result := core.NewGateway(reg, nil, nil, nil).Invoke(context.Background(), core.Call{Name: resolveEntitiesName, Args: []byte(`{"query":"abc 123","kind":"movie"}`), Channel: core.ChannelChat})
+	result := core.NewGateway(reg, nil, nil, nil).Invoke(context.Background(), core.Call{Name: resolveEntitiesName, Args: []byte(`{"query":"abc 123","kind":"movie"}`), Channel: core.ChannelAction})
 	resolution := decodeResolution(t, result)
 	if resolution.Status != "matched" || len(resolution.Candidates) != 1 || resolution.Candidates[0].MovieID != "m1" {
 		t.Fatalf("resolution = %+v", resolution)
@@ -30,7 +30,7 @@ func TestResolveEntitiesReturnsAmbiguousCandidates(t *testing.T) {
 	if err := reg.Register(resolveEntities(query)); err != nil {
 		t.Fatal(err)
 	}
-	result := core.NewGateway(reg, nil, nil, nil).Invoke(context.Background(), core.Call{Name: resolveEntitiesName, Args: []byte(`{"query":"Same","kind":"movie"}`), Channel: core.ChannelChat})
+	result := core.NewGateway(reg, nil, nil, nil).Invoke(context.Background(), core.Call{Name: resolveEntitiesName, Args: []byte(`{"query":"Same","kind":"movie"}`), Channel: core.ChannelAction})
 	resolution := decodeResolution(t, result)
 	if resolution.Status != "ambiguous" || len(resolution.Candidates) != 2 {
 		t.Fatalf("resolution = %+v", resolution)

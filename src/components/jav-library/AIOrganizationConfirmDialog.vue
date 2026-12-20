@@ -3,7 +3,7 @@ import { computed, ref, useId, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { LoaderCircle } from "lucide-vue-next"
 import { useTagOrganization } from "@/composables/use-tag-organization"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import type { OrganizationTask } from "@/services/contracts/topic-service"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
-const { t } = useI18n(), state = useTagOrganization(), { writeEnabled } = useExperimentalAgent()
+const { t } = useI18n(), state = useTagOrganization(), { writeEnabled } = useAIPermissions()
 const id = useId()
 const options: OrganizationTask[] = ["tags", "title", "summary"]
 const selected = ref<OrganizationTask[]>(["tags"])

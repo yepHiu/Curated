@@ -135,12 +135,13 @@ async function expectRightAlignedMovieTools(page: Page) {
   })).toBe(true)
 }
 
-test("the separate import capsule and grouped tools fit with the assistant enabled", async ({ page }) => {
+test("the separate import capsule and grouped tools fit with specialist AI enabled", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("curated-ai-governance-mock-v1", JSON.stringify({ enabled: true })))
   await page.goto(`${base}/library`, { waitUntil: "domcontentloaded" })
   const actions = page.locator("[data-shell-actions]")
   await expect(actions.locator("[data-library-sort-toggle] + [data-library-batch-toggle] + [data-library-saved-views-toggle]")).toHaveCount(1)
-  await expect(actions.locator("[data-shell-global-actions] [data-agent-entry] + [data-notification-trigger] + [data-theme-toggle]")).toHaveCount(1)
+  await expect(actions.locator("[data-agent-entry]")).toHaveCount(0)
+  await expect(actions.locator("[data-shell-global-actions] [data-notification-trigger] + [data-theme-toggle]")).toHaveCount(1)
   for (const width of [1280, 375, 360, 320]) {
     await page.setViewportSize({ width, height: 800 })
     await expectRightAlignedMovieTools(page)

@@ -128,6 +128,10 @@ func TestRestartResumesTaskWithoutResubmittingAndCleansCheckpoint(t *testing.T) 
 	s := New(context.Background(), opt)
 	defer s.Close()
 	job := waitJob(t, s, r.Job.ID, "completed")
+	// State is committed before the worker removes its checkpoint under s.mu.
+	// Wait for that same critical section before inspecting the filesystem.
+	s.mu.Lock()
+	s.mu.Unlock()
 	if opt.Provider.(*fakeProvider).calls != 1 {
 		t.Fatal("resubmitted already known recognition task")
 	}

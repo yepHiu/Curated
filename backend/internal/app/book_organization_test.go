@@ -60,8 +60,8 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 					Tools    []json.RawMessage
 				}
 				calls.Add(1)
-				if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) < 2 || len(req.Tools) != 0 || !strings.Contains(req.Messages[0].Content, "running in OpenCode") || strings.Contains(req.Messages[0].Content, "curated-opencode-") {
-					t.Error("missing native instructions or unexpected tools/environment")
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) < 2 || len(req.Tools) != 0 || req.Messages[0].Role != "system" || req.Messages[0].Content == "" || strings.Contains(req.Messages[0].Content, "curated-opencode-") {
+					t.Error("missing model instructions or unexpected tools/environment")
 					http.Error(w, "invalid input", 400)
 					return
 				}
@@ -76,7 +76,7 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 				}
 				if summer && len(req.Messages) > 2 {
 					if len(req.Messages) != 4 || req.Messages[2].Content != "invalid fixture" || !strings.Contains(req.Messages[3].Content, "failed validation") {
-						t.Error("missing native correction history")
+						t.Error("missing correction history")
 					}
 				} else if len(req.Messages) != 2 {
 					t.Error("book inherited earlier history")

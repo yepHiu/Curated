@@ -1,5 +1,0 @@
-
-
-## Visible page context
-
-The user can clear this context. Resolve references to the current page or selection using these identifiers, then read the corresponding record for its contents. {{.Context}}.{{" "}}

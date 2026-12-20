@@ -10,7 +10,6 @@ import (
 
 	"curated-backend/internal/agent/core"
 	"curated-backend/internal/agent/prompts"
-	"curated-backend/internal/agent/run"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
 	"curated-backend/internal/storage"
@@ -57,9 +56,7 @@ func (a *App) RunAIAction(ctx context.Context, name string, req contracts.AIActi
 	completer.Observe = observation.observe
 	switch {
 	case name == prompts.ActionRecognizeBookMetadata:
-		ctx, engine, closeEngine := a.withOrganizationEngine(ctx)
-		defer closeEngine()
-		return a.runBookMetadataAction(ctx, run.OrganizationModel{Engine: engine, Provider: completer, InputBudget: run.BudgetForContext(cfg.ContextWindow).Input}, req)
+		return a.runBookMetadataAction(ctx, completer, req)
 	case prompts.IsCommentAction(name):
 		return a.runCommentAction(ctx, completer, name, req)
 	case prompts.IsDisplayAction(name):
@@ -166,7 +163,7 @@ func (a *App) runCommentAction(ctx context.Context, completer commentCompleter, 
 		return contracts.AIActionPreviewDTO{}, err
 	}
 	sessionID := newAgentID("act_")
-	result := a.ensureAgentGateway().Invoke(ctx, core.Call{
+	result := a.ensureToolGateway().Invoke(ctx, core.Call{
 		Name:      toolName,
 		Args:      args,
 		SessionID: sessionID,
@@ -212,7 +209,7 @@ func (a *App) ApplyAITool(ctx context.Context, req contracts.AIToolApplyRequest)
 	if len(args) == 0 {
 		args = json.RawMessage(`{}`)
 	}
-	gw := a.ensureAgentGateway()
+	gw := a.ensureToolGateway()
 	if def, ok := gw.Registry().Get(name); ok && def.NormalizeArgs != nil {
 		var err error
 		args, err = def.NormalizeArgs(args)
@@ -221,8 +218,8 @@ func (a *App) ApplyAITool(ctx context.Context, req contracts.AIToolApplyRequest)
 		}
 	}
 	// Serialize only confirmations; reads and model generation remain concurrent.
-	a.agentRT.applyMu.Lock()
-	defer a.agentRT.applyMu.Unlock()
+	a.aiRT.applyMu.Lock()
+	defer a.aiRT.applyMu.Unlock()
 	if err := a.aiPermission(true); err != nil {
 		a.auditAIDeniedApply(ctx, req, err)
 		return contracts.AIToolApplyDTO{}, err
@@ -399,7 +396,7 @@ func (a *App) runMovieDisplayAction(ctx context.Context, completer commentComple
 		return contracts.AIActionPreviewDTO{}, err
 	}
 	sessionID := newAgentID("act_")
-	result := a.ensureAgentGateway().Invoke(ctx, core.Call{
+	result := a.ensureToolGateway().Invoke(ctx, core.Call{
 		Name:      core.UpdateMovieDisplayOverridesName,
 		Args:      args,
 		SessionID: sessionID,
@@ -474,7 +471,7 @@ func (a *App) runBookTitleAction(ctx context.Context, completer commentCompleter
 		return contracts.AIActionPreviewDTO{}, err
 	}
 	sessionID := newAgentID("act_")
-	result := a.ensureAgentGateway().Invoke(ctx, core.Call{
+	result := a.ensureToolGateway().Invoke(ctx, core.Call{
 		Name:      toolName,
 		Args:      args,
 		SessionID: sessionID,
@@ -534,7 +531,7 @@ func (a *App) runInsightsNarrative(ctx context.Context, completer commentComplet
 }
 
 func (a *App) collectInsightsActionPayload(ctx context.Context, sessionID, rangeValue, timezone string) (string, error) {
-	gw := a.ensureAgentGateway()
+	gw := a.ensureToolGateway()
 	projection := a.aiProjection(a.currentAIProviderConfig().BaseURL)
 	overview := gw.Invoke(ctx, core.Call{
 		Name:      "get_insights_overview",

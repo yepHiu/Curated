@@ -88,8 +88,8 @@ describe("MovieEditDialog AI actions", () => {
   })
 
   it.each([false, true])("applies summary translation and reloads current text on replay=%s", async (replayed) => {
-    const { useExperimentalAgent } = await import("@/lib/experimental-agent")
-    useExperimentalAgent().setEnabled(true)
+    const { useAIPermissions } = await import("@/lib/ai-permissions")
+    useAIPermissions().setEnabled(true)
     aiMocks.runAction.mockResolvedValue({
       action: "translate_summary",
       name: "update_movie_display_overrides",
@@ -117,12 +117,12 @@ describe("MovieEditDialog AI actions", () => {
     expect(libraryMocks.loadMovieDetail).toHaveBeenCalledWith("m1")
     expect((wrapper.get("[data-movie-edit-summary-field] textarea").element as HTMLTextAreaElement).value)
       .toBe(replayed ? "Later manual summary" : "Localized plot.")
-    useExperimentalAgent().setEnabled(false)
+    useAIPermissions().setEnabled(false)
   })
 
   it("shows a spinner only on the clicked field while a summary action is in flight", async () => {
-    const { useExperimentalAgent } = await import("@/lib/experimental-agent")
-    useExperimentalAgent().setEnabled(true)
+    const { useAIPermissions } = await import("@/lib/ai-permissions")
+    useAIPermissions().setEnabled(true)
     aiMocks.runAction.mockReturnValue(new Promise(() => {}))
     const wrapper = mountDialog()
     await wrapper.get("[data-movie-edit-ai-translate-summary]").trigger("click")
@@ -130,6 +130,6 @@ describe("MovieEditDialog AI actions", () => {
     expect(wrapper.get("[data-movie-edit-ai-translate-summary]").html()).toContain("animate-spin")
     expect(wrapper.get("[data-movie-edit-ai-translate]").html()).not.toContain("animate-spin")
     expect(aiMocks.runAction).toHaveBeenCalledTimes(1)
-    useExperimentalAgent().setEnabled(false)
+    useAIPermissions().setEnabled(false)
   })
 })

@@ -18,7 +18,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { useUserTagSuggestKeyboard } from "@/composables/use-user-tag-suggest-keyboard"
 import { filterUserTagSuggestions } from "@/lib/user-tag-suggestions"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 import { useTagOrganization } from "@/composables/use-tag-organization"
 
 const props = withDefaults(
@@ -49,7 +49,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { writeEnabled: aiEnabled } = useExperimentalAgent()
+const { writeEnabled: aiEnabled } = useAIPermissions()
 const tagOrganization = useTagOrganization()
 
 const disabled = computed(() => props.selectedCount === 0 || props.operationBusy || props.scrapeBusy)

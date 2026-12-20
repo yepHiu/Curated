@@ -116,7 +116,7 @@ type App struct {
 	// aiProviderMu protects cfg.AIProvider (library-config.cfg) for the experimental agent.
 	aiProviderMu sync.RWMutex
 	subtitles    *subtitles.Service
-	agentRT      agentRuntime
+	aiRT         aiRuntime
 	tagRT        tagOrganizationRuntime
 	// metadataMovieMu protects cfg.MetadataMovieProvider/ProviderChain (library-config.cfg) during concurrent scrapes.
 	metadataMovieMu            sync.RWMutex
@@ -268,7 +268,6 @@ func (a *App) Close() {
 	if a == nil {
 		return
 	}
-	a.agentRT.engines.Close()
 	// Queued manifests survive shutdown. Finish current publications and scans
 	// before shutting down the services and database they use.
 	a.importQueue.mu.Lock()
@@ -341,7 +340,10 @@ func (a *App) HTTPHandler() http.Handler {
 			BackendLogCtl:                    a,
 			PlayerSettingsCtl:                a,
 			AISettingsCtl:                    a,
-			AIChatProvider:                   a,
+			AIActionProvider:                 a,
+			AIGovernance:                     a,
+			BookOrganization:                 a,
+			MCP:                              a,
 			MovieMetadataRefresher:           a,
 			ActorProfileRefresher:            a,
 			LibraryWatchReloader:             a,

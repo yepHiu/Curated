@@ -18,8 +18,8 @@ import { useAIGovernanceService } from "@/services/ai-governance-service"
 import { useLibraryService } from "@/services/library-service"
 import { defaultAIGovernance, type AISummary, type AIReport, type AIPage, type AIAuditEntry, type AIRun } from "@/services/contracts/ai-governance-service"
 import type { StatusTone } from "@/lib/ui/status-tone"
-import { applyAIGovernance } from "@/lib/experimental-agent"
-import { AGENT_TOOL_I18N_KEYS } from "@/lib/agent-tool-labels"
+import { applyAIGovernance } from "@/lib/ai-permissions"
+import { AI_TOOL_I18N_KEYS } from "@/lib/ai-tool-labels"
 import { useAISettingsAutosave } from "@/composables/use-ai-settings-autosave"
 import { pushAppToast } from "@/composables/use-app-toast"
 import { AI_CONTEXT_PRESETS, DEFAULT_AI_CONTEXT_WINDOW, MIN_AI_CONTEXT_WINDOW, MAX_AI_CONTEXT_WINDOW, validAIContextWindow } from "@/lib/ai-context-presets"
@@ -110,26 +110,14 @@ function viewFailures() {
   recordHeading.value?.focus({ preventScroll: true })
   recordHeading.value?.scrollIntoView?.({ block: "nearest" })
 }
-const validSettings = computed(() => Number.isInteger(settings.value.stepLimit) && settings.value.stepLimit >= 0 && settings.value.stepLimit <= 30
-  && Number.isInteger(settings.value.writePerMinute) && settings.value.writePerMinute >= 1 && settings.value.writePerMinute <= 1000000
+const validSettings = computed(() => Number.isInteger(settings.value.writePerMinute) && settings.value.writePerMinute >= 1 && settings.value.writePerMinute <= 1000000
   && Number.isInteger(settings.value.retentionDays) && settings.value.retentionDays >= 7 && settings.value.retentionDays <= 365)
-
-const lastStepLimit = ref(15)
-const stepLimitEnabled = computed({
-  get: () => settings.value.stepLimit !== 0,
-  set: (enabled: boolean) => {
-    if (!enabled && Number.isInteger(settings.value.stepLimit) && settings.value.stepLimit > 0 && settings.value.stepLimit <= 30) {
-      lastStepLimit.value = settings.value.stepLimit
-    }
-    settings.value.stepLimit = enabled ? lastStepLimit.value : 0
-  },
-})
 
 const settingsAutosave = useAISettingsAutosave({
   read: () => ({ ...settings.value }),
   enabled: () => ready.value,
   valid: () => validSettings.value,
-  delay: (next, previous) => next.enabled !== previous.enabled || next.readOnly !== previous.readOnly || next.privacy !== previous.privacy || (next.stepLimit === 0) !== (previous.stepLimit === 0) ? 0 : 550,
+  delay: (next, previous) => next.enabled !== previous.enabled || next.readOnly !== previous.readOnly || next.privacy !== previous.privacy ? 0 : 550,
   save: async (value) => { applyAIGovernance(await service.saveSettings(value)) },
   onDetachedError: (detail) => pushAppToast(t("aiSettings.autoSaveFailed", { message: detail }), { variant: "destructive" }),
 })
@@ -244,7 +232,7 @@ function measured(total: number, known: number, calls: number) {
   if (known === 0) return t("aiSettings.unknown")
   return total.toLocaleString(locale.value) + (known < calls ? ` (${t("aiSettings.partialUsage")})` : "")
 }
-function toolLabel(name: string) { const key = AGENT_TOOL_I18N_KEYS[name]; return key ? t(key) : name }
+function toolLabel(name: string) { const key = AI_TOOL_I18N_KEYS[name]; return key ? t(key) : name }
 async function page(kind: "runs" | "audit", direction: -1 | 1) {
   if (loading.value) return
   const pageSize = kind === "runs" ? Number(runsPageSize.value) : Number(auditPageSize.value)
@@ -304,6 +292,7 @@ function auditLine(entry: AIAuditEntry) {
     <p v-if="error" role="alert" class="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-ai-settings-error>{{ error }}</p>
     <p v-if="message" role="status" class="rounded-lg border border-border/50 bg-muted/30 px-3 py-2 text-sm text-muted-foreground">{{ message }}</p>
     <Button v-if="!ready" variant="outline" size="sm" class="self-end" @click="initialize">{{ t('aiSettings.retry') }}</Button>
+    <SettingsMCPSection />
     <template v-if="ready">
       <section class="glass-card rounded-3xl border border-border p-6" data-ai-enable-section>
         <FieldGroup>
@@ -343,15 +332,7 @@ function auditLine(entry: AIAuditEntry) {
                 </SettingsHint>
                 <Select v-model="settings.privacy" :disabled="busy"><SelectTrigger id="ai-privacy" class="w-full min-w-0 sm:w-52 sm:shrink-0"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="auto">{{ t('aiSettings.privacyAuto') }}</SelectItem><SelectItem value="minimal">{{ t('aiSettings.privacyMinimal') }}</SelectItem></SelectGroup></SelectContent></Select>
               </Field>
-              <Field orientation="horizontal" class="min-w-0 justify-between rounded-lg border border-border/50 bg-muted/5 p-4">
-                <SettingsHint :text="t('aiSettings.stepLimitHint')">
-                  <FieldLabel for="ai-step-limit-enabled">{{ t('aiSettings.stepLimitEnabled') }}</FieldLabel>
-                </SettingsHint>
-                <Switch id="ai-step-limit-enabled" v-model="stepLimitEnabled" :disabled="busy" aria-describedby="ai-step-limit-hint" />
-              </Field>
-              <span id="ai-step-limit-hint" class="sr-only">{{ t('aiSettings.stepLimitHint') }}</span>
               <FieldGroup class="gap-3" data-ai-limit-fields>
-                <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4" v-if="stepLimitEnabled" :data-invalid="!validSettings"><FieldLabel for="ai-steps">{{ t('aiSettings.stepLimit') }}</FieldLabel><Input class="w-full min-w-0 sm:w-52 sm:shrink-0" id="ai-steps" v-model.number="settings.stepLimit" :aria-invalid="!Number.isInteger(settings.stepLimit) || settings.stepLimit < 1 || settings.stepLimit > 30" @blur="settingsAutosave.flush()" type="number" min="1" max="30" :disabled="busy" /></Field>
                 <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><FieldLabel for="ai-rate">{{ t('aiSettings.writeLimit') }}</FieldLabel><Input class="w-full min-w-0 sm:w-52 sm:shrink-0" id="ai-rate" v-model.number="settings.writePerMinute" :aria-invalid="!Number.isInteger(settings.writePerMinute) || settings.writePerMinute < 1 || settings.writePerMinute > 1000000" @blur="settingsAutosave.flush()" type="number" min="1" max="1000000" :disabled="busy" /></Field>
                 <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><SettingsHint :text="t('aiSettings.retentionHint')">
                   <FieldLabel for="ai-retention">{{ t('aiSettings.retention') }}</FieldLabel>
@@ -441,6 +422,10 @@ function auditLine(entry: AIAuditEntry) {
           </div>
         </CardContent>
       </Card>
+      </div>
+    </template>
+    <SettingsSubtitlesSection />
+    <template v-if="ready">
       <Card class="gap-2" data-ai-statistics-card>
         <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><BarChart3 class="size-4" /></span><CardTitle class="flex flex-wrap items-center gap-2 min-w-0 text-lg tracking-tight">
             <SettingsHint :text="t('aiSettings.usageHint')">
@@ -582,9 +567,6 @@ function auditLine(entry: AIAuditEntry) {
           </details>
         </CardContent>
       </Card>
-      <SettingsSubtitlesSection />
-      </div>
-      <SettingsMCPSection />
     </template>
   </div>
 </template>

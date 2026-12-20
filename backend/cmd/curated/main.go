@@ -39,8 +39,10 @@ type bootstrap struct {
 func main() {
 	configPath := flag.String("config", "", "Path to backend config file")
 	options := registerModeFlags()
-	maintenanceAction := flag.String("maintenance", "", "Maintenance action: backup-create, backup-verify, backup-preflight, backup-restore, path-migrate-plan, or path-migrate-apply")
+	maintenanceAction := flag.String("maintenance", "", "Maintenance action: backup-create, backup-verify, backup-preflight, backup-restore, path-migrate-plan, path-migrate-apply, chat-export, or chat-clear")
 	backupPath := flag.String("backup-path", "", "Path to a .curated-backup package for maintenance actions")
+	chatPath := flag.String("chat-path", "", "New JSON Lines file for offline conversation export")
+	confirmChatClear := flag.Bool("confirm-chat-clear", false, "Confirm clearing archived conversations after a verified backup")
 	confirmRestore := flag.Bool("confirm-restore", false, "Required confirmation for the destructive backup-restore action")
 	pathFrom := flag.String("path-from", "", "Absolute source path prefix for path migration")
 	pathTo := flag.String("path-to", "", "Absolute target path prefix for path migration")
@@ -83,6 +85,8 @@ func main() {
 			AppVersion:           version.PackageVersion(),
 			AppChannel:           version.Channel,
 			ConfirmRestore:       *confirmRestore,
+			ChatPath:             *chatPath,
+			ConfirmChatClear:     *confirmChatClear,
 			PathFrom:             *pathFrom,
 			PathTo:               *pathTo,
 			AllowMissingPaths:    *allowMissingPaths,

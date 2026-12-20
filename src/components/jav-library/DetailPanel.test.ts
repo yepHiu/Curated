@@ -3,7 +3,7 @@ import { ref } from "vue"
 import { describe, expect, it, vi } from "vitest"
 import DetailPanel from "./DetailPanel.vue"
 import type { Movie } from "@/domain/movie/types"
-import { useExperimentalAgent } from "@/lib/experimental-agent"
+import { useAIPermissions } from "@/lib/ai-permissions"
 
 const runAction = vi.hoisted(() => vi.fn())
 
@@ -245,7 +245,7 @@ describe("DetailPanel", () => {
   })
 
   it("translates title and synopsis in place and can restore their originals", async () => {
-    useExperimentalAgent().setEnabled(true)
+    useAIPermissions().setEnabled(true)
     runAction.mockImplementation(async (name: string) => ({ proposedText: name === "translate_title" ? "译文标题" : "译文简介" }))
     try {
       const wrapper = mount(DetailPanel, { props: { movie: makeMovie() } })
@@ -264,13 +264,13 @@ describe("DetailPanel", () => {
       expect(wrapper.get("[data-summary-text]").text()).toBe("Summary")
       wrapper.unmount()
     } finally {
-      useExperimentalAgent().setEnabled(false)
+      useAIPermissions().setEnabled(false)
       runAction.mockReset()
     }
   })
 
   it("does not show a previous movie's late translation and handles an unchanged result", async () => {
-    useExperimentalAgent().setEnabled(true)
+    useAIPermissions().setEnabled(true)
     let finish!: (value: { proposedText: string }) => void
     runAction.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
       .mockResolvedValueOnce({ noop: true })
@@ -288,13 +288,13 @@ describe("DetailPanel", () => {
       expect(wrapper.text()).toContain("detailPanel.movieAiTranslateSummaryNoop")
       wrapper.unmount()
     } finally {
-      useExperimentalAgent().setEnabled(false)
+      useAIPermissions().setEnabled(false)
       runAction.mockReset()
     }
   })
 
   it("keeps the original text and shows an inline error when translation fails", async () => {
-    useExperimentalAgent().setEnabled(true)
+    useAIPermissions().setEnabled(true)
     runAction.mockRejectedValueOnce(new Error("Translation unavailable"))
     try {
       const wrapper = mount(DetailPanel, { props: { movie: makeMovie() } })
@@ -304,7 +304,7 @@ describe("DetailPanel", () => {
       expect(wrapper.text()).toContain("Translation unavailable")
       wrapper.unmount()
     } finally {
-      useExperimentalAgent().setEnabled(false)
+      useAIPermissions().setEnabled(false)
       runAction.mockReset()
     }
   })

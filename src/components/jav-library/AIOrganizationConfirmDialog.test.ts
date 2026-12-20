@@ -8,7 +8,7 @@ const start = vi.hoisted(() => vi.fn())
 const open = ref(true), busy = ref(false), error = ref(""), writeEnabled = ref(true)
 const selection = ref({ movieIds: ["one", "two"], movies: [{ id: "one", title: "First movie", code: "CODE-001" }, { id: "two", title: "Second movie", code: "CODE-002" }] })
 vi.mock("@/composables/use-tag-organization", () => ({ useTagOrganization: () => ({ dialogOpen: open, busy, error, selection, startSelected: start }) }))
-vi.mock("@/lib/experimental-agent", () => ({ useExperimentalAgent: () => ({ writeEnabled }) }))
+vi.mock("@/lib/ai-permissions", () => ({ useAIPermissions: () => ({ writeEnabled }) }))
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: { template: '<div><slot /></div>' }, DialogContent: { template: '<div><slot /></div>' }, DialogHeader: { template: '<header><slot /></header>' }, DialogTitle: { template: '<h2><slot /></h2>' }, DialogDescription: { template: '<p><slot /></p>' }, DialogFooter: { template: '<footer><slot /></footer>' },

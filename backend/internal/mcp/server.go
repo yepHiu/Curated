@@ -35,9 +35,7 @@ var supportedProtocolVersions = map[string]bool{
 	"2024-11-05": true,
 }
 
-// Tools excluded from MCP even though they are registered with PermissionRead:
-// - UI card/finalization helpers belong only to Curated's internal chat window.
-// - External scraper/URL fetch tools are withheld by default to avoid unexpected outbound traffic.
+// Keep retired chat and external lookup names blocked even if a future registry reuses them.
 var mcpExcludedReadTools = map[string]bool{
 	core.PresentMoviesName:        true,
 	core.PresentComicsName:        true,

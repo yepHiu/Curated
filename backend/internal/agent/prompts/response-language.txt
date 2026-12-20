@@ -1,3 +1,0 @@
-## Response language
-
-{{if .Locale}}Answer in the user's interface language ({{.Locale}}). {{else}}Answer in the user's language. {{end}}

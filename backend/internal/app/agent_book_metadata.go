@@ -10,7 +10,6 @@ import (
 
 	"curated-backend/internal/agent/core"
 	"curated-backend/internal/agent/prompts"
-	"curated-backend/internal/agent/run"
 	"curated-backend/internal/agent/tools"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
@@ -58,6 +57,7 @@ func (a *App) runBookMetadataAction(ctx context.Context, completer commentComple
 		locale = strings.TrimSpace(req.Locale)
 	}
 	messages := []llm.ChatMessage{{Role: "system", Content: prompts.BookMetadataPrompt(kind, locale)}, {Role: "user", Content: string(source)}}
+	inputBytes, _ := organizationBudget(a.currentAIProviderConfig().ContextWindow)
 	var metadata contracts.BookMetadata
 	for attempt := 0; attempt < 2; attempt++ {
 		if err := ctx.Err(); err != nil {
@@ -65,15 +65,15 @@ func (a *App) runBookMetadataAction(ctx context.Context, completer commentComple
 		}
 		// Reasoning-capable models may spend the output budget before emitting JSON.
 		// Match other translation actions: leave the token ceiling to the provider.
+		if encoded, _ := json.Marshal(messages); len(encoded) > inputBytes {
+			return contracts.AIActionPreviewDTO{}, &core.ToolError{Code: "AI_CONTEXT_TOO_LARGE", Message: "Book input exceeds model context budget"}
+		}
 		raw, err := completer.Complete(ctx, messages, 0)
 		if err != nil {
 			if ctx.Err() != nil {
 				return contracts.AIActionPreviewDTO{}, ctx.Err()
 			}
 			code := "BOOK_METADATA_PROVIDER_FAILED"
-			if errors.Is(err, run.ErrOrganizationEngine) {
-				return contracts.AIActionPreviewDTO{}, &core.ToolError{Code: "AI_ORGANIZATION_ENGINE_UNAVAILABLE", Message: "Check the Server OpenCode installation and retry"}
-			}
 			var toolErr *core.ToolError
 			if errors.As(err, &toolErr) {
 				return contracts.AIActionPreviewDTO{}, toolErr
@@ -96,7 +96,7 @@ func (a *App) runBookMetadataAction(ctx context.Context, completer commentComple
 	snapshot, _ := json.Marshal(state)
 	args, _ := json.Marshal(tools.BookMetadataArgs{Kind: kind, ID: id, Metadata: metadata, Snapshot: string(snapshot)})
 	sessionID := newAgentID("act_")
-	result := a.ensureAgentGateway().Invoke(ctx, core.Call{Name: tools.UpdateBookMetadataName, Args: args, SessionID: sessionID, Channel: core.ChannelAction, Sanitize: core.SanitizeFull})
+	result := a.ensureToolGateway().Invoke(ctx, core.Call{Name: tools.UpdateBookMetadataName, Args: args, SessionID: sessionID, Channel: core.ChannelAction, Sanitize: core.SanitizeFull})
 	if result.Error != nil {
 		return contracts.AIActionPreviewDTO{}, result.Error
 	}

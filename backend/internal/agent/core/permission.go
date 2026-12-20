@@ -22,6 +22,9 @@ func allowCall(def ToolDefinition, call Call, settings Settings) error {
 			return fmt.Errorf("MCP write tools are not exposed")
 		}
 	}
+	if call.Channel != ChannelAction {
+		return fmt.Errorf("unsupported tool channel")
+	}
 	if settings.Disabled {
 		return fmt.Errorf("AI is disabled")
 	}
@@ -35,17 +38,10 @@ func allowCall(def ToolDefinition, call Call, settings Settings) error {
 	case PermissionSnapshotWrite:
 		return fmt.Errorf("snapshot write tools are restricted to MCP channel")
 	case PermissionWritePreview:
-		// Chat-loop models must not apply; human confirm uses the action channel.
-		if token != "" && call.Channel == ChannelChat && !settings.WriteEnabled && !settings.LowRiskDirectWrite {
-			return fmt.Errorf("agent write permission is disabled")
-		}
 		return nil
 	case PermissionWriteApply:
-		if token == "" && !settings.LowRiskDirectWrite {
-			return fmt.Errorf("%w", ErrConfirmRequired)
-		}
-		if call.Channel == ChannelChat && !settings.WriteEnabled && !settings.LowRiskDirectWrite {
-			return fmt.Errorf("agent write permission is disabled")
+		if token == "" {
+			return ErrConfirmRequired
 		}
 		return nil
 	default:

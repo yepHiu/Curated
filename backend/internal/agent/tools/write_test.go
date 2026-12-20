@@ -100,13 +100,13 @@ func TestSaveMovieCommentChatCannotApplyWithoutWriteSwitch(t *testing.T) {
 	gw := core.NewGateway(reg, core.NewConfirmStore(), nil, func() core.Settings { return core.Settings{} })
 	args := json.RawMessage(`{"movieId":"m1","body":"new"}`)
 	preview := gw.Invoke(context.Background(), core.Call{
-		Name: core.SaveMovieCommentName, Args: args, SessionID: "ses_1", Channel: core.ChannelChat,
+		Name: core.SaveMovieCommentName, Args: args, SessionID: "ses_1", Channel: core.ChannelAction,
 	})
 	if preview.ConfirmToken == "" {
 		t.Fatalf("expected token: %+v", preview)
 	}
 	denied := gw.Invoke(context.Background(), core.Call{
-		Name: core.SaveMovieCommentName, Args: args, SessionID: "ses_1", Channel: core.ChannelChat,
+		Name: core.SaveMovieCommentName, Args: args, SessionID: "ses_1", Channel: "chat",
 		ConfirmTok: preview.ConfirmToken,
 	})
 	if denied.OK || denied.Error == nil || denied.Error.Code != "AI_TOOL_PERMISSION_DENIED" {

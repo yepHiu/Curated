@@ -84,15 +84,20 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	if sid == "" {
 		t.Fatal("missing Mcp-Session-Id")
 	}
-	// Internal chat channel must STILL be blocked from calling MCP snapshot write tools directly!
-	chatDenied := a.ensureAgentGateway().Invoke(ctx, core.Call{
+	// Check channel isolation even when specialist actions are enabled and writable.
+	policy := a.AIGovernanceSettings()
+	policy.Enabled = true
+	if err := a.SetAIGovernanceSettings(policy); err != nil {
+		t.Fatal(err)
+	}
+	actionDenied := a.ensureToolGateway().Invoke(ctx, core.Call{
 		Name:      "mcp_set_movie_comment",
-		Channel:   core.ChannelChat,
-		SessionID: "chat-1",
+		Channel:   core.ChannelAction,
+		SessionID: "action-1",
 		Args:      json.RawMessage(`{"movieId":"mcp-movie-1","body":"bypass"}`),
 	})
-	if chatDenied.OK || chatDenied.Error == nil {
-		t.Fatalf("ChannelChat should never invoke PermissionSnapshotWrite, got %+v", chatDenied)
+	if actionDenied.OK || actionDenied.Error == nil {
+		t.Fatalf("ChannelAction should never invoke PermissionSnapshotWrite, got %+v", actionDenied)
 	}
 
 	// Run a real named batch of writes over MCP JSON-RPC.
