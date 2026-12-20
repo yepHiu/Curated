@@ -19,6 +19,7 @@ class LinuxServerTests(unittest.TestCase):
                 linux_server.verify_dependencies('curated-backend/internal/' + source)
 
     def test_release_ownership(self):
+        self.assertEqual(affected('deploy/linux/lifecycle_smoke.py'), set())
         for path in ('deploy/linux/Dockerfile', 'deploy/linux/compose.yaml',
                      'scripts/release/release_lib/linux_server.py'):
             self.assertEqual(affected(path), {'server'})

@@ -105,7 +105,7 @@ jobs:
         if: inputs.arch == 'amd64'
         run: |
           (cd .workspace/previous-server/backend && go build -mod=readonly -tags release,headless -o "$RUNNER_TEMP/previous" ./cmd/curated)
-          python deploy/linux/lifecycle.py --server "$RUNNER_TEMP/curated-server/curated" \
+          python deploy/linux/lifecycle_smoke.py --server "$RUNNER_TEMP/curated-server/curated" \
             --previous "$RUNNER_TEMP/previous" --docker-seed "$RUNNER_TEMP/previous.db"
       - name: Build and exercise Docker from the tested Server
         if: inputs.target != 'linux'
@@ -113,6 +113,7 @@ jobs:
           CURATED_PORT: '18082'
           CURATED_MEDIA: ${{ runner.temp }}/test-media
         run: |
+          set -o pipefail
           mkdir -m 755 "$CURATED_MEDIA"
           image="curated-server:$VERSION-$ARCH"
           docker build --file deploy/linux/Dockerfile --tag "$image" "$OUT/context"
@@ -139,7 +140,6 @@ jobs:
           test "$before" = "$after"
           "${views[@]}" > "$RUNNER_TEMP/recreated.json"
           diff "$RUNNER_TEMP/views.json" "$RUNNER_TEMP/recreated.json"
-          set -o pipefail
           docker save "$image" | gzip -1 > "$OUT/Curated-Docker-$VERSION-$ARCH.tar.gz"
           (cd "$OUT" && sha256sum Curated-Docker-*.tar.gz compose.yaml > DOCKER-SHA256SUMS.txt)
           docker image inspect --format 'Docker size in bytes: {{.Size}}' "$image" >> "$GITHUB_STEP_SUMMARY"
