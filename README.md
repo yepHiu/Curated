@@ -22,6 +22,8 @@ Download the component you need from [GitHub Releases](https://github.com/yepHiu
 
 On the Server computer, open `http://127.0.0.1:8081` (the installed default). Under **Settings → Libraries**, add a movie folder and scan it. Open **All Movies** to browse the results. To connect from another device, enable LAN access, restart Server, and connect using the Server computer’s LAN address. [Desktop connections](docs/guide.md#desktop-server-connections) · [Migrate an old all-in-one installation](docs/guide.md#migrating-an-old-all-in-one-installation)
 
+In **Settings → General → Login startup**, you can [start Desktop and Server independently at sign-in](docs/guide.md#桌面端与服务端开机启动).
+
 ## What you can do
 
 - **Add media.** Import movies, comics, and photo collections in one dialog. Curated queues only the newly added files for scanning. Large movie uploads can resume and finish in the background. [Import and recovery](docs/guide.md#添加媒体2026-09-11)

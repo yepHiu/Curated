@@ -1232,6 +1232,14 @@ Android HLS 播放必须按 descriptor.mode 使用 Media3 的 application/x-mpeg
 
 <a id="server-outbound-proxy-modes"></a>
 
+## 桌面端与服务端开机启动
+
+在 Windows 或 macOS 的 Curated Desktop 中打开「设置 → 通用 → 开机启动」，开启「登录后自动启动桌面端」。下次登录这台电脑时，系统会启动 Curated Desktop。连接窗口的「此设备设置 → 开机自启动」控制同一项，两个窗口会同步显示保存结果。
+
+连接远程 Server 时，更改桌面端开关需要在本机确认。主界面入口需要同时更新 Desktop 和 Server 提供的 Web 页面。浏览器和缺少对应接口的旧 Desktop 会隐藏这个开关。
+
+「登录后自动启动服务端」单独控制本机 Windows Server 的后台托盘启动。只有在 Server 本机连接时才能看到该选项。需要两者都随登录启动时，请分别开启两个开关。
+
 ## 网络与设备中的服务器连接与代理
 
 ### 服务器列表
@@ -1244,7 +1252,7 @@ Android HLS 播放必须按 descriptor.mode 使用 Media3 的 application/x-mpeg
 
 在「设置 → 网络与设备 → 桌面端代理设置」直接选择「跟随系统」「不使用代理」或「手动代理」，点击「保存代理设置」。无法连接时也可在连接窗口打开「此设备设置」。两个入口共用同一份本机配置，保存后同步显示。实际连接和 Desktop 更新检查会在完全退出并重新打开 Desktop 后使用新设置。
 
-连接远程 Server 时也能编辑本机代理，保存更改需在 Desktop 确认。主界面可读取已保存的代理模式和不含账号密码的手动地址。开机自启动仍由本机连接窗口单独管理。新功能需更新 Desktop 和 Server 提供的 Web 界面，浏览器和缺少对应接口的旧 Desktop 隐藏桌面代理卡片。
+连接远程 Server 时也能编辑本机代理，保存更改需在 Desktop 确认。主界面可读取已保存的代理模式和不含账号密码的手动地址。新功能需更新 Desktop 和 Server 提供的 Web 界面，浏览器和缺少对应接口的旧 Desktop 隐藏桌面代理卡片。
 
 ### 服务端代理设置
 
