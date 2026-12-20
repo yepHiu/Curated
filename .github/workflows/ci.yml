@@ -4,7 +4,7 @@ on:
   workflow_call:
     outputs:
       web_artifact:
-        value: ${{ jobs.frontend-quality.outputs.web_artifact }}
+        value: ${{ jobs.web-build.outputs.web_artifact }}
     inputs:
       source_ref:
         description: Immutable source commit supplied by CD
@@ -30,8 +30,6 @@ jobs:
     name: Frontend, Electron, and release scripts
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    outputs:
-      web_artifact: ${{ steps.web.outputs.name }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -87,6 +85,49 @@ jobs:
       - name: Run Electron unit tests
         run: pnpm test:electron
 
+      - name: Build Electron main process
+        if: inputs.component != 'server'
+        run: pnpm build:electron:main
+
+      - name: Verify Windows and macOS Desktop module selection
+        if: inputs.component != 'server'
+        run: |
+          pnpm exec vite build --config vite.desktop-release.config.ts --configLoader native
+          node scripts/build/desktop-main.mjs win32 "$RUNNER_TEMP/desktop-win"
+          node scripts/build/desktop-main.mjs darwin "$RUNNER_TEMP/desktop-mac"
+
+      - name: Test development and requirements scripts
+        run: |
+          python -m unittest scripts.dev.test_build_backend
+          python -m unittest discover -s scripts/prd/tests -p "test_*.py"
+
+      - name: Test release pipeline
+        run: python -m unittest discover -s scripts/release/tests -p "test_*.py"
+
+  web-build:
+    name: Server Web build
+    if: inputs.component != 'desktop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      web_artifact: ${{ steps.web.outputs.name }}
+      report: bundle-size-${{ inputs.source_ref || github.sha }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.0.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
       - name: Restore recent successful master bundle
         uses: actions/cache/restore@v4
         with:
@@ -96,19 +137,17 @@ jobs:
             bundle-v2-${{ runner.os }}-
 
       - name: Build frontend
-        if: inputs.component != 'desktop'
         env:
           VITE_USE_WEB_API: "true"
-        run: pnpm build
+        # frontend-quality runs the typecheck for every component.
+        run: pnpm exec vite build --configLoader native
 
       - name: Identify the tested Server Web build
         id: web
-        if: inputs.component != 'desktop'
         env:
           SOURCE: ${{ inputs.source_ref || github.sha }}
         run: echo "name=server-web-$SOURCE-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: inputs.component != 'desktop'
         with:
           name: ${{ steps.web.outputs.name }}
           path: dist/
@@ -126,39 +165,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
-      - name: Build Electron main process
-        if: inputs.component != 'server'
-        run: pnpm build:electron:main
-
-      - name: Verify Windows and macOS Desktop module selection
-        if: inputs.component != 'server'
-        run: |
-          pnpm exec vite build --config vite.desktop-release.config.ts --configLoader native
-          node scripts/build/desktop-main.mjs win32 "$RUNNER_TEMP/desktop-win"
-          node scripts/build/desktop-main.mjs darwin "$RUNNER_TEMP/desktop-mac"
-
-      - name: Test release scripts
-        run: python -m unittest discover -s scripts -p "test_*.py"
-
-      - name: Test release pipeline
-        run: python -m unittest discover -s scripts/release/tests -p "test_*.py"
-
-      - name: Prepare successful master bundle snapshot
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: |
-          mkdir -p .workspace/bundle-baseline
-          cp dist/bundle-analysis.json .workspace/bundle-baseline/bundle-analysis.json
-
-      - name: Save successful master bundle snapshot
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/master'
-        uses: actions/cache/save@v4
+  bundle-snapshot:
+    name: Save successful master bundle snapshot
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [web-build, frontend-quality]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.web-build.outputs.report }}
+          path: .workspace/bundle-baseline
+      - uses: actions/cache/save@v4
         with:
           path: .workspace/bundle-baseline
           key: bundle-v2-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   linux-server:
     if: inputs.component != 'desktop'
-    needs: frontend-quality
+    needs: web-build
     strategy:
       fail-fast: false
       matrix:
@@ -167,7 +192,7 @@ jobs:
     with:
       source_ref: ${{ inputs.source_ref || github.sha }}
       arch: ${{ matrix.arch }}
-      web_artifact: ${{ needs.frontend-quality.outputs.web_artifact }}
+      web_artifact: ${{ needs.web-build.outputs.web_artifact }}
 
   backend-quality:
     name: Go test and vet

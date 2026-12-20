@@ -60,6 +60,7 @@ jobs:
           import json, os, re, subprocess
           from pathlib import Path
           from scripts.release.component_cd import metadata
+          from scripts.release.recover_release import verify_gates
           from scripts.release.release_lib.batches import verify_changes
           run, attempt = os.environ['ORIGINAL_RUN'], os.environ['ORIGINAL_ATTEMPT']
           if not all(re.fullmatch(r'[1-9][0-9]*', value) for value in (run, attempt)):
@@ -74,17 +75,7 @@ jobs:
           if original['head_sha'] != meta['commit'] or original['path'] != '.github/workflows/cd-release.yml':
               raise ValueError('Original CD run does not match the frozen source')
           jobs = api(f'actions/runs/{run}/attempts/{attempt}/jobs?per_page=100')
-          if jobs['total_count'] > 100:
-              raise ValueError('Unexpected job count; cannot verify all gates')
-          required = {'Validate release source and notes', 'Build Windows x64 packages',
-                      'Check the exact release commit / Runtime browser e2e',
-                      'Check the exact release commit / Frontend, Electron, and release scripts',
-                      'Check the exact release commit / Go test and vet'}
-          if meta['component'] != 'server':
-              required.add('Build Mac Desktop (Apple Silicon)')
-          successful = {job['name'] for job in jobs['jobs'] if job['conclusion'] == 'success'}
-          if not required <= successful:
-              raise ValueError(f'Original quality/build gates not successful: {sorted(required - successful)}')
+          verify_gates(meta['component'], (root / '.github/workflows/ci.yml').read_text(), jobs)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f"component={meta['component']}\n")
           PY

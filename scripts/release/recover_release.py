@@ -12,6 +12,27 @@ def gh(path: str, raw=False):
     return output.decode('utf-8', errors='replace') if raw else json.loads(output)
 
 
+def verify_gates(component, workflow, jobs):
+    """Both recovery entry points must check the original attempt's release gates."""
+    if jobs.get('total_count', len(jobs['jobs'])) != len(jobs['jobs']):
+        raise ValueError('Incomplete list of CD jobs')
+    prefix = 'Check the exact release commit / '
+    required = {'Build Windows x64 packages', 'Validate release source and notes',
+                prefix + 'Frontend, Electron, and release scripts',
+                prefix + 'Go test and vet', prefix + 'Runtime browser e2e'}
+    if component != 'server':
+        required.add('Build Mac Desktop (Apple Silicon)')
+    # Old immutable tags predate the Linux matrix and standalone Web build.
+    if component != 'desktop':
+        if './.github/workflows/linux-server.yml' in workflow:
+            required.update(prefix + f'linux-server ({arch}) / package' for arch in ('amd64', 'arm64'))
+        if 'name: Server Web build' in workflow:
+            required.add(prefix + 'Server Web build')
+    successful = {j['name'] for j in jobs['jobs'] if j['conclusion'] == 'success'}
+    if required - successful:
+        raise ValueError(f'Required gates did not pass: {sorted(required - successful)}')
+
+
 def main():
     request = json.loads(Path('scripts/release/recovery-request.json').read_text())
     run_id = os.environ.get('REQUEST_RUN') or str(request['runId'])
@@ -44,16 +65,12 @@ def main():
         component = 'both' if len(selected) == 2 else selected[0]
     elif tag.startswith('release-'):
         raise ValueError('Missing recovery batch')
-    jobs = gh(f'repos/{repo}/actions/runs/{run_id}/jobs?per_page=100')['jobs']
-    required = ['Build Windows x64 packages', 'Validate release source and notes',
-                'Check the exact release commit / Frontend, Electron, and release scripts',
-                'Check the exact release commit / Go test and vet', 'Check the exact release commit / Runtime browser e2e']
-    if component != 'server':
-        required.append('Build Mac Desktop (Apple Silicon)')
-    for name in required:
-        if not any(j['name'] == name and j['conclusion'] == 'success' for j in jobs):
-            raise ValueError(f'Required gate did not pass: {name}')
-    for job in jobs:
+    ci = next(e for e in tree['tree'] if e['path'] == '.github/workflows/ci.yml')
+    workflow = base64.b64decode(gh(f"repos/{repo}/git/blobs/{ci['sha']}")['content']).decode()
+    attempt = run['run_attempt']
+    jobs = gh(f'repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100')
+    verify_gates(component, workflow, jobs)
+    for job in jobs['jobs']:
         if job['conclusion'] == 'failure':
             try:
                 logs = gh(f"repos/{repo}/actions/jobs/{job['id']}/logs", raw=True)
@@ -77,7 +94,6 @@ def main():
         page += 1
     published = next((release for release in releases if release['tag_name'] == tag and not release['draft']), None)
     command = 'channels' if published else 'publish'
-    attempt = run['run_attempt']
     fields = {'command': command, 'run_id': run_id, 'tag': tag, 'commit': run['head_sha'], 'mode': mode,
               'component': component, 'windows_artifact': f'windows-release-{tag}-{attempt}',
               'macos_artifact': f'macos-desktop-{tag}-{attempt}'}

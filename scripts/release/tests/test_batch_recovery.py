@@ -20,7 +20,10 @@ class BatchRecoveryTests(unittest.TestCase):
         jobs = [{'name': n, 'conclusion': 'success'} for n in names]
         def gh(path, **_):
             if path.endswith('/jobs?per_page=100'): return {'jobs': jobs}
-            if '/git/trees/' in path: return {'tree': [{'path': f'scripts/release/batches/{tag}.json', 'sha': 'blob'}]}
+            if '/git/trees/' in path:
+                return {'tree': [{'path': f'scripts/release/batches/{tag}.json', 'sha': 'blob'},
+                                 {'path': '.github/workflows/ci.yml', 'sha': 'old-ci'}]}
+            if path.endswith('/old-ci'): return {'content': base64.b64encode(b'name: CI').decode()}
             if '/git/blobs/' in path: return {'content': base64.b64encode(json.dumps(batch).encode()).decode()}
             if '/releases?' in path: return [{'tag_name': tag, 'draft': False}]
             return {'path': '.github/workflows/cd-release.yml', 'conclusion': 'failure', 'event': 'push',
@@ -38,6 +41,27 @@ class BatchRecoveryTests(unittest.TestCase):
                 self.assertIn('command=channels\n', text)
                 self.assertIn('component=both\n', text)
                 self.assertIn(f'macos_artifact=macos-desktop-{tag}-2\n', text)
+
+    def test_current_recovery_requires_both_linux_arches_and_web_for_server_only(self):
+        workflow = (Path(__file__).resolve().parents[3] / '.github/workflows/ci.yml').read_text()
+        prefix = 'Check the exact release commit / '
+        common = ['Validate release source and notes', 'Build Windows x64 packages',
+                  prefix + 'Frontend, Electron, and release scripts', prefix + 'Go test and vet',
+                  prefix + 'Runtime browser e2e']
+        server = [prefix + 'Server Web build', prefix + 'linux-server (amd64) / package',
+                  prefix + 'linux-server (arm64) / package']
+        mac = ['Build Mac Desktop (Apple Silicon)']
+        for component, extra in [('server', server), ('both', server + mac), ('desktop', mac)]:
+            with self.subTest(component=component):
+                jobs = [{'name': name, 'conclusion': 'success'} for name in common + extra]
+                recover_release.verify_gates(component, workflow, {'jobs': jobs})
+                for job in jobs:
+                    job['conclusion'] = 'skipped'
+                    with self.assertRaisesRegex(ValueError, 'Required gates'):
+                        recover_release.verify_gates(component, workflow, {'jobs': jobs})
+                    job['conclusion'] = 'success'
+                with self.assertRaisesRegex(ValueError, 'Incomplete'):
+                    recover_release.verify_gates(component, workflow, {'jobs': jobs, 'total_count': 101})
 
     def test_notes_sync_preserves_batch_title_and_unchanged_component_links(self):
         batch = {'id': '20261001-2', 'tag': 'release-20261001-2', 'modules': {
