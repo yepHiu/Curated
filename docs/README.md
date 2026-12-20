@@ -29,6 +29,7 @@
 ## 新文档放哪里
 
 - 实施计划、里程碑、技术落地清单 → `docs/plan/`
+- 需要长期追溯的技术取舍 → [架构决策记录（ADR）与模板](reference/adr/README.md)
 - 可长期当「规范/真相」引用的内容 → `docs/reference/`
 - 产品愿景与域模型、与具体 sprint 无强绑定的长文 → `docs/product/`
 - 构建、发布台账、环境/CI、运维向说明 → `docs/ops/`

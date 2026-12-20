@@ -797,6 +797,7 @@ Use this table as the citation hub. Dated `docs/plan/*.md` files are working pap
 | Document | Use it for |
 | --- | --- |
 | [Project memory](reference/2026-03-20-project-memory.md) | Durable implementation facts |
+| [Architecture decision records](reference/adr/README.md) | Decisions, alternatives, consequences and superseding records |
 | [Architecture HTML](reference/architecture-and-implementation.html) | Implementation map and feature table |
 | [Library organize](reference/2026-03-21-library-organize.md) | `library-config.cfg` and folder organization |
 | [Backend Go standards](reference/2026-03-21-backend-go-standards.md) | Backend layout and Go conventions |
