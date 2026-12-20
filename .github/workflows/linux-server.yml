@@ -43,7 +43,7 @@ jobs:
         id: go
         with:
           go-version-file: backend/go.mod
-          # Separate the headless build cache from the default go test job.
+          # Include both module manifests in the setup-go cache key.
           cache-dependency-path: |
             backend/go.mod
             backend/go.sum
