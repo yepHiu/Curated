@@ -57,7 +57,11 @@ const { _electron } = createRequire(require.resolve('@playwright/test/package.js
         'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${bytes.length}` } : {}) })
       return res.end(req.method === 'HEAD' ? undefined : bytes.subarray(start, end + 1))
     }
-    if (route.pathname === '/api/curated-frames') {
+    if (route.pathname === '/api/curated-frames' && req.method === 'GET') {
+      assert.equal(route.searchParams.get('movieId'), 'fixture')
+      return send({ total: 0, items: [] })
+    }
+    if (route.pathname === '/api/curated-frames' && req.method === 'POST') {
       const chunks = []
       for await (const chunk of req) chunks.push(chunk)
       const form = await new Request('http://localhost', { method: 'POST', headers: { 'Content-Type': req.headers['content-type'] }, body: Buffer.concat(chunks) }).formData()
