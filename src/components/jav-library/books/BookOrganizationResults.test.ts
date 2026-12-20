@@ -51,7 +51,7 @@ it("reports partial batch failures and disables writes on read-only connections"
 it.each([
   ["BOOK_METADATA_INVALID_RESULT", "角色或来源证据校验"],
   ["BOOK_METADATA_PROVIDER_FAILED", "AI 连接设置"],
-  ["AI_ORGANIZATION_ENGINE_UNAVAILABLE", "服务器上的 OpenCode"],
+  ["AI_ORGANIZATION_ENGINE_UNAVAILABLE", "旧版整理引擎"],
   ["BOOK_METADATA_TRUNCATED", "模型输出被截断"],
   ["BOOK_RECOGNITION_FAILED", "识别未完成，请重试任务"],
 ])("shows the specific failure reason for %s", async (reason, message) => {

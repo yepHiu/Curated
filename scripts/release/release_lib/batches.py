@@ -67,8 +67,6 @@ def affected(path: str) -> set[str]:
         return {'desktop'}
     if path.startswith(('backend/cmd/curated-migrate/', 'backend/internal/installmigration/')) or path in ('backend/go.mod', 'backend/go.sum'):
         return set(MODULES)  # Windows installers of both products embed the Go helper.
-    if path in {'scripts/release/prepare_opencode.py', 'scripts/release/release_lib/opencode.py', 'src/assets/licenses/OpenCode_LICENSE.txt'}:
-        return {'server'}
     if path.startswith(('backend/', 'deploy/linux/')) or path == 'scripts/release/release_lib/linux_server.py':
         return {'server'}
     # The standalone launcher has its own layout and connectionMessages dictionary.

@@ -49,7 +49,6 @@ scripts/prd/*
 !scripts/release/release_cli.py
 !scripts/release/cd_release.py
 !scripts/release/component_cd.py
-!scripts/release/prepare_opencode.py
 !scripts/release/prepare_batch.py
 !scripts/release/prepare_native_player.py
 !scripts/release/prepare_macos_native.py

@@ -2551,7 +2551,7 @@
       "AI_ORGANIZATION_REUSE_INVALID": "The model could not map existing topics correctly after correction. Completed vocabulary batches are saved; you can retry.",
       "AI_ORGANIZATION_VOCABULARY_CONFLICT": "Topic names or aliases conflict. Completed vocabulary batches are saved.",
       "AI_ORGANIZATION_INVALID_EVIDENCE": "Movie, topic or evidence validation failed. This batch was not applied.",
-      "AI_ORGANIZATION_ENGINE_UNAVAILABLE": "OpenCode could not run this step. Check the OpenCode installation on the connected Server and retry.",
+      "AI_ORGANIZATION_ENGINE_UNAVAILABLE": "The previous organization engine could not finish this task. Retry on the updated Server.",
       "AI_ORGANIZATION_PROVIDER_FAILED": "Model request failed. Check AI connection settings and retry.",
       "AI_CONTEXT_TOO_LARGE": "Batch exceeds the model context window. Adjust capacity or reduce the scope.",
       "AI_SETTINGS_CHANGED": "AI settings changed during organization. Retry to continue.",

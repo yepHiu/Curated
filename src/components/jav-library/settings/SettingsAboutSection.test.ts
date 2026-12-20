@@ -65,15 +65,14 @@ describe("SettingsAboutSection", () => {
     expect(wrapper.text()).toContain("settings.aboutUsageLicensesTitle")
     expect(wrapper.text()).toContain("settings.aboutLicenseValue")
     expect(wrapper.text()).toContain("settings.aboutHarmonyFontNotice")
-    expect(wrapper.findAll('a[href*="LICENSE"]')).toHaveLength(6)
+    expect(wrapper.findAll('a[href*="LICENSE"]')).toHaveLength(5)
     expect(wrapper.get("details summary").text()).toBe("settings.aboutThirdPartyTitle")
-    expect(wrapper.findAll("details li")).toHaveLength(20)
+    expect(wrapper.findAll("details li")).toHaveLength(19)
     for (const font of ["HarmonyOS Sans SC", "Noto Sans", "Noto Sans JP", "Outfit"]) {
       const row = wrapper.findAll("details li").find((item) => item.text().includes(font))
       expect(row?.find("a").exists()).toBe(true)
     }
-    expect(wrapper.findAll('details a[href*="LICENSE"]')).toHaveLength(5)
-    expect(wrapper.get('details a[href*="OpenCode_LICENSE"]').attributes("aria-label")).toContain("OpenCode 2.4.5")
+    expect(wrapper.findAll('details a[href*="LICENSE"]')).toHaveLength(4)
     expect(wrapper.text()).toContain("FFmpeg")
     expect(wrapper.get('details a[href*="ThirdParty_NOTICES"]').text()).toBe(
       "settings.aboutThirdPartyNoticesLink",

@@ -1,8 +1,0 @@
-{
-  "default_agent": "curated",
-  "agents": {"curated": {}},
-  "model": "server/chat",
-  "providers": {"server": {"package": "@opencode/ai/providers/openai-compatible", "settings": {"apiKey": "{env:CURATED_TURN_TOKEN}", "baseURL": "{env:CURATED_TURN_URL}/v1"}, "models": {"chat": {"modelID": "chat"}}}},
-  "mcp": {"servers": {"curated": {"type": "remote", "url": "{env:CURATED_TURN_URL}/tools", "headers": {"Authorization": "Bearer {env:CURATED_TURN_TOKEN}"}, "oauth": false, "protocol": "legacy", "codemode": false}}},
-  "permissions": [{"action": "*", "resource": "*", "effect": "deny"}, {"action": "curated_*", "resource": "*", "effect": "allow"}]
-}

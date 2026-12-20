@@ -142,11 +142,6 @@ def main():
                 assert info and info[0] == current[c], (c, info)
                 from release_lib.windows_components import validate_payload
                 validate_payload(info[1], c)
-                if c == 'server':
-                    from release_lib.opencode import VERSION
-                    cli = info[1] / 'third_party/opencode/opencode.exe'
-                    actual = subprocess.check_output([str(cli), '--version'], cwd=base, text=True, timeout=15)
-                    assert actual.strip() == f'opencode v{VERSION}', actual
             # Start the real Server with a throwaway database and verify Desktop independence.
             server = None
             try:
