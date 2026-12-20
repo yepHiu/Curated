@@ -40,15 +40,20 @@ jobs:
           ref: ${{ inputs.source_ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-go@v5
+        id: go
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          # Separate the headless build cache from the default go test job.
+          cache-dependency-path: |
+            backend/go.mod
+            backend/go.sum
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Verify native runner and read Server version
         run: |
           test "$(go env GOHOSTARCH)" = "$ARCH"
+          echo "Go cache hit ($ARCH): ${{ steps.go.outputs.cache-hit || 'false' }}" >> "$GITHUB_STEP_SUMMARY"
           version=$(python -c "from scripts.release.release_lib.build_steps import show_version; print(show_version('backend/internal/version/server.json')['version'])")
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
@@ -74,9 +79,11 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec vite build --configLoader native
-      - name: Verify headless runtime and package once
+      - name: Test headless runtime
+        working-directory: backend
+        run: go test -tags release,headless ./cmd/curated ./internal/app ./internal/server ./internal/config ./internal/processlock ./internal/storagehealth ./internal/webui
+      - name: Package and smoke test the current Server
         run: |
-          (cd backend && go test -tags release,headless ./cmd/curated ./internal/app ./internal/server ./internal/config ./internal/processlock ./internal/storagehealth ./internal/webui)
           python -m scripts.release.release_lib.linux_server --arch "$ARCH"
           (cd "$OUT" && sha256sum -c SHA256SUMS.txt)
           tar -xzf "$OUT"/Curated-Server-*.tar.gz -C "$RUNNER_TEMP"
@@ -94,19 +101,52 @@ jobs:
               raise ValueError('Expected an immutable Server baseline')
           print('commit=' + commit)
           PY
-      - uses: actions/checkout@v4
+          echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+      - name: Restore previous Server
         if: inputs.arch == 'amd64'
+        id: previous-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/baseline
+          key: previous-server-v1-linux-amd64-${{ steps.baseline.outputs.go }}-${{ steps.baseline.outputs.commit }}
+      - name: Verify cached Server against the upgrade baseline
+        if: inputs.arch == 'amd64'
+        id: previous
+        run: |
+          reuse=false
+          if [[ "${{ steps.previous-cache.outputs.cache-hit }}" == true ]] &&
+              bash .github/scripts/check-previous-server.sh "$RUNNER_TEMP/baseline" "${{ steps.baseline.outputs.commit }}"; then
+            reuse=true
+          else
+            rm -rf "$RUNNER_TEMP/baseline"
+          fi
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+          echo "Verified previous Server reused: $reuse" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        if: inputs.arch == 'amd64' && steps.previous.outputs.reuse != 'true'
         with:
           ref: ${{ steps.baseline.outputs.commit }}
           sparse-checkout: backend
           path: .workspace/previous-server
           persist-credentials: false
+      - name: Build previous Server from pinned source
+        if: inputs.arch == 'amd64' && steps.previous.outputs.reuse != 'true'
+        run: |
+          mkdir "$RUNNER_TEMP/baseline"
+          (cd .workspace/previous-server/backend && go build -buildvcs=true -trimpath -mod=readonly -tags release,headless -o "$RUNNER_TEMP/baseline/previous" ./cmd/curated)
+          (cd "$RUNNER_TEMP/baseline" && sha256sum previous > previous.sha256)
+          bash .github/scripts/check-previous-server.sh "$RUNNER_TEMP/baseline" "${{ steps.baseline.outputs.commit }}"
       - name: Exercise upgrades, backup restore and interrupted imports on the packaged Server
         if: inputs.arch == 'amd64'
         run: |
-          (cd .workspace/previous-server/backend && go build -mod=readonly -tags release,headless -o "$RUNNER_TEMP/previous" ./cmd/curated)
           python deploy/linux/lifecycle_smoke.py --server "$RUNNER_TEMP/curated-server/curated" \
-            --previous "$RUNNER_TEMP/previous" --docker-seed "$RUNNER_TEMP/previous.db"
+            --previous "$RUNNER_TEMP/baseline/previous" --docker-seed "$RUNNER_TEMP/previous.db"
+      - name: Save tested previous Server on master
+        if: inputs.arch == 'amd64' && github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.previous-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/baseline
+          key: ${{ steps.previous-cache.outputs.cache-primary-key }}
       - name: Build and exercise Docker from the tested Server
         if: inputs.target != 'linux'
         env:
