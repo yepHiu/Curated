@@ -299,6 +299,9 @@ POST   /api/app-update/download             # Direct local only: download and SH
 POST   /api/app-update/install              # Direct local only: launch verified installer after user action
 DELETE /api/app-update/downloaded-installer # Direct local only: clear installer metadata/file
 GET    /api/maintenance/backups/latest      # Latest package in configured backup folder/imports; local management only
+GET    /api/maintenance/migration             # Current, prepared and pending catalog selections on this Server
+GET    /api/maintenance/migration/jobs/{id}   # Progress and result for a local ?async=1 operation
+POST   /api/maintenance/migration/{action}    # Local inventory/export/inspect/check/prepare/activate/rollback/cancel/reconnect
 POST   /api/maintenance/backups/inspect-file # Stream one multipart file (8 GiB), preflight and retain valid package; local management only
 POST   /api/maintenance/backups             # Create a consistent package without overwriting an existing destination
 POST   /api/maintenance/backups/verify      # Verify manifest, hashes, files, SQLite integrity, and migrations

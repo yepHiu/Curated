@@ -2702,6 +2702,23 @@ Body 可选：
 
 以下三个端点都需要已解锁的 PIN 会话，只接受运行 Curated 后端那台机器上的绝对路径。请求 body 上限为 64 KiB，未知字段、尾随 JSON、相对路径和空路径都会以 `400 BACKUP_INVALID_REQUEST` 拒绝。它们不会替换正在使用的数据库，也没有在线 restore 端点。
 
+#### 资料库迁移
+
+`GET /api/maintenance/migration` 返回 `state.active`、可选的 `state.pending`、`state.previous`、`state.prepared` 和准备或接入时的报告。`original` 表示 B 的初始库。`database` 和 `movies` 对应当前开放的库。接口沿用 PIN/session 与 Server 直连本机管理权限。
+
+`POST /api/maintenance/migration/{action}` 接受单个 JSON 对象。默认在操作完成时返回结果。追加 `?async=1` 时返回 HTTP 202 和任务 `id`，可轮询 `GET /api/maintenance/migration/jobs/{id}` 读取阶段、已处理数、总数，以及终态的 `result` 或 `error`。同一安装同时执行一项迁移，忙时返回 409。任务结果保存在当前进程中，重启后通过迁移状态读取已准备或已切换的资料库。路径使用 Server 可见的绝对路径。
+
+| action | 请求 | 结果 |
+|---|---|---|
+| `inventory` / `export` | `{}` / `{"path":"/writable/drive"}` | `library` 的作品、文件与字节清点。导出另含包路径和快照 ID |
+| `inspect` | `{"path":"/media"}` | 读取迁移清单并按文件样本建议目录 |
+| `check` / `prepare` | `path`、`snapshot`、`bindings` | 每个根键都需指定目录或空字符串。检查返回 `report`，准备成功返回 `candidate` |
+| `activate` | `candidate`、`confirm: true` | 将已经准备的库登记为待切换 |
+| `rollback` / `cancel` | `{"confirm":true}` | 预约切回上次使用的库或取消当前预约 |
+| `reconnect` | 活动 `candidate`、`confirm: true` 和本次补接的 `bindings` | 核验后改绑当前库中的待接盘文件 |
+
+切换在 Server 下次启动时生效。使用 `GET` 重新确认当前状态。 [操作示例](docs/guide.md#moving-an-existing-movie-library-to-another-server)
+
 #### `POST /api/maintenance/backups`
 
 用途：从运行中的 SQLite 创建一致 `.curated-backup` 包。目标文件已存在时绝不覆盖。
@@ -3423,6 +3440,9 @@ interface ActorMergeValuesSummaryDTO {
 | `POST` | `/api/app-update/download` | `AppUpdateStatusDTO` |
 | `POST` | `/api/app-update/install` | `AppUpdateStatusDTO` |
 | `DELETE` | `/api/app-update/downloaded-installer` | `AppUpdateStatusDTO` |
+| `GET` | `/api/maintenance/migration` | `portable.Result` |
+| `GET` | `/api/maintenance/migration/jobs/{id}` | 后台迁移任务 |
+| `POST` | `/api/maintenance/migration/{action}` | `portable.Result` |
 | `POST` | `/api/maintenance/backups` | `BackupManifestDTO` |
 | `POST` | `/api/maintenance/backups/verify` | `BackupVerificationDTO` |
 | `POST` | `/api/maintenance/backups/preflight` | `BackupRestorePreflightDTO` |

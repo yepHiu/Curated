@@ -169,3 +169,7 @@ Web 模式的开关和偏好由 `PATCH /api/settings` 原子持久化。写真�
 - `privacy`：仅允许 `sanitized`（默认，始终剥离本机路径）或 `minimal`（进一步剥离标题、简介与个人笔记），永不开放 `full`。
 - `tokenHash` / `tokenHint` / `tokenSetAt`：仅持久化 Bearer Token 的 SHA-256 十六进制哈希、脱敏尾号和 UTC 签发时间，绝不落盘明文令牌。
 - 数据库迁移 `0071_mcp_snapshots.sql` 新增 `mcp_snapshot_batches` 与 `mcp_snapshot_entries`，每次 MCP 写入在同一事务内原子记录前后状态并支持单条/整批/时间点前热回滚与冲突检测。
+
+## 带盘换机时的库设置
+
+迁移包保存漫画与写真库开关、阅读偏好和萃取导出偏好。候选库初始关闭自动整理、各库监听触发的扫描和自动演员刮削，默认导入目录待重新选择。切换时从 B 当前设置继承网络、代理及服务参数，各库保留自己的库级设置。候选库的 `library-config.cfg` 与其数据库同目录。 [换机操作](../guide.md#moving-an-existing-movie-library-to-another-server)

@@ -492,7 +492,7 @@ pnpm dev:electron
 
 ## 3. Backup, restore, and path migration
 
-In Web API mode on the Server machine, open Settings → Maintenance & backup. The page starts with backup, followed by library health checks and manual rescanning. Enter a destination folder and choose **Back up now**: Curated generates a timestamped filename, creates the package, checks it automatically and shows the saved file path. After successful creation, the directory is remembered as `backupDirectory`. Desktop offers its native folder picker; browsers can paste a different full Server-local path. Without a saved preference, Server supplies a default: Windows release `%LOCALAPPDATA%\Curated\backups`, macOS release `~/Library/Application Support/Curated/backups`, Linux release `$XDG_DATA_HOME/curated/backups` (fallback `~/.local/share/curated/backups`). `CURATED_DATA_DIR` redirects the release default to `<data-root>/backups`; development uses the absolute `backend/runtime/backups` path. Existing custom preferences win. Reading settings does not create a directory or persist the default; creating the first backup creates the directory. Clearing the stored `backupDirectory` restores default resolution.
+In Web API mode on the Server machine, open Settings → Maintenance & backup. The page starts with backup and library migration, followed by library health checks and manual rescanning. Enter a destination folder and choose **Back up now**: Curated generates a timestamped filename, creates the package, checks it automatically and shows the saved file path. After successful creation, the directory is remembered as `backupDirectory`. Desktop offers its native folder picker; browsers can paste a different full Server-local path. Without a saved preference, Server supplies a default: Windows release `%LOCALAPPDATA%\Curated\backups`, macOS release `~/Library/Application Support/Curated/backups`, Linux release `$XDG_DATA_HOME/curated/backups` (fallback `~/.local/share/curated/backups`). `CURATED_DATA_DIR` redirects the release default to `<data-root>/backups`; development uses the absolute `backend/runtime/backups` path. Existing custom preferences win. Reading settings does not create a directory or persist the default; creating the first backup creates the directory. Clearing the stored `backupDirectory` restores default resolution.
 
 Expand **Restore from a backup**. Its read-only file field defaults to the last created or successfully inspected package remembered by this client (scoped to Server origin). Without that record, Server finds the newest `.curated-backup` in the configured backup directory and its `imports` subfolder. Nothing is selected if neither exists. Click **Choose file** to open the normal file picker, then **Check backup and continue**. Selecting or cancelling alone does not upload or run a check. Creating a backup automatically selects its path for recovery.
 
@@ -555,10 +555,42 @@ Matching uses whole path segments. The CLI covers library roots, movie and part 
 
 ### Moving an existing movie library to another Server
 
+Use builds that include REQ-0076 on both machines. Under **Settings → Maintenance & backup → Library migration**, prepare the transfer on A, then connect it on B. A new empty library also links to the connection flow from Home.
+
+1. On A, choose **Prepare a library for transfer**. Check the media roots, file counts, extra cached assets and missing examples. Choose a writable destination and create the package. Take the entire **`Curated-….curated-library` directory** and the media disk to B. A read-only media disk can travel with a package on a different volume. Stop A before disconnecting its disk.
+2. On B, choose **Connect an existing library**. Enter the package path or a disk directory containing exactly one migration package. Review the snapshot and match each old root to its new Server directory. For example, `D:\Media` can become `/mnt/media` on Linux or `/media` in a container. You can mark a missing disk **Connect this disk later**. Directory checks sample the start and end of each indexed video or book archive, compare sizes and check registered subtitle artifacts. Correct conflicts before continuing.
+3. Choose **Prepare separate library**. Curated restores and verifies a candidate beside B’s configured database. Confirm the switch and restart **Curated Server**. The maintenance page shows the active snapshot and any deferred roots after reconnecting. A failed candidate check at startup leaves the prior library selected. The previous library and subsequent edits to either copy are retained. To return, select **Switch back to previous library**, confirm and restart. To add a deferred disk, enter its directory on the active library’s receipt and select **Verify and reconnect this disk**.
+
+The snapshot carries the SQLite catalog including stable part IDs, progress, personal edits, user covers, still captures and wishlist records. The package contains referenced wishlist assets and collected media-cache files including posters, actor images and motion captures. Registered subtitle files stay alongside their media in the `sub` directory. Review source-missing items before retiring A. Source PINs, login sessions, plugin tokens and executable upload jobs are excluded. B keeps its host access policy and may prompt for its PIN again. Automatic watching, organizing and actor scraping are initially off for the imported catalog. Upstream metadata services are unnecessary for a verified local asset.
+
+#### Headless administration
+
+Initialize B by starting its Server once. Stop the Server for CLI migration operations and use the same config and data directory as its normal launch. Each command emits JSON. Read `library.id` and the actual `roots[].key` from `inspect`. A binding with an empty string explicitly defers a disk.
+
+| Operation | CLI invocation | JSON request file contents |
+|---|---|---|
+| Read package | `./curated -maintenance migration-inspect -migration-request inspect.json` | `{"path":"/media"}` |
+| Check directories | `./curated -maintenance migration-check -migration-request bind.json` | `{"path":"/media","snapshot":"<library.id>","bindings":{"<root key>":"/media"}}` |
+| Restore candidate | `./curated -maintenance migration-prepare -migration-request bind.json` | Same file as the check. Read `candidate` from the result. |
+| Schedule switch | `./curated -maintenance migration-activate -migration-request activate.json` | `{"candidate":"<candidate>","confirm":true}` |
+| Schedule return | `./curated -maintenance migration-rollback -migration-request confirm.json` | `{"confirm":true}` |
+
+Start Server normally to apply the request. `migration-status` shows the active and pending catalogs. `migration-inventory` and `migration-export` support preparation on a headless A. Export takes `{"path":"/writable/directory"}`. `migration-cancel` accepts the confirmation file. `migration-reconnect` takes the active candidate ID, `confirm: true` and the bindings for the deferred roots being connected.
+
+For the supplied Compose deployment, store request files in a host directory such as `./requests`. Use `docker compose stop curated`, then run each operation in the same Compose project and volumes as the Server. For example:
+
+```sh
+docker compose run --rm -v "$PWD/requests:/requests:ro" curated -config /opt/curated/container.json -maintenance migration-inspect -migration-request /requests/inspect.json
+```
+
+Use container-visible paths in the JSON files. After activation run `docker compose up -d --wait`. The default `/media` mount supports read-only verification. Export requires a separate writable mount or writable package destination.
+
+#### Existing ordinary backup packages
+
 1. On A, create and verify a `.curated-backup`. Keep the media disk and copy any needed assets stored elsewhere, including local posters and actor avatars, motion captures and subtitle files. Keep subtitles in their original `sub` directories with their file timestamps. Record the old roots so each can be mapped on B. Stop A before disconnecting the disk.
 2. On B, mount the disk and select a compatible Server build. Use the target Server's data directory and config for all maintenance actions. Run `backup-preflight` and check the target database. Restore into a fresh data directory or back up B first if it already has a library. Stop B's Server for `backup-restore` and path migration. Restore replaces the target database.
 3. On B, run `path-migrate-plan` for each changed root. For example, with the native Linux binary in the current directory, run `./curated -maintenance path-migrate-plan -path-from 'D:\Media' -path-to /mnt/media`. In Docker use the path visible inside the maintenance container, such as `/media`, and the same data volume as the Server. Resolve reported issues, then use `path-migrate-apply` with a fresh backup path as above. Check other source-machine paths in restored settings before starting B.
-4. Start B and run the read-only library health check. Compare the movie and part counts, open a known movie and cover, resume a part, and check a subtitle or capture. Existing metadata comes from the restored database. Assets outside the CLI's mapped fields, including comic/photo paths and externally stored motion captures, need separate verification. The current tools require manual root mapping. See [the portable migration requirement](plan/2026-07-20-data-longevity-implementation-plan.md#portable-library-migration) for the proposed disk recognition workflow.
+4. Start B and run the read-only library health check. Compare the movie and part counts, open a known movie and cover, resume a part, and check a subtitle or capture. Existing metadata comes from the restored database. Assets outside the CLI's mapped fields, including comic/photo paths and externally stored motion captures, need separate verification. Ordinary backups use this manual mapping workflow.
 
 ---
 
