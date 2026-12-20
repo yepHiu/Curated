@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 import tarfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -15,21 +16,33 @@ from scripts.release.release_lib.native_player import validate_native_bundle
 from scripts.release.release_lib.native_materials import lock_digest, matches_lock_digest
 
 
-def prepare(lock_path: Path, output: Path, cache: Path) -> Path:
-    """准备并复用完整冻结资料；运行目录不能替代尚未校验的对应源码。"""
+def load_lock(lock_path: Path) -> dict:
     lock = json.loads(lock_path.read_text(encoding='utf-8'))
     if (lock.get('schema'), lock.get('provider'), lock.get('engine'), lock.get('platform'), lock.get('arch')) != (1, 'msys2', 'mpv', 'windows', 'x64'):
         raise ValueError('Unsupported production engine lock')
-    if output.exists():
-        manifest = validate_native_bundle(output, prepared=True)
-        if not matches_lock_digest(lock_path, manifest.get('lockSha256')) or manifest.get('preparationRevision') != 2:
-            raise ValueError('Existing bundle uses another engine lock; select a new output directory')
-        return output
+    return lock
+
+
+def verify_downloads(lock: dict, cache: Path) -> None:
+    started = time.monotonic()
     inputs = [p['binary'] for p in lock['packages']] + lock['sources'] + lock['crates']
     print(f"Verifying {len(inputs)} frozen engine inputs", flush=True)
     with ThreadPoolExecutor(max_workers=6) as pool:
         for file in pool.map(lambda entry: download(entry, cache), inputs):
             print('Verified ' + file.name, flush=True)
+    print(f'Engine downloads verified in {time.monotonic() - started:.1f}s', flush=True)
+
+
+def prepare(lock_path: Path, output: Path, cache: Path) -> Path:
+    """准备并复用完整冻结资料；运行目录不能替代尚未校验的对应源码。"""
+    lock = load_lock(lock_path)
+    if output.exists():
+        manifest = validate_native_bundle(output, prepared=True)
+        if not matches_lock_digest(lock_path, manifest.get('lockSha256')) or manifest.get('preparationRevision') != 2:
+            raise ValueError('Existing bundle uses another engine lock; select a new output directory')
+        return output
+    verify_downloads(lock, cache)
+    started = time.monotonic()
     # Build in a new directory. A partial preparation has no validated final path.
     import tempfile
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -90,6 +103,7 @@ def prepare(lock_path: Path, output: Path, cache: Path) -> Path:
         (bundle / 'engine-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
         validate_native_bundle(bundle)
         bundle.rename(output)
+    print(f'Engine bundle assembled and validated in {time.monotonic() - started:.1f}s', flush=True)
     return output
 
 
@@ -98,5 +112,9 @@ if __name__ == '__main__':
     parser.add_argument('--lock', type=Path, default=ROOT / 'scripts/release/native-player/windows-x64-production.json')
     parser.add_argument('--output', type=Path, default=ROOT / '.workspace/native-player-production')
     parser.add_argument('--cache', type=Path, default=ROOT / '.workspace/native-player-downloads')
+    parser.add_argument('--download-only', action='store_true', help='Verify cached inputs and fetch missing or invalid files')
     args = parser.parse_args()
-    print('Production engine bundle:', prepare(args.lock.resolve(), args.output.resolve(), args.cache.resolve()))
+    if args.download_only:
+        verify_downloads(load_lock(args.lock.resolve()), args.cache.resolve())
+    else:
+        print('Production engine bundle:', prepare(args.lock.resolve(), args.output.resolve(), args.cache.resolve()))

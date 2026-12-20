@@ -7,7 +7,9 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
+from scripts.release.prepare_native_player import load_lock, verify_downloads
 from scripts.release.release_lib.native_materials import download, stage_package, write_source_archive, read_source_index, lock_digest, matches_lock_digest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -24,6 +26,37 @@ def package(file, entries):
 
 
 class NativeMaterialTests(unittest.TestCase):
+    def test_download_only_checks_all_inputs_and_repairs_only_bad_files(self):
+        def entry(name):
+            return {'file': name, 'url': 'https://example.org/' + name,
+                    'sha256': hashlib.sha256(name.encode()).hexdigest()}
+
+        def response(url, timeout):
+            return io.BytesIO(url.rsplit('/', 1)[1].encode())
+
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = Path(temporary) / 'downloads'
+            lock_path = Path(temporary) / 'lock.json'
+            lock_path.write_text(json.dumps({
+                'schema': 1, 'provider': 'msys2', 'engine': 'mpv', 'platform': 'windows', 'arch': 'x64',
+                'packages': [{'binary': entry('binary')}], 'sources': [entry('source')], 'crates': [entry('crate')],
+            }))
+            lock = load_lock(lock_path)
+            with patch('urllib.request.urlopen', side_effect=response) as fetch:
+                verify_downloads(lock, cache)
+                self.assertEqual(fetch.call_count, 3)
+                fetch.reset_mock()
+                verify_downloads(lock, cache)
+                fetch.assert_not_called()
+                (cache / 'crate').write_bytes(b'corrupt')
+                verify_downloads(lock, cache)
+                fetch.assert_called_once_with('https://example.org/crate', timeout=120)
+                self.assertEqual((cache / 'crate').read_bytes(), b'crate')
+                lock['sources'][0]['sha256'] = '0' * 64
+                with patch('time.sleep'), self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                    verify_downloads(lock, cache)
+                self.assertEqual({p.name for p in cache.iterdir()}, {'binary', 'source', 'crate'})
+
     def test_lock_hash_survives_cross_platform_checkout_but_rejects_other_changes(self):
         with tempfile.TemporaryDirectory() as temporary:
             lock = Path(temporary) / 'lock.json'

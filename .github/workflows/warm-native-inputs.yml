@@ -1,0 +1,45 @@
+name: Warm Windows player inputs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - scripts/release/versions/desktop.json
+      - scripts/release/native-player/windows-x64-production.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-native-inputs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check for matching downloads without transferring the cache
+        id: inputs-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .workspace/native-player-downloads/
+          key: native-mpv-v1-${{ hashFiles('scripts/release/native-player/windows-x64-production.json') }}
+          lookup-only: true
+      - uses: actions/setup-python@v5
+        if: steps.inputs-cache.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify frozen inputs
+        if: steps.inputs-cache.outputs.cache-hit != 'true'
+        run: python scripts/release/prepare_native_player.py --download-only
+      - uses: actions/cache/save@v4
+        if: steps.inputs-cache.outputs.cache-hit != 'true'
+        with:
+          path: .workspace/native-player-downloads/
+          key: ${{ steps.inputs-cache.outputs.cache-primary-key }}

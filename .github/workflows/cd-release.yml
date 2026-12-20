@@ -171,13 +171,15 @@ jobs:
         run: echo "CURATED_NATIVE_CC=$(cygpath -w "$MINGW_PREFIX/bin/gcc.exe")" >> "$GITHUB_ENV"
       - name: Restore frozen native engine inputs
         if: needs.prepare.outputs.component != 'server'
-        uses: actions/cache@v4
+        id: native-inputs
+        uses: actions/cache/restore@v4
         with:
           path: .workspace/native-player-downloads/
           key: native-mpv-v1-${{ hashFiles('scripts/release/native-player/windows-x64-production.json') }}
       - name: Prepare and verify the distributable Windows native engine
         if: needs.prepare.outputs.component != 'server'
         run: |
+          "Frozen input cache hit: ${{ steps.native-inputs.outputs.cache-hit || 'false' }}" >> $env:GITHUB_STEP_SUMMARY
           python -m pip install -r scripts/release/native-player/requirements.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest scripts.release.tests.test_native_materials scripts.release.tests.test_native_player scripts.release.tests.test_pe_imports
