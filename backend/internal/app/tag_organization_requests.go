@@ -14,9 +14,22 @@ import (
 // topicComplete retries only transient transport failures. Each attempt retains its
 // own timeout and usage observation; cancelling the job also cancels the backoff.
 func (a *App) topicComplete(ctx context.Context, prompt prompts.Definition, data any) (string, error) {
+	return retryTopicRequest(ctx, func() (string, error) {
+		return a.topicCompleteAttempt(ctx, prompt, data)
+	})
+}
+
+func retryTopicRequest(ctx context.Context, request func() (string, error)) (string, error) {
 	for attempt := 0; ; attempt++ {
-		raw, err := a.topicCompleteAttempt(ctx, prompt, data)
-		if err == nil || ctx.Err() != nil || attempt >= 2 || !retryableTopicRequest(err) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		raw, err := request()
+		// Cancellation may race the provider returning a transient error.
+		if err != nil && ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if err == nil || attempt >= 2 || !retryableTopicRequest(err) {
 			return raw, err
 		}
 		timer := time.NewTimer(time.Second * time.Duration(1<<attempt))
