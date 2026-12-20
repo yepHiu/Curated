@@ -581,6 +581,10 @@ test("maintenance backup flow creates verifies and preflights without online res
       })
       return
     }
+    if (path === "/api/maintenance/migration" && request.method() === "GET") {
+      await route.fulfill({ json: { movies: 0, state: { active: "original" } } })
+      return
+    }
     if (path === "/api/maintenance/backups" && request.method() === "POST") {
       const body = request.postDataJSON() as { destinationPath: string }
       backupPaths.push(body.destinationPath)
