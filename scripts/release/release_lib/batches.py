@@ -78,7 +78,10 @@ def affected(path: str) -> set[str]:
 
 
 def git(root: Path, *args: str) -> str:
-    return subprocess.check_output(['git', *args], cwd=root, text=True).strip()
+    # Git path output is UTF-8 even when a Windows runner's active code page is
+    # cp1252. Decode explicitly so release scope checks handle localized paths.
+    return subprocess.check_output(['git', *args], cwd=root, text=True,
+                                   encoding='utf-8', errors='surrogateescape').strip()
 
 
 def changed_paths(root: Path, baseline: str, ref: str = 'HEAD') -> list[str]:
