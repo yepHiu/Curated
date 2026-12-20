@@ -1,4 +1,6 @@
 import type {
+  CaptureInsightRow,
+  CaptureInsights,
   PersonalInsightsBreakdownDTO,
   PersonalInsightsBreakdownItemDTO,
   PersonalInsightsDimension,
@@ -268,4 +270,75 @@ export function buildPersonalInsightsBreakdown(
     items,
     limit,
   }
+}
+
+// Mock mode keeps capture facts local and leaves server ranking controls read-only.
+export function buildCaptureInsights(source: PersonalInsightsSource, frames: readonly {
+  movieId: string; fileId?: string; positionSec: number; capturedAt: string
+}[]): CaptureInsights {
+  const { from, to, watchedByMovieId } = resolveSource(source)
+  function group(name: string) {
+    return { row: { name, movies: 0, frames: 0, positions: 0, days: 0, covered: 0, watched: 0 }, days: new Set<string>() }
+  }
+  type Group = ReturnType<typeof group>
+  const total = group("")
+  const actors = new Map<string, Group>()
+  const tags = new Map<string, Group>()
+  const movies: CaptureInsightRow[] = []
+  const byMovie = new Map<string, { days: Set<string>; files: Map<string, number[]> }>()
+  for (const f of frames) {
+    const date = new Date(f.capturedAt)
+    if (!Number.isFinite(date.getTime())) continue
+    const day = localDayKeyInTimezone(date, source.timezone)
+    if ((source.range !== "all" && day < from) || day > to) continue
+    const m = byMovie.get(f.movieId) ?? { days: new Set<string>(), files: new Map<string, number[]>() }
+    m.days.add(day)
+    const file = f.fileId ?? ""
+    const positions = m.files.get(file) ?? []
+    positions.push(f.positionSec)
+    m.files.set(file, positions)
+    byMovie.set(f.movieId, m)
+  }
+  for (const movie of source.movies) {
+    if (movie.trashedAt) continue
+    const m = byMovie.get(movie.id)
+    const watched = Number(watchedByMovieId.has(movie.id))
+    if (!m && !watched) continue
+    let positions = 0, count = 0
+    for (const times of m?.files.values() ?? []) {
+      count += times.length
+      let anchor = -Infinity
+      for (const time of times.sort((a, b) => a - b)) {
+        if (time - anchor >= 10) { positions++; anchor = time }
+      }
+    }
+    const add = (g: Group) => {
+      g.row.watched += watched
+      if (!m) return
+      g.row.covered += watched
+      g.row.movies++
+      g.row.frames += count
+      g.row.positions += positions
+      m.days.forEach(day => g.days.add(day))
+      g.row.days = g.days.size
+    }
+    add(total)
+    if (m) {
+      const title = group(movie.title || movie.code)
+      add(title)
+      movies.push(title.row)
+    }
+    for (const [dimension, map] of [["actor", actors], ["tag", tags]] as const) {
+      for (const { key, name } of entitiesForMovie({ ...movie, userTags: [] }, dimension)) {
+        if (dimension === "tag" && /^(?:[0-9]{3,4}p|[248]k|[uf]?hd|sd|hdr10[+]?|hdr|dolby vision|[hx][.]?26[45]|hevc|av1|mp4|mkv|字幕|中文字幕|中字|subtitles?)$/i.test(name)) continue
+        const g = map.get(key) ?? group(name)
+        add(g)
+        map.set(key, g)
+      }
+    }
+  }
+  const top = (rows: CaptureInsightRow[]) => rows.filter(r => r.frames).sort((a, b) =>
+    b.movies - a.movies || b.frames - a.frames || compareStableNames(a.name, b.name)).slice(0, 25)
+  return { total: total.row, movies: top(movies), actors: top([...actors.values()].map(g => g.row)),
+    tags: top([...tags.values()].map(g => g.row)), enabled: false, canEdit: false }
 }

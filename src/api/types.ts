@@ -1609,6 +1609,8 @@ export type HomepageRecommendationReasonCode =
   | "recently_added"
   | "well_rated"
   | "rediscovery"
+  | "capture_actor"
+  | "capture_tag"
   | "catalog_discovery"
   | "shared_actor"
   | "shared_studio"
@@ -1657,6 +1659,25 @@ export interface CreateRecommendationFeedbackBody {
   targetValue: string
   sourceMovieId: string
   durationDays?: number
+}
+
+export interface CaptureInsightRow {
+  name: string
+  movies: number
+  frames: number
+  positions: number
+  days: number
+  watched: number
+  covered: number
+}
+
+export interface CaptureInsights {
+  total: CaptureInsightRow
+  movies: CaptureInsightRow[]
+  actors: CaptureInsightRow[]
+  tags: CaptureInsightRow[]
+  enabled: boolean
+  canEdit: boolean
 }
 
 export type PersonalInsightsRange = "30d" | "90d" | "365d" | "all"

@@ -85,6 +85,36 @@ test("personal insights renders bounded local aggregates at desktop and 375px", 
     expect(bounds?.height ?? 0).toBeGreaterThanOrEqual(44)
   }
 
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open("jav-curated-frames", 2)
+      open.onupgradeneeded = () => {
+        open.result.createObjectStore("frames", { keyPath: "id" }).createIndex("capturedAtId", ["capturedAt", "id"])
+      }
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const tx = open.result.transaction("frames", "readwrite")
+        for (const positionSec of [1, 3, 25]) {
+          tx.objectStore("frames").put({ id: String(positionSec), movieId: "mkb-100", positionSec, capturedAt: new Date().toISOString() })
+        }
+        tx.oncomplete = () => { open.result.close(); resolve() }
+        tx.onerror = () => reject(tx.error)
+      }
+    })
+  })
+  const modes = page.locator("[data-personal-insights-page] header button[aria-pressed]")
+  await modes.last().click()
+  const metrics = page.locator("[data-capture-metrics]")
+  await expect(metrics).toBeVisible()
+  await expect(metrics.locator("p")).toHaveText(["3", "1", "2", "1"])
+  await expect(page.locator("[data-personal-insights-page]")).toContainText("Mina Kaze")
+  await expect(page.locator("#capture-recommendations")).toBeDisabled()
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 })
+    expect(await page.locator("[data-personal-insights-page]").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+  await modes.first().click()
+  await expect(page.locator("[data-insights-metric]")).toHaveCount(6)
   expect(backendRequests).toEqual([])
   expect(consoleErrors).toEqual([])
   expect(pageErrors).toEqual([])

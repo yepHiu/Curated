@@ -275,7 +275,7 @@ describe("PersonalInsightsPage", () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(true)
 
     serviceMocks.getPersonalInsightsOverview.mockResolvedValueOnce(overview())
-    await wrapper.get("button").trigger("click")
+    await wrapper.get("[data-insights-retry-overview]").trigger("click")
     await flushPromises()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(wrapper.findAll("[data-insights-metric]")).toHaveLength(6)

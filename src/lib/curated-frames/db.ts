@@ -106,6 +106,17 @@ function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
   })
 }
 
+// Local insights only use the metadata store. Do not join the images store here.
+export async function listCaptureMetadata(): Promise<CuratedFrameRecord[]> {
+  if (USE_WEB || typeof indexedDB === "undefined") return []
+  const db = await openDb()
+  try {
+    return await reqToPromise(db.transaction(STORE_FRAMES, "readonly").objectStore(STORE_FRAMES).getAll())
+  } finally {
+    db.close()
+  }
+}
+
 export async function putCuratedFrame(row: CuratedFrameDbRow): Promise<void> {
   if (USE_WEB) {
     throw new Error("putCuratedFrame: Web API 模式请使用 saveCuratedCaptureFromVideo 内的后端写入")

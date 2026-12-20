@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { Movie } from "@/domain/movie/types"
 import type { PlaybackProgressEntry } from "@/lib/playback-progress-storage"
 import type { PlaybackWatchTimeMovieEntry } from "@/lib/playback-watch-time-storage"
-import { buildPersonalInsightsBreakdown, buildPersonalInsightsOverview } from "./personal-insights"
+import { buildCaptureInsights, buildPersonalInsightsBreakdown, buildPersonalInsightsOverview } from "./personal-insights"
 
 const now = new Date("2026-07-21T16:30:00.000Z")
 
@@ -216,4 +216,12 @@ describe("personal insights aggregates", () => {
       ["alpha", 1],
     ])
   })
+})
+
+it("groups local captures per file without requiring watch history or image data", () => {
+  const report = buildCaptureInsights({ movies, progressEntries, watchTimeEntries, range: "30d", timezone: "Asia/Shanghai", now },
+    [0, 3, 10, 10].map((positionSec, index) => ({ positionSec, movieId: "movie-c", fileId: index === 3 ? "second" : "first", capturedAt: now.toISOString() })))
+  expect(report.total).toMatchObject({ frames: 4, positions: 3, movies: 1, covered: 0 })
+  expect(report.actors[0]?.name).toBe("Carol")
+  expect(report.tags[0]?.name).toBe("Classic")
 })

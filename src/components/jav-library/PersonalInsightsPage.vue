@@ -36,6 +36,10 @@ import { useAIService } from "@/services/ai-service"
 import { AIServiceError } from "@/services/contracts/ai-service"
 import { useLibraryService } from "@/services/library-service"
 
+import CaptureInsightsPanel from "./CaptureInsightsPanel.vue"
+
+const captures = ref(false)
+
 interface MetricCard {
   key: string
   label: string
@@ -325,7 +329,7 @@ async function generateNarrative() {
               {{ t("insights.title") }}
             </h1>
           </div>
-          <div v-if="aiEnabled" class="flex flex-wrap items-center gap-2">
+          <div v-if="aiEnabled && !captures" class="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -343,7 +347,11 @@ async function generateNarrative() {
         </div>
 
         <div class="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-border/70 glass-card p-3 sm:p-4">
-          <span class="text-sm font-medium text-muted-foreground">{{ t("insights.rangeControl") }}</span>
+          <div class="flex gap-1 rounded-full border p-1" role="group" :aria-label="t('insights.title')">
+            <Button v-for="value in [false, true]" :key="String(value)" :aria-pressed="captures === value" :variant="captures === value ? 'default' : 'ghost'" class="min-h-11 rounded-full sm:min-h-9" @click="captures = value">
+              {{ value ? t('captures.title') : t('captures.watch') }}
+            </Button>
+          </div>
           <fieldset class="grid w-full grid-cols-2 gap-1 rounded-3xl border border-border/70 glass-control p-1 sm:w-auto sm:grid-cols-4" data-insights-range-selector>
             <legend class="sr-only">{{ t("insights.rangeLegend") }}</legend>
             <label
@@ -361,7 +369,7 @@ async function generateNarrative() {
               <span>{{ t(option.labelKey) }}</span>
             </label>
           </fieldset>
-          <p v-if="overview" class="min-w-0 text-xs leading-relaxed text-muted-foreground xl:ml-auto">
+          <p v-if="overview && !captures" class="min-w-0 text-xs leading-relaxed text-muted-foreground xl:ml-auto">
             <span class="font-medium text-foreground">{{ t("insights.rangeDates", { from: overview.from, to: overview.to }) }}</span>
             <br class="hidden xl:block" />
             <span>{{ t("insights.rangeTimezone", { timezone: overview.timezone }) }}</span>
@@ -369,8 +377,8 @@ async function generateNarrative() {
           </p>
         </div>
 
-        <p v-if="narrativeError" class="text-sm text-destructive" role="alert">{{ narrativeError }}</p>
-        <Card v-if="narrative" data-insights-ai-narrative class="gap-2 border-border/70">
+        <p v-if="!captures && narrativeError" class="text-sm text-destructive" role="alert">{{ narrativeError }}</p>
+        <Card v-if="!captures && narrative" data-insights-ai-narrative class="gap-2 border-border/70">
           <CardHeader class="pb-0">
             <CardTitle class="text-base">{{ t("insights.aiReadoutTitle") }}</CardTitle>
           </CardHeader>
@@ -379,6 +387,8 @@ async function generateNarrative() {
           </CardContent>
         </Card>
       </header>
+      <CaptureInsightsPanel v-if="captures" :range="selectedRange" :timezone="timezone" />
+      <template v-else>
 
       <div
         v-if="overview && (loading || loadError)"
@@ -544,6 +554,7 @@ async function generateNarrative() {
             </Card>
           </div>
         </section>
+      </template>
       </template>
     </main>
   </div>

@@ -40,6 +40,7 @@ import type {
   MovieCommentDTO,
   PersonalInsightsBreakdownDTO,
   PersonalInsightsDimension,
+  CaptureInsights,
   PersonalInsightsOverviewDTO,
   PersonalInsightsRange,
   PlaybackDescriptorDTO,
@@ -299,6 +300,9 @@ export interface LibraryService extends TopicLibraryService {
   /** Query persisted canonical merge audit history. */
   listActorMergeAudits(params?: { limit?: number; offset?: number }): Promise<ActorMergeAuditListDTO>
   /** Return bounded, server-side personal viewing metrics for one local calendar range. */
+  getCaptureInsights(params: { range: PersonalInsightsRange; timezone: string }): Promise<CaptureInsights>
+  setCaptureRecommendations(enabled: boolean): Promise<{ enabled: boolean }>
+
   getPersonalInsightsOverview(params: {
     range: PersonalInsightsRange
     timezone: string

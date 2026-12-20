@@ -28,6 +28,7 @@ import type {
   ImportMovieCodeCheckDTO,
   PersonalInsightsBreakdownDTO,
   PersonalInsightsBreakdownItemDTO,
+  CaptureInsights,
   PersonalInsightsOverviewDTO,
   SavedViewDTO,
   SavedViewFiltersV1,
@@ -581,6 +582,8 @@ const recommendationReasonCodes = new Set([
   "recently_added",
   "well_rated",
   "rediscovery",
+  "capture_actor",
+  "capture_tag",
   "catalog_discovery",
   "shared_actor",
   "shared_studio",
@@ -652,6 +655,21 @@ export function isRecommendationFeedbackDTO(value: unknown): value is Recommenda
 
 export function isRecommendationFeedbackListDTO(value: unknown): value is RecommendationFeedbackListDTO {
   return isRecord(value) && Array.isArray(value.items) && value.items.every(isRecommendationFeedbackDTO)
+}
+
+export function isCapturePreference(value: unknown): value is { enabled: boolean } {
+  return isRecord(value) && typeof value.enabled === "boolean"
+}
+
+export function isCaptureInsights(value: unknown): value is CaptureInsights {
+  const row = (v: unknown) => isRecord(v) && typeof v.name === "string" &&
+    [v.movies, v.frames, v.positions, v.days, v.watched, v.covered].every(
+      n => typeof n === "number" && Number.isSafeInteger(n) && n >= 0,
+    )
+  return isRecord(value) && typeof value.enabled === "boolean" && typeof value.canEdit === "boolean" &&
+    row(value.total) && [value.movies, value.actors, value.tags].every(
+      list => Array.isArray(list) && list.length <= 25 && list.every(row),
+    )
 }
 
 function isPersonalInsightsRange(value: unknown): boolean {

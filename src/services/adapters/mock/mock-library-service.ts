@@ -2225,6 +2225,16 @@ export const mockLibraryService: LibraryService = {
     }
   },
 
+  async getCaptureInsights(params) {
+    const { listCaptureMetadata } = await import("@/lib/curated-frames/db")
+    const { buildCaptureInsights } = await import("@/lib/personal-insights")
+    return buildCaptureInsights({ ...params, movies: moviesState.value, progressEntries: [],
+      watchTimeEntries: listPlaybackWatchTimeMovieEntries() }, await listCaptureMetadata())
+  },
+  async setCaptureRecommendations() {
+    throw new Error("Capture recommendations require a connected server")
+  },
+
   async getPersonalInsightsOverview(params: {
     range: PersonalInsightsRange
     timezone: string

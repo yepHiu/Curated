@@ -21,6 +21,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const movie = computed(() => props.entry.movie)
+const captureReason = computed(() => props.entry.reasons.find(reason =>
+  reason.code === "capture_actor" || reason.code === "capture_tag",
+))
 const activeFeedback = computed(() =>
   props.feedback.find((item) => item.sourceMovieId === movie.value.id),
 )
@@ -37,6 +40,9 @@ const activeFeedback = computed(() =>
       @open-player="emit('openPlayer', $event)"
     />
 
+    <p v-if="captureReason && !activeFeedback" class="line-clamp-2 px-0.5 text-xs text-muted-foreground">
+      {{ t('home.recommendationReason.' + captureReason.code, { value: captureReason.entityValue }) }}
+    </p>
     <div
       v-if="activeFeedback"
       data-home-recommendation-meta

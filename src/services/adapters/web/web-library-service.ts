@@ -1409,6 +1409,9 @@ function createWebLibraryService(): LibraryService {
       return await api.listActorMergeAudits(params)
     },
 
+    getCaptureInsights: api.getCaptureInsights,
+    setCaptureRecommendations: api.setCaptureRecommendations,
+
     async getPersonalInsightsOverview(params: {
       range: PersonalInsightsRange
       timezone: string

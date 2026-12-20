@@ -23,6 +23,8 @@ import {
   isActorMergeAuditListDTO,
   isActorMergePreviewDTO,
   isPersonalInsightsBreakdownDTO,
+  isCaptureInsights,
+  isCapturePreference,
   isPersonalInsightsOverviewDTO,
 } from "./guards"
 
@@ -596,6 +598,16 @@ export const api = {
     return httpClient
       .get<unknown>("/library/actors/merge-audits", params)
       .then((value) => assertApiResponse("GET /library/actors/merge-audits", value, isActorMergeAuditListDTO))
+  },
+
+  getCaptureInsights(params: { range: PersonalInsightsRange; timezone: string }) {
+    return httpClient.get<unknown>("/insights/captures", params)
+      .then(value => assertApiResponse("GET /insights/captures", value, isCaptureInsights))
+  },
+
+  setCaptureRecommendations(enabled: boolean) {
+    return httpClient.put<unknown>("/insights/captures/recommendations", { enabled })
+      .then(value => assertApiResponse("PUT /insights/captures/recommendations", value, isCapturePreference))
   },
 
   getPersonalInsightsOverview(params: {
