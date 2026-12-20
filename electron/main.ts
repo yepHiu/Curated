@@ -519,18 +519,23 @@ function registerDesktopIpc(): void {
     preferencesStore.write(next)
     if (other && !other.isDestroyed()) other.webContents.send("curated:desktop-proxy-changed")
   }
-  // Server 页面只能修改本机代理。远程页面更改代理前由本机确认目标。
-  ipcMain.handle("curated:save-desktop-proxy", async (event, value: unknown) => {
+  /** 只有已完成连接的业务主窗口能修改本机设置，远程页面另需原生确认。 */
+  const desktopSettingsOwner = (event: Electron.IpcMainInvokeEvent) => {
     assertSender(event)
     const owner = mainWindow
     if (!owner || event.sender !== owner.webContents || !currentServerUrl) throw new Error("Invalid Desktop window")
+    const host = new URL(currentServerUrl).hostname
+    return { owner, remote: !["localhost", "127.0.0.1", "[::1]"].includes(host) }
+  }
+  // 代理通道只接受代理字段，远程页面更改代理前由本机确认目标。
+  ipcMain.handle("curated:save-desktop-proxy", async (event, value: unknown) => {
+    const { owner, remote } = desktopSettingsOwner(event)
     const preferences = validatePreferences(value)
     const before = preferencesStore.read()
     if (before.proxyMode === preferences.proxyMode && before.proxyUrl === preferences.proxyUrl) {
       return desktopProxyStatus(runningPreferences, before)
     }
-    const host = new URL(currentServerUrl).hostname
-    if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) {
+    if (remote) {
       const mode = preferences.proxyMode === "manual" ? preferences.proxyUrl : preferences.proxyMode === "direct" ? "不使用代理" : "跟随系统"
       const answer = await dialog.showMessageBox(owner, {
         type: "question", message: "更改此电脑的 Desktop 代理？", detail: mode,
@@ -545,14 +550,47 @@ function registerDesktopIpc(): void {
     saveProxy(before, preferences, connectionWindow)
     return desktopProxyStatus(runningPreferences, preferences)
   })
+  const loginSupported = ["win32", "darwin"].includes(process.platform)
+  // 登录项始终由主进程指定，Windows 开发环境需附带应用目录。
   const loginOptions = () => ({ path: process.execPath, args: !app.isPackaged && process.platform === "win32" ? [app.getAppPath()] : [] })
+  /** 两个窗口均以系统当前的登录项为准。 */
+  const readLogin = () => loginSupported && app.getLoginItemSettings(loginOptions()).openAtLogin
+  /** 系统可能拒绝注册，写入后回读确认。 */
+  const writeLogin = (enabled: boolean) => {
+    app.setLoginItemSettings({ ...loginOptions(), openAtLogin: enabled })
+    if (readLogin() !== enabled) throw new Error("系统未应用登录启动设置。")
+  }
+  // 业务页面只能查询本机 Desktop 开关，不开放连接窗口的完整设置接口。
+  ipcMain.handle("curated:desktop-launch-at-login", event => {
+    assertSender(event)
+    return readLogin()
+  })
+  // 远程页面请求必须在本机确认，取消时返回实际状态。
+  ipcMain.handle("curated:set-desktop-launch-at-login", async (event, enabled: unknown) => {
+    const { owner, remote } = desktopSettingsOwner(event)
+    if (typeof enabled !== "boolean") throw new Error("无效的自启动设置。")
+    if (!loginSupported) throw new Error("此平台暂不支持登录启动。")
+    if (enabled === readLogin()) return enabled
+    if (remote) {
+      const answer = await dialog.showMessageBox(owner, {
+        type: "question", message: enabled ? "登录此电脑后自动启动 Curated Desktop？" : "关闭此电脑上的 Curated Desktop 开机启动？",
+        buttons: ["取消", "确认"], cancelId: 0, defaultId: 0,
+      })
+      desktopSettingsOwner(event)
+      if (answer.response !== 1) return readLogin()
+    }
+    writeLogin(enabled)
+    connectionWindow?.webContents.send("curated:desktop-launch-at-login-changed", enabled)
+    return enabled
+  })
+  /** 合并系统登录项和本机代理，仅供连接窗口使用。 */
   const readSettings = () => {
     const preferences = preferencesStore.read()
-    const loginSupported = ["win32", "darwin"].includes(process.platform)
-    return { ...preferences, loginSupported, launchAtLogin: loginSupported && app.getLoginItemSettings(loginOptions()).openAtLogin,
+    return { ...preferences, loginSupported, launchAtLogin: readLogin(),
       restartRequired: desktopProxyStatus(runningPreferences, preferences).restartRequired }
   }
   ipcMain.handle("curated:settings-read", event => { requireLauncher(event); return readSettings() })
+  // 连接窗口同时提交两个设置，代理保存失败时还原本次修改的登录项。
   ipcMain.handle("curated:settings-save", (event, value: unknown) => {
     requireLauncher(event)
     const preferences = validatePreferences(value)
@@ -560,17 +598,16 @@ function registerDesktopIpc(): void {
     if (typeof launchAtLogin !== "boolean") throw new Error("无效的自启动设置。")
     const before = readSettings()
     if (!before.loginSupported && launchAtLogin) throw new Error("此平台暂不支持登录启动。")
+    const loginChanged = launchAtLogin !== before.launchAtLogin
     try {
-      if (before.loginSupported && launchAtLogin !== before.launchAtLogin) {
-        app.setLoginItemSettings({ ...loginOptions(), openAtLogin: launchAtLogin })
-        if (app.getLoginItemSettings(loginOptions()).openAtLogin !== launchAtLogin) throw new Error("系统未应用登录启动设置。")
-      }
+      if (loginChanged) writeLogin(launchAtLogin)
       saveProxy(before, preferences, mainWindow)
-      return readSettings()
     } catch (error) {
-      if (before.loginSupported) app.setLoginItemSettings({ ...loginOptions(), openAtLogin: before.launchAtLogin })
+      if (loginChanged) writeLogin(before.launchAtLogin)
       throw error
     }
+    if (loginChanged) mainWindow?.webContents.send("curated:desktop-launch-at-login-changed", launchAtLogin)
+    return readSettings()
   })
   ipcMain.handle("curated:desktop-update", async event => {
     requireLauncher(event)

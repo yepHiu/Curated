@@ -1,6 +1,6 @@
 import { setDevRemoteSimulation } from "@/lib/dev-remote-simulation"
-import { mount } from "@vue/test-utils"
-import { describe, expect, it, vi } from "vitest"
+import { flushPromises, mount } from "@vue/test-utils"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import SettingsGeneralSection from "./SettingsGeneralSection.vue"
 
 vi.mock("vue-i18n", () => ({
@@ -44,7 +44,7 @@ vi.mock("@/components/ui/switch", () => ({
     props: ["modelValue", "disabled"],
     emits: ["update:modelValue"],
     template:
-      "<button class=\"switch-stub\" :disabled=\"disabled\" @click=\"$emit('update:modelValue', !modelValue)\"><slot /></button>",
+      "<button class=\"switch-stub\" :aria-checked=\"modelValue\" :disabled=\"disabled\" @click=\"$emit('update:modelValue', !modelValue)\"><slot /></button>",
   },
 }))
 
@@ -58,6 +58,60 @@ const baseProps = {
 }
 
 describe("SettingsGeneralSection", () => {
+  // 桌面能力和远程模拟仅在本例有效。
+  afterEach(() => {
+    delete window.javLibrary
+    setDevRemoteSimulation(false)
+  })
+
+  // 本机两种启动项独立保存，连接窗口的通知只更新 Desktop。
+  it("keeps Desktop startup independent of Server and reflects launcher changes", async () => {
+    const stop = vi.fn()
+    const onChanged = vi.fn<(callback: (enabled: boolean) => void) => () => void>().mockReturnValue(stop)
+    const set = vi.fn().mockResolvedValue(true)
+    window.javLibrary = { desktopLaunchAtLogin: { get: vi.fn().mockResolvedValue(false), set, onChanged } }
+    const wrapper = mount(SettingsGeneralSection, { props: baseProps })
+    const desktop = wrapper.get('[aria-label="settings.desktopLaunchAtLoginSwitch"]')
+    expect(desktop.attributes("disabled")).toBeDefined()
+    await flushPromises()
+    await desktop.trigger("click")
+    await flushPromises()
+    expect(set).toHaveBeenCalledWith(true)
+    expect(desktop.attributes("aria-checked")).toBe("true")
+    expect(wrapper.emitted("changeLaunchAtLogin")).toBeUndefined()
+    expect(wrapper.get('[aria-label="settings.launchAtLoginSwitch"]').attributes("aria-checked")).toBe("false")
+    onChanged.mock.calls[0]![0](false)
+    await flushPromises()
+    expect(desktop.attributes("aria-checked")).toBe("false")
+    wrapper.unmount()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  // 远程连接保留本机开关，读取失败可以重试，取消和保存失败均不显示错误状态值。
+  it("keeps the last confirmed Desktop state on remote cancellation or failure", async () => {
+    setDevRemoteSimulation(true)
+    const get = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(true)
+    const set = vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error())
+    window.javLibrary = { desktopLaunchAtLogin: { get, set, onChanged: vi.fn() } }
+    const wrapper = mount(SettingsGeneralSection, { props: baseProps })
+    await flushPromises()
+    expect(wrapper.find('[aria-label="settings.launchAtLoginSwitch"]').exists()).toBe(false)
+    expect(wrapper.get('[role="alert"]').text()).toBe("settings.desktopLaunchAtLoginLoadError")
+    await wrapper.getComponent({ name: "Button" }).trigger("click")
+    await flushPromises()
+    const desktop = wrapper.get('[aria-label="settings.desktopLaunchAtLoginSwitch"]')
+    await desktop.trigger("click")
+    await flushPromises()
+    expect(set).toHaveBeenCalledWith(false)
+    expect(desktop.attributes("aria-checked")).toBe("true")
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    await desktop.trigger("click")
+    await flushPromises()
+    expect(desktop.attributes("aria-checked")).toBe("true")
+    expect(wrapper.get('[role="alert"]').text()).toBe("settings.desktopLaunchAtLoginSaveError")
+    wrapper.unmount()
+  })
+
   it("keeps remote client controls without server administration", async () => {
     setDevRemoteSimulation(true)
     try {
@@ -100,6 +154,7 @@ describe("SettingsGeneralSection", () => {
     expect(wrapper.text()).toContain("settings.language")
     expect(wrapper.text()).toContain("settings.appearance")
     expect(wrapper.text()).toContain("settings.launchAtLoginTitle")
+    expect(wrapper.find('[aria-label="settings.desktopLaunchAtLoginSwitch"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain("settings.languageHint")
     expect(wrapper.text()).not.toContain("settings.appearanceHint")
     expect(wrapper.text()).not.toContain("settings.launchAtLoginDesc")

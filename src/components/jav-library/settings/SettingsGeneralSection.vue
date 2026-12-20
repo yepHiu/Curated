@@ -3,7 +3,7 @@ import { useDesktopSidebarCollapsed } from "@/composables/use-desktop-sidebar-co
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
 import SettingsHint from "./SettingsHint.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
-import { computed } from "vue"
+import { computed, onMounted, onUnmounted, ref } from "vue"
 import { useI18n } from "vue-i18n"
 import { Languages, Power } from "lucide-vue-next"
 import {
@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Button } from "@/components/ui/button"
 
 type ThemePreference = "light" | "dark" | "system"
 
@@ -41,6 +42,44 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { isServerLocal } = useServerLocalAccess()
 const desktopSidebarCollapsed = useDesktopSidebarCollapsed()
+const desktopLogin = window.javLibrary?.desktopLaunchAtLogin
+const desktopEnabled = ref<boolean>()
+const desktopSaving = ref(false)
+const desktopError = ref<"load" | "save">()
+let stopLogin: (() => void) | undefined
+
+/** 系统回读和连接窗口的保存通知均可更新开关。 */
+function applyDesktopLogin(enabled: boolean) {
+  desktopEnabled.value = enabled
+  desktopError.value = undefined
+}
+
+/** 首次读取失败时保持开关不可用，允许重试。 */
+async function loadDesktopLogin() {
+  if (!desktopLogin) return
+  desktopError.value = undefined
+  try { applyDesktopLogin(await desktopLogin.get()) }
+  catch { desktopError.value = "load" }
+}
+
+/** 以主进程返回的实际值为准，取消确认时保留原状态。 */
+async function saveDesktopLogin(enabled: boolean) {
+  if (!desktopLogin || desktopSaving.value || desktopEnabled.value === undefined) return
+  desktopSaving.value = true
+  desktopError.value = undefined
+  try { applyDesktopLogin(await desktopLogin.set(enabled)) }
+  catch { desktopError.value = "save" }
+  finally { desktopSaving.value = false }
+}
+
+// 浏览器和缺少登录项接口的旧版 Desktop 只沿用 Server 设置。
+onMounted(() => {
+  if (!desktopLogin) return
+  stopLogin = desktopLogin.onChanged(applyDesktopLogin)
+  void loadDesktopLogin()
+})
+// 离开通用设置时释放窗口间同步监听。
+onUnmounted(() => stopLogin?.())
 
 const selectedLocaleLabel = computed(() => {
   if (props.locale === "en") return t("settings.langEn")
@@ -137,7 +176,7 @@ function updateLocale(value: unknown) {
           </CardContent>
         </Card>
       </div>
-      <div v-if="isServerLocal" class="break-inside-avoid">
+      <div v-if="isServerLocal || desktopLogin" class="break-inside-avoid">
         <Card class="gap-2">
           <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 pb-0">
             <span
@@ -148,12 +187,39 @@ function updateLocale(value: unknown) {
             </span>
             <CardTitle class="flex flex-wrap items-center gap-2 min-w-0 text-lg tracking-tight">
               <span>{{ t("settings.launchAtLoginTitle") }}</span>
-              <SettingsScopeBadge scope="server" />
+              <SettingsScopeBadge v-if="desktopLogin" scope="desktop" />
+              <SettingsScopeBadge v-if="isServerLocal" scope="server" />
             </CardTitle>
           </CardHeader>
           <CardContent class="flex flex-col gap-3 pt-0">
             <div
-              class="flex flex-col gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+              v-if="desktopLogin"
+              class="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4"
+              :aria-busy="desktopSaving || (desktopEnabled === undefined && !desktopError)"
+            >
+              <div class="min-w-0 space-y-1">
+                <p class="text-sm font-semibold text-foreground">{{ t("settings.desktopLaunchAtLoginSwitch") }}</p>
+                <p v-if="desktopError" role="alert" class="text-sm text-destructive">
+                  {{ t(desktopError === "load" ? "settings.desktopLaunchAtLoginLoadError" : "settings.desktopLaunchAtLoginSaveError") }}
+                </p>
+                <p v-else-if="desktopSaving || desktopEnabled === undefined" role="status" class="text-xs text-muted-foreground">
+                  {{ t(desktopSaving ? "common.saving" : "common.loading") }}
+                </p>
+              </div>
+              <Button v-if="desktopError === 'load'" variant="outline" size="sm" @click="loadDesktopLogin">
+                {{ t("common.reload") }}
+              </Button>
+              <Switch
+                v-else
+                :model-value="desktopEnabled ?? false"
+                :disabled="desktopSaving || desktopEnabled === undefined"
+                :aria-label="t('settings.desktopLaunchAtLoginSwitch')"
+                @update:model-value="saveDesktopLogin"
+              />
+            </div>
+            <div
+              v-if="isServerLocal"
+              class="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4"
               :aria-busy="launchAtLoginSaving"
             >
               <div class="min-w-0 space-y-1">
@@ -175,7 +241,7 @@ function updateLocale(value: unknown) {
                 @update:model-value="emit('changeLaunchAtLogin', $event)"
               />
             </div>
-            <p v-if="launchAtLoginError" class="text-sm text-destructive">
+            <p v-if="isServerLocal && launchAtLoginError" class="text-sm text-destructive">
               {{ launchAtLoginError }}
             </p>
           </CardContent>

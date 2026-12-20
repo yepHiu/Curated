@@ -7,6 +7,14 @@ contextBridge.exposeInMainWorld("curatedConnection", {
   openDebugDevTools: () => ipcRenderer.invoke("curated:connection-debug-devtools"),
   // 设置通道仅暴露给随包本地连接页。
   readSettings: () => ipcRenderer.invoke("curated:settings-read"),
+  // 主窗口更改登录启动时只更新该字段，保留代理草稿。
+  onDesktopLaunchAtLoginChanged: callback => {
+    // 仅转发已确认的登录项状态。
+    const listener = (_event, enabled) => callback(enabled)
+    ipcRenderer.on("curated:desktop-launch-at-login-changed", listener)
+    // 关闭对话框后释放监听。
+    return () => ipcRenderer.removeListener("curated:desktop-launch-at-login-changed", listener)
+  },
   onServersChanged: callback => {
     const listener = () => callback()
     ipcRenderer.on("curated:servers-changed", listener)

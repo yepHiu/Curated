@@ -1,6 +1,22 @@
 const { contextBridge, ipcRenderer } = require("electron")
 
 contextBridge.exposeInMainWorld("javLibrary", {
+  ...(["win32", "darwin"].includes(process.platform) && {
+    desktopLaunchAtLogin: {
+      // 读取系统当前的 Desktop 登录项。
+      get: () => ipcRenderer.invoke("curated:desktop-launch-at-login"),
+      // 仅传开关值，启动路径由主进程决定。
+      set: enabled => ipcRenderer.invoke("curated:set-desktop-launch-at-login", enabled),
+      // 同步连接窗口已保存的开关状态。
+      onChanged: callback => {
+        // 不向页面传递原始 IPC 事件。
+        const listener = (_event, enabled) => callback(enabled)
+        ipcRenderer.on("curated:desktop-launch-at-login-changed", listener)
+        // 离开设置页时移除本次监听。
+        return () => ipcRenderer.removeListener("curated:desktop-launch-at-login-changed", listener)
+      },
+    },
+  }),
   playback: {
     capabilities: () => ipcRenderer.invoke("curated:playback-capabilities"),
     setPreferences: input => ipcRenderer.invoke("curated:playback-preferences", input),

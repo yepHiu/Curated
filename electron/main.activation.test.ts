@@ -10,6 +10,7 @@ const runtime = vi.hoisted(() => ({
   ready: true,
   savedServer: true,
   dockPng: true,
+  login: false,
 }))
 
 // 只替换构建元数据，不读取或修改用户配置。
@@ -74,7 +75,10 @@ vi.mock("electron", async () => {
     requestSingleInstanceLock: () => true,
     // 使用每个用例独立的临时配置目录。
     getPath: () => runtime.profile,
-    getLoginItemSettings: () => ({ openAtLogin: false }),
+    // 只在内存中读写当前测试的登录项。
+    getLoginItemSettings: () => ({ openAtLogin: runtime.login }),
+    // 提供可模拟系统拒绝写入的登录项接口。
+    setLoginItemSettings: vi.fn((settings: Electron.Settings) => { runtime.login = !!settings.openAtLogin }),
     // 提供模拟应用安装路径。
     getAppPath: () => "/tmp/curated-activation-test",
     // 提供 renderer 入口版本参数。
@@ -165,6 +169,7 @@ beforeEach(async () => {
   runtime.ready = true
   runtime.savedServer = true
   runtime.dockPng = true
+  runtime.login = false
 })
 // 环境变量不会泄漏到其他 Electron 测试。
 afterEach(() => {
@@ -284,18 +289,52 @@ describe("Desktop Dock activation", () => {
   })
 })
 
+/** 通过窗口当前地址构造主帧事件，调用真实注册的 IPC 处理函数。 */
+async function invoke(owner: Electron.BrowserWindow, channel: string, value?: unknown) {
+  const { ipcMain } = await import("electron")
+  // 根据通道名称获取本次启动注册的处理函数。
+  const handler = vi.mocked(ipcMain.handle).mock.calls.find(([name]) => name === channel)?.[1]
+  if (!handler) throw new Error("Missing handler " + channel)
+  const sender = owner.webContents
+  const url = sender.getURL() || pathToFileURL(vi.mocked(owner.loadFile).mock.calls[0]![0]).href
+  const senderFrame = { url }
+  Object.assign(sender, { mainFrame: senderFrame })
+  return handler({ sender, senderFrame } as Electron.IpcMainInvokeEvent, value)
+}
+
+// 远程主窗口只能在本机确认后更改 Desktop 登录项，连接窗口与之双向同步。
+it.runIf(["darwin", "win32"].includes(process.platform))("confirms remote Desktop login changes and shares the verified OS state", async () => {
+  const { app, BrowserWindow } = await startDesktop()
+  const { dialog } = await import("electron")
+  const main = BrowserWindow.getAllWindows()[0]!
+  await invoke(main, "curated:open-servers")
+  // 同时保留业务窗口和本地设置窗口。
+  const launcher = BrowserWindow.getAllWindows().find(win => win !== main)!
+  const setLogin = "curated:set-desktop-launch-at-login"
+  const changed = "curated:desktop-launch-at-login-changed"
+  await expect(invoke(main, "curated:settings-read")).rejects.toThrow("Untrusted")
+  await expect(invoke(launcher, setLogin, true)).rejects.toThrow("Untrusted")
+  await expect(invoke(main, setLogin, { openAtLogin: true })).rejects.toThrow("无效")
+  vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+  expect(await invoke(main, setLogin, true)).toBe(false)
+  expect(app.setLoginItemSettings).not.toHaveBeenCalled()
+  // 模拟系统忽略首次写入，不能广播成功。
+  vi.mocked(app.setLoginItemSettings).mockImplementationOnce(() => undefined)
+  await expect(invoke(main, setLogin, true)).rejects.toThrow("系统未应用")
+  expect(launcher.webContents.send).not.toHaveBeenCalledWith(changed, true)
+  expect(await invoke(main, setLogin, true)).toBe(true)
+  expect(app.setLoginItemSettings).toHaveBeenCalledWith(expect.objectContaining({ path: process.execPath, openAtLogin: true }))
+  expect(launcher.webContents.send).toHaveBeenCalledWith(changed, true)
+  expect(await invoke(launcher, "curated:settings-read")).toMatchObject({ launchAtLogin: true, proxyMode: "system" })
+  await invoke(launcher, "curated:settings-save", { proxyMode: "system", proxyUrl: "", launchAtLogin: false })
+  expect(main.webContents.send).toHaveBeenCalledWith(changed, false)
+  expect(await invoke(main, "curated:desktop-launch-at-login")).toBe(false)
+})
+
+// 验证代理设置继续跨窗口和跨服务器同步。
 it("syncs saved proxy settings in both windows and preserves them when switching servers", async () => {
   const { BrowserWindow } = await startDesktop()
-  const { ipcMain, dialog } = await import("electron")
-  const invoke = async (owner: Electron.BrowserWindow, channel: string, value?: unknown) => {
-    const handler = vi.mocked(ipcMain.handle).mock.calls.find(([name]) => name === channel)?.[1]
-    if (!handler) throw new Error("Missing handler " + channel)
-    const sender = owner.webContents
-    const url = sender.getURL() || pathToFileURL(vi.mocked(owner.loadFile).mock.calls[0]![0]).href
-    const senderFrame = { url }
-    Object.assign(sender, { mainFrame: senderFrame })
-    return handler({ sender, senderFrame } as Electron.IpcMainInvokeEvent, value)
-  }
+  const { dialog } = await import("electron")
   const current = BrowserWindow.getAllWindows()[0]!
   await invoke(current, "curated:open-servers")
   const launcher = BrowserWindow.getAllWindows().find(win => win !== current)!

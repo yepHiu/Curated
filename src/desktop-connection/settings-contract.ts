@@ -9,6 +9,7 @@ export interface DesktopSettingsState extends DesktopSettingsInput {
   restartRequired: boolean
 }
 export interface DesktopSettingsAPI {
+  onDesktopLaunchAtLoginChanged?(callback: (enabled: boolean) => void): () => void
   onDesktopProxyChanged?(callback: () => void): () => void
   readSettings(): Promise<DesktopSettingsState>
   saveSettings(value: DesktopSettingsInput): Promise<DesktopSettingsState>

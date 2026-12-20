@@ -47,7 +47,8 @@ describe("Electron preload bridge", () => {
     expect(Object.keys(exposed)).toEqual(["javLibrary"])
 
     const api = exposed.javLibrary as { forgetServer: (id: string) => Promise<void>; onServersChanged: (callback: () => void) => () => void; onDesktopProxyChanged: (callback: () => void) => () => void; getDesktopProxyStatus: () => Promise<unknown>; saveDesktopProxy: (input: unknown) => Promise<unknown>; playback: DesktopPlaybackBridge; addServer: (input: { name: string; url: string }) => Promise<unknown>; windowChrome: string; getServerConnections: () => Promise<unknown>; openServerConnections: (serverId?: string) => Promise<unknown>; pickDirectory: () => Promise<unknown>; getDesktopInfo: () => Promise<unknown>; checkDesktopUpdate: () => Promise<unknown> }
-    expect(Object.keys(api).sort()).toEqual(["addServer", "checkDesktopUpdate", "forgetServer", "getDesktopInfo", "getDesktopProxyStatus", "getServerConnections", "onDesktopProxyChanged", "onServersChanged", "openServerConnections", "pickDirectory", "playback", "saveDesktopProxy", "windowChrome"])
+    const supported = platform !== "linux"
+    expect(Object.keys(api).sort()).toEqual(["addServer", "checkDesktopUpdate", ...(supported ? ["desktopLaunchAtLogin"] : []), "forgetServer", "getDesktopInfo", "getDesktopProxyStatus", "getServerConnections", "onDesktopProxyChanged", "onServersChanged", "openServerConnections", "pickDirectory", "playback", "saveDesktopProxy", "windowChrome"])
     expect(api.windowChrome).toBe(platform === "darwin" ? "macos" : "native")
     await expect(api.pickDirectory()).resolves.toEqual({ path: "D:/Media" })
     await api.getDesktopInfo()
@@ -71,6 +72,21 @@ describe("Electron preload bridge", () => {
     expect(notifications).toEqual([[]])
     stop()
     expect(listeners.size).toBe(0)
+    if (supported) {
+      const { desktopLaunchAtLogin: login } = exposed.javLibrary as {
+        desktopLaunchAtLogin: { get(): Promise<boolean>; set(enabled: boolean): Promise<boolean>; onChanged(callback: (enabled: boolean) => void): () => void }
+      }
+      await login.get()
+      await login.set(true)
+      expect(invokedChannels.slice(-2)).toEqual(["curated:desktop-launch-at-login", "curated:set-desktop-launch-at-login"])
+      expect(invokedArgs.slice(-2)).toEqual([[], [true]])
+      // 登录项通知只包含布尔状态，不泄漏 IPC 事件。
+      const stopLogin = login.onChanged((...args) => notifications.push(args))
+      listeners.get("curated:desktop-launch-at-login-changed")?.({ sensitiveIpcEvent: true }, false)
+      expect(notifications.at(-1)).toEqual([false])
+      stopLogin()
+      expect(listeners.size).toBe(0)
+    }
     const received: unknown[] = []
     const unsubscribe = api.playback.subscribe(value => { received.push(value) })
     listeners.get("curated:playback-state")?.({ sensitiveIpcEvent: true }, { sessionId: "current" })

@@ -5,6 +5,11 @@ interface Window {
   curatedPlayer?: import("../electron/playback-contract").DesktopPlayerBridge
   nativePlayerLab?: import("../electron/native-player-contract").NativeLabBridge
   javLibrary?: {
+    desktopLaunchAtLogin?: {
+      get(): Promise<boolean>
+      set(enabled: boolean): Promise<boolean>
+      onChanged(callback: (enabled: boolean) => void): () => void
+    }
     playback?: import("../electron/playback-contract").DesktopPlaybackBridge
     openServerConnections?: (serverId?: string) => Promise<void>
     forgetServer?: (id: string) => Promise<void>

@@ -40,9 +40,16 @@ watch(() => props.open, async open => {
   finally { if (id === loadID) loading.value = false }
 }, { immediate: true })
 
-// 主界面保存时只同步代理，不覆盖在本窗口尚未保存的自启动选项。
+// 按字段同步主窗口的保存结果，保留另一项尚未保存的草稿。
 watch(() => props.open, (open, _, onCleanup) => {
-  if (!open || !props.api.onDesktopProxyChanged) return
+  if (!open) return
+  // 登录项更新不需要重新加载整张表单。
+  const stopLogin = props.api.onDesktopLaunchAtLoginChanged?.(enabled => {
+    draft.value.launchAtLogin = enabled
+  })
+  if (stopLogin) onCleanup(stopLogin)
+  if (!props.api.onDesktopProxyChanged) return
+  // 仅更新代理和重启提示。
   const unsubscribe = props.api.onDesktopProxyChanged(async () => {
     const id = loadID
     try {
