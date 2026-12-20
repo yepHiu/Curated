@@ -37,6 +37,20 @@ beforeEach(() => {
 })
 afterEach(() => { wrapper?.unmount(); document.body.innerHTML = "" })
 
+it("keeps status tones distinct and only displays measurable active progress", async () => {
+  api.list.mockResolvedValueOnce({ items: [
+    job,
+    { ...job, key: "subtitle:b", state: "queued", total: 0 },
+    { ...job, key: "subtitle:c", state: "failed" },
+    { ...job, key: "subtitle:d", state: "succeeded" },
+  ], nextCursor: "" })
+  const { wrapper } = await setup("/tasks")
+  expect(wrapper.findAll("[data-tone]").map(badge => badge.attributes("data-tone")))
+    .toEqual(["info", "secondary", "warning", "success"])
+  expect(wrapper.findAll('[role="progressbar"]')).toHaveLength(1)
+  expect(Number(wrapper.get('[role="progressbar"]').attributes("aria-valuenow"))).toBeCloseTo(100 * 8 / 12)
+})
+
 describe("task center detail dialog", () => {
   it("opens details without navigation and restores list context and focus on close", async () => {
     const { wrapper, router } = await setup()

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { RouterLink } from "vue-router"
 import { useI18n } from "vue-i18n"
-import { Captions, Download, FileText, FolderOpen, Sparkles } from "lucide-vue-next"
+import { Download, FileText, FolderOpen } from "lucide-vue-next"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
@@ -14,6 +14,8 @@ import TaskStageNode, { type TaskStageNodeState } from "@/components/jav-library
 import BookOrganizationResults from "@/components/jav-library/books/BookOrganizationResults.vue"
 import TaskProcessingItem from "@/components/jav-library/TaskProcessingItem.vue"
 import TaskItemsPagination from "@/components/jav-library/TaskItemsPagination.vue"
+import "@/components/jav-library/task-center.css"
+import TaskKindIcon from "@/components/jav-library/TaskKindIcon.vue"
 import TaskStatusBadge from "@/components/jav-library/TaskStatusBadge.vue"
 import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import { HttpClientError } from "@/api/http-client"
@@ -145,11 +147,11 @@ async function assetAction(asset: SubtitleAsset, action: "preview" | "download" 
 <template>
   <div class="min-w-0" data-task-detail>
     <div class="flex min-w-0 flex-col gap-5">
-      <Skeleton v-if="loading" class="h-80 w-full rounded-2xl" />
+      <Skeleton v-if="loading" class="h-80 w-full rounded-3xl bg-(--glass-reading) shadow-card" />
       <MediaEmptyState v-else-if="unavailable" :title="t('tasks.unavailable')" :description="t('tasks.unavailableDescription')" />
       <Alert v-if="disconnected"><AlertDescription class="flex flex-wrap items-center justify-between gap-3"><span>{{ task ? t('tasks.stale', { time: taskDate(task.updatedAt) }) : t('tasks.loadFailed') }}</span><Button variant="outline" size="sm" @click="load()">{{ t('tasks.reload') }}</Button></AlertDescription></Alert>
       <template v-if="task">
-        <div class="flex flex-wrap items-center justify-between gap-4"><div class="flex min-w-0 items-center gap-3"><span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><Captions v-if="task.kind === 'subtitle'" class="size-6" /><Sparkles v-else class="size-6" /></span><div class="min-w-0"><h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{{ taskTitle(task) }}</h2><p class="mt-1 break-words text-xs text-muted-foreground">{{ taskSubject(task) }}</p></div></div><div class="flex flex-wrap gap-2"><Button v-if="task.subtitle" as-child variant="outline" class="rounded-full"><RouterLink :to="{ name: 'detail', params: { id: task.subtitle.movieId }, query: { fileId: task.subtitle.fileId } }">{{ t('tasks.movie') }}</RouterLink></Button><Button v-if="taskActive(task)" variant="outline" class="rounded-full" :disabled="!canWrite || busy" @click="confirm = 'cancel'">{{ t('tasks.cancel') }}</Button><Button v-if="canRetry" class="rounded-full" :disabled="!canWrite || busy" @click="confirm = 'retry'">{{ t('tasks.retry') }}</Button><Button v-if="canRestart" variant="outline" class="rounded-full" :disabled="!canWrite || busy" @click="confirm = 'restart'">{{ t('tasks.restart') }}</Button><Button v-if="task.organization && !taskActive(task) && task.organization.succeeded > 0 && (task.organization.tasks ?? ['tags']).includes('tags')" variant="outline" class="rounded-full" :disabled="!canWrite || busy" @click="confirm = 'undo'">{{ t('tasks.undo') }}</Button></div></div>
+        <div class="flex flex-wrap items-center justify-between gap-4"><div class="flex min-w-0 items-center gap-3"><TaskKindIcon :kind="task.kind" class="size-12" /><div class="min-w-0"><h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{{ taskTitle(task) }}</h2><p class="mt-1 break-words text-xs text-muted-foreground">{{ taskSubject(task) }}</p></div></div><div class="flex flex-wrap gap-2"><Button v-if="task.subtitle" as-child variant="outline" class="rounded-full"><RouterLink :to="{ name: 'detail', params: { id: task.subtitle.movieId }, query: { fileId: task.subtitle.fileId } }">{{ t('tasks.movie') }}</RouterLink></Button><Button v-if="taskActive(task)" variant="outline" class="rounded-full" :disabled="!canWrite || busy" @click="confirm = 'cancel'">{{ t('tasks.cancel') }}</Button><Button v-if="canRetry" class="rounded-full" :disabled="!canWrite || busy" @click="confirm = 'retry'">{{ t('tasks.retry') }}</Button><Button v-if="canRestart" variant="outline" class="rounded-full" :disabled="!canWrite || busy" @click="confirm = 'restart'">{{ t('tasks.restart') }}</Button><Button v-if="task.organization && !taskActive(task) && task.organization.succeeded > 0 && (task.organization.tasks ?? ['tags']).includes('tags')" variant="outline" class="rounded-full" :disabled="!canWrite || busy" @click="confirm = 'undo'">{{ t('tasks.undo') }}</Button></div></div>
         <Alert v-if="!task.canManage || task.kind === 'organize' && !writeEnabled"><AlertDescription>{{ t(!task.canManage ? 'tasks.readOnly' : 'tasks.aiReadOnly') }}</AlertDescription></Alert>
         <Alert v-if="task.subtitle?.supersededBy"><AlertDescription class="flex flex-wrap items-center justify-between gap-3"><span>{{ t('tasks.superseded') }}</span><Button as-child variant="link"><RouterLink :to="`/tasks/${encodeURIComponent(`subtitle:${task.subtitle.supersededBy}`)}`">{{ t('tasks.viewReplacement') }}</RouterLink></Button></AlertDescription></Alert>
         <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
@@ -158,7 +160,7 @@ async function assetAction(asset: SubtitleAsset, action: "preview" | "download" 
         <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
           <div class="flex min-w-0 flex-col gap-5">
             <Card><CardHeader><div class="flex flex-wrap items-start justify-between gap-3"><div class="flex flex-col gap-2"><span class="text-xs text-muted-foreground">{{ t('tasks.currentStage') }}</span><CardTitle>{{ taskStage(task) }}</CardTitle><TaskStatusBadge :state="task.state" /></div><div v-if="taskActive(task) && task.total > 0" class="text-2xl tabular-nums">{{ task.completed }} <span class="text-sm text-muted-foreground">/ {{ task.total }} {{ t(`tasks.units.${task.unit}`) }}</span></div></div></CardHeader><CardContent class="flex flex-col gap-5">
-              <div v-if="taskActive(task) && task.total > 0"><Progress :model-value="taskPercent(task)" class="h-1.5" :aria-label="taskStage(task)" /><p class="mt-2 text-xs text-muted-foreground">{{ t('tasks.phaseProgress', { percent: Math.round(taskPercent(task) ?? 0) }) }}</p></div>
+              <div v-if="taskActive(task) && task.total > 0"><Progress :model-value="taskPercent(task)" class="task-progress h-2" :aria-label="taskStage(task)" /><p class="mt-2 text-xs text-muted-foreground">{{ t('tasks.phaseProgress', { percent: Math.round(taskPercent(task) ?? 0) }) }}</p></div>
               <p v-else-if="taskActive(task)" class="text-sm text-muted-foreground">{{ t(task.state === 'queued' ? 'tasks.queuedDescription' : task.state === 'waiting' ? 'tasks.waitingDescription' : 'tasks.unknownProgress') }}</p>
               <ol class="flex flex-col gap-5"><li v-for="step in steps" :key="`${task.key}:${step.name}`" class="flex items-start gap-3"><TaskStageNode :state="step.state" /><div><p class="text-sm font-medium">{{ t(task.bookOrganization && step.name === "recognizing" ? "bookAI.recognizing" : `tasks.stages.${step.name}`) }}</p><p class="mt-1 text-xs text-muted-foreground">{{ t(step.text) }}</p></div></li></ol>
             </CardContent></Card>
@@ -166,7 +168,7 @@ async function assetAction(asset: SubtitleAsset, action: "preview" | "download" 
             <BookOrganizationResults v-if="task.bookOrganization" :key="task.key" :job="task.bookOrganization" :can-write="!!canWrite && !busy" @updated="load(true); center.refresh()" />
             <Card v-if="task.organization"><CardHeader><CardTitle>{{ t('tasks.items') }}</CardTitle></CardHeader><CardContent class="flex flex-col gap-4">
               <div class="grid grid-cols-3 gap-3"><div v-for="stat in [{ value: task.organization.succeeded, label: 'applied' }, { value: task.organization.unresolved, label: 'unmatched' }, { value: task.organization.failed, label: 'problems' }]" :key="stat.label"><p class="text-2xl tabular-nums">{{ stat.value }}</p><p class="text-xs text-muted-foreground">{{ t(`tasks.${stat.label}`) }}</p></div></div>
-              <Separator /><div class="flex flex-wrap items-center justify-between gap-2"><Button variant="outline" size="sm" :aria-pressed="issuesOnly" @click="issuesOnly = !issuesOnly">{{ t(issuesOnly ? 'tasks.showAllItems' : 'tasks.showIssues') }}</Button><Button variant="ghost" size="sm" :disabled="itemsLoading" @click="loadItems()">{{ t('tasks.reload') }}</Button></div>
+              <Separator /><div class="flex flex-wrap items-center justify-between gap-2"><Button variant="outline" size="sm" :class="{ 'glass-selected': issuesOnly }" :aria-pressed="issuesOnly" @click="issuesOnly = !issuesOnly">{{ t(issuesOnly ? 'tasks.showAllItems' : 'tasks.showIssues') }}</Button><Button variant="ghost" size="sm" :disabled="itemsLoading" @click="loadItems()">{{ t('tasks.reload') }}</Button></div>
               <Alert v-if="itemsError" variant="destructive"><AlertDescription>{{ t('tasks.itemsFailed') }}</AlertDescription></Alert>
               <p v-if="!visibleItems.length && !itemsLoading" class="text-sm text-muted-foreground">{{ t('tasks.noLoadedItems') }}</p>
               <ul class="divide-y divide-border" :aria-busy="itemsLoading"><li v-for="item in visibleItems" :key="item.movieId" class="flex min-w-0 py-0.5">

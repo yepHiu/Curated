@@ -7,7 +7,7 @@ defineProps<{ state: TaskStageNodeState }>()
 
 <template>
   <span
-    :class="cn('task-stage-node relative inline-flex size-7 shrink-0 items-center justify-center rounded-full border-2', {
+    :class="cn('task-stage-node relative inline-flex size-7 shrink-0 items-center justify-center rounded-full border-2 glass-control', {
       'border-border text-muted-foreground': state === 'pending',
       'border-primary/60 text-primary': state === 'running',
       'border-success/70 text-success': state === 'success',
@@ -35,7 +35,10 @@ defineProps<{ state: TaskStageNodeState }>()
 </template>
 
 <style scoped>
-.task-stage-node { transition: color 240ms ease, border-color 240ms ease; }
+.task-stage-node {
+  background-color: color-mix(in srgb, currentColor 8%, var(--glass-control));
+  transition: color 240ms ease, border-color 240ms ease;
+}
 .task-spinner { transform-origin: 12px 12px; animation: task-spin 2s linear infinite; }
 .task-spinner-arc { stroke-dasharray: 18 82; stroke-dashoffset: 0; animation: task-arc 1.5s ease-in-out infinite; }
 @keyframes task-spin { to { transform: rotate(360deg); } }

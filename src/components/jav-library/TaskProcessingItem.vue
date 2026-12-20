@@ -12,9 +12,9 @@ const open = ref(false)
 <template>
   <Collapsible v-model:open="open" class="min-w-0 flex-1">
     <CollapsibleTrigger as-child>
-      <Button variant="ghost" class="h-auto min-h-11 w-full min-w-0 justify-start gap-2 rounded-lg px-2 py-2" data-processing-item>
+      <Button variant="ghost" class="h-auto min-h-11 w-full min-w-0 justify-start gap-2 rounded-xl px-2 py-2 data-[state=open]:bg-(--glass-selection) data-[state=open]:text-(color:--glass-selected-ink)" data-processing-item>
         <span class="min-w-0 flex-1 truncate text-left">{{ title }}</span>
-        <Badge :variant="warning ? 'warning' : 'secondary'">{{ status }}</Badge>
+        <Badge variant="outline" class="task-badge" :data-tone="warning ? 'warning' : 'secondary'">{{ status }}</Badge>
         <ChevronRight aria-hidden="true" class="transition-transform motion-reduce:transition-none" :class="{ 'rotate-90': open }" />
       </Button>
     </CollapsibleTrigger>

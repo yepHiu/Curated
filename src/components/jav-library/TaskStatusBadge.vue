@@ -5,6 +5,13 @@ import { Badge } from "@/components/ui/badge"
 import type { TaskState } from "@/services/contracts/task-center-service"
 const props = defineProps<{ state: TaskState }>()
 const { t } = useI18n()
-const variant = computed(() => props.state === "succeeded" ? "success" : ["failed", "blocked", "partial", "needs_confirmation"].includes(props.state) ? "warning" : props.state === "running" ? "info" : "secondary")
+const tone = computed(() => {
+  if (props.state === "succeeded") return "success"
+  if (["failed", "blocked", "partial", "needs_confirmation"].includes(props.state)) return "warning"
+  return props.state === "running" ? "info" : "secondary"
+})
 </script>
-<template><Badge :variant="variant">{{ t(`tasks.states.${state}`) }}</Badge></template>
+
+<template>
+  <Badge variant="outline" class="task-badge" :data-tone="tone">{{ t(`tasks.states.${state}`) }}</Badge>
+</template>

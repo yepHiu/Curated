@@ -271,6 +271,19 @@ describe("AppSidebar", () => {
     expect(wrapper.find("[data-active-playback-compact]").exists()).toBe(false)
   })
 
+  it.each(["tasks", "task-detail"])("highlights the task entry on %s in both sidebar sizes", async name => {
+    routeState.value.name = name
+    const wrapper = mount(AppSidebar, { props: { compact: false } })
+    const entry = () => wrapper.get("[data-sidebar-task-center] a")
+    expect(entry().classes()).toContain("glass-selected")
+    await wrapper.setProps({ compact: true })
+    expect(entry().classes()).toContain("glass-selected")
+    expect(entry().attributes("aria-label")).toBe("tasks.title")
+    routeState.value.name = "home"
+    await flushPromises()
+    expect(entry().classes()).not.toContain("glass-selected")
+  })
+
   it("keeps the actors nav item active on actor detail pages", async () => {
     routeState.value = {
       name: "actor-detail",
