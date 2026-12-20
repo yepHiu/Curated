@@ -68,7 +68,7 @@ class Installation:
             raise RuntimeError(f'{method} {path}: HTTP {error.code} {error.read(400)!r}') from error
 
     @contextmanager
-    def running(self, executable):
+    def running(self, executable, *, switched=False):
         with tempfile.TemporaryFile() as log, subprocess.Popen(
             [executable, '-config', self.config], cwd=self.root, env=self.env,
             stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -82,7 +82,9 @@ class Installation:
                     return None
             try:
                 health = wait_for('starting Server', ready)
-                require(health['channel'] == 'release' and health['databasePath'] == str(self.database),
+                active = Path(health['databasePath']).resolve()
+                require(health['channel'] == 'release' and active.is_relative_to(self.root)
+                        and (active != self.database) == switched,
                         'Server did not use the isolated release database')
                 yield self.api
             except Exception:
@@ -253,6 +255,51 @@ def independent_services(install, server, movie_id):
         require(stopped['state'] == 'cancelled' and not stopped['assets'], 'cancelled subtitle task resumed')
 
 
+def portable_round_trip(source, media, server, movie_id):
+    print('Check portable export, interrupted cutover, rebinding and rollback', flush=True)
+    base = source.root.parent
+    package = base / 'export'
+    package.mkdir()
+    mount = base / 'new-mount'
+    mount.mkdir()
+    target = Installation(base / 'destination', None)
+
+    def migrate(install, action, **request):
+        path = install.root / 'request.json'
+        path.write_text(json.dumps(request))
+        return json.loads(subprocess.check_output([
+            server, '-config', install.config, '-maintenance', 'migration-' + action, '-migration-request', path,
+        ], cwd=install.root, env=install.env, timeout=30))
+
+    with target.running(server) as api:
+        require(api(MOVIES)['total'] == 0, 'expected a new destination')
+    manifest = migrate(source, 'export', path=str(package))['library']
+    inspected = migrate(target, 'inspect', path=str(package))['library']
+    require(inspected['id'] == manifest['id'] and inspected['movies'] == 2, 'unexpected snapshot')
+    root, = inspected['roots']
+    request = {'path': str(package), 'snapshot': manifest['id'], 'bindings': {root['key']: str(mount)}}
+    require(migrate(target, 'check', **request)['report']['conflicts'] > 0, 'missing files accepted')
+    for file in media.glob('*.mp4'):
+        (mount / file.name).write_bytes(file.read_bytes())
+    require(migrate(target, 'check', **request)['report']['available'] == 2, 'rebinding failed')
+    candidate = migrate(target, 'prepare', **request)['candidate']
+    migrate(target, 'activate', candidate=candidate, confirm=True)
+    # A volume vanishes between scheduling and restart. Keep the original active.
+    offline = base / 'offline'
+    mount.rename(offline)
+    with target.running(server) as api:
+        require(api(MOVIES)['total'] == 0, 'unverified candidate became active')
+    require(migrate(target, 'status')['state'].get('failure'), 'switch failure was not recorded')
+    offline.rename(mount)
+    migrate(target, 'activate', candidate=candidate, confirm=True)
+    with target.running(server, switched=True) as api:
+        check_movie(api, movie_id)
+        require(Path(api(f'{MOVIES}/{movie_id}')['location']).parent == mount, 'movie still uses old path')
+    migrate(target, 'rollback', confirm=True)
+    with target.running(server) as api:
+        require(api(MOVIES)['total'] == 0, 'rollback did not restore original library')
+
+
 def docker_seed(base, previous, output):
     """Provide a closed, checkpointed database without any host library paths."""
     seed = Installation(base / 'docker', None)
@@ -280,6 +327,8 @@ def main():
         movie_id = upgrade(install, media, args.previous.resolve(strict=True), server)
         restore(install, media, server, movie_id)
         interrupted_import(install, media, server)
+        if (Path(__file__).resolve().parents[2] / 'backend/internal/portable').is_dir():
+            portable_round_trip(install, media, server, movie_id)
         independent_services(install, server, movie_id)
         if args.docker_seed:
             docker_seed(base, args.previous.resolve(strict=True), args.docker_seed)
