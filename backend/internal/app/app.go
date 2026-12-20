@@ -133,6 +133,7 @@ type App struct {
 	httpHandlerOnce  sync.Once
 	httpHandler      http.Handler
 	waitMovieCommits func()
+	stopMigrations   func()
 
 	// scrapeSem limits concurrent scrape.movie / scrape.actor pipelines (network + DB).
 	scrapeSem chan struct{}
@@ -273,6 +274,9 @@ func (a *App) Close() {
 	a.importQueue.mu.Lock()
 	a.importQueue.stopped = true
 	a.importQueue.mu.Unlock()
+	if a.stopMigrations != nil {
+		a.stopMigrations()
+	}
 	if a.waitMovieCommits != nil {
 		a.waitMovieCommits()
 	}
@@ -365,6 +369,7 @@ func (a *App) HTTPHandler() http.Handler {
 			ComicLibraryWatchReloader:        a,
 			PhotoLibraryWatchReloader:        a,
 		})
+		a.stopMigrations = apiHandler.StopMigrations
 		a.waitMovieCommits = apiHandler.WaitForMovieCommits
 		a.httpHandler = webui.WrapHandler(apiHandler.Routes())
 	})

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"curated-backend/internal/backup"
+	"curated-backend/internal/portable"
 	"curated-backend/internal/processlock"
 	"curated-backend/internal/storage"
 	"github.com/google/uuid"
@@ -79,7 +80,22 @@ func Run(ctx context.Context, options Options, output io.Writer) error {
 	return err
 }
 
+// resolveActive is called under the original installation lock for offline writes.
+func resolveActive(o *Options) error {
+	s, err := portable.Status(o.DatabasePath)
+	if err != nil {
+		return err
+	}
+	o.DatabasePath, o.LibraryConfigPath = portable.Paths(o.DatabasePath, o.LibraryConfigPath, s.Active)
+	return nil
+}
+
 func runAction(ctx context.Context, action string, options Options, output io.Writer) error {
+	if action == ActionBackupCreate || action == ActionBackupPreflight {
+		if err := resolveActive(&options); err != nil {
+			return err
+		}
+	}
 	switch action {
 	case ActionChatExport, ActionChatClear:
 		return runChatArchive(ctx, options, output, action)
@@ -176,6 +192,9 @@ func runAction(ctx context.Context, action string, options Options, output io.Wr
 			return fmt.Errorf("acquire offline restore lock: %w", err)
 		}
 		defer func() { _ = lock.Release() }()
+		if err = resolveActive(&options); err != nil {
+			return err
+		}
 		restored, err := backup.Restore(ctx, backup.RestoreOptions{
 			PreflightOptions: backup.PreflightOptions{
 				BackupPath:     absBackupPath,

@@ -40,6 +40,9 @@ func runPathMigration(ctx context.Context, options Options, output io.Writer, ap
 		return fmt.Errorf("acquire offline path migration lock: %w", err)
 	}
 	defer func() { _ = lock.Release() }()
+	if err = resolveActive(&options); err != nil {
+		return err
+	}
 
 	stage = "source_integrity"
 	store, err := storage.NewSQLiteStore(options.DatabasePath)

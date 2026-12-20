@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"curated-backend/internal/discovery"
 	"curated-backend/internal/logging"
 	"curated-backend/internal/maintenance"
+	"curated-backend/internal/portable"
 	"curated-backend/internal/processlock"
 	"curated-backend/internal/server"
 	"curated-backend/internal/serveridentity"
@@ -39,7 +41,8 @@ type bootstrap struct {
 func main() {
 	configPath := flag.String("config", "", "Path to backend config file")
 	options := registerModeFlags()
-	maintenanceAction := flag.String("maintenance", "", "Maintenance action: backup-create, backup-verify, backup-preflight, backup-restore, path-migrate-plan, path-migrate-apply, chat-export, or chat-clear")
+	maintenanceAction := flag.String("maintenance", "", "Maintenance action: backup-create, backup-verify, backup-preflight, backup-restore, path-migrate-plan, path-migrate-apply, migration-<action>, chat-export, or chat-clear")
+	migrationRequest := flag.String("migration-request", "", "JSON request file for a migration-* maintenance action")
 	backupPath := flag.String("backup-path", "", "Path to a .curated-backup package for maintenance actions")
 	chatPath := flag.String("chat-path", "", "New JSON Lines file for offline conversation export")
 	confirmChatClear := flag.Bool("confirm-chat-clear", false, "Confirm clearing archived conversations after a verified backup")
@@ -63,6 +66,12 @@ func main() {
 		cfg, err := config.Load(*configPath)
 		if err != nil {
 			exitWithInitError("failed to load maintenance config", err)
+		}
+		if action, ok := strings.CutPrefix(*maintenanceAction, "migration-"); ok {
+			if err = runPortable(ctx, cfg, action, *migrationRequest, protocolOutput); err != nil {
+				exitWithInitError("library migration failed", err)
+			}
+			return
 		}
 		// A broken settings file or unavailable log directory must not block recovery.
 		logCfg := cfg
@@ -114,7 +123,55 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
 
-	librarySettingsPath := config.DefaultLibrarySettingsPath()
+	base, err := filepath.Abs(cfg.DatabasePath)
+	if err != nil {
+		return nil, err
+	}
+	cfg.PortableBasePath = base
+	lock, err := processlock.Acquire(base + ".runtime.lock")
+	if err != nil {
+		return nil, fmt.Errorf("acquire database runtime lock: %w", err)
+	}
+	state, err := portable.Status(base)
+	if err != nil {
+		lock.Release()
+		return nil, err
+	}
+	hostSettings := config.DefaultLibrarySettingsPath()
+	if state.Pending != "" {
+		err = portable.PrepareSwitch(ctx, base, hostSettings, state)
+		if err == nil {
+			var next *bootstrap
+			next, err = startLibrary(ctx, cfg, lock, hostSettings, state.Pending)
+			if err == nil {
+				if e := portable.Finish(base, state, nil); e != nil {
+					next.cleanup()
+					return nil, e
+				}
+				return next, nil
+			}
+		}
+		if e := portable.Finish(base, state, err); e != nil {
+			lock.Release()
+			return nil, e
+		}
+	}
+	boot, err := startLibrary(ctx, cfg, lock, hostSettings, state.Active)
+	if err != nil {
+		lock.Release()
+	}
+	return boot, err
+}
+
+// startLibrary opens an already selected catalog while the installation lock stays held.
+func startLibrary(ctx context.Context, cfg config.Config, dataLock *processlock.Lock, hostSettings, id string) (*bootstrap, error) {
+	_, librarySettingsPath := portable.Paths(cfg.PortableBasePath, hostSettings, id)
+	portable.Configure(&cfg, id)
+	if id != portable.Original {
+		if _, err := os.Stat(cfg.DatabasePath); err != nil {
+			return nil, err
+		}
+	}
 	if err := config.MergeLibrarySettingsFile(&cfg, librarySettingsPath); err != nil {
 		return nil, fmt.Errorf("merge library settings file: %w", err)
 	}
@@ -128,15 +185,8 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initialize logger: %w", err)
 	}
-	dataLock, err := processlock.Acquire(cfg.DatabasePath + ".runtime.lock")
+	cfg.ServerID, err = serveridentity.LoadOrCreate(cfg.PortableBasePath)
 	if err != nil {
-		_ = logger.Sync()
-		return nil, fmt.Errorf("acquire database runtime lock: %w", err)
-	}
-
-	cfg.ServerID, err = serveridentity.LoadOrCreate(cfg.DatabasePath)
-	if err != nil {
-		_ = dataLock.Release()
 		_ = logger.Sync()
 		return nil, fmt.Errorf("initialize server identity: %w", err)
 	}
@@ -169,25 +219,21 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 
 	store, err := storage.NewSQLiteStoreWithLogger(cfg.DatabasePath, logger)
 	if err != nil {
-		_ = dataLock.Release()
 		_ = logger.Sync()
 		return nil, fmt.Errorf("open sqlite database: %w", err)
 	}
 	if err := store.MigrateForStartup(ctx); err != nil {
 		_ = store.Close()
-		_ = dataLock.Release()
 		_ = logger.Sync()
 		return nil, fmt.Errorf("run sqlite migrations: %w", err)
 	}
 	if err := store.ApplyAuthStartupPolicy(ctx); err != nil {
 		_ = store.Close()
-		_ = dataLock.Release()
 		_ = logger.Sync()
 		return nil, fmt.Errorf("apply auth startup policy: %w", err)
 	}
 	if err := store.SeedLibraryPathsIfEmpty(ctx, cfg.LibraryPaths); err != nil {
 		_ = store.Close()
-		_ = dataLock.Release()
 		_ = logger.Sync()
 		return nil, fmt.Errorf("seed library paths: %w", err)
 	}
@@ -195,7 +241,6 @@ func initialize(ctx context.Context, configPath string) (*bootstrap, error) {
 	backendApp, err := app.New(ctx, cfg, logger, store, librarySettingsPath)
 	if err != nil {
 		_ = store.Close()
-		_ = dataLock.Release()
 		_ = logger.Sync()
 		return nil, fmt.Errorf("initialize backend app: %w", err)
 	}

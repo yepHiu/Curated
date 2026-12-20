@@ -109,9 +109,9 @@ func TestLatestBackupUsesConfiguredFolderAndImports(t *testing.T) {
 	}
 }
 
-func TestBackupFileRoutesRejectRemoteClients(t *testing.T) {
+func TestMaintenanceFileRoutesRejectRemoteClients(t *testing.T) {
 	h := NewHandler(Deps{})
-	for _, tc := range []struct{ method, path string }{{http.MethodGet, "/api/maintenance/backups/latest"}, {http.MethodPost, "/api/maintenance/backups/inspect-file"}} {
+	for _, tc := range []struct{ method, path string }{{http.MethodGet, "/api/maintenance/backups/latest"}, {http.MethodPost, "/api/maintenance/backups/inspect-file"}, {http.MethodGet, "/api/maintenance/migration"}, {http.MethodPost, "/api/maintenance/migration/activate"}} {
 		req := httptest.NewRequest(tc.method, "http://192.168.1.5"+tc.path, nil)
 		req.RemoteAddr = "192.168.1.6:1234"
 		recorder := httptest.NewRecorder()

@@ -307,6 +307,8 @@ type BackupProvider interface {
 
 // Handler holds all HTTP handler dependencies and implements the API route handlers.
 type Handler struct {
+	portableJobs                   portableJobs
+	portableMu                     sync.Mutex
 	movieImages                    *movieimages.Cache
 	subtitles                      *subtitles.Service
 	subtitleSettingsCtl            SubtitleSettingsController
@@ -548,6 +550,9 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/app-update/download", h.handleDownloadAppUpdateInstaller)
 	mux.HandleFunc("POST /api/app-update/install", h.handleInstallAppUpdate)
 	mux.HandleFunc("DELETE /api/app-update/downloaded-installer", h.handleClearDownloadedAppUpdateInstaller)
+	mux.HandleFunc("GET /api/maintenance/migration/jobs/{id}", localServerManagement(h.handleMigrationJob))
+	mux.HandleFunc("GET /api/maintenance/migration", localServerManagement(h.handleMigration))
+	mux.HandleFunc("POST /api/maintenance/migration/{action}", localServerManagement(h.handleMigration))
 	mux.HandleFunc("GET /api/maintenance/backups/latest", localServerManagement(h.handleLatestBackup))
 	mux.HandleFunc("POST /api/maintenance/backups/inspect-file", localServerManagement(h.handleInspectBackupFile))
 	mux.HandleFunc("POST /api/maintenance/backups", localServerManagement(h.handleCreateBackup))

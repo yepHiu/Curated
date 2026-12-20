@@ -26,6 +26,9 @@ func runChatArchive(ctx context.Context, opts Options, output io.Writer, action 
 		return err
 	}
 	defer lock.Release()
+	if err = resolveActive(&opts); err != nil {
+		return err
+	}
 	store, err := storage.NewSQLiteStore(opts.DatabasePath)
 	if err != nil {
 		return err
