@@ -144,3 +144,28 @@ for (const kind of ["photos", "comics"] as const) {
     await expect(page.locator("[data-book-reader-chrome]")).toContainText((anchor + 2) + " / ")
   })
 }
+
+test("the stitch picker keeps its three previews separate and usable through rotation", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await openReader(page, "comics")
+  await page.locator("[data-reader-stitch]").click()
+  const picker = page.locator("[data-stitch-picker]")
+  const tiles = picker.locator("[data-stitch-position]")
+  await expect(tiles).toHaveCount(3)
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height] of [[320, 640], [844, 390], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(picker).toBeInViewport({ ratio: 0.99 })
+    await expect.poll(() => tiles.evaluateAll(nodes => {
+      const boxes = nodes.map(node => node.getBoundingClientRect())
+      return boxes.every((box, i) => box.width >= 44 && box.left >= 0 && box.right <= innerWidth &&
+        (!i || boxes[i - 1]!.right <= box.left))
+    })).toBe(true)
+    await expect(tiles.nth(1)).toHaveAttribute("aria-current", "page")
+    await expect(tiles.nth(1).locator(".glass-selected")).toBeVisible()
+    for (const index of [0, 2]) await tiles.nth(index).click({ trial: true })
+  }
+  await tiles.first().click()
+  await expect(picker).toHaveCount(0)
+  await expect(page.locator("[data-book-reader-chrome]")).toContainText("6–7 / ")
+})
