@@ -551,7 +551,14 @@ Apply requires a new backup destination and explicit confirmation:
 go run ./cmd/curated -maintenance path-migrate-apply -path-from D:\Media -path-to E:\Media -backup-path D:\Backups\before-path-migration.curated-backup -confirm-path-migration
 ```
 
-Matching is path-segment aware. The whitelist is `library_paths.path`, `movies.location`, `scan_items.path`, `media_assets.local_path`, `actors.avatar_local_path`, `library_path_storage_bindings.root_path`, and `app_update_status.downloaded_file_path`. Conflicts, wrong target types, and missing targets block apply unless `-allow-missing-paths` is used as an explicit override.
+Matching uses whole path segments. The CLI covers library roots, movie and part paths, scan item paths, local media assets, actor avatars and the downloaded update path. It resets matching storage bindings and updates matching subtitle job source paths with their movie files. A missing target blocks apply by default. Conflicts, wrong target types and I/O errors must be resolved. See the [column list and update transaction](../backend/internal/storage/path_migration.go).
+
+### Moving an existing movie library to another Server
+
+1. On A, create and verify a `.curated-backup`. Keep the media disk and copy any needed assets stored elsewhere, including local posters and actor avatars, motion captures and subtitle files. Keep subtitles in their original `sub` directories with their file timestamps. Record the old roots so each can be mapped on B. Stop A before disconnecting the disk.
+2. On B, mount the disk and select a compatible Server build. Use the target Server's data directory and config for all maintenance actions. Run `backup-preflight` and check the target database. Restore into a fresh data directory or back up B first if it already has a library. Stop B's Server for `backup-restore` and path migration. Restore replaces the target database.
+3. On B, run `path-migrate-plan` for each changed root. For example, with the native Linux binary in the current directory, run `./curated -maintenance path-migrate-plan -path-from 'D:\Media' -path-to /mnt/media`. In Docker use the path visible inside the maintenance container, such as `/media`, and the same data volume as the Server. Resolve reported issues, then use `path-migrate-apply` with a fresh backup path as above. Check other source-machine paths in restored settings before starting B.
+4. Start B and run the read-only library health check. Compare the movie and part counts, open a known movie and cover, resume a part, and check a subtitle or capture. Existing metadata comes from the restored database. Assets outside the CLI's mapped fields, including comic/photo paths and externally stored motion captures, need separate verification. The current tools require manual root mapping. See [the portable migration requirement](plan/2026-07-20-data-longevity-implementation-plan.md#portable-library-migration) for the proposed disk recognition workflow.
 
 ---
 

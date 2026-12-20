@@ -7,6 +7,7 @@
 | [ADR-0001](2026-12-20-0001-record-decisions.md) | 用 ADR 保存长期有效的技术取舍 | accepted | 文档约定 |
 | [ADR-0002](2026-12-20-0002-metadata-ownership.md) | 按字段保护人工修正和撤销刮削变更 | proposed | REQ-0071、REQ-0072 |
 | [ADR-0003](2026-12-20-0003-vanished-files.md) | 按文件判定失联与恢复关联 | proposed | REQ-0073、REQ-0074 |
+| [ADR-0004](2026-12-20-0004-portable-library-migration.md) | 用库快照、资产清单与媒体根绑定支持换机 | proposed | REQ-0076 |
 
 ## 如何维护
 
