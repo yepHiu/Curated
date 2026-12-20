@@ -1,3 +1,4 @@
+import type { portableLibrary } from "@/api/portable-library"
 import type { TopicLibraryService } from "./topic-service"
 import type { WishlistServiceContract } from "./wishlist-service"
 import type { ComputedRef } from "vue"
@@ -170,6 +171,7 @@ export interface LibraryService extends TopicLibraryService {
   revealLogDirectory(): Promise<void>
   listConnectedClients(): Promise<ConnectedClientsDTO>
   health(): Promise<HealthDTO>
+  portableLibrary: typeof portableLibrary
   latestBackup(): Promise<string>
   inspectBackupFile(file: File): Promise<BackupFileInspectionDTO>
   createBackup(destinationPath: string): Promise<BackupManifestDTO>

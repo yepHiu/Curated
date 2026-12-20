@@ -2291,6 +2291,8 @@ async function runFullScan() {
       <SettingsMaintenanceSection
         :full-scan-busy="fullScanBusy"
         :backup-supported="useWebApi"
+        :migration-supported="useWebApi && isServerLocal"
+        :open-migration-import="route.query.migration === 'import'"
         :health-supported="useWebApi"
         @run-full-scan="runFullScan"
       />

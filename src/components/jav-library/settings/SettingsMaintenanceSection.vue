@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import SettingsPortableLibrary from "./SettingsPortableLibrary.vue"
 import SettingsBackupSection from "./SettingsBackupSection.vue"
 
 const SettingsLibraryHealthSection = defineAsyncComponent(
@@ -19,6 +20,8 @@ const SettingsLibraryHealthSection = defineAsyncComponent(
 
 defineProps<{
   fullScanBusy: boolean
+  openMigrationImport?: boolean
+  migrationSupported?: boolean
   backupSupported: boolean
   healthSupported: boolean
 }>()
@@ -48,6 +51,8 @@ const { t } = useI18n()
 
       <CardContent class="flex flex-col gap-3 pt-0">
         <SettingsBackupSection :supported="backupSupported" />
+
+        <SettingsPortableLibrary :supported="!!migrationSupported" :open-import="openMigrationImport" />
 
         <SettingsLibraryHealthSection :supported="healthSupported" />
 

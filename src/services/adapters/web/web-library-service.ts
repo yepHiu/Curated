@@ -1,3 +1,4 @@
+import { portableLibrary } from "@/api/portable-library"
 import { webTopicLibrary } from "./web-topic-service"
 import { webWishlistService } from "./web-wishlist-service"
 import { computed, ref, watch, type Ref } from "vue"
@@ -582,6 +583,7 @@ function createWebLibraryService(): LibraryService {
       ])
     },
 
+    portableLibrary,
     async latestBackup(): Promise<string> {
       return (await api.latestBackup()).backupPath
     },

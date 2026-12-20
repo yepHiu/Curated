@@ -1361,6 +1361,11 @@ export const mockLibraryService: LibraryService = {
     }
   },
 
+  portableLibrary: {
+    async status() { throw new Error("Library migration requires Web API mode") },
+    async resume() { return undefined },
+    async run() { throw new Error("Library migration requires Web API mode") },
+  },
   async latestBackup(): Promise<string> { return "" },
   async inspectBackupFile(): Promise<never> {
     throw new Error("Backup maintenance requires Web API mode")
