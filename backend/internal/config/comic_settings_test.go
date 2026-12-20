@@ -124,7 +124,7 @@ func TestWriteLibrarySettingsMerge_ComicSettingsPreservesUnknownKeys(t *testing.
 		t.Fatalf("ComicCache.MaxBytes = %d, want %d", got, want)
 	}
 
-	m, err := readLibrarySettingsMap(path)
+	m, err := ReadLibrarySettingsMap(path)
 	if err != nil {
 		t.Fatal(err)
 	}

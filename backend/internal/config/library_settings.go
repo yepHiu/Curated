@@ -38,7 +38,7 @@ func MergeLibrarySettingsFile(cfg *Config, path string) error {
 		return errors.New("nil config")
 	}
 	path = filepath.Clean(path)
-	m, err := readLibrarySettingsMap(path)
+	m, err := ReadLibrarySettingsMap(path)
 	if err != nil {
 		return err
 	}
@@ -500,7 +500,7 @@ func WriteLibrarySettingsMerge(path string, mutator func(map[string]any) error) 
 		return err
 	}
 
-	m, err := readLibrarySettingsMap(path)
+	m, err := ReadLibrarySettingsMap(path)
 	if err != nil {
 		return err
 	}
@@ -539,7 +539,8 @@ func replaceLibrarySettingsFileAtomically(tmpPath string, finalPath string) erro
 	return os.Rename(tmpPath, finalPath)
 }
 
-func readLibrarySettingsMap(path string) (map[string]any, error) {
+// ReadLibrarySettingsMap reads host preferences, including keys preserved across library switches.
+func ReadLibrarySettingsMap(path string) (map[string]any, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return make(map[string]any), nil

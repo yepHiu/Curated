@@ -268,7 +268,7 @@ func TestWriteLibrarySettingsMerge_DefaultImportLibraryPathID(t *testing.T) {
 	if got, want := cfg.DefaultImportLibraryPathID, "lib-new"; got != want {
 		t.Fatalf("DefaultImportLibraryPathID = %q, want %q", got, want)
 	}
-	m, err := readLibrarySettingsMap(path)
+	m, err := ReadLibrarySettingsMap(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,7 +422,7 @@ func TestWriteLibrarySettingsMerge_ReplacesExistingFile(t *testing.T) {
 		t.Fatal("expected organizeLibrary=false after merge")
 	}
 
-	m, err := readLibrarySettingsMap(path)
+	m, err := ReadLibrarySettingsMap(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +453,7 @@ func TestWriteLibrarySettingsMerge_SerializesConcurrentWriters(t *testing.T) {
 	}
 	wg.Wait()
 
-	m, err := readLibrarySettingsMap(path)
+	m, err := ReadLibrarySettingsMap(path)
 	if err != nil {
 		t.Fatal(err)
 	}

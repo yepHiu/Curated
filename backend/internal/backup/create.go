@@ -67,6 +67,12 @@ func Create(ctx context.Context, options CreateOptions) (Manifest, error) {
 	if err != nil {
 		return manifest, fmt.Errorf("open backup snapshot: %w", err)
 	}
+	if options.PrepareSnapshot != nil {
+		if err := options.PrepareSnapshot(ctx, backupStore); err != nil {
+			_ = backupStore.Close()
+			return manifest, err
+		}
+	}
 	if _, err := backupStore.CheckIntegrity(ctx); err != nil {
 		_ = backupStore.Close()
 		return manifest, fmt.Errorf("backup snapshot integrity check: %w", err)

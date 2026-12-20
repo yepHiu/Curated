@@ -249,3 +249,16 @@ func isASCIIAlpha(value byte) bool {
 func isSeparator(value byte) bool {
 	return value == '\\' || value == '/'
 }
+
+// Relative returns a slash-separated path using the source filesystem's component and case rules.
+func Relative(root, path string) (string, bool) {
+	prefix, e := parseDetectedAbsolute(root)
+	if e != nil {
+		return "", false
+	}
+	p, e := parseAbsolute(path, prefix.style)
+	if e != nil || !hasPathPrefix(p, prefix) {
+		return "", false
+	}
+	return strings.Join(p.segments[len(prefix.segments):], "/"), true
+}

@@ -51,6 +51,8 @@ type Manifest struct {
 
 // CreateOptions configures creation of one backup package.
 type CreateOptions struct {
+	// PrepareSnapshot applies migration policy to the isolated snapshot before archiving it.
+	PrepareSnapshot   func(context.Context, *storage.SQLiteStore) error
 	Store             *storage.SQLiteStore
 	DestinationPath   string
 	LibraryConfigPath string

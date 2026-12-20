@@ -34,6 +34,7 @@ type Config struct {
 	// CORSAllowedOrigins contains exact additional browser origins allowed to read credentialed API responses.
 	// Same-origin and loopback development origins are allowed automatically.
 	CORSAllowedOrigins []string `json:"corsAllowedOrigins,omitempty"`
+	PortableBasePath   string   `json:"-"`
 	DatabasePath       string   `json:"databasePath"`
 	CacheDir           string   `json:"cacheDir"`
 	LibraryPaths       []string `json:"libraryPaths"`
