@@ -595,6 +595,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/library/actors/merge-preview", h.handlePreviewActorMerge)
 	mux.HandleFunc("POST /api/library/actors/merge", h.handleApplyActorMerge)
 	mux.HandleFunc("GET /api/library/actors/merge-audits", h.handleListActorMergeAudits)
+	mux.HandleFunc("GET /api/insights/captures", h.handleCaptureInsights)
+	mux.HandleFunc("PUT /api/insights/captures/recommendations", localServerManagement(h.handleCaptureRecommendations))
 	mux.HandleFunc("GET /api/insights/overview", h.handleGetPersonalInsightsOverview)
 	mux.HandleFunc("GET /api/insights/breakdown", h.handleGetPersonalInsightsBreakdown)
 	mux.HandleFunc("GET /api/library/movies/{movieId}/asset/preview/{index}", h.handleGetMoviePreviewAsset)
