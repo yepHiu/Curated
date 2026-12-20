@@ -261,9 +261,30 @@ cd backend && go test ./...
 
 GitHub Actions 的 `.github/workflows/ci.yml` 在 pull request 与 `master` push 上执行以上质量门禁，并额外运行生产依赖 high 漏洞审计、前端/Electron 构建和发布脚本测试。display-scaling 套件保持人工选择，不在该工作流中运行。
 
-CD 的 `.github/workflows/cd-release.yml` 通过 `workflow_call` 复用 CI，并传入固定标签 commit；三个 checkout 均使用该 commit。前端 Vitest 设置 `NODE_OPTIONS=--no-experimental-webstorage`，避免 Node 原生 localStorage 与 jsdom 冲突。发布脚本门禁运行 `python -m unittest discover -s scripts/release/tests -p "test_*.py"`，包含版本、打包、CD 校验与发布失败恢复测试。本地可用 actionlint 检查两个 workflow，首次 Windows 打包仍需 GitHub runner 验收。详见生产打包计划中的 2026-09-27 CD 实现。
+CD 的 `.github/workflows/cd-release.yml` 通过 `workflow_call` 复用 CI，并传入固定标签 commit；各候选构建均使用该 commit。用于创建旧库的独立检出使用 §6.1 所述基线。前端 Vitest 设置 `NODE_OPTIONS=--no-experimental-webstorage`，避免 Node 原生 localStorage 与 jsdom 冲突。发布脚本门禁运行 `python -m unittest discover -s scripts/release/tests -p "test_*.py"`，包含版本、打包、CD 校验与发布失败恢复测试。本地可用 actionlint 检查全部 workflow，首次 Windows 打包仍需 GitHub runner 验收。详见生产打包计划中的 2026-09-27 CD 实现。
 
 CI 的生产前端构建步骤显式设置 `VITE_USE_WEB_API=true`，与 Windows 生产包保持一致；仓库检出不依赖开发机未跟踪的 `.env`。Mock 模式继续由独立的运行时 e2e 服务覆盖。复现生产构建时，在 PowerShell 中先执行 `$env:VITE_USE_WEB_API = 'true'`，再运行 `pnpm build`；Web/Mock 报告必须按模式隔离，不可通过交换基线绕过差异。
+
+### 6.1 Server 跨版本集成检查（2026-12-21）
+
+日常 CI 与含 Server 的 CD 使用独立的 Web 构建作业。前端质量作业执行一次类型检查，Web 作业执行 `VITE_USE_WEB_API=true pnpm exec vite build --configLoader native`。Linux 双架构直接复用 Web 产物，主分支体积基线仍等 Web 和前端质量作业都成功才保存。仅 Desktop 的发布保留类型检查，跳过 Web 和 Linux。Go 全量测试记录日志时必须开启 `pipefail`，可用 `python3 -m unittest scripts.release.tests.test_ci_gate` 验证失败传播。
+
+Linux amd64 作业从 `scripts/release/upgrade-baseline.json` 选取 Server 的 `sourceCommit`，单独检出旧版本 `backend/`，从源码构建旧程序，用它创建临时样例库。新版使用刚解包的 Server。同一主机可在仓库根目录按以下步骤复现。需要本地已有基线提交，推荐 Linux 或 macOS。仅在系统临时目录操作，脚本会自行清理资料库。
+
+```bash
+(
+set -eo pipefail
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+baseline=$(python3 -c 'import json; print(next(a["sourceCommit"] for a in json.load(open("scripts/release/upgrade-baseline.json"))["artifacts"] if a["component"] == "server"))')
+git archive "$baseline" backend | tar -x -C "$scratch"
+(cd "$scratch/backend" && CGO_ENABLED=0 go build -mod=readonly -tags release,headless -o "$scratch/previous" ./cmd/curated)
+(cd backend && CGO_ENABLED=0 go build -mod=readonly -tags release,headless -o "$scratch/current" ./cmd/curated)
+python3 deploy/linux/lifecycle_smoke.py --previous "$scratch/previous" --server "$scratch/current"
+)
+```
+
+脚本使用回环地址和合成文件，临时触发器只作用于样例库。模拟媒体探测器让字幕任务停在探测阶段，不产生云服务费用。可选 `--docker-seed <新文件>` 输出带已保存视图的旧版样例库。Compose 在 amd64 导入该库，arm64 使用空卷，两端均写入保存的视图并在重建后核对。Docker 引擎和 Compose v2 的实测结果以 Linux 作业为准。
 
 ---
 
