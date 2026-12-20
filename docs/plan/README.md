@@ -1,5 +1,9 @@
 # Curated 规划文档状态约定
 
+## AI 产品方向（2026-12-18）
+
+[转向 MCP，退役内置对话 Agent](2026-08-18-agent-charter.md#2026-12-18-转向-mcp退役内置对话-agent) 为 `proposed`。通用对话由外部客户端负责，Curated 保留 AI 整理、字幕和专项操作。文中列出当前工作区与 OpenCode 版本的依赖差异，尚未下线内置聊天。
+
 ## 通用任务中心（2026-10-17）
 
 [需求与实施计划](2026-10-16-ai-task-center-requirements.md) §14，状态 `implemented`（本地源码与验证完成，未发布）。侧栏统一任务入口、列表和详情已接入 AI 字幕与 AI 整理，扫描/刮削/导入仍为后续范围。[UI 草稿](2026-10-17-task-center-prototype.html) 保留为设计参考；实际验证与交付边界见实施记录。

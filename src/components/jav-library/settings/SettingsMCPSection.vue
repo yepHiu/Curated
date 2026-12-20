@@ -5,7 +5,7 @@ import { Check, ChevronRight, Copy, KeyRound, Plug, RefreshCw, ShieldAlert, Tras
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -16,7 +16,7 @@ import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { resolveApiBaseUrl } from "@/api/http-client"
 import { AGENT_TOOL_I18N_KEYS } from "@/lib/agent-tool-labels"
 import { useMCPService } from "@/services/mcp-service"
-import { defaultMCPSettings, type MCPPrivacyMode, type MCPSettings } from "@/services/contracts/mcp-service"
+import { clampMCPWriteLimit, defaultMCPSettings, MCP_WRITE_LIMIT_MAX, type MCPPrivacyMode, type MCPSettings } from "@/services/contracts/mcp-service"
 
 const props = defineProps<{ connectionOnly?: boolean }>()
 const { t, locale } = useI18n()
@@ -29,21 +29,13 @@ const error = ref("")
 const issuedToken = ref("")
 const suppliedToken = ref("")
 const remote = computed(() => props.connectionOnly || !cfg.value.canManage)
-const toolsOpen = ref(false)
 const copiedKind = ref<"token" | "config" | null>(null)
-const draftWritesPerMinute = ref("60")
-const draftWritesPerBatch = ref("200")
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
 
 function clearCopiedTimer() {
   if (copiedTimer !== undefined) clearTimeout(copiedTimer)
   copiedTimer = undefined
-}
-
-function syncDrafts(next: MCPSettings) {
-  draftWritesPerMinute.value = String(next.maxWritesPerMinute || 60)
-  draftWritesPerBatch.value = String(next.maxWritesPerBatch || 200)
 }
 
 const endpointUrl = computed(() => {
@@ -61,7 +53,7 @@ function configSnippet(tokenValue: string) {
   return JSON.stringify(
     {
       mcpServers: {
-        curated: {
+        [cfg.value.serverName ?? "curated"]: {
           url: endpointUrl.value,
           headers: {
             Authorization: `Bearer ${tokenValue}`,
@@ -94,7 +86,6 @@ async function initialize() {
     const next = await service.getSettings()
     if (disposed) return
     cfg.value = next
-    syncDrafts(next)
     ready.value = true
   } catch (err) {
     if (!disposed) error.value = err instanceof Error ? err.message : String(err)
@@ -109,7 +100,6 @@ async function runMutation(action: () => Promise<MCPSettings>) {
     const next = await action()
     if (disposed) return
     cfg.value = next
-    syncDrafts(next)
     if (next.issuedToken) {
       issuedToken.value = next.issuedToken
     } else if (!next.hasToken) {
@@ -130,24 +120,14 @@ function toggleWriteEnabled(nextWriteEnabled: boolean) {
   void runMutation(() => service.updateSettings({ writeEnabled: nextWriteEnabled }))
 }
 
-function commitWritesPerMinute() {
-  const parsed = Number.parseInt(draftWritesPerMinute.value, 10)
-  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 600) {
-    draftWritesPerMinute.value = String(cfg.value.maxWritesPerMinute)
-    return
-  }
-  if (parsed === cfg.value.maxWritesPerMinute) return
-  void runMutation(() => service.updateSettings({ maxWritesPerMinute: parsed }))
-}
-
-function commitWritesPerBatch() {
-  const parsed = Number.parseInt(draftWritesPerBatch.value, 10)
-  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 2000) {
-    draftWritesPerBatch.value = String(cfg.value.maxWritesPerBatch)
-    return
-  }
-  if (parsed === cfg.value.maxWritesPerBatch) return
-  void runMutation(() => service.updateSettings({ maxWritesPerBatch: parsed }))
+async function commitWriteLimit(field: "maxWritesPerMinute" | "maxWritesPerBatch", event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  const saved = cfg.value[field]
+  const value = Number.isFinite(input.valueAsNumber) ? clampMCPWriteLimit(input.valueAsNumber) : saved
+  input.value = String(value)
+  if (value === saved || busy.value) return
+  await runMutation(() => service.updateSettings({ [field]: value }))
+  input.value = String(cfg.value[field])
 }
 
 function updatePrivacy(nextValue: unknown) {
@@ -273,38 +253,38 @@ onBeforeUnmount(() => {
             class="grid grid-cols-1 gap-3 sm:grid-cols-2"
             data-ai-mcp-write-guardrails
           >
-            <Field orientation="horizontal" class="min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4">
+            <Field orientation="horizontal" class="min-h-12 min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 px-4 py-1.5">
               <SettingsHint :text="t('aiSettings.mcp.maxWritesPerMinuteHint')">
                 <FieldLabel for="ai-mcp-max-writes-minute">{{ t('aiSettings.mcp.maxWritesPerMinute') }}</FieldLabel>
               </SettingsHint>
               <Input
                 id="ai-mcp-max-writes-minute"
-                v-model="draftWritesPerMinute"
+                :model-value="cfg.maxWritesPerMinute"
                 type="number"
                 min="1"
-                max="600"
-                class="w-24 text-right"
+                :max="MCP_WRITE_LIMIT_MAX"
+                class="write-limit-input h-8 min-h-8 w-24 py-1 text-right"
                 :disabled="busy || !cfg.canManage"
                 data-ai-mcp-max-writes-minute
-                @blur="commitWritesPerMinute"
-                @keydown.enter.prevent="commitWritesPerMinute"
+                @blur="commitWriteLimit('maxWritesPerMinute', $event)"
+                @keydown.enter.prevent="commitWriteLimit('maxWritesPerMinute', $event)"
               />
             </Field>
-            <Field orientation="horizontal" class="min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 p-4">
+            <Field orientation="horizontal" class="min-h-12 min-w-0 justify-between gap-3 rounded-lg border border-border/50 bg-muted/5 px-4 py-1.5">
               <SettingsHint :text="t('aiSettings.mcp.maxWritesPerBatchHint')">
                 <FieldLabel for="ai-mcp-max-writes-batch">{{ t('aiSettings.mcp.maxWritesPerBatch') }}</FieldLabel>
               </SettingsHint>
               <Input
                 id="ai-mcp-max-writes-batch"
-                v-model="draftWritesPerBatch"
+                :model-value="cfg.maxWritesPerBatch"
                 type="number"
                 min="1"
-                max="2000"
-                class="w-24 text-right"
+                :max="MCP_WRITE_LIMIT_MAX"
+                class="write-limit-input h-8 min-h-8 w-24 py-1 text-right"
                 :disabled="busy || !cfg.canManage"
                 data-ai-mcp-max-writes-batch
-                @blur="commitWritesPerBatch"
-                @keydown.enter.prevent="commitWritesPerBatch"
+                @blur="commitWriteLimit('maxWritesPerBatch', $event)"
+                @keydown.enter.prevent="commitWriteLimit('maxWritesPerBatch', $event)"
               />
             </Field>
           </div>
@@ -414,25 +394,30 @@ onBeforeUnmount(() => {
           <pre class="max-w-full overflow-x-auto rounded-lg border border-border/50 bg-background/80 p-3 font-mono text-xs leading-relaxed text-foreground"><code>{{ previewConfig }}</code></pre>
         </section>
 
-        <Collapsible v-if="cfg.tools.length > 0" v-model:open="toolsOpen" data-ai-mcp-tools>
-          <CollapsibleTrigger as-child>
+        <Dialog v-if="cfg.tools.length > 0">
+          <DialogTrigger as-child>
             <button
               type="button"
-              class="group flex min-h-11 w-full items-center justify-between rounded-lg border border-border/50 bg-muted/5 px-4 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              data-ai-mcp-tools
+              data-settings-comfortable-control
+              class="flex min-h-12 w-full items-center justify-between rounded-lg border border-border/50 bg-muted/5 px-4 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span>{{ t('aiSettings.mcp.toolsCount', { count: cfg.tools.length }) }}</span>
-              <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" aria-hidden="true" />
+              <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <ul class="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          </DialogTrigger>
+          <DialogContent class="flex min-h-[min(28rem,85dvh)] max-h-[85dvh] flex-col sm:max-w-2xl" :aria-describedby="undefined">
+            <DialogHeader class="pr-6">
+              <DialogTitle>{{ t('aiSettings.mcp.toolsCount', { count: cfg.tools.length }) }}</DialogTitle>
+            </DialogHeader>
+            <ul class="grid min-h-0 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
               <li
                 v-for="tool in cfg.tools"
                 :key="tool.name"
                 class="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border/40 bg-muted/10 px-3 py-2"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class="truncate text-xs font-medium text-foreground">{{ toolLabel(tool.name) }}</span>
+                  <span class="min-w-0 break-words text-xs font-medium text-foreground">{{ toolLabel(tool.name) }}</span>
                   <Badge
                     v-if="tool.permission === 'snapshot-write'"
                     variant="outline"
@@ -441,14 +426,26 @@ onBeforeUnmount(() => {
                     {{ t('aiSettings.mcp.toolWriteTag') }}
                   </Badge>
                 </div>
-                <code class="truncate font-mono text-[11px] text-muted-foreground">{{ tool.name }}</code>
+                <code class="break-all font-mono text-[11px] text-muted-foreground">{{ tool.name }}</code>
               </li>
             </ul>
-          </CollapsibleContent>
-        </Collapsible>
+          </DialogContent>
+        </Dialog>
 
         <SettingsMCPSnapshotsPanel v-if="!remote" :can-manage="cfg.canManage" />
       </template>
     </CardContent>
   </Card>
 </template>
+
+<style scoped>
+.write-limit-input {
+  appearance: textfield;
+}
+
+.write-limit-input::-webkit-inner-spin-button,
+.write-limit-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+</style>

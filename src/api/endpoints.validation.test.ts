@@ -615,7 +615,7 @@ describe("api endpoint response validation", () => {
     expect(putBinary).toHaveBeenCalledTimes(2)
     expect(putBinary).toHaveBeenNthCalledWith(
       1,
-      "/import/movies/uploads/upload_1/files/file_1/chunks/0",
+      "/import/movies/uploads/upload_1/files/file_1/chunks/0?ack=minimal",
       expect.any(Blob),
       expect.objectContaining({
         headers: {
@@ -633,7 +633,7 @@ describe("api endpoint response validation", () => {
     )
     expect(putBinary).toHaveBeenNthCalledWith(
       2,
-      "/import/movies/uploads/upload_1/files/file_1/chunks/1",
+      "/import/movies/uploads/upload_1/files/file_1/chunks/1?ack=minimal",
       expect.any(Blob),
       expect.objectContaining({
         headers: {
@@ -649,7 +649,7 @@ describe("api endpoint response validation", () => {
         },
       }),
     )
-    expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_1/commit")
+    expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_1/commit?async=1")
     expect(postForm).not.toHaveBeenCalled()
     expect(onUploadProgress).toHaveBeenLastCalledWith({ loaded: 8, total: 8, percent: 100 })
   })
@@ -700,7 +700,7 @@ describe("api endpoint response validation", () => {
       ) => Promise<unknown>
     }, "putBinaryWithProgress")
     putBinary.mockImplementation(async (path, _body, options) => {
-      if (path.endsWith("/chunks/1") && putBinary.mock.calls.filter(([calledPath]) => calledPath === path).length === 1) {
+      if (path.endsWith("/chunks/1?ack=minimal") && putBinary.mock.calls.filter(([calledPath]) => calledPath === path).length === 1) {
         throw new HttpClientError(0, {
           code: "COMMON_NETWORK_ERROR",
           message:
@@ -710,7 +710,7 @@ describe("api endpoint response validation", () => {
       }
       const total = Number(options?.headers?.["X-Curated-Chunk-Size"] ?? 0)
       options?.onUploadProgress?.({ loaded: total, total, percent: 100 })
-      return createUpload
+      return undefined
     })
     const file = new File(["fake-mp4"], "IMP-RETRY.mp4", { type: "video/mp4" })
 
@@ -723,11 +723,64 @@ describe("api endpoint response validation", () => {
 
     expect(putBinary).toHaveBeenCalledTimes(3)
     expect(putBinary.mock.calls.map(([path]) => path)).toEqual([
-      "/import/movies/uploads/upload_retry/files/file_retry/chunks/0",
-      "/import/movies/uploads/upload_retry/files/file_retry/chunks/1",
-      "/import/movies/uploads/upload_retry/files/file_retry/chunks/1",
+      "/import/movies/uploads/upload_retry/files/file_retry/chunks/0?ack=minimal",
+      "/import/movies/uploads/upload_retry/files/file_retry/chunks/1?ack=minimal",
+      "/import/movies/uploads/upload_retry/files/file_retry/chunks/1?ack=minimal",
     ])
-    expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_retry/commit")
+    expect(post).toHaveBeenNthCalledWith(2, "/import/movies/uploads/upload_retry/commit?async=1")
+  })
+
+  it.each([
+    { maxParallelChunks: 8, delay: 40, fail: false, expectedPeak: 2 },
+    { maxParallelChunks: 2, delay: 50, fail: true, expectedPeak: 2 },
+    { maxParallelChunks: 2, delay: 39, fail: false, expectedPeak: 1 },
+    { maxParallelChunks: undefined, delay: 50, fail: false, expectedPeak: 1 },
+  ])("bounds upload concurrency and drains active PUTs ($maxParallelChunks, $delay ms, fail=$fail)", async ({ maxParallelChunks, delay, fail, expectedPeak }) => {
+    const post = vi.spyOn(httpClient, "post").mockResolvedValueOnce({
+      uploadId: "slow", chunkSize: 2, maxParallelChunks, totalBytes: 10, bytesReceived: 0,
+      files: [{ fileId: "file", relativePath: "slow.mp4", size: 10 }],
+    }).mockResolvedValueOnce({ taskId: "done" })
+    let clock = 0
+    vi.spyOn(performance, "now").mockImplementation(() => clock)
+    let active = 0
+    let peak = 0
+    const progress: number[] = []
+    const put = vi.spyOn(httpClient, "putBinaryWithProgress").mockImplementation(async (_, body, opts) => {
+      active++
+      peak = Math.max(peak, active)
+      opts?.onUploadProgress?.({ loaded: body.size, total: body.size, percent: 100 })
+      clock += delay
+      await new Promise((resolve) => setTimeout(resolve, opts?.diagnosticContext?.chunkIndex === 2 ? 10 : 0))
+      active--
+      if (fail && opts?.diagnosticContext?.chunkIndex === 1) throw new Error("stopped")
+    })
+    const request = api.importMovies([new File(["0123456789"], "slow.mp4")], {
+      resumableThresholdBytes: 1, onUploadProgress: ({ loaded }) => progress.push(loaded),
+    })
+    if (fail) {
+      await expect(request).rejects.toThrow("stopped")
+      expect(put).toHaveBeenCalledTimes(3)
+      expect(post).toHaveBeenCalledTimes(1)
+    } else {
+      await expect(request).resolves.toEqual({ taskId: "done" })
+      expect(progress.at(-1)).toBe(10)
+    }
+    expect(active).toBe(0)
+    expect(peak).toBe(expectedPeak)
+    expect(progress).toEqual([...progress].sort((a, b) => a - b))
+  })
+
+  it("recovers a lost commit response without sending the file again", async () => {
+    const task = { taskId: "import.movies-1", status: "completed" }
+    const get = vi.spyOn(httpClient, "get")
+      .mockResolvedValueOnce({ uploadId: "u", state: "committing" })
+      .mockResolvedValueOnce({ uploadId: "u", state: "committed", task })
+    const post = vi.spyOn(httpClient, "post").mockRejectedValueOnce(new TypeError("offline"))
+    const put = vi.spyOn(httpClient, "putBinaryWithProgress")
+    await expect(api.importMovies([], { resumeUploadId: "u" })).resolves.toEqual(task)
+    expect(post).toHaveBeenCalledWith("/import/movies/uploads/u/commit?async=1")
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(put).not.toHaveBeenCalled()
   })
 
   it("resumes an interrupted upload and only sends missing chunks", async () => {
@@ -787,7 +840,7 @@ describe("api endpoint response validation", () => {
     expect(get).toHaveBeenCalledWith("/import/movies/uploads/upload_resume")
     expect(putBinary).toHaveBeenCalledTimes(1)
     expect(putBinary).toHaveBeenCalledWith(
-      "/import/movies/uploads/upload_resume/files/file_resume/chunks/1",
+      "/import/movies/uploads/upload_resume/files/file_resume/chunks/1?ack=minimal",
       expect.any(Blob),
       expect.objectContaining({
         headers: {
@@ -798,7 +851,7 @@ describe("api endpoint response validation", () => {
       }),
     )
     expect(post).toHaveBeenCalledTimes(1)
-    expect(post).toHaveBeenCalledWith("/import/movies/uploads/upload_resume/commit")
+    expect(post).toHaveBeenCalledWith("/import/movies/uploads/upload_resume/commit?async=1")
     // 进度基线从服务端已接收的 4 字节起算
     expect(onUploadProgress).toHaveBeenLastCalledWith({ loaded: 8, total: 8, percent: 100 })
   })

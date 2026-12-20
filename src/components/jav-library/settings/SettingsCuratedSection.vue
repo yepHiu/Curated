@@ -128,44 +128,44 @@ const { isServerLocal } = useServerLocalAccess()
               </TooltipProvider>
             </div>
             <label
-              class="flex cursor-pointer items-start gap-3 rounded-xl border border-transparent px-3 py-2 transition-colors hover:bg-muted/35 has-[:checked]:border-primary/40 has-[:checked]:bg-primary/[0.06]"
+              class="flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2 transition-colors hover:bg-muted/35 has-[:checked]:border-primary/40 has-[:checked]:bg-primary/[0.06]"
             >
               <input
-                class="mt-0.5 size-4 shrink-0 accent-primary"
+                class="size-4 shrink-0 accent-primary"
                 type="radio"
                 name="curated-save-mode"
                 value="app"
                 :checked="curatedSaveMode === 'app'"
                 @change="emit('update:curatedSaveMode', 'app')"
               />
-              <span class="min-w-0 flex-1">
+              <span class="flex min-h-6 min-w-0 flex-1 flex-col items-start justify-center">
                 <SettingsHint :text="t('settings.curatedAppHint')">
                   <span class="text-sm font-medium">{{ t("settings.curatedApp") }}</span>
                 </SettingsHint>
               </span>
             </label>
             <label
-              class="flex cursor-pointer items-start gap-3 rounded-xl border border-transparent px-3 py-2 transition-colors hover:bg-muted/35 has-[:checked]:border-primary/40 has-[:checked]:bg-primary/[0.06]"
+              class="flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2 transition-colors hover:bg-muted/35 has-[:checked]:border-primary/40 has-[:checked]:bg-primary/[0.06]"
             >
               <input
-                class="mt-0.5 size-4 shrink-0 accent-primary"
+                class="size-4 shrink-0 accent-primary"
                 type="radio"
                 name="curated-save-mode"
                 value="download"
                 :checked="curatedSaveMode === 'download'"
                 @change="emit('update:curatedSaveMode', 'download')"
               />
-              <span class="min-w-0 flex-1">
+              <span class="flex min-h-6 min-w-0 flex-1 flex-col items-start justify-center">
                 <SettingsHint :text="t('settings.curatedDownloadHint')">
                   <span class="text-sm font-medium">{{ t("settings.curatedDownload") }}</span>
                 </SettingsHint>
               </span>
             </label>
             <label
-              class="flex cursor-pointer items-start gap-3 rounded-xl border border-transparent px-3 py-2 transition-colors hover:bg-muted/35 has-[:checked]:border-primary/40 has-[:checked]:bg-primary/[0.06] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
+              class="flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2 transition-colors hover:bg-muted/35 has-[:checked]:border-primary/40 has-[:checked]:bg-primary/[0.06] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
             >
               <input
-                class="mt-0.5 size-4 shrink-0 accent-primary"
+                class="size-4 shrink-0 accent-primary"
                 type="radio"
                 name="curated-save-mode"
                 value="directory"
@@ -173,7 +173,7 @@ const { isServerLocal } = useServerLocalAccess()
                 :disabled="!directorySupported"
                 @change="emit('update:curatedSaveMode', 'directory')"
               />
-              <span class="min-w-0 flex-1">
+              <span class="flex min-h-6 min-w-0 flex-1 flex-col items-start justify-center">
                 <SettingsHint :text="t('settings.curatedDirHint')">
                   <span class="text-sm font-medium">{{ t("settings.curatedDir") }}</span>
                 </SettingsHint>

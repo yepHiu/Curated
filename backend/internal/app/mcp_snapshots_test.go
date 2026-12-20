@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"curated-backend/internal/agent/core"
@@ -15,6 +16,7 @@ import (
 	"curated-backend/internal/storage"
 )
 
+// TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation exercises a real MCP session in both permission modes.
 func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -156,6 +158,7 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 			t.Fatalf("write tool still advertised: %s", tool.Name)
 		}
 	}
+	checkReadOnlyCurationSession(t, a, sid, movieID, rpcCall)
 	deniedResp, _ := rpcCall(sid, "tools/call", map[string]any{
 		"name":      "mcp_set_movie_comment",
 		"arguments": map[string]any{"movieId": movieID, "body": "should fail"},
@@ -186,5 +189,65 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	cAfter, _ := store.GetMovieComment(ctx, movieID)
 	if cAfter.Body != "" {
 		t.Fatalf("comment not cleared after revert: %q", cAfter.Body)
+	}
+}
+
+// checkReadOnlyCurationSession verifies discovery, redaction, and all five curation workflows over JSON-RPC.
+func checkReadOnlyCurationSession(t *testing.T, a *App, sid, movieID string, rpcCall func(string, string, any) (map[string]any, string)) {
+	t.Helper()
+	ctx := context.Background()
+	// Validate advertised schemas and projected responses with writes disabled.
+	view, err := a.CreateSavedView(ctx, "All movies", contracts.SavedViewFiltersV1{SchemaVersion: 1, Mode: "library"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.UpsertPlaybackProgress(ctx, movieID, 600, 900); err != nil {
+		t.Fatal(err)
+	}
+	privacy := "minimal"
+	if _, err := a.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{Privacy: &privacy}); err != nil {
+		t.Fatal(err)
+	}
+	listed, _ := rpcCall(sid, "tools/list", map[string]any{})
+	advertised := map[string]bool{}
+	for _, raw := range listed["result"].(map[string]any)["tools"].([]any) {
+		tool := raw.(map[string]any)
+		advertised[tool["name"].(string)] = tool["annotations"].(map[string]any)["readOnlyHint"] == true
+	}
+	for _, test := range []struct {
+		name  string
+		args  map[string]any
+		field string
+		want  any
+	}{
+		{"run_saved_view", map[string]any{"viewId": view.ID}, "total", float64(1)},
+		{"get_topic_organization_status", map[string]any{"includeIssues": true}, "unorganized", float64(1)},
+		{"list_resume_candidates", map[string]any{"maxRemainingMinutes": 5}, "remainingSec", float64(300)},
+		{"list_metadata_gaps", map[string]any{"field": "summary"}, "total", float64(1)},
+		{"preview_movie_topic_changes", map[string]any{"movieIds": []string{movieID}, "addTopics": []string{"Mystery"}}, "wouldChangeCount", float64(1)},
+	} {
+		if !advertised[test.name] {
+			t.Fatalf("missing read-only tool %s", test.name)
+		}
+		reply, _ := rpcCall(sid, "tools/call", map[string]any{"name": test.name, "arguments": test.args})
+		payload := reply["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+		var result core.Result
+		if err := json.Unmarshal([]byte(payload), &result); err != nil || !result.OK || strings.Contains(payload, filepath.Dir(a.librarySettingsPath)) || strings.Contains(payload, `"title":`) {
+			t.Fatalf("%s: %s", test.name, payload)
+		}
+		data := result.Data.(map[string]any)["source"].(map[string]any)
+		switch test.name {
+		case "get_topic_organization_status":
+			data = data["stats"].(map[string]any)
+		case "list_resume_candidates":
+			items := data["items"].([]any)
+			if len(items) != 1 {
+				t.Fatalf("expected one unfinished file: %s", payload)
+			}
+			data = items[0].(map[string]any)
+		}
+		if data[test.field] != test.want {
+			t.Fatalf("%s: %s", test.name, payload)
+		}
 	}
 }

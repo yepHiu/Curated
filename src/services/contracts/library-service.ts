@@ -70,6 +70,7 @@ import type { Movie } from "@/domain/movie/types"
 
 /** 一个可继续的断点续传上传会话（本地账本 + 后端状态核对后的视图模型）。 */
 export interface ResumableMovieImportSession {
+  committing?: boolean
   uploadId: string
   /** 会话创建时的文件指纹（relativePath + size + lastModified），用于匹配重新选择的文件。 */
   files: MovieImportUploadFileManifest[]

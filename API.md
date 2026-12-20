@@ -407,7 +407,7 @@ curl http://127.0.0.1:8080/api/library/movies/MOVIE_ID/playback
 1. `POST /import/movies/uploads` 创建上传会话。
 2. 按返回 `chunkSize` 切分文件。
 3. 每片调用 `PUT /import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}`。
-4. 全部完成后 `POST /import/movies/uploads/{uploadId}/commit`。
+4. 全部完成后 `POST /import/movies/uploads/{uploadId}/commit?async=1`。用原任务 ID 跟踪提交，随后按 `metadata.scanTaskId` 跟踪入库。
 5. 用户取消时 `DELETE /import/movies/uploads/{uploadId}`。
 
 ### 3.5 扫描与元数据刷新
@@ -2039,7 +2039,7 @@ Form fields：
 - 携带 `totalBytes` 时会先做磁盘空间预检：目标卷剩余空间不足以容纳声明总量（含安全余量）时，直接返回 `400 IMPORT_NOT_ENOUGH_SPACE`，不开始复制。
 - 后端复制文件到默认库根，不移动或删除客户端源文件。
 - 目标文件已存在则该文件失败，不覆盖。
-- 至少成功复制一个文件时会尝试启动受限扫描。
+- 至少成功复制一个文件时会尝试把已发布文件排入扫描队列。同类扫描忙时子任务可以是 `pending`。漫画、写真也按各自库 ID 和本批已发布文件入队。
 - 成功或部分失败都可能返回 `202 TaskDTO`，客户端要看 `status` 和 `metadata.errorItems`。
 
 导入任务 `metadata` 常见字段：
@@ -2081,6 +2081,7 @@ Body：
   "uploadId": "upload_0123456789abcdef",
   "targetPath": "D:\\Library",
   "chunkSize": 33554432,
+  "maxParallelChunks": 2,
   "bytesReceived": 0,
   "totalBytes": 1234567890,
   "state": "uploading",
@@ -2112,7 +2113,7 @@ Body：
 - manifest 请求体上限为 2 MiB，最多 10,000 个文件；未知字段、尾随 JSON、重复目标路径、空文件和总大小溢出都会返回 `400 COMMON_BAD_REQUEST`。
 - 创建会话前会做磁盘空间预检：目标卷剩余空间不足以容纳 manifest 总量（含安全余量）时，返回 `400 IMPORT_NOT_ENOUGH_SPACE`，不创建暂存文件。
 - migration `0029_movie_import_upload_sessions.sql` 把 session、文件、已接收 chunk 范围和清理审计持久化到 SQLite。活跃会话使用 24 小时滑动有效期，每个成功分片会续期。
-- `GET` 会话状态与每次 `PUT` 分片的响应中，每个文件带 `chunks` 数组（`index` / `offset` / `size`），列出服务端已持久化的分片范围；续传客户端可据此精确跳过已上传分片。
+- 活动会话的 `GET` 和默认 `PUT` 响应中，每个文件带 `chunks` 数组（`index` / `offset` / `size`），列出服务端已持久化的分片范围；续传客户端可据此精确跳过已上传分片。
 - staging 目录：`<target-library-root>/.curated-import/<uploadId>/`。
 - 后端启动时会从 SQLite 恢复 `uploading` / `committing` 会话及原 task ID，并以 chunk 范围账本重新推导字节计数；不会把预分配文件长度当成已上传字节。
 - `recoveryStatus` 为 `ready`、`unavailable` 或 `unrecoverable`。目标盘暂时离线时返回 `unavailable` 并保留会话；盘符恢复后，后续 GET、PUT 或 commit 会重新协调。`recoveryError` 仅在需要诊断时出现。
@@ -2120,7 +2121,7 @@ Body：
 
 #### `GET /api/import/movies/uploads/{uploadId}`
 
-用途：读取上传会话状态。
+用途：读取上传会话状态。`committing` 可继续查询或重复提交，无需再传分片。提交结束后 24 小时内可读取 `committed` 回执，含原 `task` 和汇总字节，`files` 为空数组。过期且会话已清理时返回 404。
 
 成功：`200 MovieImportUploadDTO`
 
@@ -2137,10 +2138,9 @@ Headers：
 | `X-Curated-Offset` | 是 | 本分片写入文件的起始字节 offset |
 | `X-Curated-Chunk-Size` | 否 | 本分片字节数；如果提供，body 实际大小必须一致 |
 
-成功：`200 MovieImportUploadDTO`
+默认成功返回 `200 MovieImportUploadDTO`。带 `?ack=minimal` 时，写入成功及相同范围的重复确认均返回 `204 No Content`。
 
-行为：
-
+- `maxParallelChunks` 为会话允许同时写入的分片数，当前为 2。缺少该字段时客户端串行发送。服务端写入前检查已登记及在途范围，提交和取消等待在途写入结束。
 - `chunkIndex` 必须是非负整数。
 - 重复上传同一 `chunkIndex` 且 offset/size 一致时幂等返回当前状态。
 - 重复上传同一 `chunkIndex` 但范围不同，返回 `409 COMMON_CONFLICT`。
@@ -2150,7 +2150,9 @@ Headers：
 
 #### `POST /api/import/movies/uploads/{uploadId}/commit`
 
-用途：验证所有文件完整，提交 staging 文件到库根，并启动扫描。
+用途：验证所有文件完整，提交 staging 文件到库根，并将成功发布的文件交给扫描队列。
+
+`?async=1` 在提交意图落库后即返回 `202 TaskDTO`，首次返回的任务可能仍为 `running`。默认首次调用等待提交完成。重复请求返回同一任务，提交完成后的回执保留 24 小时。响应丢失时先 GET 会话确认状态，再按需重试。在 `committing` 阶段无法 DELETE。
 
 提交前会对全部目标做不覆盖预检，并先把会话持久化为 `committing`。每个成功移动的文件都有 SQLite committed marker；后端重启后可继续未完成提交，也可识别“文件已移动但 marker 尚未写入”的中断窗口。无法安全协调的会话会标记为 `unrecoverable`，不会覆盖冲突文件。
 
@@ -2159,7 +2161,7 @@ Headers：
 错误：
 
 - `400 COMMON_BAD_REQUEST`：上传不完整。
-- `409 COMMON_CONFLICT`：会话状态不允许提交或目标文件已存在。
+- `409 COMMON_CONFLICT` 表示会话状态不允许提交。预检发现已有目标时返回 `409 IMPORT_CONFLICT`。异步受理后发生的错误请读任务的 `status` 和 `errorCode`。
 
 #### `DELETE /api/import/movies/uploads/{uploadId}`
 
@@ -2623,14 +2625,24 @@ audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessi
 | 方法 | 路径 | 行为 |
 | --- | --- | --- |
 | GET | `/api/ai/mcp/settings` | 返回 `MCPSettingsDTO`（含启用状态、`writeEnabled`、`maxWritesPerMinute`、`maxWritesPerBatch`、脱敏级别、令牌脱敏尾号、本机管理标记与当前暴露的工具列表）；直连 LAN 时另含 `lanEndpointUrl`，由服务器 TCP 套接字地址及端口生成；远程只读并隐藏令牌信息 |
-| PATCH | `/api/ai/mcp/settings` | 仅本机直连；部分更新 `enabled` / `writeEnabled` / `maxWritesPerMinute`（1–600） / `maxWritesPerBatch`（1–2000） / `privacy`（`sanitized` \| `minimal`）；首次开启且尚无令牌时自动签发并在 `issuedToken` 一次性返回 |
+| PATCH | `/api/ai/mcp/settings` | 仅本机直连；部分更新 `enabled` / `writeEnabled` / `maxWritesPerMinute`（1–999） / `maxWritesPerBatch`（1–999） / `privacy`（`sanitized` \| `minimal`）；首次开启且尚无令牌时自动签发并在 `issuedToken` 一次性返回 |
 | POST | `/api/ai/mcp/token/rotate` | 仅本机直连；生成并替换新的随机 Bearer Token，磁盘仅保存 SHA-256 哈希，响应 `issuedToken` 一次性返回明文 |
 | DELETE | `/api/ai/mcp/token` | 仅本机直连；吊销现有令牌并立即关闭 MCP，保留写入偏好 |
 | GET | `/api/ai/mcp/snapshots` | 分页返回 `MCPSnapshotBatchListDTO`（`limit` 1–100，`offset` 0–100000），按创建时间降序列出 MCP 写入快照批次 |
 | GET | `/api/ai/mcp/snapshots/{batchId}` | 返回 `MCPSnapshotBatchDetailDTO`，含该批次全部有序行级前后快照（`before`/`after` Diff） |
 | POST | `/api/ai/mcp/snapshots/{batchId}/revert` | 仅本机直连；Body `{mode?:"batch"|"to_before", force?:bool}`，按 `id DESC` 事务热回滚整批或回退至该批次之前；默认检测人工事后修改并跳过冲突项，返回 `MCPSnapshotRevertResultDTO` |
 | POST | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | 仅本机直连；Body `{force?:bool}`，事务热回滚单条快照记录 |
-| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0）；跳过浏览器 Cookie PIN 锁，改由端点强制四重校验：直连本机回环或已启用并正在监听的 LAN（拒绝 `Forwarded`/`X-Forwarded-*`）+ 拒绝非空浏览器 `Origin` + `mcp.enabled=true` + `Authorization: Bearer <token>`；`writeEnabled=false` 时仅暴露 20 个只读工具，`writeEnabled=true` 时额外开放 13 个自动快照保护的非破坏性 SQLite 写入工具（影片个人数据/评论、题材/视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置）；全部调用经 `core.Gateway` 脱敏投影、读写分别限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
+| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0）；跳过浏览器 Cookie PIN 锁，改由端点强制四重校验：直连本机回环或已启用并正在监听的 LAN（拒绝 `Forwarded`/`X-Forwarded-*`）+ 拒绝非空浏览器 `Origin` + `mcp.enabled=true` + `Authorization: Bearer <token>`；`writeEnabled=false` 时开放当前注册的只读工具（完整目录 25 个），`writeEnabled=true` 时额外开放 13 个自动快照保护的非破坏性 SQLite 写入工具（影片个人数据/评论、题材/视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置）；全部调用经 `core.Gateway` 脱敏投影、读写分别限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
+
+新增只读工具均通过 `tools/call` 调用。列表参数 `limit` 默认 20，上限 50，`offset` 从 0 开始。结果中的 `nextCursor` 为下一页的十进制偏移量。
+
+| 工具 | 参数 | 返回 |
+| --- | --- | --- |
+| `run_saved_view` | `viewId`、分页 | 视图筛选和排序后的影片、总数 |
+| `get_topic_organization_status` | `includeIssues` 默认 false、分页 | 整理统计，可附待处理影片与原因码 |
+| `list_resume_candidates` | 可选 `maxRemainingMinutes`、分页 | 各未完成分片的进度和 `remainingSec`，未知时为 null。指定分钟数时仅包含已知时长 |
+| `list_metadata_gaps` | `field` 可为 `all`、`cover`、`summary`，支持分页 | 匹配影片总数、每部影片的缺失字段 |
+| `preview_movie_topic_changes` | `movieIds`（1–50 个）及 `setTopics`、`addTopics`、`removeTopics` 中的操作 | 去重后会变化、已符合与未找到的影片数量及 ID。显式 `setTopics: []` 可预览清空用户标签 |
 
 #### `POST /api/ai/provider/test`（连通性）
 
@@ -3365,12 +3377,13 @@ interface TaskEventDTO {
 
 ```ts
 interface MovieImportUploadDTO {
+  maxParallelChunks?: number
   uploadId: string
   targetPath: string
   chunkSize: number
   bytesReceived: number
   totalBytes: number
-  state: "uploading" | "committed" | "aborted" | string
+  state: "uploading" | "committing" | "committed" | "aborted" | string
   files: Array<{
     fileId: string
     relativePath: string
@@ -3545,7 +3558,7 @@ interface ActorMergeValuesSummaryDTO {
 | `POST` | `/api/import/movies/uploads` | `MovieImportUploadDTO` |
 | `GET` | `/api/import/movies/uploads/{uploadId}` | `MovieImportUploadDTO` |
 | `DELETE` | `/api/import/movies/uploads/{uploadId}` | `204` |
-| `PUT` | `/api/import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}` | `MovieImportUploadDTO` |
+| `PUT` | `/api/import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}` | `MovieImportUploadDTO` 或 `?ack=minimal` 返回 `204` |
 | `POST` | `/api/import/movies/uploads/{uploadId}/commit` | `TaskDTO` |
 | `POST` | `/api/library/paths` | `AddLibraryPathResponse` |
 | `GET` | `/api/library/paths/storage-status` | `LibraryPathStorageStatusListDTO` |

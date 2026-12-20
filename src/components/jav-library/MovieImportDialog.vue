@@ -152,6 +152,23 @@ function formatSessionExpiry(session: ResumableMovieImportSession): string {
   return t("import.resumableExpiresMinutes", { minutes })
 }
 
+async function finishCommit(session: ResumableMovieImportSession) {
+  if (busy.value) return
+  busy.value = true
+  importError.value = ""
+  try {
+    const task = await libraryService.importMovies([], { resumeUploadId: session.uploadId })
+    if (task?.taskId) taskTracker.start(task.taskId)
+    emit("completed")
+    open.value = false
+  } catch (err) {
+    importError.value = errorMessage(err)
+    await refreshResumableSessions()
+  } finally {
+    busy.value = false
+  }
+}
+
 async function abandonSession(session: ResumableMovieImportSession) {
   if (busy.value || abandonBusyId.value) return
   if (abandonConfirmId.value !== session.uploadId) {
@@ -451,7 +468,11 @@ async function submitImport() {
                 <template v-if="formatSessionExpiry(session)"> · {{ formatSessionExpiry(session) }}</template>
               </span>
             </div>
+            <Button v-if="session.committing" type="button" size="sm" :disabled="busy" data-import-finish-commit @click="finishCommit(session)">
+              {{ t("import.finishCommit") }}
+            </Button>
             <Button
+              v-else
               type="button"
               variant="ghost"
               size="sm"
@@ -465,7 +486,7 @@ async function submitImport() {
                 : t("import.abandon") }}
             </Button>
           </div>
-          <p class="text-xs text-muted-foreground">
+          <p v-if="resumableSessions.some(session => !session.committing)" class="text-xs text-muted-foreground">
             {{ t("import.resumableHint") }}
           </p>
         </div>

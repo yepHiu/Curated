@@ -54,6 +54,7 @@ type movieImportUploadSessionStore struct {
 	janitorOnce          sync.Once
 	janitorWake          chan struct{}
 	uploadRoots          map[string]struct{}
+	commits              sync.WaitGroup
 }
 
 func newMovieImportUploadSessionStore(persistence *storage.SQLiteStore, taskManager *tasks.Manager, logger *zap.Logger) *movieImportUploadSessionStore {
@@ -97,6 +98,10 @@ func (s *movieImportUploadSessionStore) delete(uploadID string) {
 }
 
 type movieImportUploadSession struct {
+	writes              map[chunkKey]movieImportUploadedChunk
+	writesChanged       chan struct{}
+	commitActive        bool
+	published           bool
 	mu                  sync.Mutex
 	uploadID            string
 	taskID              string
@@ -135,6 +140,7 @@ type movieImportUploadedChunk struct {
 }
 
 func (h *Handler) handleCreateMovieImportUpload(w http.ResponseWriter, r *http.Request) {
+	timing := newImportTiming("create")
 	if h.store == nil || h.tasks == nil || h.importUploads == nil || h.importUploads.available() != nil {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "movie import runtime not available")
 		return
@@ -235,6 +241,8 @@ func (h *Handler) handleCreateMovieImportUpload(w http.ResponseWriter, r *http.R
 	task := h.tasks.CreateContext(r.Context(), contracts.TaskTypeImportMovies, session.taskMetadata("uploading"))
 	task = h.tasks.Start(task.TaskID, "Uploading movies")
 	session.taskID = task.TaskID
+	timing.bytes = session.totalBytes
+	defer timing.log(h.logger, task.Type, task.TaskID)
 	if err := h.importUploads.persistNew(r.Context(), session); err != nil {
 		_ = os.RemoveAll(stagingDir)
 		h.tasks.Fail(task.TaskID, contracts.ErrorCodeImportUploadPersistFailed, "failed to persist upload session")
@@ -245,6 +253,7 @@ func (h *Handler) handleCreateMovieImportUpload(w http.ResponseWriter, r *http.R
 		return
 	}
 	h.saveTaskSnapshot(r.Context(), task)
+	timing.outcome = "created"
 	h.importUploads.put(session)
 
 	writeJSON(w, http.StatusCreated, session.dto(task))
@@ -253,7 +262,7 @@ func (h *Handler) handleCreateMovieImportUpload(w http.ResponseWriter, r *http.R
 func (h *Handler) handleGetMovieImportUpload(w http.ResponseWriter, r *http.Request) {
 	session, ok := h.importUploads.get(strings.TrimSpace(r.PathValue("uploadId")))
 	if !ok {
-		writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "upload session not found")
+		h.replayMovieUpload(w, r, false)
 		return
 	}
 	session.mu.Lock()
@@ -287,7 +296,18 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		return
 	}
 
+	minimal := r.URL.Query().Get("ack") == "minimal"
+	timing := newImportTiming("chunk")
+	timing.chunkIndex = chunkIndex
+	key := chunkKey{fileID, chunkIndex}
 	session.mu.Lock()
+	if err := session.waitForWrites(r.Context(), &key); err != nil {
+		session.mu.Unlock()
+		writeAppError(w, http.StatusRequestTimeout, contracts.ErrorCodeImportCancelled, "chunk cancelled")
+		return
+	}
+	timing.lockWait = time.Since(timing.started)
+	defer timing.log(h.logger, contracts.TaskTypeImportMovies, session.taskID)
 	if session.recoveryStatus != movieImportUploadRecoveryReady {
 		_ = h.importUploads.refreshUnavailable(r.Context(), session)
 	}
@@ -307,7 +327,7 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "chunk offset is outside file bounds")
 		return
 	}
-	if declaredSize > 0 && offset+declaredSize > file.size {
+	if declaredSize > file.size-offset {
 		session.mu.Unlock()
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "chunk exceeds file size")
 		return
@@ -316,6 +336,12 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		if existing.offset != offset || (declaredSize > 0 && existing.size != declaredSize) {
 			session.mu.Unlock()
 			writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "chunk index already uploaded with different range")
+			return
+		}
+		timing.outcome = "duplicate"
+		if minimal {
+			session.mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		task := h.uploadTaskSnapshot(session)
@@ -331,7 +357,22 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		return
 	}
 
-	written, err := writeMovieImportChunk(file.stagingPath, r.Body, offset, declaredSize, file.size-offset)
+	limit, ok := session.reserveWrite(key, file, offset, declaredSize)
+	if !ok {
+		session.mu.Unlock()
+		writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "chunk overlaps another range")
+		return
+	}
+	session.mu.Unlock()
+	start := time.Now()
+	written, err := writeMovieImportChunk(file.stagingPath, r.Body, offset, declaredSize, limit, &timing.syncTime)
+	timing.copyTime = time.Since(start) - timing.syncTime
+	timing.bytes = written
+	start = time.Now()
+	session.mu.Lock()
+	timing.lockWait += time.Since(start)
+	// The range stays protected by mu until the ledger and counters agree.
+	session.finishWrite(key)
 	if err != nil {
 		session.mu.Unlock()
 		if errors.Is(err, errMovieImportUploadChunkInvalid) {
@@ -342,9 +383,11 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 		return
 	}
 	now := h.importUploads.currentTime()
+	start = time.Now()
 	persisted, err := h.store.RecordMovieImportUploadChunk(r.Context(), session.uploadID, file.fileID,
 		storage.MovieImportUploadChunkRecord{ChunkIndex: chunkIndex, Offset: offset, Size: written},
 		now, now.Add(h.importUploads.activeTTL))
+	timing.ledger = time.Since(start)
 	if err != nil {
 		session.mu.Unlock()
 		switch {
@@ -368,132 +411,16 @@ func (h *Handler) handlePutMovieImportUploadChunk(w http.ResponseWriter, r *http
 	progress := importProgressPercent(session.bytesReceived, session.totalBytes)
 	task := h.tasks.ProgressWithMetadata(session.taskID, progress, "Uploading movies", session.taskMetadata("uploading"))
 	h.saveTaskSnapshot(r.Context(), task)
+	timing.outcome = "stored"
+	if minimal {
+		session.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	dto := session.dto(task)
 	session.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, dto)
-}
-
-func (h *Handler) handleCommitMovieImportUpload(w http.ResponseWriter, r *http.Request) {
-	session, ok := h.importUploads.get(strings.TrimSpace(r.PathValue("uploadId")))
-	if !ok {
-		writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "upload session not found")
-		return
-	}
-
-	session.mu.Lock()
-	if session.recoveryStatus != movieImportUploadRecoveryReady {
-		_ = h.importUploads.refreshUnavailable(r.Context(), session)
-	}
-	if session.state != movieImportUploadStateUploading && session.state != movieImportUploadStateCommitting {
-		session.mu.Unlock()
-		writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "upload session cannot be committed")
-		return
-	}
-	if session.recoveryStatus != movieImportUploadRecoveryReady {
-		recoveryError := session.recoveryError
-		session.mu.Unlock()
-		writeAppError(w, http.StatusConflict, contracts.ErrorCodeImportTargetUnavailable, recoveryError)
-		return
-	}
-	for _, fileID := range session.fileOrder {
-		file := session.files[fileID]
-		if file.bytesReceived != file.size {
-			session.mu.Unlock()
-			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "upload is incomplete")
-			return
-		}
-	}
-	if session.state == movieImportUploadStateUploading {
-		for _, fileID := range session.fileOrder {
-			file := session.files[fileID]
-			if err := os.MkdirAll(filepath.Dir(file.finalPath), 0o755); err != nil {
-				session.mu.Unlock()
-				writeAppError(w, http.StatusInternalServerError, classifyImportCopyError(err), "failed to create import destination")
-				return
-			}
-			if _, err := os.Stat(file.finalPath); err == nil {
-				session.mu.Unlock()
-				writeAppError(w, http.StatusConflict, contracts.ErrorCodeImportConflict, "target file already exists")
-				return
-			} else if !errors.Is(err, os.ErrNotExist) {
-				session.mu.Unlock()
-				writeAppError(w, http.StatusInternalServerError, classifyImportCopyError(err), "failed to inspect import destination")
-				return
-			}
-			if err := syncMovieImportStagingFile(file.stagingPath); err != nil {
-				session.mu.Unlock()
-				writeAppError(w, http.StatusInternalServerError, classifyImportCopyError(err), "failed to flush upload staging file")
-				return
-			}
-		}
-		now := h.importUploads.currentTime()
-		if err := h.store.TransitionMovieImportUploadState(r.Context(), session.uploadID,
-			[]string{movieImportUploadStateUploading}, movieImportUploadStateCommitting,
-			now, formatUploadRuntimeTime(session.expiresAt), "", "", ""); err != nil {
-			session.mu.Unlock()
-			writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to persist upload commit state")
-			return
-		}
-		session.state = movieImportUploadStateCommitting
-		session.updatedAt = now
-	}
-
-	for _, fileID := range session.fileOrder {
-		file := session.files[fileID]
-		if err := h.commitMovieImportUploadFile(r.Context(), session, file); err != nil {
-			session.mu.Unlock()
-			if os.IsExist(err) || errors.Is(err, os.ErrExist) {
-				writeAppError(w, http.StatusConflict, contracts.ErrorCodeImportConflict, "target file already exists")
-				return
-			}
-			if h.logger != nil {
-				h.logger.Error("commit movie import upload file failed", zap.String("uploadId", session.uploadID), zap.String("fileId", file.fileID), zap.Error(err))
-			}
-			writeAppError(w, http.StatusInternalServerError, classifyImportCopyError(err), "failed to commit uploaded file")
-			return
-		}
-	}
-	now := h.importUploads.currentTime()
-	cleanupAfter := now.Add(h.importUploads.terminalCleanupDelay)
-	if err := h.store.TransitionMovieImportUploadState(r.Context(), session.uploadID,
-		[]string{movieImportUploadStateCommitting}, movieImportUploadStateCommitted,
-		now, "", formatUploadRuntimeTime(cleanupAfter), "", ""); err != nil {
-		session.mu.Unlock()
-		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to finalize upload session")
-		return
-	}
-	session.state = movieImportUploadStateCommitted
-	session.updatedAt = now
-	finalPatch := session.taskMetadata("completed")
-	task := h.tasks.ProgressWithMetadata(session.taskID, 100, "Movie import completed", finalPatch)
-	h.saveTaskSnapshot(r.Context(), task)
-	targetRoot := session.targetRoot
-	uploadID := session.uploadID
-	cleanupCandidate := session.cleanupCandidate(formatUploadRuntimeTime(cleanupAfter))
-	session.mu.Unlock()
-	h.importUploads.delete(uploadID)
-
-	responseTask := task
-	if h.scanStarter != nil {
-		if scanTask, err := h.scanStarter.StartScan(r.Context(), []string{targetRoot}); err == nil && scanTask.TaskID != "" {
-			finalPatch["scanTaskId"] = scanTask.TaskID
-		} else if err != nil {
-			finalPatch["scanError"] = err.Error()
-			responseTask = h.tasks.PartialFail(session.taskID, contracts.ErrorCodeImportScanFailed, "movies uploaded, but scan could not start", finalPatch)
-			h.saveTaskSnapshot(r.Context(), responseTask)
-		}
-	}
-	if responseTask.Status != contracts.TaskPartialFailed {
-		responseTask = h.tasks.ProgressWithMetadata(session.taskID, 100, "Movie import completed", finalPatch)
-		h.saveTaskSnapshot(r.Context(), responseTask)
-		responseTask = h.tasks.Complete(session.taskID, "Movie import completed")
-		h.saveTaskSnapshot(r.Context(), responseTask)
-	}
-	if err := h.importUploads.cleanupPersistedSession(r.Context(), cleanupCandidate, "session_committed"); err != nil && h.logger != nil {
-		h.logger.Warn("defer committed upload cleanup to janitor", zap.String("uploadId", uploadID), zap.Error(err))
-	}
-	writeJSON(w, http.StatusAccepted, responseTask)
 }
 
 func (h *Handler) handleAbortMovieImportUpload(w http.ResponseWriter, r *http.Request) {
@@ -504,6 +431,11 @@ func (h *Handler) handleAbortMovieImportUpload(w http.ResponseWriter, r *http.Re
 		return
 	}
 	session.mu.Lock()
+	if err := session.waitForWrites(r.Context(), nil); err != nil {
+		session.mu.Unlock()
+		writeAppError(w, http.StatusRequestTimeout, contracts.ErrorCodeImportCancelled, "abort interrupted")
+		return
+	}
 	if session.state != movieImportUploadStateUploading {
 		session.mu.Unlock()
 		writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "upload session cannot be aborted while committing")
@@ -608,17 +540,18 @@ func createSizedStagingFile(path string, size int64) error {
 	return file.Close()
 }
 
-func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSize int64, maxSize int64) (int64, error) {
+func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSize int64, maxSize int64, syncTime *time.Duration) (int64, error) {
 	file, err := os.OpenFile(path, os.O_WRONLY, 0o644)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = file.Close() }()
 
-	buf := make([]byte, importCopyBufferSize)
+	buf := importCopyBuffers.Get().(*[importCopyBufferSize]byte)
+	defer importCopyBuffers.Put(buf)
 	var written int64
 	for {
-		nr, er := src.Read(buf)
+		nr, er := src.Read(buf[:])
 		if nr > 0 {
 			if declaredSize > 0 && written+int64(nr) > declaredSize {
 				return written, fmt.Errorf("%w: body exceeds declared size", errMovieImportUploadChunkInvalid)
@@ -650,7 +583,10 @@ func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSiz
 	if written <= 0 {
 		return 0, fmt.Errorf("%w: body is empty", errMovieImportUploadChunkInvalid)
 	}
-	if err := file.Sync(); err != nil {
+	start := time.Now()
+	err = file.Sync()
+	*syncTime = time.Since(start)
+	if err != nil {
 		return written, err
 	}
 	if err := file.Close(); err != nil {
@@ -659,19 +595,7 @@ func writeMovieImportChunk(path string, src io.Reader, offset int64, declaredSiz
 	return written, nil
 }
 
-func syncMovieImportStagingFile(path string) error {
-	file, err := os.OpenFile(path, os.O_RDWR, 0o644)
-	if err != nil {
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		_ = file.Close()
-		return err
-	}
-	return file.Close()
-}
-
-func commitMovieImportStagingFile(stagingPath string, finalPath string) error {
+func commitMovieImportStagingFile(ctx context.Context, stagingPath string, finalPath string) error {
 	if _, err := os.Stat(finalPath); err == nil {
 		return os.ErrExist
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -688,8 +612,17 @@ func commitMovieImportStagingFile(stagingPath string, finalPath string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = src.Close() }()
+	err = copyMovieImportFallback(ctx, src, finalPath)
+	_ = src.Close()
+	if err != nil {
+		return err
+	}
+	return os.Remove(stagingPath)
+}
 
+// A slow cross-volume copy must stop on Server shutdown. Keep staging intact
+// and remove only the destination created by this attempt on failure.
+func copyMovieImportFallback(ctx context.Context, src io.Reader, finalPath string) error {
 	dst, err := os.OpenFile(finalPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		if os.IsExist(err) || errors.Is(err, os.ErrExist) {
@@ -697,25 +630,33 @@ func commitMovieImportStagingFile(stagingPath string, finalPath string) error {
 		}
 		return err
 	}
-	cleanupDst := true
-	defer func() {
-		_ = dst.Close()
-		if cleanupDst {
-			_ = os.Remove(finalPath)
+	buf := importCopyBuffers.Get().(*[importCopyBufferSize]byte)
+	defer importCopyBuffers.Put(buf)
+	for {
+		if err = ctx.Err(); err != nil {
+			break
 		}
-	}()
-
-	if _, err := io.CopyBuffer(dst, src, make([]byte, importCopyBufferSize)); err != nil {
-		return err
+		n, readErr := src.Read(buf[:])
+		if n > 0 {
+			if _, err = dst.Write(buf[:n]); err != nil {
+				break
+			}
+		}
+		if readErr != nil {
+			err = readErr
+			if errors.Is(readErr, io.EOF) {
+				err = dst.Sync()
+			}
+			break
+		}
 	}
-	if err := dst.Sync(); err != nil {
-		return err
+	if closeErr := dst.Close(); err == nil {
+		err = closeErr
 	}
-	if err := dst.Close(); err != nil {
-		return err
+	if err != nil {
+		_ = os.Remove(finalPath)
 	}
-	cleanupDst = false
-	return os.Remove(stagingPath)
+	return err
 }
 
 func (h *Handler) uploadTaskSnapshot(session *movieImportUploadSession) contracts.TaskDTO {
@@ -790,17 +731,18 @@ func (s *movieImportUploadSession) dto(task contracts.TaskDTO) contracts.MovieIm
 		})
 	}
 	return contracts.MovieImportUploadDTO{
-		UploadID:       s.uploadID,
-		TargetPath:     s.targetRoot,
-		ChunkSize:      s.chunkSize,
-		BytesReceived:  s.bytesReceived,
-		TotalBytes:     s.totalBytes,
-		State:          s.state,
-		ExpiresAt:      formatUploadRuntimeTime(s.expiresAt),
-		RecoveryStatus: s.recoveryStatus,
-		RecoveryError:  s.recoveryError,
-		Files:          files,
-		Task:           task,
+		MaxParallelChunks: maxMovieChunkWrites,
+		UploadID:          s.uploadID,
+		TargetPath:        s.targetRoot,
+		ChunkSize:         s.chunkSize,
+		BytesReceived:     s.bytesReceived,
+		TotalBytes:        s.totalBytes,
+		State:             s.state,
+		ExpiresAt:         formatUploadRuntimeTime(s.expiresAt),
+		RecoveryStatus:    s.recoveryStatus,
+		RecoveryError:     s.recoveryError,
+		Files:             files,
+		Task:              task,
 	}
 }
 

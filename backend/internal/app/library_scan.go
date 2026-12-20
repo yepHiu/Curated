@@ -92,6 +92,7 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 	resolved, err := a.resolveScanPaths(ctx, paths)
 	if err != nil {
 		a.scanning.Store(false)
+		a.drainImportScans("scan.library")
 		return contracts.TaskDTO{}, err
 	}
 	paths = resolved
@@ -105,6 +106,7 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 	if err := a.store.SaveTask(a.appCtx, task); err != nil {
 		a.scanning.Store(false)
 		a.tasks.Fail(task.TaskID, contracts.ErrorCodeScanStart, "failed to persist scan task")
+		a.drainImportScans("scan.library")
 		return contracts.TaskDTO{}, err
 	}
 
@@ -125,8 +127,7 @@ func (a *App) startLibraryScan(ctx context.Context, output io.Writer, paths []st
 
 	go func() {
 		defer func() {
-			a.scanning.Store(false)
-			a.tryDrainWatchScanQueue()
+			a.releaseScan("scan.library")
 		}()
 		a.runScan(a.appCtx, output, task.TaskID, paths)
 	}()
@@ -205,7 +206,14 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 			}
 
 			if a.OrganizeLibrary() {
+				var published func(bool)
+				if dest, e := library.OrganizedVideoPath(result.Path, result.Number); e == nil && dest != result.Path {
+					published = a.TrackImportFile("scan.library", dest)
+				}
 				newPath, orgErr := library.OrganizeVideoFile(result.Path, result.Number)
+				if published != nil {
+					published(orgErr == nil)
+				}
 				if orgErr != nil && !errors.Is(orgErr, library.ErrOrganizeConflict) {
 					recordSkip("organize_failed")
 					result.Status = "skipped"
@@ -337,7 +345,7 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 		summary.FilesUpdated,
 		summary.FilesSkipped,
 	)
-	task := a.tasks.Complete(taskID, taskMessage)
+	task := a.finishScan(taskID, taskMessage)
 	if saveErr := a.store.SaveTask(ctx, task); saveErr != nil {
 		a.logger.Error("failed to persist completed task", zap.Error(saveErr), zap.String("taskId", taskID))
 	}
@@ -366,6 +374,9 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 		a.logger.Error("failed to emit scan completion", zap.Error(err), zap.String("taskId", taskID))
 	}
 
+	if task.Metadata["trigger"] == "import" {
+		return
+	}
 	if clearErr := a.store.ClearFirstLibraryScanPendingAfterScan(ctx, paths); clearErr != nil {
 		a.logger.Warn("failed to clear first_library_scan_pending", zap.Error(clearErr), zap.String("taskId", taskID))
 	}
@@ -399,8 +410,7 @@ func (a *App) startComicScan(ctx context.Context, paths []contracts.ComicLibrary
 	scanPaths := append([]contracts.ComicLibraryPathDTO(nil), paths...)
 	go func() {
 		defer func() {
-			a.comicScanning.Store(false)
-			a.tryDrainComicWatchScanQueue()
+			a.releaseScan(contracts.TaskTypeScanComics)
 		}()
 		a.runComicScanTask(a.appCtx, task.TaskID, scanPaths)
 	}()
@@ -424,8 +434,8 @@ func (a *App) runComicScanTask(ctx context.Context, taskID string, paths []contr
 		a.saveTaskSnapshot(ctx, task)
 		return
 	}
-	task := a.tasks.ProgressWithMetadata(taskID, 100, "Comic scan complete", metadata)
-	task = a.tasks.Complete(taskID, "Comic scan complete")
+	a.tasks.ProgressWithMetadata(taskID, 100, "Comic scan complete", metadata)
+	task := a.finishScan(taskID, "Comic scan complete")
 	a.saveTaskSnapshot(ctx, task)
 }
 
@@ -487,8 +497,7 @@ func (a *App) startPhotoScan(ctx context.Context, paths []contracts.PhotoLibrary
 	scanPaths := append([]contracts.PhotoLibraryPathDTO(nil), paths...)
 	go func() {
 		defer func() {
-			a.photoScanning.Store(false)
-			a.tryDrainPhotoWatchScanQueue()
+			a.releaseScan(contracts.TaskTypeScanPhotos)
 		}()
 		a.runPhotoScanTask(a.appCtx, task.TaskID, scanPaths)
 	}()
@@ -512,8 +521,8 @@ func (a *App) runPhotoScanTask(ctx context.Context, taskID string, paths []contr
 		a.saveTaskSnapshot(ctx, task)
 		return
 	}
-	task := a.tasks.ProgressWithMetadata(taskID, 100, "Photo scan complete", metadata)
-	task = a.tasks.Complete(taskID, "Photo scan complete")
+	a.tasks.ProgressWithMetadata(taskID, 100, "Photo scan complete", metadata)
+	task := a.finishScan(taskID, "Photo scan complete")
 	a.saveTaskSnapshot(ctx, task)
 }
 

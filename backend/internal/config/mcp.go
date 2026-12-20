@@ -14,11 +14,9 @@ const (
 	MCPPrivacyMinimal        = "minimal"
 	mcpTokenPrefix           = "cmcp_"
 	DefaultMCPWritesPerMin   = 60
-	MinMCPWritesPerMin       = 1
-	MaxMCPWritesPerMin       = 600
+	minMCPWriteLimit         = 1
+	maxMCPWriteLimit         = 999
 	DefaultMCPWritesPerBatch = 200
-	MinMCPWritesPerBatch     = 1
-	MaxMCPWritesPerBatch     = 2000
 )
 
 // MCPConfig controls the external MCP endpoint and its snapshot-guarded write permission.
@@ -44,15 +42,20 @@ func DefaultMCPConfig() MCPConfig {
 	}
 }
 
+func (c *MCPConfig) ClampWriteLimits() {
+	c.MaxWritesPerMinute = min(maxMCPWriteLimit, max(minMCPWriteLimit, c.MaxWritesPerMinute))
+	c.MaxWritesPerBatch = min(maxMCPWriteLimit, max(minMCPWriteLimit, c.MaxWritesPerBatch))
+}
+
 func (c MCPConfig) Validate() error {
 	if c.Privacy != MCPPrivacySanitized && c.Privacy != MCPPrivacyMinimal {
 		return fmt.Errorf("privacy must be sanitized or minimal")
 	}
-	if c.MaxWritesPerMinute < MinMCPWritesPerMin || c.MaxWritesPerMinute > MaxMCPWritesPerMin {
-		return fmt.Errorf("maxWritesPerMinute must be between %d and %d", MinMCPWritesPerMin, MaxMCPWritesPerMin)
+	if c.MaxWritesPerMinute < minMCPWriteLimit || c.MaxWritesPerMinute > maxMCPWriteLimit {
+		return fmt.Errorf("maxWritesPerMinute must be between %d and %d", minMCPWriteLimit, maxMCPWriteLimit)
 	}
-	if c.MaxWritesPerBatch < MinMCPWritesPerBatch || c.MaxWritesPerBatch > MaxMCPWritesPerBatch {
-		return fmt.Errorf("maxWritesPerBatch must be between %d and %d", MinMCPWritesPerBatch, MaxMCPWritesPerBatch)
+	if c.MaxWritesPerBatch < minMCPWriteLimit || c.MaxWritesPerBatch > maxMCPWriteLimit {
+		return fmt.Errorf("maxWritesPerBatch must be between %d and %d", minMCPWriteLimit, maxMCPWriteLimit)
 	}
 	if c.TokenHash != "" {
 		if len(c.TokenHash) != sha256.Size*2 {

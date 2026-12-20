@@ -79,6 +79,9 @@ func (a *App) ensureAgentGateway() *core.Gateway {
 		if err := tools.RegisterExtendedQueryTools(reg, a); err != nil && a.logger != nil {
 			a.logger.Warn("register agent extended query tools failed")
 		}
+		if err := tools.RegisterCurationTools(reg, a.store); err != nil && a.logger != nil {
+			a.logger.Warn("register library curation tools failed")
+		}
 		if err := tools.RegisterBookQueryTools(reg, a); err != nil && a.logger != nil {
 			a.logger.Warn("register agent book query tools failed")
 		}

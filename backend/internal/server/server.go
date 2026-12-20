@@ -326,6 +326,7 @@ type Handler struct {
 	logger                         *zap.Logger
 	store                          *storage.SQLiteStore
 	tasks                          *tasks.Manager
+	importScanner                  ImportScanner
 	scanStarter                    ScanStarter
 	organizeLibraryCtl             OrganizeLibraryController
 	autoLibraryWatchCtl            AutoLibraryWatchController
@@ -387,6 +388,7 @@ type Deps struct {
 	Logger                           *zap.Logger
 	Store                            *storage.SQLiteStore
 	Tasks                            *tasks.Manager
+	ImportScanner                    ImportScanner
 	ScanStarter                      ScanStarter
 	ComicScanStarter                 ComicScanStarter
 	PhotoScanStarter                 PhotoScanStarter
@@ -448,9 +450,6 @@ func NewHandler(deps Deps) *Handler {
 				deps.Logger.Error("recover movie import upload sessions failed", zap.Error(err))
 			}
 		}
-		if deps.RuntimeContext != nil {
-			importUploads.startJanitor(deps.RuntimeContext)
-		}
 	}
 	if deps.Store != nil && deps.RuntimeContext != nil {
 		if err := deps.Store.InterruptLibraryHealthRepairRuns(deps.RuntimeContext, time.Now()); err != nil && deps.Logger != nil {
@@ -474,6 +473,7 @@ func NewHandler(deps Deps) *Handler {
 		logger:                         deps.Logger,
 		store:                          deps.Store,
 		tasks:                          deps.Tasks,
+		importScanner:                  deps.ImportScanner,
 		scanStarter:                    deps.ScanStarter,
 		organizeLibraryCtl:             deps.OrganizeLibraryCtl,
 		autoLibraryWatchCtl:            deps.AutoLibraryWatchCtl,
@@ -517,6 +517,10 @@ func NewHandler(deps Deps) *Handler {
 	}
 	if deps.RuntimeContext != nil {
 		h.startMovieClipArtifactJanitor(deps.RuntimeContext)
+		if deps.Tasks != nil && deps.Store != nil && importUploads.initErr == nil {
+			h.resumeMovieCommits()
+			importUploads.startJanitor(deps.RuntimeContext)
+		}
 	}
 	return h
 }
@@ -3135,6 +3139,7 @@ func (h *Handler) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
+	timing := newImportTiming("multipart")
 	if r.Method != http.MethodPost {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
@@ -3186,7 +3191,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 	})
 	task = h.tasks.Start(task.TaskID, "Importing movies")
 	h.saveTaskSnapshot(r.Context(), task)
-	snapshotThrottle := newImportTaskSnapshotThrottle(time.Now(), importTaskSnapshotMinInterval, importTaskSnapshotMinBytes)
+	throttle := newImportProgressThrottle(time.Now())
 
 	var (
 		totalFiles      int
@@ -3196,9 +3201,15 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		declaredBytes   int64
 		pendingRelPath  string
 		errorItems      []map[string]any
-		copiedAny       bool
+		published       []string
 		lastCurrentName string
 	)
+
+	defer func() {
+		timing.outcome = task.Status
+		timing.bytes = copiedBytes
+		timing.log(h.logger, task.Type, task.TaskID)
+	}()
 
 	progressPatch := func(extra map[string]any) map[string]any {
 		patch := map[string]any{
@@ -3219,12 +3230,18 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		return patch
 	}
 
+	interrupted := false
 	for {
 		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) {
+		// Only a clean final boundary returns bare EOF. A truncated stream can wrap EOF.
+		if err == io.EOF {
 			break
 		}
 		if err != nil {
+			if len(published) > 0 {
+				interrupted = true
+				break
+			}
 			task = h.tasks.ProgressWithMetadata(task.TaskID, task.Progress, "Failed to read import payload", progressPatch(nil))
 			h.saveTaskSnapshot(r.Context(), task)
 			task = h.tasks.Fail(task.TaskID, contracts.ErrorCodeImportSourceUnavailable, "failed to read import payload")
@@ -3313,13 +3330,19 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		}
 
 		tempPath := destPath + "." + task.TaskID + ".tmp"
+		start := time.Now()
 		n, err := copyImportPartToFile(tempPath, part, func(delta int64) {
 			copiedBytes += delta
+			publish, save := throttle.due(time.Now(), copiedBytes)
+			if !publish {
+				return
+			}
 			task = h.tasks.ProgressWithMetadata(task.TaskID, importProgressPercent(copiedBytes, declaredBytes), "Copying "+fileName, progressPatch(nil))
-			if snapshotThrottle.ShouldSave(time.Now(), copiedBytes, false) {
+			if save {
 				h.saveTaskSnapshot(r.Context(), task)
 			}
 		})
+		timing.copyTime += time.Since(start)
 		_ = part.Close()
 		if err != nil {
 			_ = os.Remove(tempPath)
@@ -3330,7 +3353,10 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 			h.saveTaskSnapshot(r.Context(), task)
 			continue
 		}
-		if err := os.Rename(tempPath, destPath); err != nil {
+		start = time.Now()
+		err = h.publishImport("scan.library", destPath, func() error { return os.Rename(tempPath, destPath) })
+		timing.publish += time.Since(start)
+		if err != nil {
 			_ = os.Remove(tempPath)
 			copiedBytes -= n
 			if copiedBytes < 0 {
@@ -3344,7 +3370,7 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		completedFiles++
-		copiedAny = true
+		published = append(published, destPath)
 		task = h.tasks.ProgressWithMetadata(task.TaskID, importProgressPercent(copiedBytes, declaredBytes), "Copied "+fileName, progressPatch(nil))
 		h.saveTaskSnapshot(r.Context(), task)
 	}
@@ -3360,25 +3386,21 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var scanErr error
-	if copiedAny && h.scanStarter != nil {
-		var scanTask contracts.TaskDTO
-		scanTask, scanErr = h.scanStarter.StartScan(r.Context(), []string{targetRoot})
-		if scanErr == nil && scanTask.TaskID != "" {
-			finalPatch["scanTaskId"] = scanTask.TaskID
-		}
+	batch := contracts.ImportScan{Type: "scan.library", ImportTaskID: task.TaskID, LibraryID: target.ID, Root: targetRoot, Files: published}
+	scanErr := h.queueMultipartScan(r.Context(), batch, finalPatch, &timing)
+	if interrupted {
+		task = h.interruptedImport(r.Context(), task.TaskID, finalPatch)
+		writeJSON(w, http.StatusAccepted, task)
+		return
 	}
-	if scanErr != nil {
-		finalPatch["scanError"] = scanErr.Error()
-		if failedFiles == 0 {
-			finalPatch["stage"] = "partial_failed"
-			task = h.tasks.ProgressWithMetadata(task.TaskID, 100, "Movies copied, but scan could not start", finalPatch)
-			h.saveTaskSnapshot(r.Context(), task)
-			task = h.tasks.PartialFail(task.TaskID, contracts.ErrorCodeImportScanFailed, "movies copied, but scan could not start", finalPatch)
-			h.saveTaskSnapshot(r.Context(), task)
-			writeJSON(w, http.StatusAccepted, task)
-			return
-		}
+	if scanErr != nil && failedFiles == 0 {
+		finalPatch["stage"] = "partial_failed"
+		task = h.tasks.ProgressWithMetadata(task.TaskID, 100, "Movies copied, but scan could not start", finalPatch)
+		h.saveTaskSnapshot(r.Context(), task)
+		task = h.tasks.PartialFail(task.TaskID, contracts.ErrorCodeImportScanFailed, "movies copied, but scan could not start", finalPatch)
+		h.saveTaskSnapshot(r.Context(), task)
+		writeJSON(w, http.StatusAccepted, task)
+		return
 	}
 
 	if failedFiles > 0 {
@@ -3419,6 +3441,25 @@ func (h *Handler) saveTaskSnapshot(ctx context.Context, task contracts.TaskDTO) 
 	if err := h.store.SaveTask(ctx, task); err != nil && h.logger != nil {
 		h.logger.Warn("save task snapshot failed", zap.Error(err), zap.String("taskId", task.TaskID))
 	}
+}
+
+type importProgressThrottle struct {
+	progress *importTaskSnapshotThrottle
+	snapshot *importTaskSnapshotThrottle
+}
+
+func newImportProgressThrottle(start time.Time) importProgressThrottle {
+	return importProgressThrottle{
+		progress: newImportTaskSnapshotThrottle(start, 200*time.Millisecond, 8<<20),
+		snapshot: newImportTaskSnapshotThrottle(start, importTaskSnapshotMinInterval, importTaskSnapshotMinBytes),
+	}
+}
+
+// A due snapshot needs fresh metadata even if progress was just published.
+// File results and terminal states bypass both throttles.
+func (t importProgressThrottle) due(now time.Time, copiedBytes int64) (publish, save bool) {
+	save = t.snapshot.ShouldSave(now, copiedBytes, false)
+	return t.progress.ShouldSave(now, copiedBytes, save), save
 }
 
 type importTaskSnapshotThrottle struct {
@@ -3571,6 +3612,9 @@ func ensureImportDiskSpace(targetRoot string, requiredBytes int64) error {
 	return nil
 }
 
+// Each copy owns its buffer until the final read or write has returned.
+var importCopyBuffers = sync.Pool{New: func() any { return new([importCopyBufferSize]byte) }}
+
 func copyImportPartToFile(tempPath string, src io.Reader, onProgress func(delta int64)) (int64, error) {
 	dst, err := os.OpenFile(tempPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -3578,10 +3622,11 @@ func copyImportPartToFile(tempPath string, src io.Reader, onProgress func(delta 
 	}
 	defer func() { _ = dst.Close() }()
 
-	buf := make([]byte, importCopyBufferSize)
+	buf := importCopyBuffers.Get().(*[importCopyBufferSize]byte)
+	defer importCopyBuffers.Put(buf)
 	var copied int64
 	for {
-		nr, er := src.Read(buf)
+		nr, er := src.Read(buf[:])
 		if nr > 0 {
 			nw, ew := dst.Write(buf[:nr])
 			if nw > 0 {
@@ -3855,6 +3900,17 @@ func (h *Handler) handleGetTaskStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	task, ok := h.tasks.Get(taskID)
+	if !ok && h.store != nil {
+		if strings.HasPrefix(taskID, contracts.TaskTypeImportMovies+"-") {
+			if receipt, err := h.store.MovieUploadReceipt(r.Context(), "", taskID, h.importUploads.currentTime()); err == nil {
+				task, ok = receipt.Task, true
+			}
+		} else if strings.HasPrefix(taskID, "scan.") && strings.Contains(taskID, "-import.") {
+			if persisted, err := h.store.ScanTask(r.Context(), taskID); err == nil {
+				task, ok = persisted, true
+			}
+		}
+	}
 	if !ok {
 		writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "task not found")
 		return

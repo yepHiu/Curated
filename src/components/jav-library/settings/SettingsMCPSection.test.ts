@@ -1,4 +1,4 @@
-import { flushPromises, mount } from "@vue/test-utils"
+import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ref } from "vue"
 import {
@@ -102,6 +102,61 @@ beforeEach(() => {
 })
 
 describe("SettingsMCPSection", () => {
+  it.each([
+    ["minute", "maxWritesPerMinute"],
+    ["batch", "maxWritesPerBatch"],
+  ] as const)("clamps the %s limit on Enter or blur", async (selector, field) => {
+    currentState = baseSettings({ enabled: true, writeEnabled: true })
+    const wrapper = mount(SettingsMCPSection)
+    await flushPromises()
+    const input = wrapper.get<HTMLInputElement>(`[data-ai-mcp-max-writes-${selector}]`)
+
+    await input.setValue("1000")
+    await input.trigger("keydown.enter")
+    await flushPromises()
+    expect(input.element.value).toBe("999")
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({ [field]: 999 })
+
+    await input.setValue("-5")
+    await input.trigger("blur")
+    await flushPromises()
+    expect(input.element.value).toBe("1")
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({ [field]: 1 })
+
+    await input.setValue("812.7")
+    await input.trigger("blur")
+    await flushPromises()
+    expect(input.element.value).toBe("812")
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({ [field]: 812 })
+    await input.setValue("")
+    await input.trigger("blur")
+    expect(input.element.value).toBe("812")
+    expect(mocks.updateSettings).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
+  })
+
+  it("opens the tool list in a dialog and returns to settings when closed", async () => {
+    const wrapper = mount(SettingsMCPSection, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const trigger = wrapper.get("[data-ai-mcp-tools]")
+      expect(trigger.text()).toContain("aiSettings.mcp.toolsCount:2")
+      expect(wrapper.text()).not.toContain("get_library_overview")
+
+      await trigger.trigger("click")
+      await flushPromises()
+      const dialog = document.querySelector('[role="dialog"]')
+      expect(dialog?.textContent).toContain("get_library_overview")
+      expect(dialog?.textContent).toContain("search_movies")
+      dialog?.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')?.click()
+      await flushPromises()
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+      expect(trigger.attributes("aria-expanded")).toBe("false")
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it("enables MCP, toggles snapshot-backed write mode, and injects one-time token into config", async () => {
     const wrapper = mount(SettingsMCPSection)
     await flushPromises()
@@ -123,6 +178,19 @@ describe("SettingsMCPSection", () => {
     expect(mocks.updateSettings).toHaveBeenLastCalledWith({ writeEnabled: false })
     expect(wrapper.get("[data-ai-mcp-readonly-badge]").text()).toBe("aiSettings.mcp.readOnlyBadge")
     expect(wrapper.find("[data-ai-mcp-write-guardrails]").exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each([
+    ["curated-dev-mcp", "curated-dev-mcp"],
+    ["Curated-mcp", "Curated-mcp"],
+    [undefined, "curated"],
+  ])("uses the connected server name %s in client configuration", async (serverName, expectedKey) => {
+    currentState = baseSettings({ enabled: true, hasToken: true, serverName })
+    const wrapper = mount(SettingsMCPSection)
+    await flushPromises()
+    const config = JSON.parse(wrapper.get("[data-ai-mcp-config] code").text())
+    expect(Object.keys(config.mcpServers)).toEqual([expectedKey])
     wrapper.unmount()
   })
 
@@ -217,30 +285,37 @@ describe("SettingsMCPSection", () => {
       })
       .mockResolvedValueOnce({ mode: "batch", revertedCount: 1, skippedCount: 0, conflicts: [] })
 
-    const wrapper = mount(SettingsMCPSection)
-    await flushPromises()
+    const wrapper = mount(SettingsMCPSection, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const trigger = wrapper.get("[data-ai-mcp-snapshots-toggle]")
+      expect(wrapper.text()).not.toContain("Tag cleanup")
+      await trigger.trigger("click")
+      await flushPromises()
+      const dialog = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][data-ai-mcp-snapshots]')!)
+      await dialog.get('[data-ai-mcp-snapshot-expand="snap_1"]').trigger("click")
+      await flushPromises()
+      expect(dialog.get('[data-ai-mcp-snapshot-entry="42"]').text()).toContain("Great film")
 
-    await wrapper.get("[data-ai-mcp-snapshots-toggle]").trigger("click")
-    await flushPromises()
-    await wrapper.get('[data-ai-mcp-snapshot-expand="snap_1"]').trigger("click")
-    await flushPromises()
+      await dialog.get('[data-ai-mcp-revert-batch="snap_1"]').trigger("click")
+      await flushPromises()
+      expect(mocks.revertSnapshotBatch).toHaveBeenCalledWith("snap_1", { mode: "batch", force: false })
+      expect(dialog.find("[data-ai-mcp-snapshot-conflicts]").exists()).toBe(true)
 
-    expect(wrapper.get('[data-ai-mcp-snapshot-entry="42"]').text()).toContain("Great film")
-
-    await wrapper.get('[data-ai-mcp-revert-batch="snap_1"]').trigger("click")
-    await flushPromises()
-    expect(mocks.revertSnapshotBatch).toHaveBeenCalledWith("snap_1", { mode: "batch", force: false })
-    expect(wrapper.find("[data-ai-mcp-snapshot-conflicts]").exists()).toBe(true)
-
-    await wrapper.get("[data-ai-mcp-snapshot-force-revert]").trigger("click")
-    await flushPromises()
-    expect(mocks.revertSnapshotBatch).toHaveBeenLastCalledWith("snap_1", { mode: "batch", force: true })
-    wrapper.unmount()
+      await dialog.get("[data-ai-mcp-snapshot-force-revert]").trigger("click")
+      await flushPromises()
+      expect(mocks.revertSnapshotBatch).toHaveBeenLastCalledWith("snap_1", { mode: "batch", force: true })
+      await dialog.get('[data-slot="dialog-close"]').trigger("click")
+      await vi.waitFor(() => expect(document.querySelector("[data-ai-mcp-snapshots]")).toBeNull())
+      expect(trigger.attributes("aria-expanded")).toBe("false")
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it("copies a remote connection with the Server socket address on an HTTP LAN page", async () => {
     const url = "http://192.168.10.20:9123/api/mcp"
-    currentState = baseSettings({ enabled: true, hasToken: true, canManage: false, lanEndpointUrl: url })
+    currentState = baseSettings({ enabled: true, hasToken: true, canManage: false, lanEndpointUrl: url, serverName: "Curated-mcp" })
     let copied = ""
     const original = Object.getOwnPropertyDescriptor(document, "execCommand")
     Object.defineProperty(document, "execCommand", { configurable: true, value: () => {
@@ -255,7 +330,7 @@ describe("SettingsMCPSection", () => {
       await wrapper.get("#mcp-connection-token").setValue("cmcp_example")
       await button.trigger("click")
       await flushPromises()
-      expect(JSON.parse(copied).mcpServers.curated).toEqual({ url, headers: { Authorization: "Bearer cmcp_example" } })
+      expect(JSON.parse(copied).mcpServers["Curated-mcp"]).toEqual({ url, headers: { Authorization: "Bearer cmcp_example" } })
       expect(wrapper.text()).not.toContain("cmcp_example")
       expect(document.querySelector("textarea")).toBeNull()
     } finally {

@@ -219,10 +219,15 @@ function scheduleTerminalDismiss(taskId: string) {
 }
 
 function handleTerminalTask(t: TaskDTO, dismissTaskId = t.taskId) {
-  stopPolling()
-  stopBackendEvents()
+  const scanId = t.metadata?.scanTaskId
+  const followScan = (t.type === "import.movies" || t.type === "import.comics") &&
+    typeof scanId === "string" && scanId.length > 0 && scanId !== t.taskId
+  if (!followScan) {
+    stopPolling()
+    stopBackendEvents()
+  }
   if (t.type === "scan.library") {
-    if (!isFsnotifyLibraryScan(t)) {
+    if (!isFsnotifyLibraryScan(t) && (t.metadata?.trigger !== "import" || t.status !== "completed")) {
       const msg = t.message ?? ""
       const tr = i18n.global.t
       pushAppToast(
@@ -319,7 +324,7 @@ function handleTerminalTask(t: TaskDTO, dismissTaskId = t.taskId) {
         },
       )
     }
-    void libraryService.reloadMoviesFromApi()
+    if (!followScan) void libraryService.reloadMoviesFromApi()
   } else if (t.type === "import.comics") {
     const tr = i18n.global.t
     if (t.status === "completed") {
@@ -369,7 +374,13 @@ function handleTerminalTask(t: TaskDTO, dismissTaskId = t.taskId) {
         },
       )
     }
-    void comicLibraryService.reloadComicsFromApi()
+    if (!followScan) void comicLibraryService.reloadComicsFromApi()
+  }
+  if (followScan) {
+    trackedTaskId = scanId
+    activeTask.value = null
+    void poll()
+    return
   }
   scheduleTerminalDismiss(dismissTaskId)
 }

@@ -10,6 +10,27 @@ import (
 	"curated-backend/internal/contracts"
 )
 
+func TestMCPWriteLimitsClampAndPersist(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "library-config.cfg")
+	a := &App{cfg: config.Default(), librarySettingsPath: path}
+	minute, batch := 1000, 0
+	updated, err := a.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{MaxWritesPerMinute: &minute, MaxWritesPerBatch: &batch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.MaxWritesPerMinute != 999 || updated.MaxWritesPerBatch != 1 {
+		t.Fatalf("updated limits = %d, %d", updated.MaxWritesPerMinute, updated.MaxWritesPerBatch)
+	}
+	reloaded := config.Default()
+	if err := config.MergeLibrarySettingsFile(&reloaded, path); err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.MCP.MaxWritesPerMinute != 999 || reloaded.MCP.MaxWritesPerBatch != 1 {
+		t.Fatalf("persisted limits = %d, %d", reloaded.MCP.MaxWritesPerMinute, reloaded.MCP.MaxWritesPerBatch)
+	}
+}
+
 func TestMCPSettingsLifecycleAndTokenHashing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

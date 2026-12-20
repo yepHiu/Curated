@@ -12,7 +12,7 @@ function buildTestDesktop() {
   const env = { ...process.env, VITE_USE_WEB_API: "true", VITE_API_BASE_URL: "" }
   const pnpmCli = process.env.npm_execpath
   if (!pnpmCli || !fs.existsSync(pnpmCli)) throw new Error("请通过 pnpm desktop:test:build 准备测试版本。")
-  for (const args of [["build", "--outDir", ".workspace/desktop-test-ui"], ["build:electron"]]) {
+  for (const args of [["build", "--mode", "desktop-test", "--outDir", ".workspace/desktop-test-ui"], ["build:electron"]]) {
     const result = spawnSync(process.execPath, [pnpmCli, ...args], {
       cwd: root, env, stdio: "inherit",
     })

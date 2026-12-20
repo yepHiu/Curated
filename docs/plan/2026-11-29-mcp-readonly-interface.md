@@ -100,3 +100,17 @@
 - **MCP Streamable HTTP Server 与路由**：新增 `backend/internal/mcp/server.go`（零额外第三方依赖）、`backend/internal/contracts/mcp.go`、`backend/internal/app/mcp_settings.go` 与 `backend/internal/server/mcp_handlers.go`；注册 `/api/mcp`（仅直接本机回环 + 拒绝浏览器 `Origin` + Bearer Token 校验）与 `/api/ai/mcp/*` 管理端点；`/api/ai/audit` 支持 `channel=mcp`。
 - **前端 Settings → AI**：新增 `src/services/{contracts,adapters/{web,mock}}/*mcp-service*`、`src/components/jav-library/settings/SettingsMCPSection.vue` 及三语 i18n（`zh-CN` / `en` / `ja`），独立于内置模型开关展示开关、脱敏范围、令牌管理、一键复制客户端 JSON 配置及可折叠只读工具清单。
 - **验证**：`backend/` 全量 `go test ./...` 与 `go vet ./...` 通过；前端 `pnpm typecheck`、`pnpm lint`、`pnpm build` 及 MCP/AI/locales/全量测试通过。
+
+## 6. 第二批只读工具（已实现）
+
+当前可选写入范围见[快照与可回滚写入设计](2026-11-29-mcp-snapshots-and-writes.md)。以下五个工具已接入 MCP 的只读调用通道。
+
+| 用户想完成的事 | 工具 | 实现与行为 |
+| --- | --- | --- |
+| “从我保存的『周末短片』里挑三部。” | `run_saved_view` | `list_saved_views` 已提供 ID 和筛选定义。按 ID 加载视图，复用资料库列表查询，在服务端应用时长、相对日期、排序等完整条件，返回总数与分页片单。文本排序支持数字自然顺序，服务端采用中性语言排序规则，个别文字的顺序可能随客户端语言环境而异。 |
+| “上次整理题材后，还有哪些需要我看？” | `get_topic_organization_status` | 复用 `TagOrganizationStats` 和 `TagOrganizationIssues`，返回未整理、已过期、需处理的数量，按需附一页失败条目和脱敏原因。外部 Agent 可据此解释现状，再用已有题材工具处理用户选中的影片。 |
+| “我还有半小时，哪一部能接着看完？” | `list_resume_candidates` | 基于现有影片文件与分片进度，按最近观看时间列出未看完的分片，可按剩余分钟筛选。结果标明分片，时长未知时单独标记，避免把单片剩余时间当作整部时长。 |
+| “库里哪些影片的封面或简介还没补齐？” | `list_metadata_gaps` | 按已登记封面和生效简介查询，支持按缺失字段分页，返回影片 ID、缺失项和数量。查询范围限于已入库数据，磁盘文件是否存在仍由本机健康扫描核验。 |
+| “把这一批影片加到某个题材，会实际改动几部？” | `preview_movie_topic_changes` | 给定明确的影片 ID、题材和操作，比较当前归属，返回会变更、已符合与找不到的数量及样例。预览只读。后续写入沿用已有快照工具，按执行时状态处理。 |
+
+临时 SQLite 资料库的 MCP 会话测试覆盖五个工具的发现、只读调用和最少正文投影。存储测试覆盖分片和旧进度、视图筛选与分页、封面登记、简介覆盖，以及题材预览的去重与零写入。调用示例见[使用手册](../guide.md#用-mcp-查询与整理资料库)。

@@ -1212,6 +1212,7 @@ export interface MovieImportUploadFileDTO {
 }
 
 export interface MovieImportUploadDTO {
+  maxParallelChunks?: number
   uploadId: string
   targetPath: string
   chunkSize: number

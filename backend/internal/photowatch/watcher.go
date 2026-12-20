@@ -24,11 +24,12 @@ type ScanQueue interface {
 }
 
 type Options struct {
-	Enabled  bool
-	Debounce time.Duration
-	Logger   *zap.Logger
-	Lister   PathLister
-	Queue    ScanQueue
+	IgnoreFile func(string) bool
+	Enabled    bool
+	Debounce   time.Duration
+	Logger     *zap.Logger
+	Lister     PathLister
+	Queue      ScanQueue
 }
 
 type Watcher struct {
@@ -238,10 +239,14 @@ func (w *Watcher) handleEvent(ctx context.Context, ev fsnotify.Event) {
 
 func (w *Watcher) handleCreatedOrRenamedPath(ctx context.Context, path string) {
 	if st, err := os.Stat(path); err == nil && st.IsDir() {
+		scan := w.opts.IgnoreFile == nil
 		w.mu.Lock()
 		if w.watcher != nil {
 			_ = filepath.WalkDir(path, func(p string, d os.DirEntry, walkErr error) error {
 				if walkErr != nil || !d.IsDir() {
+					if !scan && d != nil && !d.IsDir() && isPhotoArchivePath(p) && !w.opts.IgnoreFile(p) {
+						scan = true
+					}
 					return nil
 				}
 				if err := w.addWatchLocked(p); err != nil {
@@ -251,7 +256,9 @@ func (w *Watcher) handleCreatedOrRenamedPath(ctx context.Context, path string) {
 			})
 		}
 		w.mu.Unlock()
-		w.scheduleScanForPath(ctx, path)
+		if scan {
+			w.scheduleScanForPath(ctx, path)
+		}
 		return
 	}
 	if isPhotoArchivePath(path) {
@@ -260,6 +267,9 @@ func (w *Watcher) handleCreatedOrRenamedPath(ctx context.Context, path string) {
 }
 
 func (w *Watcher) scheduleScanForPath(ctx context.Context, filePath string) {
+	if w.opts.IgnoreFile != nil && w.opts.IgnoreFile(filePath) {
+		return
+	}
 	roots, err := w.opts.Lister.ListPhotoLibraryPathStrings(ctx)
 	if err != nil {
 		w.opts.Logger.Warn("photo watch: list roots failed", zap.Error(err))

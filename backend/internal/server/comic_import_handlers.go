@@ -17,6 +17,7 @@ import (
 )
 
 func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
+	timing := newImportTiming("multipart")
 	if r.Method != http.MethodPost {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
@@ -73,7 +74,7 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 	})
 	task = h.tasks.Start(task.TaskID, "Importing comics")
 	h.saveTaskSnapshot(r.Context(), task)
-	snapshotThrottle := newImportTaskSnapshotThrottle(time.Now(), importTaskSnapshotMinInterval, importTaskSnapshotMinBytes)
+	throttle := newImportProgressThrottle(time.Now())
 
 	var (
 		totalFiles      int
@@ -83,12 +84,18 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 		declaredBytes   int64
 		pendingRelPath  string
 		errorItems      []map[string]any
-		copiedAny       bool
+		published       []string
 		lastCurrentName string
 		conflictAny     bool
 		unsupportedAny  bool
 		copyFailureAny  bool
 	)
+
+	defer func() {
+		timing.outcome = task.Status
+		timing.bytes = copiedBytes
+		timing.log(h.logger, task.Type, task.TaskID)
+	}()
 
 	progressPatch := func(extra map[string]any) map[string]any {
 		patch := map[string]any{
@@ -109,12 +116,18 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 		return patch
 	}
 
+	interrupted := false
 	for {
 		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) {
+		// Only a clean final boundary returns bare EOF. A truncated stream can wrap EOF.
+		if err == io.EOF {
 			break
 		}
 		if err != nil {
+			if len(published) > 0 {
+				interrupted = true
+				break
+			}
 			task = h.tasks.ProgressWithMetadata(task.TaskID, task.Progress, "Failed to read comic import payload", progressPatch(nil))
 			h.saveTaskSnapshot(r.Context(), task)
 			task = h.tasks.Fail(task.TaskID, contracts.ErrorCodeImportSourceUnavailable, "failed to read comic import payload")
@@ -200,13 +213,19 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 		}
 
 		tempPath := destPath + "." + task.TaskID + ".tmp"
+		start := time.Now()
 		n, err := copyImportPartToFile(tempPath, part, func(delta int64) {
 			copiedBytes += delta
+			publish, save := throttle.due(time.Now(), copiedBytes)
+			if !publish {
+				return
+			}
 			task = h.tasks.ProgressWithMetadata(task.TaskID, importProgressPercent(copiedBytes, declaredBytes), "Copying comic archive "+fileName, progressPatch(nil))
-			if snapshotThrottle.ShouldSave(time.Now(), copiedBytes, false) {
+			if save {
 				h.saveTaskSnapshot(r.Context(), task)
 			}
 		})
+		timing.copyTime += time.Since(start)
 		_ = part.Close()
 		if err != nil {
 			_ = os.Remove(tempPath)
@@ -218,7 +237,10 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 			h.saveTaskSnapshot(r.Context(), task)
 			continue
 		}
-		if err := os.Rename(tempPath, destPath); err != nil {
+		start = time.Now()
+		err = h.publishImport(contracts.TaskTypeScanComics, destPath, func() error { return os.Rename(tempPath, destPath) })
+		timing.publish += time.Since(start)
+		if err != nil {
 			_ = os.Remove(tempPath)
 			copiedBytes -= n
 			if copiedBytes < 0 {
@@ -233,7 +255,7 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		completedFiles++
-		copiedAny = true
+		published = append(published, destPath)
 		task = h.tasks.ProgressWithMetadata(task.TaskID, importProgressPercent(copiedBytes, declaredBytes), "Copied comic archive "+fileName, progressPatch(nil))
 		h.saveTaskSnapshot(r.Context(), task)
 	}
@@ -249,25 +271,21 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var scanErr error
-	if copiedAny {
-		var scanTask contracts.TaskDTO
-		scanTask, scanErr = h.startComicScan(r.Context(), []contracts.ComicLibraryPathDTO{target})
-		if scanErr == nil && scanTask.TaskID != "" {
-			finalPatch["scanTaskId"] = scanTask.TaskID
-		}
+	batch := contracts.ImportScan{Type: contracts.TaskTypeScanComics, ImportTaskID: task.TaskID, LibraryID: target.ID, Root: targetRoot, Files: published}
+	scanErr := h.queueMultipartScan(r.Context(), batch, finalPatch, &timing)
+	if interrupted {
+		task = h.interruptedImport(r.Context(), task.TaskID, finalPatch)
+		writeJSON(w, http.StatusAccepted, task)
+		return
 	}
-	if scanErr != nil {
-		finalPatch["scanError"] = scanErr.Error()
-		if failedFiles == 0 {
-			finalPatch["stage"] = "partial_failed"
-			task = h.tasks.ProgressWithMetadata(task.TaskID, 100, "Comics copied, but scan could not start", finalPatch)
-			h.saveTaskSnapshot(r.Context(), task)
-			task = h.tasks.PartialFail(task.TaskID, contracts.ErrorCodeImportScanFailed, "comics copied, but scan could not start", finalPatch)
-			h.saveTaskSnapshot(r.Context(), task)
-			writeJSON(w, http.StatusAccepted, task)
-			return
-		}
+	if scanErr != nil && failedFiles == 0 {
+		finalPatch["stage"] = "partial_failed"
+		task = h.tasks.ProgressWithMetadata(task.TaskID, 100, "Comics copied, but scan could not start", finalPatch)
+		h.saveTaskSnapshot(r.Context(), task)
+		task = h.tasks.PartialFail(task.TaskID, contracts.ErrorCodeImportScanFailed, "comics copied, but scan could not start", finalPatch)
+		h.saveTaskSnapshot(r.Context(), task)
+		writeJSON(w, http.StatusAccepted, task)
+		return
 	}
 
 	if failedFiles > 0 {

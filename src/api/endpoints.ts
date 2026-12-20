@@ -202,7 +202,7 @@ function waitForUploadRetry(delayMs: number): Promise<void> {
 async function putMovieImportChunkWithRetry(
   path: string,
   chunk: Blob,
-  options: Parameters<typeof httpClient.putBinaryWithProgress<MovieImportUploadDTO>>[2],
+  options: Parameters<typeof httpClient.putBinaryWithProgress<void | MovieImportUploadDTO>>[2],
   retryOptions: {
     maxAttempts: number
     retryDelayMs: number
@@ -211,7 +211,7 @@ async function putMovieImportChunkWithRetry(
   const maxAttempts = Math.max(1, retryOptions.maxAttempts)
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      await httpClient.putBinaryWithProgress<MovieImportUploadDTO>(path, chunk, options)
+      await httpClient.putBinaryWithProgress<void | MovieImportUploadDTO>(path, chunk, options)
       return
     } catch (error) {
       if (attempt >= maxAttempts || !isRetryableUploadError(error)) {
@@ -248,62 +248,90 @@ async function uploadMovieFileChunks(
       )
     }
     const persistedChunks = new Map((uploadFile.chunks ?? []).map((chunk) => [chunk.index, chunk]))
-    for (let offset = 0, chunkIndex = 0; offset < sourceFile.size; chunkIndex += 1) {
-      const end = Math.min(offset + chunkSize, sourceFile.size)
-      const chunkBytes = end - offset
-      const chunkOffset = offset
-      const persisted = persistedChunks.get(chunkIndex)
-      if (persisted) {
-        if (persisted.offset !== chunkOffset || persisted.size !== chunkBytes) {
-          throw new Error(
-            `Upload session chunk layout mismatch for ${uploadFile.relativePath}; start a new import instead`,
-          )
-        }
-        // 服务端已有该分片，跳过重传
-        offset = end
-        continue
+    const missing: number[] = []
+    for (let index = 0; index * chunkSize < sourceFile.size; index++) {
+      const offset = index * chunkSize
+      const persisted = persistedChunks.get(index)
+      if (!persisted) missing.push(index)
+      else if (persisted.offset !== offset || persisted.size !== Math.min(chunkSize, sourceFile.size - offset)) {
+        throw new Error(
+          `Upload session chunk layout mismatch for ${uploadFile.relativePath}; start a new import instead`,
+        )
       }
-      const chunk = sourceFile.slice(offset, end)
+    }
+    if (!missing.length) continue
+
+    const active = new Map<number, number>()
+    function report() {
+      let loaded = completedBytes
+      for (const bytes of active.values()) loaded += bytes
+      loaded = Math.min(upload.totalBytes, loaded)
+      options.onUploadProgress?.({
+        loaded,
+        total: upload.totalBytes,
+        percent: upload.totalBytes > 0 ? Math.round((loaded / upload.totalBytes) * 100) : 0,
+      })
+    }
+    async function send(chunkIndex: number) {
+      const offset = chunkIndex * chunkSize
+      const chunk = sourceFile.slice(offset, offset + chunkSize)
+      let sentAt: number | undefined
       await putMovieImportChunkWithRetry(
-        `/import/movies/uploads/${encodeURIComponent(upload.uploadId)}/files/${encodeURIComponent(uploadFile.fileId)}/chunks/${chunkIndex}`,
+        `/import/movies/uploads/${encodeURIComponent(upload.uploadId)}/files/${encodeURIComponent(uploadFile.fileId)}/chunks/${chunkIndex}?ack=minimal`,
         chunk,
         {
           headers: {
             "Content-Type": "application/octet-stream",
-            "X-Curated-Offset": String(chunkOffset),
-            "X-Curated-Chunk-Size": String(chunkBytes),
+            "X-Curated-Offset": String(offset),
+            "X-Curated-Chunk-Size": String(chunk.size),
           },
-          diagnosticContext: {
-            uploadId: upload.uploadId,
-            fileId: uploadFile.fileId,
-            chunkIndex,
-            offset: chunkOffset,
-          },
-          onUploadProgress: (progress) => {
-            const loaded = Math.min(upload.totalBytes, completedBytes + progress.loaded)
-            options.onUploadProgress?.({
-              loaded,
-              total: upload.totalBytes,
-              percent:
-                upload.totalBytes > 0
-                  ? Math.min(100, Math.max(0, Math.round((loaded / upload.totalBytes) * 100)))
-                  : 0,
-            })
+          diagnosticContext: { uploadId: upload.uploadId, fileId: uploadFile.fileId, chunkIndex, offset },
+          onUploadProgress: ({ loaded }) => {
+            if (loaded >= chunk.size) sentAt = performance.now()
+            // Count a retry's high-water mark once, even if another PUT finishes first.
+            active.set(chunkIndex, Math.max(active.get(chunkIndex) ?? 0, Math.min(loaded, chunk.size)))
+            report()
           },
         },
         chunkRetryOptions,
       )
-      completedBytes += chunkBytes
-      offset = end
-      options.onUploadProgress?.({
-        loaded: Math.min(upload.totalBytes, completedBytes),
-        total: upload.totalBytes,
-        percent:
-          upload.totalBytes > 0
-            ? Math.min(100, Math.max(0, Math.round((completedBytes / upload.totalBytes) * 100)))
-            : 0,
-      })
+      const waitMs = sentAt === undefined ? 0 : performance.now() - sentAt
+      active.delete(chunkIndex)
+      completedBytes += chunk.size
+      report()
+      return waitMs
     }
+
+    // Probe one missing chunk. Old servers and fast acknowledgements stay serial.
+    const waitMs = await send(missing[0])
+    const workers = (upload.maxParallelChunks ?? 1) >= 2 && waitMs >= 40 ? 2 : 1
+    let next = 1
+    let stopped = false
+    async function worker() {
+      while (!stopped && next < missing.length) {
+        try {
+          await send(missing[next++])
+        } catch (error) {
+          stopped = true
+          throw error
+        }
+      }
+    }
+    const results = await Promise.allSettled(Array.from({ length: workers }, worker))
+    for (const result of results) if (result.status === "rejected") throw result.reason
+  }
+}
+
+async function commitMovieImport(uploadId: string): Promise<TaskDTO> {
+  const path = `/import/movies/uploads/${encodeURIComponent(uploadId)}`
+  try {
+    return await httpClient.post<TaskDTO>(`${path}/commit?async=1`)
+  } catch (error) {
+    // The response may be lost after Server persisted the commit intent.
+    if (!(error instanceof TypeError) && !isRetryableUploadError(error)) throw error
+    const current = await httpClient.get<MovieImportUploadDTO>(path).catch(() => null)
+    if (current?.state === "committed" || current?.state === "committing") return current.task
+    throw error
   }
 }
 
@@ -315,6 +343,8 @@ async function resumeMovieImportUpload(
   const upload = await httpClient.get<MovieImportUploadDTO>(
     `/import/movies/uploads/${encodeURIComponent(uploadId)}`,
   )
+  if (upload.state === "committed") return upload.task
+  if (upload.state === "committing") return commitMovieImport(upload.uploadId)
   if (upload.state !== "uploading") {
     throw new Error(`Upload session ${uploadId} is no longer accepting chunks`)
   }
@@ -323,9 +353,7 @@ async function resumeMovieImportUpload(
     chunkMaxAttempts: options.resumableChunkMaxAttempts,
     chunkRetryDelayMs: options.resumableChunkRetryDelayMs,
   })
-  return httpClient.post<TaskDTO>(
-    `/import/movies/uploads/${encodeURIComponent(uploadId)}/commit`,
-  )
+  return commitMovieImport(uploadId)
 }
 
 export const api = {
@@ -707,9 +735,7 @@ export const api = {
             chunkMaxAttempts: options?.resumableChunkMaxAttempts,
             chunkRetryDelayMs: options?.resumableChunkRetryDelayMs,
           })
-          return httpClient.post<TaskDTO>(
-            `/import/movies/uploads/${encodeURIComponent(upload.uploadId)}/commit`,
-          )
+          return commitMovieImport(upload.uploadId)
         })
     }
 

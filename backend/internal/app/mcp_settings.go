@@ -27,7 +27,6 @@ func (a *App) MCPConfig() config.MCPConfig {
 func (a *App) MCPServer() *mcp.Server {
 	a.agentRT.mcpOnce.Do(func() {
 		a.agentRT.mcpServer = mcp.NewServer(a.ensureAgentGateway(), mcp.Options{
-			ServerName:    "Curated",
 			ServerVersion: version.ProductVersion(),
 			SanitizeLevel: func() string {
 				if a.MCPConfig().Privacy == config.MCPPrivacyMinimal {
@@ -76,6 +75,7 @@ func (a *App) UpdateMCPSettings(req contracts.PatchMCPSettingsRequest) (contract
 	if req.MaxWritesPerBatch != nil {
 		next.MaxWritesPerBatch = *req.MaxWritesPerBatch
 	}
+	next.ClampWriteLimits()
 	if req.Privacy != nil {
 		next.Privacy = strings.TrimSpace(*req.Privacy)
 	}
@@ -197,6 +197,7 @@ func (a *App) buildMCPSettingsDTO(cfg config.MCPConfig, canManage bool, issuedTo
 		MaxWritesPerBatch:  cfg.MaxWritesPerBatch,
 		Privacy:            cfg.Privacy,
 		HasToken:           cfg.TokenHash != "",
+		ServerName:         version.MCPServerName,
 		EndpointPath:       "/api/mcp",
 		CanManage:          canManage,
 		Tools:              tools,

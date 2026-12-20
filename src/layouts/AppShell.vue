@@ -77,6 +77,10 @@ provide(openLibraryFromHomeKey, () => {
 const isDev = import.meta.env.DEV
 const isMacWindow = window.javLibrary?.windowChrome === "macos"
 const debugOpen = ref(false)
+const Inspector = import.meta.env.DEV || import.meta.env.MODE === "desktop-test"
+  ? defineAsyncComponent(() => import("@/components/dev/ControlInspector.vue"))
+  : undefined
+const inspecting = ref(false)
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
 const isLgUp = useMediaQuery("(min-width: 1024px)")
@@ -398,6 +402,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     <SubtitleJobDialog v-if="subtitleJobs.movie.value && subtitleJobs.dialogOpen.value" v-model:open="subtitleJobs.dialogOpen.value" :movie="subtitleJobs.movie.value" :initial-file-id="subtitleJobs.fileId.value" />
     <ScanProgressDock />
     <DevDebugTools v-if="isDev" v-model:debug-open="debugOpen" />
+    <Inspector v-if="Inspector" v-model:active="inspecting" :show-trigger="!isDev" :page="route.fullPath" @start="debugOpen = false" />
 
     <Teleport to="body">
       <div
@@ -431,7 +436,9 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
     <DevEnvironmentBadge
       v-if="isDev && !isBookReaderRoute"
+      v-show="!inspecting"
       @show-debug-tools="debugOpen = true"
+      @inspect="inspecting = true"
     />
   </div>
 </template>

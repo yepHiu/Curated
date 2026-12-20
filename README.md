@@ -24,6 +24,7 @@ On the Server computer, open `http://127.0.0.1:8081` (the installed default). Un
 
 ## What you can do
 
+- **Add media.** Import movies, comics, and photo collections in one dialog. Curated queues only the newly added files for scanning. Large movie uploads can resume and finish in the background. [Import and recovery](docs/guide.md#添加媒体2026-09-11)
 - **Browse and organize.** Find movies by actor, tag, or favorite. Multi-part movies share one poster. You can choose a part and resume where you left off in that file.
 - **Play and capture.** Resume a movie in your browser or the desktop player. Save stills and GIFs and revisit them on the movie’s detail page. [Frame and clip capture](docs/guide.md#curated-capture-and-inspection)
 - **Use AI for metadata and subtitles.** Connect an AI service to organize tags, translate titles and descriptions, or generate subtitles from Japanese audio. You can also translate a subtitle track again using its existing timing. [Subtitles](docs/guide.md#ai-subtitle-recognition-and-translation) · [Task Center](docs/guide.md#task-center)

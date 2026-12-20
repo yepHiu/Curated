@@ -31,6 +31,18 @@ Web 与连接 Server 的桌面端首次打开资料库时可以先浏览首批�
 
 工具默认只监听 loopback，拒绝其他 Host 和跨来源请求。内部接口为 `GET /api/atlas/status`、`GET /api/atlas/snapshot`、`POST /api/atlas/scan`（需要 `X-Code-Atlas: 1`）、`GET /api/atlas/export`，不属于产品 Go API。代码不会接收任意仓库路径或写入业务数据。设计与验证见 [代码地形图记录](plan/2026-10-17-code-atlas.md)。
 
+## 用 MCP 查询与整理资料库
+
+运行包含这些工具的 Curated Server，在本机「设置 → AI → MCP 服务」开启 MCP，复制客户端配置并连接。开发版 Server 使用 `curated-dev-mcp`，正式版使用 `Curated-mcp`。两个配置项可以同时保存在同一客户端。已连接的客户端可重新连接以刷新工具列表。以下查询只需读取权限。
+
+| 可以直接问客户端 | 调用方式 |
+| --- | --- |
+| 从我的「周末短片」里挑三部 | 用 `list_saved_views` 找到视图 ID，再用 `run_saved_view` 查询片单 |
+| 哪些影片的题材整理失败了？ | `get_topic_organization_status` 传入 `{"includeIssues":true}` |
+| 我还有半小时，能接着看完哪一段？ | `list_resume_candidates` 传入 `{"maxRemainingMinutes":30}`。剩余时间按单个分片计算 |
+| 哪些影片缺封面？ | `list_metadata_gaps` 传入 `{"field":"cover"}`。它检查数据库里登记的封面信息 |
+| 给选中的影片加「悬疑」，哪些会变？ | `preview_movie_topic_changes` 传入真实 `movieIds` 和 `addTopics: ["悬疑"]`。结果按影片列出变化，实际编辑可使用已有的快照写入工具 |
+
 ## AI subtitle recognition and translation
 
 源码已集成字幕生成与播放，需重新构建并重启 Server；原生字幕控制还需更新 Desktop。当前未发布安装包。
@@ -840,7 +852,17 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 影片库默认导入目录通过「设置 → 资料库 → 影片库」中目录行右侧的三点菜单设置。选择「设置为默认导入目录」后，该行显示绿色边框；默认目录始终只有一个，改选其它目录会自动取消原目录的标记。目录列表使用单行布局，长路径可悬停查看完整内容；目录批量管理已移除，打开、重命名、重新扫描、移除及需要时的磁盘重新绑定通过各行菜单操作。
 
-在各库配置中设置默认导入目录，再选择文件并开始导入。影片保留断点续传与番号重复提示；漫画和写真支持 ZIP/CBZ，复制后自动扫描各自的库。原始文件保留，重名文件不会覆盖。切换 Tab 保留已选文件；上传中暂时无法切换或关闭弹窗。写真部分失败会保留结果提示，不会显示成功并关闭。
+在各库配置中设置默认导入目录，再选择文件并开始导入。影片保留断点续传与番号重复提示；漫画和写真支持 ZIP/CBZ，复制后自动扫描本批新增的文件。原始文件保留，重名文件不会覆盖。切换 Tab 保留已选文件；上传中暂时无法切换或关闭弹窗。写真部分失败会保留结果提示，不会显示成功并关闭。
+
+**上传后多久能在库里看到？** 影片、漫画和写真都只将本批已写完的文件排入扫描队列。同类扫描忙时会排队，关闭目录监听也能入库。上传完成后可以继续查看扫描任务。若队列等待期间有文件被移动或删除，其余可用文件仍会扫描。文件已被另行移动、扫描失败或要核对旧内容时，可在资料库中手动扫描对应目录。
+
+**影片提交中断**　浏览器刷新或网络中断后，在同一浏览器重新打开「添加影片」。若显示「继续提交（无需重选）」，直接点击即可查询或继续原任务。若仍有分片未上传，请重新选择原文件，已确认的分片会跳过。Server 会在重启后继续可恢复的提交，并保留已完成的提交结果 24 小时。漫画和写真仍按文件上传，中断后请只重选尚未成功的压缩包。
+
+**大影片传输**　更新并重启 Server 后加载新版 Web。每个文件的首个缺失分片先单独发送。支持并行写入且首片发送完到确认等待至少 40 毫秒时，后续最多同时传两片。旧 Server 和较快确认的连接保持串行，无需改设置。
+
+**排查上传耗时**　重启更新后的 Server，在服务端日志中搜索 `media_import_timing`，按 `taskId` 关联同一批次。`duration_us` 和分项耗时均为微秒。普通上传的 `copy_us` 包含读取请求体、写盘和同步，`publish_us` 记录文件发布。大文件可分别查看创建会话（`create`）和提交（`commit`）。`scan_start_us` 只记录提交扫描任务的耗时，后续入库请跟踪 `scanTaskId`。
+
+排查单个影片分片时，临时使用 Server 的 `debug` 日志级别。`chunk` 记录按 `chunkIndex` 区分分片，`lock_wait_us`、`copy_us`、`sync_us`、`ledger_us` 分别表示等待写入名额和会话锁、接收并写入、同步文件和登记分片范围。成功写入为 `stored`，重复确认是 `duplicate`。默认 `info` 级别保留任务摘要及进入分片处理后的失败记录。排查结束后可恢复原日志级别。
 
 ## 漫画与写真浏览（2026-09-11）
 
@@ -1003,6 +1025,8 @@ If a page such as Wishlist or Curated frames stops opening after a Server upgrad
 - Connections load the Server-hosted business UI. Run `pnpm build:electron:main` to include local assets, then fully quit and reopen Desktop to activate new IPC handlers (including in-page add); rebuild Server Web UI for the settings card. This change does not deliver SSDP, independent installers, automatic Desktop installation, or the final Server lifecycle split. Legacy-owned local processes still follow legacy quit behavior.
 
 ## Development debug tools
+
+主界面控件测量支持热更新与预编译测试版。热更新版点击右下角 DEBUG 右侧的「测量控件」即可开始，预编译测试版直接点击右下角「测量控件」。两个入口都支持 `Alt + Shift + M`（macOS 为 `Option + Shift + M`），也可先展开菜单再按快捷键。悬停显示控件宽 × 高（CSS px），单击锁定后可查看内边距、边框、字号，切换到指针下的内层元素或上一级，或复制读数。「复制读数」同时附上当前选中元素的名称、标签、已有的 `id` 和 `name` 属性，以及可在当前页面定位该元素的 CSS 选择器。按 `Esc` 恢复页面操作。
 
 开发环境右下角 `DEBUG` 打开调试弹窗，包含配置重新读取、使用服务器已保存代理的连通检测、首页每日推荐刷新，以及确认同机后可用的强制 HLS 测试开关。强制 HLS 需先启用推流，保存立即生效；普通播放设置不会覆盖该调试值，关闭推流仍同步关闭强制 HLS。
 

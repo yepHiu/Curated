@@ -1,3 +1,9 @@
+export const MCP_WRITE_LIMIT_MAX = 999
+
+export function clampMCPWriteLimit(value: number): number {
+  return Math.min(MCP_WRITE_LIMIT_MAX, Math.max(1, Math.trunc(value)))
+}
+
 export interface MCPToolSummary {
   name: string
   description: string
@@ -18,6 +24,7 @@ export interface MCPSettings {
   tokenSetAt?: string
   issuedToken?: string
   lanEndpointUrl?: string
+  serverName?: string // Older servers omit this field.
   endpointPath: string
   canManage: boolean
   tools: MCPToolSummary[]
@@ -106,6 +113,7 @@ export const defaultMCPSettings = (): MCPSettings => ({
   maxWritesPerBatch: 200,
   privacy: "sanitized",
   hasToken: false,
+  serverName: import.meta.env.DEV ? "curated-dev-mcp" : "Curated-mcp",
   endpointPath: "/api/mcp",
   canManage: true,
   tools: [],

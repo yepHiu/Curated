@@ -126,13 +126,16 @@ type App struct {
 	metadataMovieProviderChain []string // ordered list of providers to try in sequence
 	librarySettingsPath        string   // JSON file under config/ (organizeLibrary, future keys)
 
-	wishlistCancel  context.CancelFunc
-	wishlistDone    chan struct{}
-	appCtx          context.Context
-	writeMu         sync.Mutex
-	scanning        atomic.Bool
-	httpHandlerOnce sync.Once
-	httpHandler     http.Handler
+	wishlistCancel   context.CancelFunc
+	wishlistDone     chan struct{}
+	appCtx           context.Context
+	writeMu          sync.Mutex
+	scanning         atomic.Bool
+	importQueue      importScanQueue
+	importWatch      importWatch
+	httpHandlerOnce  sync.Once
+	httpHandler      http.Handler
+	waitMovieCommits func()
 
 	// scrapeSem limits concurrent scrape.movie / scrape.actor pipelines (network + DB).
 	scrapeSem chan struct{}
@@ -263,6 +266,7 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 
 	app.startSubtitles()
 	app.startWishlistWorker()
+	app.restoreImportScans()
 	// 无待恢复任务时不创建常驻整理 goroutine；首次显式请求再启动。
 	if jobs, err := store.ListTagOrganizations(ctx, true); err == nil && len(jobs) > 0 {
 		app.startTagOrganizationWorker()
@@ -276,6 +280,15 @@ func (a *App) Close() {
 		return
 	}
 	a.agentRT.engines.Close()
+	// Queued manifests survive shutdown. Finish current publications and scans
+	// before shutting down the services and database they use.
+	a.importQueue.mu.Lock()
+	a.importQueue.stopped = true
+	a.importQueue.mu.Unlock()
+	if a.waitMovieCommits != nil {
+		a.waitMovieCommits()
+	}
+	a.importQueue.workers.Wait()
 	if a.subtitles != nil {
 		a.subtitles.Close()
 	}
@@ -320,6 +333,7 @@ func (a *App) HTTPHandler() http.Handler {
 			Store:                            a.store,
 			Tasks:                            a.tasks,
 			ScanStarter:                      a,
+			ImportScanner:                    a,
 			OrganizeLibraryCtl:               a,
 			AutoLibraryWatchCtl:              a,
 			AutoActorProfileScrapeCtl:        a,
@@ -359,8 +373,9 @@ func (a *App) HTTPHandler() http.Handler {
 			PhotoSettingsCtl:                 a,
 			ComicLibraryWatchReloader:        a,
 			PhotoLibraryWatchReloader:        a,
-		}).Routes()
-		a.httpHandler = webui.WrapHandler(apiHandler)
+		})
+		a.waitMovieCommits = apiHandler.WaitForMovieCommits
+		a.httpHandler = webui.WrapHandler(apiHandler.Routes())
 	})
 	return a.httpHandler
 }

@@ -72,11 +72,12 @@ func TestLoadLibrarySettingsMCP(t *testing.T) {
 	}
 	if err := WriteLibrarySettingsMerge(path, func(m map[string]any) error {
 		m["mcp"] = MCPConfig{
-			Enabled:    true,
-			Privacy:    MCPPrivacyMinimal,
-			TokenHash:  hash,
-			TokenHint:  hint,
-			TokenSetAt: "2026-11-29T00:00:00Z",
+			MaxWritesPerBatch: 2000,
+			Enabled:           true,
+			Privacy:           MCPPrivacyMinimal,
+			TokenHash:         hash,
+			TokenHint:         hint,
+			TokenSetAt:        "2026-11-29T00:00:00Z",
 		}
 		return nil
 	}); err != nil {
@@ -88,6 +89,9 @@ func TestLoadLibrarySettingsMCP(t *testing.T) {
 	}
 	if cfg.MCP == nil || !cfg.MCP.Enabled || cfg.MCP.WriteEnabled || cfg.MCP.Privacy != MCPPrivacyMinimal || cfg.MCP.TokenHash != hash {
 		t.Fatalf("loaded MCP = %+v", cfg.MCP)
+	}
+	if cfg.MCP.MaxWritesPerMinute != DefaultMCPWritesPerMin || cfg.MCP.MaxWritesPerBatch != 999 {
+		t.Fatalf("legacy limits = %d, %d", cfg.MCP.MaxWritesPerMinute, cfg.MCP.MaxWritesPerBatch)
 	}
 
 	if err := os.WriteFile(path, []byte(`{"mcp":{"enabled":true,"privacy":"full"}}`), 0o600); err != nil {

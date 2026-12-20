@@ -49,6 +49,15 @@ func (s *SQLiteStore) ListMovies(ctx context.Context, request contracts.ListMovi
 
 	whereClause, args := buildMovieFilters(request)
 
+	orderBy := "ORDER BY m.added_at DESC, m.created_at DESC, m.id ASC"
+	if strings.EqualFold(strings.TrimSpace(request.Mode), "trash") {
+		orderBy = "ORDER BY m.trashed_at DESC, m.id ASC"
+	}
+	return s.listMoviePage(ctx, whereClause, args, orderBy, limit, offset)
+}
+
+// listMoviePage applies validated filters and ordering before hydrating a page of cards.
+func (s *SQLiteStore) listMoviePage(ctx context.Context, whereClause string, args []any, orderBy string, limit, offset int) (contracts.MoviesPageDTO, error) {
 	// 计数、排序版本和本页记录共用一个读快照，避免写入恰好落在两条语句之间。
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -63,10 +72,7 @@ func (s *SQLiteStore) ListMovies(ctx context.Context, request contracts.ListMovi
 	}
 
 	args = append(args, limit, offset)
-	orderBy := "ORDER BY m.added_at DESC, m.created_at DESC, m.id ASC"
-	if strings.EqualFold(strings.TrimSpace(request.Mode), "trash") {
-		orderBy = "ORDER BY m.trashed_at DESC, m.id ASC"
-	}
+
 	rows, err := tx.QueryContext(
 		ctx,
 		movieSelectEffectiveColumns+`
@@ -451,9 +457,16 @@ func buildMovieFilters(request contracts.ListMoviesRequest) (string, []any) {
 	}
 
 	if resolution := strings.ToLower(strings.TrimSpace(request.Resolution)); resolution != "" {
-		if resolution == "4k" {
+		switch resolution {
+		case "1080p":
+			clauses = append(clauses, `LOWER(TRIM(m.resolution)) IN ('1080p','full hd','fhd')`)
+		case "720p":
+			clauses = append(clauses, `LOWER(TRIM(m.resolution)) IN ('720p','hd')`)
+		case "480p":
+			clauses = append(clauses, `LOWER(TRIM(m.resolution)) IN ('480p','sd')`)
+		case "4k":
 			clauses = append(clauses, `LOWER(TRIM(m.resolution)) IN ('4k', '2160p', 'uhd', '3840x2160')`)
-		} else {
+		default:
 			clauses = append(clauses, "LOWER(TRIM(m.resolution)) = ?")
 			args = append(args, resolution)
 		}
@@ -469,7 +482,7 @@ func buildMovieFilters(request contracts.ListMoviesRequest) (string, []any) {
 	case "unknown":
 		clauses = append(clauses, "("+sqlMovieEffectiveYear+") NOT BETWEEN 1800 AND 3000")
 	default:
-		clauses = append(clauses, "("+sqlMovieEffectiveYear+") = ?")
+		clauses = append(clauses, "CAST(("+sqlMovieEffectiveYear+") AS TEXT) = ?")
 		args = append(args, strings.TrimSpace(request.Year))
 	}
 
