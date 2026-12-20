@@ -81,6 +81,32 @@ jobs:
           (cd "$OUT" && sha256sum -c SHA256SUMS.txt)
           tar -xzf "$OUT"/Curated-Server-*.tar.gz -C "$RUNNER_TEMP"
           python deploy/linux/smoke.py --native "$RUNNER_TEMP/curated-server/curated" --port 18081 --version "$VERSION"
+      - name: Resolve previous Server source from the installer upgrade baseline
+        if: inputs.arch == 'amd64'
+        id: baseline
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re
+          from pathlib import Path
+          artifacts = json.loads(Path('scripts/release/upgrade-baseline.json').read_text())['artifacts']
+          commit, = {a['sourceCommit'] for a in artifacts if a['component'] == 'server'}
+          if not re.fullmatch('[0-9a-f]{40}', commit):
+              raise ValueError('Expected an immutable Server baseline')
+          print('commit=' + commit)
+          PY
+      - uses: actions/checkout@v4
+        if: inputs.arch == 'amd64'
+        with:
+          ref: ${{ steps.baseline.outputs.commit }}
+          sparse-checkout: backend
+          path: .workspace/previous-server
+          persist-credentials: false
+      - name: Exercise upgrades, backup restore and interrupted imports on the packaged Server
+        if: inputs.arch == 'amd64'
+        run: |
+          (cd .workspace/previous-server/backend && go build -mod=readonly -tags release,headless -o "$RUNNER_TEMP/previous" ./cmd/curated)
+          python deploy/linux/lifecycle.py --server "$RUNNER_TEMP/curated-server/curated" \
+            --previous "$RUNNER_TEMP/previous" --docker-seed "$RUNNER_TEMP/previous.db"
       - name: Build and exercise Docker from the tested Server
         if: inputs.target != 'linux'
         env:
@@ -90,15 +116,29 @@ jobs:
           mkdir -m 755 "$CURATED_MEDIA"
           image="curated-server:$VERSION-$ARCH"
           docker build --file deploy/linux/Dockerfile --tag "$image" "$OUT/context"
-          compose=(docker compose -f "$OUT/compose.yaml" -p "curated-ci-$GITHUB_RUN_ID-$ARCH")
+          compose=(docker compose -f "$OUT/compose.yaml" -p "curated-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCH")
           "${compose[@]}" config --quiet
           trap '"${compose[@]}" logs; "${compose[@]}" down -v' EXIT
+          # Exercise a previous release volume on amd64 and a fresh install on arm64.
+          if [[ "$ARCH" == amd64 ]]; then
+            "${compose[@]}" run --rm --no-deps -T --entrypoint sh curated -ec \
+              'set -C; cat > /data/data/curated.db' < "$RUNNER_TEMP/previous.db"
+          fi
           "${compose[@]}" up -d --wait --wait-timeout 100
           "${compose[@]}" exec -T curated sh -ec 'test "$(id -u)" != 0; test -w /data; test ! -w /media; ffmpeg -version; ffprobe -version'
           before=$(python deploy/linux/smoke.py --port "$CURATED_PORT" --version "$VERSION")
+          views=("${compose[@]}" exec -T curated curl --noproxy '*' -fsS http://127.0.0.1:8081/api/library/saved-views)
+          if [[ "$ARCH" == amd64 ]]; then
+            "${views[@]}" | jq -e 'any(.items[]; .name == "CI upgrade" and .filters.playState == "unwatched")'
+          fi
+          "${views[@]}" --json '{"name":"CI persistent","filters":{"schemaVersion":1,"mode":"library"}}'
+          "${views[@]}" > "$RUNNER_TEMP/views.json"
+          jq -e 'any(.items[]; .name == "CI persistent")' "$RUNNER_TEMP/views.json"
           "${compose[@]}" up -d --force-recreate --wait --wait-timeout 100
           after=$(python deploy/linux/smoke.py --port "$CURATED_PORT" --version "$VERSION")
           test "$before" = "$after"
+          "${views[@]}" > "$RUNNER_TEMP/recreated.json"
+          diff "$RUNNER_TEMP/views.json" "$RUNNER_TEMP/recreated.json"
           set -o pipefail
           docker save "$image" | gzip -1 > "$OUT/Curated-Docker-$VERSION-$ARCH.tar.gz"
           (cd "$OUT" && sha256sum Curated-Docker-*.tar.gz compose.yaml > DOCKER-SHA256SUMS.txt)
