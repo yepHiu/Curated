@@ -152,7 +152,7 @@ jobs:
           name: ${{ steps.web.outputs.name }}
           path: dist/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || (github.event_name == 'push' && github.ref == 'refs/heads/master' && 7 || 14) }}
 
       - name: Upload bundle size reports
         if: always()

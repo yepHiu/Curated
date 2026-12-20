@@ -288,6 +288,22 @@ python3 deploy/linux/lifecycle_smoke.py --previous "$scratch/previous" --server 
 
 ---
 
+## 6.2 CI/CD 效率优化（2026-12-21）
+
+本轮把可复用的等待从主路径中分离，同时保持原有验收门禁。
+
+- Windows Desktop 发布依赖的冻结播放器输入现在可由 Warm Windows player inputs 工作流按需预热。它只在主分支的 Desktop 版本或播放器锁变化时运行，缓存键包含完整锁文件哈希。正式发布使用只读恢复，仍逐项校验每个输入的 SHA-256，缓存缺失、损坏或校验不符会重新下载。缓存只保存下载输入，不保存已组装的运行包。
+- Linux amd64 的旧版 Server 先按升级基线提交和 Go 版本恢复。恢复文件必须通过 go version -m 的提交、目标架构、构建标签、CGO 和 vcs.modified=false 检查，并再次核对 SHA-256。未命中或检查失败就从锁定源码重建。命中后仍执行完整生命周期、备份恢复和中断导入检查。只有主分支推送在整套检查成功后保存缓存。
+- Docker 使用 Buildx GHA 层缓存。缓存按架构和 UTC 周隔离，只有主分支推送写入，缓存服务异常不会替代实际构建。容器启动、升级、重建、持久化和导出分别计时，docker save 保持 pipefail。存在 pigz 时使用它压缩归档。
+- PR 的 Web、Linux 和 Docker 测试归档保留 3 天，主分支保留 7 天，手动运行、标签和发布恢复继续保留 14 天。发布资产与诊断报告的原有保留期不变。
+
+本地可运行以下针对性检查。没有 Docker、Windows runner 或托管缓存时，不应把本地结果描述为远端命中。
+
+    python3 -m unittest scripts.release.tests.test_ci_gate
+    python3 -m unittest scripts.release.tests.test_native_materials scripts.release.tests.test_native_player scripts.release.tests.test_pe_imports
+
+本轮只在本地验证了冷、热、损坏缓存的逻辑、工作流静态 lint 和 shell 片段。实际 Docker 层命中率、Windows 下载缓存命中率和托管 runner 耗时需在未推送的变更合入后观察。
+
 ## 7. 与 Cursor 规则的关系
 
 - 日常端口、代理、库配置：**`.cursor/rules/workspace-quick-reference.mdc`**

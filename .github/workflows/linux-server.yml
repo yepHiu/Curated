@@ -225,7 +225,7 @@ jobs:
             ${{ env.OUT }}/SHA256SUMS.txt
           compression-level: 0
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || (github.event_name == 'push' && github.ref == 'refs/heads/master' && 7 || 14) }}
       - uses: actions/upload-artifact@v4
         if: inputs.target != 'linux'
         with:
@@ -236,4 +236,4 @@ jobs:
             ${{ env.OUT }}/compose.yaml
           compression-level: 0
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || (github.event_name == 'push' && github.ref == 'refs/heads/master' && 7 || 14) }}
