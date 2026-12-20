@@ -213,6 +213,46 @@ def interrupted_import(install, media, server):
                 'missing, duplicate or changed imported file')
 
 
+def independent_services(install, server, movie_id):
+    print('Exercise MCP, audit and subtitle cancellation while in-page AI is off', flush=True)
+    # Hold the real subtitle worker at the media probe until cancelled. This
+    # makes the test independent of FFmpeg availability and avoids cloud calls.
+    probe = install.root / 'ffprobe'
+    probe.write_text('#!/bin/sh\ntouch "$CURATED_DATA_DIR/probing"\nexec sleep 45\n')
+    probe.chmod(0o700)
+    config = json.loads(install.config.read_text())
+    config['player'] = {'ffmpegCommand': str(install.root / 'ffmpeg')}
+    config['subtitleProvider'] = {'enabled': True, 'apiKey': 'fixture', 'translationModel': 'qwen-flash'}
+    install.config.write_text(json.dumps(config))
+    settings = '/api/ai/mcp/settings'
+    with install.running(server) as api:
+        require(api('/api/ai/settings', 'PATCH', {'enabled': False})['enabled'] is False, 'AI still enabled')
+        mcp = api(settings, 'PATCH', {'enabled': True, 'writeEnabled': False})
+        require(mcp['readOnly'] and mcp['tools'] and all(t['permission'] == 'read' for t in mcp['tools']),
+                'unexpected read-only MCP tool list')
+        result = api('/api/mcp', 'POST', {
+            'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+            'params': {'name': 'get_library_overview', 'arguments': {}},
+        }, {'Authorization': 'Bearer ' + mcp['issuedToken']})['result']
+        require(not result.get('isError') and result['content'], 'MCP library query failed')
+        audit = api('/api/ai/audit?channel=mcp')['items']
+        require(any(row['tool'] == 'get_library_overview' and row['permission'] == 'read' for row in audit),
+                'MCP read missing from audit')
+        require(api('/api/subtitles/settings')['enabled'], 'subtitle settings unavailable')
+        request = {'requestId': 'ci-subtitle-cancellation', 'audioTrack': 0}
+        job = api(f'{MOVIES}/{movie_id}/subtitle-jobs', 'POST', request)
+        endpoint = '/api/subtitle-jobs/' + job['id']
+        wait_for('subtitle media probe', (install.root / 'probing').exists)
+        require(api(endpoint)['state'] == 'running', 'subtitle task did not start')
+        require(api(endpoint + '/cancel', 'POST')['state'] == 'cancelled', 'subtitle cancellation failed')
+    with install.running(server) as api:
+        mcp = api(settings)
+        require(mcp['enabled'] and mcp['readOnly'] and not mcp['writeEnabled'], 'lost MCP read-only setting')
+        require(not api('/api/ai/settings')['enabled'], 'AI unexpectedly re-enabled')
+        stopped = api(endpoint)
+        require(stopped['state'] == 'cancelled' and not stopped['assets'], 'cancelled subtitle task resumed')
+
+
 def docker_seed(base, previous, output):
     """Provide a closed, checkpointed database without any host library paths."""
     seed = Installation(base / 'docker', None)
@@ -240,6 +280,7 @@ def main():
         movie_id = upgrade(install, media, args.previous.resolve(strict=True), server)
         restore(install, media, server, movie_id)
         interrupted_import(install, media, server)
+        independent_services(install, server, movie_id)
         if args.docker_seed:
             docker_seed(base, args.previous.resolve(strict=True), args.docker_seed)
 
