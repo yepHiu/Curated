@@ -1,0 +1,129 @@
+name: Linux Server and Docker
+
+on:
+  workflow_call:
+    inputs:
+      source_ref:
+        required: true
+        type: string
+      arch:
+        required: true
+        type: string
+      web_artifact:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      arch:
+        type: choice
+        options: [amd64, arm64]
+        default: amd64
+      target:
+        type: choice
+        options: [both, linux, docker]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    env:
+      ARCH: ${{ inputs.arch }}
+      OUT: release/linux-${{ inputs.arch }}
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify native runner and read Server version
+        run: |
+          test "$(go env GOHOSTARCH)" = "$ARCH"
+          version=$(python -c "from scripts.release.release_lib.build_steps import show_version; print(show_version('backend/internal/version/server.json')['version'])")
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        if: inputs.web_artifact != ''
+        with:
+          name: ${{ inputs.web_artifact }}
+          path: dist
+      # Standalone runs build the Server UI without compiling Electron or native hosts.
+      - uses: pnpm/action-setup@v4
+        if: inputs.web_artifact == ''
+        with:
+          version: 11.0.0
+      - uses: actions/setup-node@v4
+        if: inputs.web_artifact == ''
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Build only the Web client
+        if: inputs.web_artifact == ''
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          VITE_USE_WEB_API: 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vite build --configLoader native
+      - name: Verify headless runtime and package once
+        run: |
+          (cd backend && go test -tags release,headless ./cmd/curated ./internal/app ./internal/server ./internal/config ./internal/processlock ./internal/storagehealth ./internal/webui)
+          python -m scripts.release.release_lib.linux_server --arch "$ARCH"
+          (cd "$OUT" && sha256sum -c SHA256SUMS.txt)
+          tar -xzf "$OUT"/Curated-Server-*.tar.gz -C "$RUNNER_TEMP"
+          python deploy/linux/smoke.py --native "$RUNNER_TEMP/curated-server/curated" --port 18081 --version "$VERSION"
+      - name: Build and exercise Docker from the tested Server
+        if: inputs.target != 'linux'
+        env:
+          CURATED_PORT: '18082'
+          CURATED_MEDIA: ${{ runner.temp }}/test-media
+        run: |
+          mkdir -m 755 "$CURATED_MEDIA"
+          image="curated-server:$VERSION-$ARCH"
+          docker build --file deploy/linux/Dockerfile --tag "$image" "$OUT/context"
+          compose=(docker compose -f "$OUT/compose.yaml" -p "curated-ci-$GITHUB_RUN_ID-$ARCH")
+          "${compose[@]}" config --quiet
+          trap '"${compose[@]}" logs; "${compose[@]}" down -v' EXIT
+          "${compose[@]}" up -d --wait --wait-timeout 100
+          "${compose[@]}" exec -T curated sh -ec 'test "$(id -u)" != 0; test -w /data; test ! -w /media; ffmpeg -version; ffprobe -version'
+          before=$(python deploy/linux/smoke.py --port "$CURATED_PORT" --version "$VERSION")
+          "${compose[@]}" up -d --force-recreate --wait --wait-timeout 100
+          after=$(python deploy/linux/smoke.py --port "$CURATED_PORT" --version "$VERSION")
+          test "$before" = "$after"
+          set -o pipefail
+          docker save "$image" | gzip -1 > "$OUT/Curated-Docker-$VERSION-$ARCH.tar.gz"
+          (cd "$OUT" && sha256sum Curated-Docker-*.tar.gz compose.yaml > DOCKER-SHA256SUMS.txt)
+          docker image inspect --format 'Docker size in bytes: {{.Size}}' "$image" >> "$GITHUB_STEP_SUMMARY"
+      - name: Record archive sizes
+        run: |
+          du -h "$OUT"/context/curated "$OUT"/*.tar.gz >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: inputs.target != 'docker'
+        with:
+          name: linux-server-${{ inputs.arch }}-${{ inputs.source_ref || github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.OUT }}/Curated-Server-*.tar.gz
+            ${{ env.OUT }}/SHA256SUMS.txt
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: inputs.target != 'linux'
+        with:
+          name: docker-server-${{ inputs.arch }}-${{ inputs.source_ref || github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.OUT }}/Curated-Docker-*.tar.gz
+            ${{ env.OUT }}/DOCKER-SHA256SUMS.txt
+            ${{ env.OUT }}/compose.yaml
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

@@ -39,12 +39,12 @@ func (a *App) PlayerSettings() contracts.PlayerSettingsDTO {
 		HardwareDecode:      a.cfg.Player.HardwareDecode,
 		HardwareEncoder:     config.NormalizeHardwareEncoderPreference(a.cfg.Player.HardwareEncoder),
 		NativePlayerPreset:  nativePreset,
-		NativePlayerEnabled: a.cfg.Player.NativePlayerEnabled,
+		NativePlayerEnabled: desktopAvailable && a.cfg.Player.NativePlayerEnabled,
 		NativePlayerCommand: nativeCommand,
 		StreamPushEnabled:   a.cfg.Player.StreamPushEnabled,
 		ForceStreamPush:     forceStreamPush,
 		FFmpegCommand:       ffmpegCommand,
-		PreferNativePlayer:  a.cfg.Player.PreferNativePlayer,
+		PreferNativePlayer:  desktopAvailable && a.cfg.Player.PreferNativePlayer,
 		SeekForwardStepSec:  seekForward,
 		SeekBackwardStepSec: seekBackward,
 	}
@@ -156,14 +156,7 @@ func (a *App) SetPlayerSettingsPatch(p contracts.PatchPlayerSettingsDTO) error {
 	a.cfg.Player = next
 	a.playerSettingsMu.Unlock()
 
-	if a.player != nil {
-		a.player.SetConfig(nativeplayer.Config{
-			Enabled: next.NativePlayerEnabled,
-			Preset:  next.NativePlayerPreset,
-			Command: next.NativePlayerCommand,
-			Args:    next.NativePlayerArgs,
-		})
-	}
+	a.applyNativeSettings(next)
 	if a.streams != nil {
 		a.streams.SetConfig(playback.Config{
 			Enabled:         next.StreamPushEnabled,

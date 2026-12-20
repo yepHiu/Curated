@@ -20,6 +20,7 @@
 **跨设备同步**：`docs/prd/`、`docs/plan/`、`docs/product/`、设计稿与原型、`docs/reference/project-overview-dashboard.html`、`docs/reference/code-atlas.html` 经脱敏后随 Git 同步。提交前去除账号、个人目录、内网地址、真实媒体和会话标识、私有链接及密钥。原始材料放 `.workspace/`，`docs/review/` 仍仅本地维护。
 **规划类文档**：任务规划、实施计划等 Markdown 放在 **`docs/plan/`**（无则创建该目录）。
 **详细手册与文档索引**：**`docs/guide.md`**。根 README 保持短入口。
+**按平台出包**：Linux / Docker 共用 `release,headless` Server。Windows / macOS Desktop 正式构建使用 `pnpm build:desktop:release`，命令与验证见 `docs/guide.md` 的 Linux Server and Docker 节。
 **桌面主界面热更新**：开发 Server 与 Web API 模式的 `5173` Vite 就绪后，运行 `pnpm desktop:test:hot`；切换前完全退出旧测试 Desktop。首次需 `pnpm build:electron`；壳层/本地播放器/Go 修改仍需各自构建重启。详见 `docs/guide.md`。
 **新增规则**：凡是输出“方案”“计划”“路线图”“实施建议”等可沉淀内容时，除了在对话中回复，还要同步保存为 **`docs/plan/*.md`** 文档；若同主题已有文档，则优先更新原文档而不是重复创建。
 

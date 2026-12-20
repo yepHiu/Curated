@@ -1,8 +1,25 @@
 # Curated 容器化部署可行性调研
 
-状态：proposed
+状态：in-progress
 
-> **最新复核 2026-12-18**。本文讨论 Curated Server 的 Linux 原生交付和 Docker 快速部署。本次仅做方案研究和构建验证，没有发布 Linux 安装包或镜像。以下首节为当前建议，后续历史调研中的硬件、工期与示例均不作为本次承诺。
+## 2026-12-18 实施记录 · REQ-0070
+
+分支 `codex/linux-docker-server-compat`。本轮实现平台构建隔离、包体裁剪与 CI 验收入口。构建与试用命令见[操作手册](../guide.md#linux-server-and-docker)。后文的管理员向导、局域网快速部署、硬件转码和镜像仓库分发仍属后续提案。
+
+| 目标 | 当前编译与打包边界 | 验收情况 |
+|---|---|---|
+| Linux Server | `release,headless` 仅编译 HTTP 和离线维护入口，排除托盘、Windows 升级器、主机播放器启动、文件管理器与 stdio 命令。保留远程 Desktop 播放协议 | 本机交叉构建 amd64 和 arm64，压缩包分别约 38.5 MiB 与 37.1 MiB。macOS 同标签本机启动、首页、静态文件、版本、服务 ID、重启及 SIGTERM 通过 |
+| Docker | 每个架构复用同一次编译的 Server 和 Web 文件，单独附加桥接配置。镜像只包含运行依赖和应用，使用非 root 账号。浏览器默认从宿主机回环访问 | 两个 Compose 文件通过 v2.40.3 配置检查。没有本地 Docker 引擎，镜像构建、启动、重建和媒体访问等待 Linux runner 验收 |
+| Windows Server | 复用同一提交的 CI Web 产物，无需再次安装前端工具。Server 和安装器迁移工具去调试符号。Windows 原有托盘和更新仍保留 | x64 Go 交叉编译通过，安装与升级仍由 Windows CD 测试 |
+| Windows / macOS Desktop | 生产主进程按操作系统打包并核对模块。两张本地页面共同构建，共用字体、Vue 等依赖。按清单复制当前平台宿主，排除调试映射和旧文件 | 两种目标主进程均构建通过。macOS 本机编译原生宿主并在隔离 Electron 中加载两页。完整安装、播放、升级需各端 CD |
+
+本地 Linux amd64 比较使用同一 Go 版本。普通 release 约 61.02 MiB，增加 `-trimpath -ldflags="-s -w"` 后约 43.51 MiB，相同参数加 `headless` 后约 43.39 MiB。主要节省来自剥离符号。两张桌面页面原来各约 30 MiB，合并后整个 `electron-dist` 约 30 MiB，未计入 Electron 运行时与 libmpv。Web 原有首屏 JS 相对历史基线的两项体积提醒仍保留。
+
+`.github/workflows/linux-server.yml` 可手动选择目标，也由 `ci.yml` 的双架构矩阵调用，正式批次通过 `cd-release.yml` 传递组件和固定提交。安装包与 Docker 离线镜像暂存为 Actions 产物，保留 14 天。Docker 验收包含非 root、只读媒体、FFmpeg/ffprobe、HTTP、重建后服务 ID。独立 CI 质量测试继续覆盖共享代码。首次真实流水线需确认仓库可使用 `ubuntu-24.04-arm`。同一轮生成的两个原生包内各 308 个文件与各自 Docker 构建目录逐文件比对一致，容器配置单独加入。
+
+后续先在 Linux 与 NAS 实测，再实现管理员初始化、读写能力提示、断盘保护和真实片源验收。公开镜像与正式清单接入还需完成镜像来源与许可核验、版本和摘要绑定、升级恢复验证。未推送、未发布。
+
+---
 
 ## 2026-12-18 更新：Linux 服务端与 Docker 快速部署
 
@@ -12,7 +29,7 @@
 
 基于本地 `164fac4b`，在 macOS 的 `backend/` 分别以 `GOOS=linux`、`GOARCH=amd64` 或 `arm64`、`CGO_ENABLED=0` 执行 `go build -mod=readonly -tags release -o <临时输出路径> ./cmd/curated`。两个目标都生成了对应架构的静态 ELF。交叉编译只覆盖 Go 程序，未在 Linux、Docker 或 NAS 上启动，未验证随包前端、媒体依赖和硬件加速。
 
-本机 `go test -tags release ./internal/config ./internal/webui ./internal/processlock ./internal/storagehealth` 中后三包通过。配置包的 `log_defaults_release_test.go` 将 Windows 的 `LOCALAPPDATA` 预期用于所有平台，在 macOS 失败。应分别覆盖 Windows、macOS、Linux XDG 目录和 `CURATED_DATA_DIR` 覆盖规则。现有 Ubuntu CI 的普通 Go 测试还要补正式构建标签下的测试。
+兼容分支 `codex/linux-docker-server-compat` 的 `8df2b4dc` 修正了 `log_defaults_release_test.go` 在 macOS 上套用 Windows 路径预期的问题，增加 Linux XDG、默认目录和 `CURATED_DATA_DIR` 覆盖测试，并将正式版检查加入 Ubuntu CI。本机 `go test -tags release ./internal/config ./internal/webui ./internal/processlock ./internal/storagehealth` 在默认环境及 `CGO_ENABLED=0` 下均通过。Linux 两种架构的 Server 与配置测试程序交叉编译通过，Ubuntu CI 和 Linux 实机运行待验证。该提交仅涉及测试与 CI，以下产品能力仍为提案。
 
 | 现有实现 | 对部署的影响与待做工作 |
 |---|---|

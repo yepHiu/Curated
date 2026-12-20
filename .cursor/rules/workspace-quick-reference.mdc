@@ -5,6 +5,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 边界见 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 按平台构建 · 2026-12-18
+
+根目录 `VITE_USE_WEB_API=true pnpm build` 后 `python3 -m scripts.release.release_lib.linux_server --arch amd64` 或 `--arch arm64`。正式 Desktop 使用 `pnpm build:desktop:release`，开发命令不变。 见 `docs/guide.md` 的 Linux Server and Docker 节。
+
 ## Code Atlas 内部分析工具 — 2026-10-18
 
 `pnpm code:atlas:check` 包含依赖图完整节点、Go 包归属、缩放与范围模型测试；画布交互修改还需验证动态页和离线导出。依赖脉络现为可缩放的完整文件 Canvas 图，操作见 guide。

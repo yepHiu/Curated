@@ -2,6 +2,10 @@
 
 Current Server and Desktop versions, and whether macOS libmpv is bundled, are only in [docs/reference/component-versions.md](docs/reference/component-versions.md). Dated sections below are snapshots. Do not copy their version numbers forward.
 
+## Platform builds — 2026-12-18
+
+Linux and Docker use the `release,headless` Go build and the same Server Web client. HTTP routes are unchanged. `/api/app-update/status` reports unsupported in headless builds. Host desktop actions remain unavailable. Existing direct-local management checks still apply. Windows and macOS Desktop use `pnpm build:desktop:release` for production only. See [build and deployment](docs/guide.md#linux-server-and-docker).
+
 ## Agent chat execution — 2026-12-07
 
 `POST /api/ai/chat` delegates tool sequencing to Server-managed OpenCode 2.4.5, with `agent-opencode-v5`. Chats and AI organization share one process per Server instance. Each chat can resume its native session. The authenticated model and MCP callbacks resolve to the active turn by native session ID. Native step and retry events drive `answer_progress`. The engine loads the library contract from OpenCode workspace instructions generated from the embedded TXT. The host keeps the configured provider credentials, chat gateway, tool evidence and human confirmations. Follow-ups can re-read a displayed card by position and see whether a previous write was confirmed. Completed retries and pagination update the terminal outcome. A textual tool envelope ends with `provider_tool_protocol`. Unverified movie prose ends with `answer_rejected`. [Agent chat guide](docs/guide.md#agent-chat-follow-ups)

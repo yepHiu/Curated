@@ -1,5 +1,49 @@
 # Curated Handbook
 
+## Linux Server and Docker
+
+目前为兼容分支的测试构建。支持 x86-64 和 ARM64 两种目标，尚未在公开镜像仓库或正式 Release 分发。原生包需要系统提供 `ffmpeg`、`ffprobe` 和 CA 证书，Docker 测试镜像在构建时安装这些依赖。两种交付都保留浏览器和独立 Desktop 所需的 API，服务器本机不启动桌面播放器或 Windows 安装器。
+
+### 从 Actions 产物试用
+
+选择 **Linux Server and Docker**，按主机架构选择 `amd64` 或 `arm64`，目标选 `linux`、`docker` 或 `both`。下载成功任务的对应产物并解压到单独目录，同一服务升级时沿用原 Compose 项目名和数据卷。主机需要 Docker Engine 和 Compose v2。以下命令用于解压后的 Docker 产物目录，媒体路径请使用本机已有的绝对路径。
+
+```bash
+sha256sum -c DOCKER-SHA256SUMS.txt
+docker load -i Curated-Docker-*.tar.gz
+export CURATED_MEDIA=/mnt/library
+docker compose up -d --wait
+```
+
+访问 `http://127.0.0.1:8081`。可用 `CURATED_PORT` 改宿主机端口。首次启动将 `/media` 作为影片目录写入新数据库，默认只读并关闭自动整理。运行账号 `10001:10001` 需要媒体目录的读取与遍历权限。`/data` 使用 Docker 本地命名卷，保留数据库、配置、服务 ID、缓存和日志。停机用 `docker compose down`，保留卷。不要对用户数据执行 `down -v`。升级先备份，替换镜像和模板后沿用同一项目和挂载。不要让多个实例共享活动数据库。
+
+这是本机测试入口。服务在桥接网络中监听所有接口，Compose 只发布到宿主机回环地址，容器所在网络也须可信。当前没有远程管理员向导，PIN 初始化、目录管理和备份仍受直接本机访问限制，Docker 端口映射不会授予管理权限。不要将测试端口发布到公网。NAS 远程浏览可用受控 SSH 本地转发，仍需遵守上述管理限制。
+
+原生 Linux 产物在解压目录执行以下命令，使用独立数据目录并默认监听 `127.0.0.1:8081`。同目录的 `frontend-dist` 必须保留。
+
+```bash
+sha256sum -c SHA256SUMS.txt
+tar -xzf Curated-Server-*.tar.gz
+CURATED_DATA_DIR="$HOME/.local/share/curated-test" ./curated-server/curated -mode http
+```
+
+### 维护者构建与验证
+
+在仓库根目录运行，使用 Python 3.11+、Go 和锁定的前端依赖。输出目录已存在时指定新的 `--output`。原生包和 Docker 镜像共用一次 Go 编译，Docker 的构建上下文仅为 `context/`。以下示例在同架构 Linux 主机上运行。
+
+```bash
+VITE_USE_WEB_API=true pnpm build
+arch=amd64
+python3 -m scripts.release.release_lib.linux_server --arch "$arch"
+out="release/linux-$arch"
+export CURATED_MEDIA=/mnt/library
+image=$(docker compose -f "$out/compose.yaml" config --images)
+docker build -f deploy/linux/Dockerfile -t "$image" "$out/context"
+docker compose -f "$out/compose.yaml" up -d --wait
+```
+
+常规 PR 与 master CI 验证双架构。包含 Server 的发布批次通过同一 CI 复用已测 Web 资源，Windows Server 不再单独安装 Node 或下载 Electron。仅 Desktop 的批次跳过 Linux 和 Server Web 出包。Windows 和 macOS 生产客户端使用 `pnpm build:desktop:release`，开发与调试继续使用 `pnpm build:electron:main`。正式发布与恢复清单仍只处理此前支持的 Windows 和 macOS 包。详见[实施记录](plan/2026-07-18-container-deployment-feasibility.md)。
+
 ## Library refresh and daily recommendations
 
 Web 与连接 Server 的桌面端首次打开资料库时可以先浏览首批影片。后续刷新保留上一次结果，直到所有分页读取成功。若资料库出现错误提示，检查 Server 连接后点击“重试”。扫描期间影片顺序发生变化时会自动从头重读一次。导出需要成功读完全部分页。

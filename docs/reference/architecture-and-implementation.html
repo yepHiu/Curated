@@ -122,6 +122,13 @@
   </style>
 </head>
 <body>
+  <section><h2>按平台构建 · 2026-12-18</h2>
+    <p>CI 为每个架构编译一次无桌面 Server，并与 Windows Server 复用同一份 Web。<a href="../guide.md#linux-server-and-docker">测试包操作手册</a></p>
+    <table><thead><tr><th>目标</th><th>交付内容</th><th>边界</th></tr></thead><tbody>
+      <tr><td>Linux / Docker</td><td>HTTP、维护命令与 Web，Docker 增加媒体工具和桥接配置</td><td>Actions 测试产物，真实 Linux 与镜像验收待完成</td></tr>
+      <tr><td>Windows / macOS Desktop</td><td>独立客户端、共享页面资源与对应原生播放宿主</td><td>不包含 Server。Windows 安装器保留迁移工具</td></tr>
+    </tbody></table>
+  </section>
   <section>
     <h2>Agent 多步执行与追问 · 2026-12-07</h2>
     <table><thead><tr><th>能力</th><th>当前实现</th></tr></thead><tbody>

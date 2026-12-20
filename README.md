@@ -32,6 +32,8 @@ On the Server computer, open `http://127.0.0.1:8081` (the installed default). Un
 
 ## Run from source
 
+[Linux Server and Docker test builds](docs/guide.md#linux-server-and-docker) support x64 and ARM64. Public images are pending runtime verification.
+
 Use Node.js 24, pnpm 11, and Go 1.25.4 or later. At the repository root, copy `.env.example` to `.env` and keep `VITE_USE_WEB_API=true`.
 
 Start Server in one terminal. The development default is `127.0.0.1:8080`.

@@ -1,3 +1,5 @@
+//go:build !headless
+
 package app
 
 import (
@@ -226,27 +228,11 @@ func (a *App) respondError(output io.Writer, id string, appErr *contracts.AppErr
 	})
 }
 
-func (a *App) emitEvent(output io.Writer, eventType string, payload any) error {
-	return a.writeEvent(output, contracts.Event{
-		Kind:      "event",
-		Type:      eventType,
-		Payload:   payload,
-		Timestamp: nowUTC(),
-	})
-}
-
 func (a *App) writeResponse(output io.Writer, response contracts.Response) error {
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
 
 	return json.NewEncoder(output).Encode(response)
-}
-
-func (a *App) writeEvent(output io.Writer, event contracts.Event) error {
-	a.writeMu.Lock()
-	defer a.writeMu.Unlock()
-
-	return json.NewEncoder(output).Encode(event)
 }
 
 func decodePayload(payload json.RawMessage, target any) error {

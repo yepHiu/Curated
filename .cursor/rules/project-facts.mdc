@@ -5,6 +5,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 按平台构建 · 2026-12-18
+
+Linux Server 与 Docker 共用 `release,headless` Go 产物和 Web 客户端。`linux-server.yml` 由 CI 双架构矩阵调用，生成测试包。Windows Server 复用 Web，Desktop 分平台独立编译。无新 HTTP 路由或库配置字段。 见 `docs/guide.md` 的 Linux Server and Docker 节。
+
 ## 2026-12-13 影片分页与任务补查
 
 迁移 `0073` 增加稳定排序索引和 `orderRevision`。`GET /api/library/movies` 可用 `movieIds` JSON 数组补取最多 50 部。Web 的 `movie-list-cache.ts` 独立维护活动库与回收站，后续刷新成功后才替换列表。`task.updated` 可带 `resync`，目录监听在健康连接下每分钟补查，断线时每两秒补查，最近终态上限 100。首页按题材保留六部代表影片，超万部普通影片的推荐池按 UTC 日期轮换两千部旧藏。详见 [API](../../API.md) 与[实施记录](../../docs/plan/2026-07-19-project-feature-quality-audit.md)。

@@ -258,7 +258,10 @@ class ComponentReleaseTests(unittest.TestCase):
 
     def test_desktop_stages_only_client_runtime(self):
         for name in ('node_modules/electron/dist/electron.exe', 'electron-dist/main.js', 'electron-dist/desktop-release.json',
-                     'electron-dist/native-player-host.exe', 'electron-dist/player/index.html', 'electron-dist/playback-preload.cjs',
+                     'electron-dist/assets/shared.js', 'electron-dist/launcher/index.html', 'electron-dist/launcher-preload.cjs', 'electron-dist/preload.cjs',
+                     'electron-dist/connections-preload.cjs', 'electron-dist/connections.html', 'electron-dist/connections-ui.js',
+                     'electron-dist/connections.css', 'electron-dist/connections-tokens.css', 'electron-dist/native-player-macos.node',
+                     'electron-dist/main.js.map', 'electron-dist/native-player-host.exe', 'electron-dist/player/index.html', 'electron-dist/playback-preload.cjs',
                      'public/Curated-desktop-icon.png', 'icon/curated-desktop.ico', 'LICENSE', 'backend/curated.exe'):
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -281,6 +284,8 @@ class ComponentReleaseTests(unittest.TestCase):
         self.assertEqual((app / 'curated-desktop.ico').read_text(), 'fixture')
         self.assertEqual((app / 'public/Curated-desktop-icon.png').read_text(), 'fixture')
         self.assertFalse((app / 'public/Curated-icon.png').exists())
+        self.assertFalse((app / 'electron-dist/native-player-macos.node').exists())
+        self.assertFalse((app / 'electron-dist/main.js.map').exists())
         self.assertFalse((app / 'native-player/sources/complete.tar.zst').exists())
         (app / 'curated.exe').write_text('bad')
         with self.assertRaises(ValueError):

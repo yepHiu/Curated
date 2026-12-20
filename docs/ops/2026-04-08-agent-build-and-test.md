@@ -1,5 +1,9 @@
 # Agent 构建 / 编译 / 测试范式（Curated）
 
+## 按平台构建（2026-12-18）
+
+仓库根目录 `VITE_USE_WEB_API=true pnpm build` 后执行 `python3 -m scripts.release.release_lib.linux_server --arch amd64`，ARM64 改用 `--arch arm64`。`backend/` 下执行 `CGO_ENABLED=0 go test -tags release,headless ./cmd/curated ./internal/app ./internal/server ./internal/config ./internal/processlock ./internal/storagehealth ./internal/webui`。Windows / macOS Desktop 生产构建用根目录 `pnpm build:desktop:release`，开发仍用 `pnpm build:electron:main`。操作见[手册](../guide.md#linux-server-and-docker)。
+
 ## Go 聊天集成测试（2026-12-07）
 
 首次在仓库根运行 `python3 scripts/release/prepare_opencode.py <target>` 为源码构建和 `go test ./...` 准备固定版本 CLI。目标支持 `windows-x64`、`macos-arm64`、`linux-x64`、`linux-arm64`，也可设置 `CURATED_OPENCODE_BIN` 为已校验 v2.4.5 CLI 的绝对路径。正式聊天入口测试使用临时资料库和本机脚本模型，不需要付费凭据。真实模型回归需显式设置试点变量，见 [Server 聊天说明](../guide.md#opencode-server-chat)。
