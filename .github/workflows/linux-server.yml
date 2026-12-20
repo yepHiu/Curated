@@ -147,7 +147,32 @@ jobs:
         with:
           path: ${{ runner.temp }}/baseline
           key: ${{ steps.previous-cache.outputs.cache-primary-key }}
-      - name: Build and exercise Docker from the tested Server
+      - name: Select weekly Docker cache for this architecture
+        if: inputs.target != 'linux'
+        id: layers
+        run: |
+          scope="curated-linux-$ARCH-$(date -u +%G-%V)"
+          echo "from=type=gha,scope=$scope" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/master ]]; then
+            echo "to=type=gha,scope=$scope,mode=min,ignore-error=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Docker cache scope: $scope" >> "$GITHUB_STEP_SUMMARY"
+      - uses: docker/setup-buildx-action@v3
+        if: inputs.target != 'linux'
+      - name: Build Docker image from the tested Server
+        if: inputs.target != 'linux'
+        uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+        with:
+          context: ${{ env.OUT }}/context
+          file: deploy/linux/Dockerfile
+          tags: curated-server:${{ env.VERSION }}-${{ inputs.arch }}
+          pull: true
+          load: true
+          cache-from: ${{ steps.layers.outputs.from }}
+          cache-to: ${{ steps.layers.outputs.to }}
+      - name: Verify Docker upgrades and persistence across recreation
         if: inputs.target != 'linux'
         env:
           CURATED_PORT: '18082'
@@ -155,8 +180,6 @@ jobs:
         run: |
           set -o pipefail
           mkdir -m 755 "$CURATED_MEDIA"
-          image="curated-server:$VERSION-$ARCH"
-          docker build --file deploy/linux/Dockerfile --tag "$image" "$OUT/context"
           compose=(docker compose -f "$OUT/compose.yaml" -p "curated-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCH")
           "${compose[@]}" config --quiet
           trap '"${compose[@]}" logs; "${compose[@]}" down -v' EXIT
@@ -180,7 +203,14 @@ jobs:
           test "$before" = "$after"
           "${views[@]}" > "$RUNNER_TEMP/recreated.json"
           diff "$RUNNER_TEMP/views.json" "$RUNNER_TEMP/recreated.json"
-          docker save "$image" | gzip -1 > "$OUT/Curated-Docker-$VERSION-$ARCH.tar.gz"
+      - name: Export tested Docker image and checksums
+        if: inputs.target != 'linux'
+        shell: bash
+        run: |
+          image="curated-server:$VERSION-$ARCH"
+          compressor=gzip
+          if command -v pigz >/dev/null; then compressor=pigz; fi
+          docker save "$image" | "$compressor" -1 > "$OUT/Curated-Docker-$VERSION-$ARCH.tar.gz"
           (cd "$OUT" && sha256sum Curated-Docker-*.tar.gz compose.yaml > DOCKER-SHA256SUMS.txt)
           docker image inspect --format 'Docker size in bytes: {{.Size}}' "$image" >> "$GITHUB_STEP_SUMMARY"
       - name: Record archive sizes

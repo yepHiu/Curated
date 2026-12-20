@@ -1,4 +1,6 @@
 """Exercise the actual Actions shell fragment with a failing test producer."""
+import gzip
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -34,7 +36,6 @@ class GoGateTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which('bash') and shutil.which('sha256sum') and sys.platform != 'win32', 'Ubuntu CI shell')
 class PreviousServerTests(unittest.TestCase):
     def test_only_verified_baseline_can_skip_checkout_and_compilation(self):
-        import os
         workflow = (ROOT / '.github/workflows/linux-server.yml').read_text()
         step = workflow.split('id: previous\n', 1)[1].split('\n      - uses:', 1)[0]
         check = textwrap.dedent(step.split('run: |\n', 1)[1])
@@ -73,3 +74,42 @@ class PreviousServerTests(unittest.TestCase):
                     self.assertEqual((root / 'output').read_text().splitlines()[-1],
                                      'reuse=true' if case == 'valid' else 'reuse=false')
                     self.assertEqual(fixture.exists(), case == 'valid')
+
+
+@unittest.skipUnless(shutil.which('bash') and sys.platform != 'win32', 'Ubuntu CI shell')
+class DockerGateTests(unittest.TestCase):
+    def step(self, marker):
+        workflow = (ROOT / '.github/workflows/linux-server.yml').read_text()
+        step = workflow.split(marker, 1)[1].split('\n      - ', 1)[0]
+        return textwrap.dedent(step.split('run: |\n', 1)[1])
+
+    def test_weekly_cache_is_per_arch_and_only_master_pushes_write(self):
+        command = 'date() { echo 2026-51; }\n' + self.step('id: layers')
+        for arch in ('amd64', 'arm64'):
+            for event, ref in [('push', 'heads/master'), ('push', 'tags/release-20261221'),
+                               ('pull_request', 'pull/1/merge'), ('workflow_dispatch', 'heads/master')]:
+                with self.subTest(arch=arch, event=event, ref=ref), tempfile.TemporaryDirectory() as temp:
+                    output = Path(temp) / 'output'
+                    env = dict(os.environ, ARCH=arch, GITHUB_EVENT_NAME=event, GITHUB_REF='refs/' + ref,
+                               GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(Path(temp) / 'summary'))
+                    subprocess.run(['bash', '-e', '-c', command], env=env, check=True)
+                    scope = f'type=gha,scope=curated-linux-{arch}-2026-51'
+                    expected = ['from=' + scope]
+                    if event == 'push' and ref == 'heads/master':
+                        expected.append('to=' + scope + ',mode=min,ignore-error=true')
+                    self.assertEqual(output.read_text().splitlines(), expected)
+
+    @unittest.skipUnless(shutil.which('sha256sum'), 'Linux checksum tool')
+    def test_export_rejects_partial_stream_and_checksums_success(self):
+        command = self.step('name: Export tested Docker image and checksums')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'compose.yaml').write_text('test')
+            env = dict(os.environ, OUT=temp, ARCH='amd64', VERSION='test', GITHUB_STEP_SUMMARY=str(root / 'summary'))
+            for status in (7, 0):
+                script = f'docker() {{ echo image; return {status}; }}\n' + command
+                result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script], env=env)
+                self.assertEqual(result.returncode, status)
+                self.assertEqual((root / 'DOCKER-SHA256SUMS.txt').exists(), status == 0)
+            self.assertEqual(gzip.decompress((root / 'Curated-Docker-test-amd64.tar.gz').read_bytes()), b'image\n')
+            subprocess.run(['sha256sum', '-c', 'DOCKER-SHA256SUMS.txt'], cwd=root, check=True)
