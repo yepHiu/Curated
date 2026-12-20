@@ -32,10 +32,11 @@ const (
 var homepageDailyRecentExclusionWindows = []int{14, 10, 7, 5, 3, 1, 0}
 
 type homepageDailyCandidate struct {
-	movie     contracts.MovieListItemDTO
-	score     float64
-	hashScore uint64
-	state     storage.HomepageRecommendationState
+	captureReason contracts.HomepageRecommendationReasonDTO
+	movie         contracts.MovieListItemDTO
+	score         float64
+	hashScore     uint64
+	state         storage.HomepageRecommendationState
 
 	// Pre-computed normalized fields to avoid per-iteration allocations.
 	uniqueActors     []string
@@ -46,6 +47,7 @@ type homepageDailyCandidate struct {
 }
 
 type homepageRecommendationFeedbackPolicy struct {
+	captures         *captureProfile
 	excludedMovieIDs map[string]struct{}
 	lessActors       map[string][]storage.HomepageRecommendationFeedbackRecord
 	lessStudios      map[string][]storage.HomepageRecommendationFeedbackRecord
@@ -68,9 +70,13 @@ func (a *App) GetOrCreateHomepageDailyRecommendations(ctx context.Context, dateU
 		dateUTC = time.Now().UTC().Format("2006-01-02")
 	}
 
+	enabled, err := a.store.CaptureRecommendationsEnabled(ctx)
+	if err != nil {
+		return contracts.HomepageDailyRecommendationsDTO{}, err
+	}
 	if snapshot, ok, err := a.store.GetHomepageDailyRecommendationSnapshot(ctx, dateUTC); err != nil {
 		return contracts.HomepageDailyRecommendationsDTO{}, err
-	} else if ok && snapshot.GenerationVersion == homepageDailyRecommendationGenerationVersion {
+	} else if ok && snapshot.GenerationVersion == captureVersion(enabled) {
 		return normalizeHomepageDailyRecommendationsDTOArrays(contracts.HomepageDailyRecommendationsDTO{
 			DateUTC:                snapshot.DateUTC,
 			GeneratedAt:            snapshot.GeneratedAt,
@@ -81,7 +87,11 @@ func (a *App) GetOrCreateHomepageDailyRecommendations(ctx context.Context, dateU
 		}), nil
 	}
 
-	dto, err := a.generateHomepageDailyRecommendations(ctx, dateUTC)
+	captures, err := a.dailyCaptureProfile(ctx, dateUTC, enabled)
+	if err != nil {
+		return contracts.HomepageDailyRecommendationsDTO{}, err
+	}
+	dto, err := a.generateHomepageDailyRecommendations(ctx, dateUTC, captures)
 	if err != nil {
 		return contracts.HomepageDailyRecommendationsDTO{}, err
 	}
@@ -109,9 +119,17 @@ func (a *App) RegenerateHomepageDailyRecommendations(ctx context.Context, dateUT
 	if strings.TrimSpace(dateUTC) == "" {
 		dateUTC = time.Now().UTC().Format("2006-01-02")
 	}
+	enabled, err := a.store.CaptureRecommendationsEnabled(ctx)
+	if err != nil {
+		return contracts.HomepageDailyRecommendationsDTO{}, err
+	}
 	refreshOptions, hasRefreshOptions := firstHomepageDailyRefreshOptions(options...)
 
-	dto, err := a.generateHomepageDailyRecommendations(ctx, dateUTC)
+	captures, err := a.dailyCaptureProfile(ctx, dateUTC, enabled)
+	if err != nil {
+		return contracts.HomepageDailyRecommendationsDTO{}, err
+	}
+	dto, err := a.generateHomepageDailyRecommendations(ctx, dateUTC, captures)
 	if err != nil {
 		return contracts.HomepageDailyRecommendationsDTO{}, err
 	}
@@ -121,7 +139,7 @@ func (a *App) RegenerateHomepageDailyRecommendations(ctx context.Context, dateUT
 			ctx,
 			dateUTC,
 			dto.HeroMovieIDs,
-			refreshOptions.ExcludeRecommendationMovieIDs,
+			refreshOptions.ExcludeRecommendationMovieIDs, captures,
 		)
 		if err != nil {
 			return contracts.HomepageDailyRecommendationsDTO{}, err
@@ -341,7 +359,7 @@ func dailyArchiveOffset(count, size int, day int64) int {
 }
 
 // generateHomepageDailyRecommendations 从普通影片范围生成首页推荐。
-func (a *App) generateHomepageDailyRecommendations(ctx context.Context, dateUTC string) (contracts.HomepageDailyRecommendationsDTO, error) {
+func (a *App) generateHomepageDailyRecommendations(ctx context.Context, dateUTC string, captures *captureProfile) (contracts.HomepageDailyRecommendationsDTO, error) {
 	pool, err := a.dailyMoviePool(ctx, dateUTC)
 	if err != nil {
 		return contracts.HomepageDailyRecommendationsDTO{}, err
@@ -370,6 +388,7 @@ func (a *App) generateHomepageDailyRecommendations(ctx context.Context, dateUTC 
 		return contracts.HomepageDailyRecommendationsDTO{}, err
 	}
 
+	feedbackPolicy.captures = captures
 	allCandidates := rankHomepageDailyCandidates(pool, dateUTC, exposurePenaltyByMovieID, recommendationStates, feedbackPolicy)
 	selected := make(map[string]struct{})
 	selectionState := homepageDailySelectionState{
@@ -401,7 +420,7 @@ func (a *App) generateHomepageDailyRecommendations(ctx context.Context, dateUTC 
 	dto := contracts.HomepageDailyRecommendationsDTO{
 		DateUTC:                dateUTC,
 		GeneratedAt:            time.Now().UTC().Format(time.RFC3339),
-		GenerationVersion:      homepageDailyRecommendationGenerationVersion,
+		GenerationVersion:      captureVersion(captures != nil),
 		HeroMovieIDs:           heroIDs,
 		RecommendationMovieIDs: recommendationIDs,
 		Recommendations:        recommendations,
@@ -430,6 +449,7 @@ func (a *App) generateHomepageDailyRecommendationIDsForPreservedHero(
 	dateUTC string,
 	preservedHeroMovieIDs []string,
 	excludedRecommendationMovieIDs []string,
+	captures *captureProfile,
 ) ([]string, []contracts.HomepageRecommendationItemDTO, error) {
 	pool, err := a.dailyMoviePool(ctx, dateUTC)
 	if err != nil {
@@ -459,6 +479,7 @@ func (a *App) generateHomepageDailyRecommendationIDsForPreservedHero(
 		return nil, nil, err
 	}
 
+	feedbackPolicy.captures = captures
 	allCandidates := rankHomepageDailyCandidates(
 		pool,
 		dateUTC,
@@ -836,6 +857,9 @@ func homepageRecommendationReasons(
 			reasons = append(reasons, contracts.HomepageRecommendationReasonDTO{Code: code})
 		}
 	}
+	if candidate.captureReason.Code != "" {
+		reasons = append(reasons, candidate.captureReason)
+	}
 	if candidate.movie.UserRating != nil && *candidate.movie.UserRating >= 4 {
 		appendReason("high_user_rating")
 	}
@@ -900,6 +924,12 @@ func rankHomepageDailyCandidates(
 		}
 
 		feedbackFactor, feedbackEffects := feedbackPolicy.factorForMovie(movie)
+		var reason contracts.HomepageRecommendationReasonDTO
+		if len(feedbackEffects) == 0 && feedbackFactor > 0 {
+			bonus, match := feedbackPolicy.captures.boost(movie)
+			score += bonus
+			reason = match
+		}
 		hashScore := homepageDailyHash(dateUTC + "|" + movie.ID)
 		candidates = append(candidates, homepageDailyCandidate{
 			movie:            movie,
@@ -911,6 +941,7 @@ func rankHomepageDailyCandidates(
 			recencyFactor:    homepageRecencyFactor(states[movie.ID], dateUTC) * feedbackFactor,
 			freshnessBoost:   freshnessBoost,
 			feedbackEffects:  feedbackEffects,
+			captureReason:    reason,
 		})
 	}
 
