@@ -398,6 +398,11 @@ test("curated frame rows stay in place when entering and leaving batch mode", as
     for (const tab of await tabs.all()) {
       await tab.click()
       await expect(image).toBeVisible()
+      // Let the new group's IntersectionObserver mount or park virtual rows
+      // before measuring. The first visible image can belong to a reused row.
+      await page.evaluate(() => new Promise<void>(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      }))
       const before = await layout()
       await page.locator("[data-curated-batch-trigger]").click()
       await expect(page.getByRole("toolbar")).toBeVisible()
