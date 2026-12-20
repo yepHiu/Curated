@@ -191,7 +191,9 @@ jobs:
 
       - name: Run Go tests
         id: go-tests
-        run: go test ./... 2>&1 | tee "$RUNNER_TEMP/go-tests.log"
+        run: |
+          set -o pipefail
+          go test ./... 2>&1 | tee "$RUNNER_TEMP/go-tests.log"
 
       - name: Report failed Go tests
         if: failure() && steps.go-tests.outcome == 'failure'
