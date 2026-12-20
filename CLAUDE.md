@@ -343,6 +343,8 @@ POST   /api/library/actors/scrape           # Scrape actor metadata (async task)
 POST   /api/library/actors/merge-preview    # Read-only canonical merge preview with a complete-state token
 POST   /api/library/actors/merge            # Confirm and transactionally apply an actor merge
 GET    /api/library/actors/merge-audits     # List persisted immutable actor merge audits
+GET    /api/insights/captures               # Metadata-only rankings by movie, cast and genre
+PUT    /api/insights/captures/recommendations # Server-local opt-in for daily ranking
 GET    /api/insights/overview               # Bounded local watch/completion/rating aggregate for 30d/90d/365d/all
 GET    /api/insights/breakdown              # Bounded canonical actor/studio/tag full-attribution ranking (max 25)
 GET    /api/library/played-movies           # List played movies with timestamps

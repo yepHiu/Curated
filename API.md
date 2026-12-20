@@ -3039,6 +3039,14 @@ Personal Insights 只返回有界聚合，不返回逐日或逐次完整播放�
 
 时间范围固定为 `30d`、`90d`、`365d`、`all`。客户端应传 IANA `timezone`（例如 `Asia/Shanghai`）；省略时后端使用 `UTC`。响应总是回显实际包含首尾日的 `from`、`to`、`timezone`、生成时间 `generatedAt`，并在存在历史数据时返回 `dataSince`。后端二进制内嵌 IANA tzdata，避免 Windows 打包态依赖系统时区数据库。
 
+#### GET /api/insights/captures
+
+Required range 30d, 90d, 365d or all, optional IANA timezone defaults to UTC. Returns total, movies, actors, tags, enabled and canEdit. Each ranking contains up to 25 rows with name, movies, frames, positions, days, watched and covered. Covered counts watched titles with retained captures in the window. No frame payloads or timestamps are returned.
+
+#### PUT /api/insights/captures/recommendations
+
+Direct Server-local requests only. Send {"enabled":true} or {"enabled":false}. Returns the saved boolean in the same object. Invalid bodies return 400 and remote writes return 403. Default off. Enabled daily snapshots use v8-captures and may include capture_actor or capture_tag reasons with entityType and entityValue.
+
 #### `GET /api/insights/overview`
 
 Query：
@@ -3444,6 +3452,8 @@ interface ActorMergeValuesSummaryDTO {
 | `POST` | `/api/library/actors/merge-preview` | `ActorMergePreviewDTO` |
 | `POST` | `/api/library/actors/merge` | `ActorMergeAuditDTO` |
 | `GET` | `/api/library/actors/merge-audits` | `ActorMergeAuditListDTO` |
+| GET | /api/insights/captures | CaptureInsights |
+| PUT | /api/insights/captures/recommendations | Local capture recommendation preference |
 | `GET` | `/api/insights/overview` | `PersonalInsightsOverviewDTO` |
 | `GET` | `/api/insights/breakdown` | `PersonalInsightsBreakdownDTO` |
 | `GET` | `/api/library/movies/{movieId}/asset/preview/{index}` | image |

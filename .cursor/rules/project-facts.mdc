@@ -5,6 +5,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-20 萃取偏好（REQ-0075）
+
+个人洞察按需调用 GET /api/insights/captures。Server 本机 PUT /api/insights/captures/recommendations 管理资料库级开关，迁移 0074 默认关闭。统计和推荐仅查询萃取位置、日期与当前作品关系，不读媒体、不接入 AI。首页开启时使用 v8-captures 快照、90 天窗口及跨作品证据，关闭沿用 v8。Mock 仅从 IndexedDB 元数据展示统计。
+
 ## 2026-12-18 外部 MCP 对话与专项 AI（REQ-0069）
 
 - 已退役内置对话入口、聊天与会话 HTTP 路由、通用对话循环、聊天卡片与源站工具。旧会话表保留。仅 Server 本机离线维护提供 `chat-export` 和先备份校验再执行的 `chat-clear`。使用说明在 `docs/guide.md`。

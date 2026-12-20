@@ -44,6 +44,12 @@ docker compose -f "$out/compose.yaml" up -d --wait
 
 常规 PR 与 master CI 验证双架构。包含 Server 的发布批次通过同一 CI 复用已测 Web 资源，Windows Server 不再单独安装 Node 或下载 Electron。仅 Desktop 的批次跳过 Linux 和 Server Web 出包。Windows 和 macOS 生产客户端使用 `pnpm build:desktop:release`，开发与调试继续使用 `pnpm build:electron:main`。正式发布与恢复清单仍只处理此前支持的 Windows 和 macOS 包。详见[实施记录](plan/2026-07-18-container-deployment-feasibility.md)。
 
+## Capture insights
+
+在「个人洞察 → 萃取偏好」选择近 30 天、90 天、365 天或全部。统计会读取保留的萃取记录和当前影片资料，排除回收站。无需重新截帧，也不会读取图片、播放视频或调用 AI。每个分片单独从一组首帧开始合并不足 10 秒的连续位置。作品按帧数排序，演员和题材按涉及作品数排序，各榜最多 25 项。多人作品会出现在多个演员名下，无法据此确定画面中有谁。覆盖统计只比较所选日期内有观看记录的作品，缺少观看历史的萃取仍计入帧数。
+
+要让萃取影响首页，请在 Server 本机直连时打开页面底部的「使用萃取行为改善每日推荐」。此开关默认关闭，对连接同一资料库的客户端共同生效。远程与 Mock 仅可查看统计。开启后，首页按最近 90 个 UTC 日计算，独立于洞察页所选范围。至少 3 部其他已观看作品有萃取且该演员或题材的覆盖率高于整体水平时才加分。低评分和「少推荐」会阻止加分。切换开关后下次获取首页推荐会重建当日快照。删除萃取或修改影片资料后，可手动刷新推荐，也可等次日重新生成。
+
 ## Library refresh and daily recommendations
 
 Web 与连接 Server 的桌面端首次打开资料库时可以先浏览首批影片。后续刷新保留上一次结果，直到所有分页读取成功。若资料库出现错误提示，检查 Server 连接后点击“重试”。扫描期间影片顺序发生变化时会自动从头重读一次。导出需要成功读完全部分页。
