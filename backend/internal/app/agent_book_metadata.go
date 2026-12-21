@@ -13,6 +13,7 @@ import (
 	"curated-backend/internal/agent/tools"
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/llm"
+	"curated-backend/internal/storage"
 )
 
 func (a *App) GetBookMetadataState(ctx context.Context, kind, id string) (contracts.BookMetadataState, error) {
@@ -34,6 +35,7 @@ func (a *App) ApplyBookMetadata(ctx context.Context, kind, id string, metadata c
 	return a.store.ApplyBookMetadata(ctx, kind, id, metadata, expected)
 }
 
+// runBookMetadataAction 只发送本书原文及相关统计，仍对原始快照校验模型返回的每条署名。
 func (a *App) runBookMetadataAction(ctx context.Context, completer commentCompleter, req contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error) {
 	comicID, photoID := strings.TrimSpace(req.ComicID), strings.TrimSpace(req.PhotoID)
 	if (comicID == "") == (photoID == "") || strings.TrimSpace(req.MovieID) != "" {
@@ -47,8 +49,8 @@ func (a *App) runBookMetadataAction(ctx context.Context, completer commentComple
 	if err != nil {
 		return contracts.AIActionPreviewDTO{}, err
 	}
-	// Deliberately exclude location, personal notes and reading history from the model.
-	source, _ := json.Marshal(map[string]string{"originalTitle": state.OriginalTitle, "sourceFileName": state.SourceFileName})
+	data := map[string]any{"originalTitle": state.OriginalTitle, "sourceFileName": state.SourceFileName}
+	source, _ := json.Marshal(data)
 	if len(source) > 16000 {
 		return contracts.AIActionPreviewDTO{}, fmt.Errorf("book source title too long")
 	}
@@ -56,8 +58,31 @@ func (a *App) runBookMetadataAction(ctx context.Context, completer commentComple
 	if locale == "" {
 		locale = strings.TrimSpace(req.Locale)
 	}
+	index, shared := ctx.Value(bookRecognitionKey{}).(*storage.BookRecognitionIndex)
+	if !shared {
+		// 独立 Action 没有后台任务上下文，统计失败时仍可只用原文识别。
+		index, _ = a.store.NewBookRecognitionIndex(ctx, kind)
+	}
+	hints := index.HintsFor(state.OriginalTitle, state.SourceFileName)
+	if hints.Prefix != "" || len(hints.Names) > 0 {
+		data["libraryHints"] = hints
+	}
+	if parts := strings.FieldsFunc(state.OriginalTitle, func(r rune) bool {
+		// 同时支持全角和半角的并列题名分隔符。
+		return r == '｜' || r == '|'
+	}); len(parts) == 2 {
+		data["parallelTitleParts"] = []string{strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])}
+	}
 	messages := []llm.ChatMessage{{Role: "system", Content: prompts.BookMetadataPrompt(kind, locale)}, {Role: "user", Content: string(source)}}
 	inputBytes, _ := organizationBudget(a.currentAIProviderConfig().ContextWindow)
+	// 辅助信息不应挤掉本来能放进上下文的原始标题。
+	if len(data) > 2 {
+		enriched, _ := json.Marshal(data)
+		messages[1].Content = string(enriched)
+		if encoded, _ := json.Marshal(messages); len(encoded) > inputBytes || len(enriched) > 16000 {
+			messages[1].Content = string(source)
+		}
+	}
 	var metadata contracts.BookMetadata
 	for attempt := 0; attempt < 2; attempt++ {
 		if err := ctx.Err(); err != nil {

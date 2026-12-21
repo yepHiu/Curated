@@ -84,6 +84,7 @@ func FormatPlainUser(kind, body string) string {
 	return renderPrompt("action-source.txt", map[string]string{"Kind": kind, "Source": body})
 }
 
+// BookMetadataPrompt 按库类型与目标语言渲染书名翻译和署名归属规则。
 func BookMetadataPrompt(kind, locale string) string {
 	if locale == "" {
 		locale = "zh-CN"
@@ -91,7 +92,7 @@ func BookMetadataPrompt(kind, locale string) string {
 	return renderPrompt("book-metadata.txt", map[string]string{"Kind": kind, "Locale": locale})
 }
 
-const BookMetadataVersion = "book-metadata-v2"
+const BookMetadataVersion = "book-metadata-v3"
 
 func BookMetadataCorrectionPrompt(reason string) string {
 	return renderPrompt("book-metadata-correction.txt", map[string]string{"Reason": reason})

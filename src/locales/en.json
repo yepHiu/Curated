@@ -2921,8 +2921,8 @@
     "submitFailed": "Could not submit the task. Check AI settings and the selected books, then retry.",
     "selectionLimit": "Select 1–600 books per task.",
     "scope": {
-      "comic": "Extract and translate the main title, distinguishing authors from circles.",
-      "photo": "Extract and translate the main title, distinguishing models from photographers."
+      "comic": "Translate the title and keep volume and issue numbers. Use recurring bylines and confirmed credit counts to distinguish authors from circles.",
+      "photo": "Translate the title and keep volume and issue numbers. Use confirmed credit counts and actor matches to distinguish models from photographers. Only this book’s title, filename and hints for names in them go to the model."
     },
     "taskTitles": {
       "comic": "Comic AI organization",
