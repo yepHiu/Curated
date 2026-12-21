@@ -1,0 +1,23 @@
+[
+  {
+    "id": "bangumi",
+    "name": "Bangumi · 番剧",
+    "profile": "bangumi",
+    "origin": "https://api.bgm.tv",
+    "imageOrigin": "https://lain.bgm.tv"
+  },
+  {
+    "id": "tmdb_movie",
+    "name": "TMDB · 电影",
+    "profile": "tmdb_movie",
+    "origin": "https://api.themoviedb.org",
+    "imageOrigin": "https://image.tmdb.org"
+  },
+  {
+    "id": "tmdb_tv",
+    "name": "TMDB · 电视剧",
+    "profile": "tmdb_tv",
+    "origin": "https://api.themoviedb.org",
+    "imageOrigin": "https://image.tmdb.org"
+  }
+]

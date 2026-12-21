@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "kind": "tv",
+  "requiresToken": true,
+  "probe": "/3/configuration",
+  "search": {
+    "path": "/3/search/tv",
+    "query": {
+      "query": "{keyword}",
+      "language": "zh-CN",
+      "include_adult": "false"
+    },
+    "root": "results",
+    "list": true,
+    "fields": {
+      "id": "id",
+      "title": "name",
+      "original": "original_name",
+      "date": "first_air_date",
+      "rating": "vote_average"
+    }
+  },
+  "details": {
+    "path": "/3/tv/{id}",
+    "query": {
+      "language": "zh-CN",
+      "append_to_response": "credits"
+    },
+    "fields": {
+      "id": "id",
+      "title": "name",
+      "original": "original_name",
+      "date": "first_air_date",
+      "rating": "vote_average",
+      "summary": "overview",
+      "tags": "genres[].name",
+      "people": "credits.cast[].name",
+      "image": "poster_path"
+    }
+  },
+  "imagePrefix": "/t/p/w342",
+  "episode": {
+    "path": "/3/tv/{id}/season/{season}/episode/{episode}",
+    "query": {
+      "language": "zh-CN"
+    },
+    "fields": {
+      "id": "id",
+      "season": "season_number",
+      "episode": "episode_number",
+      "title": "name",
+      "summary": "overview",
+      "date": "air_date",
+      "rating": "vote_average"
+    }
+  }
+}

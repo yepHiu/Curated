@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "kind": "movie",
+  "requiresToken": true,
+  "probe": "/3/configuration",
+  "search": {
+    "path": "/3/search/movie",
+    "query": {
+      "query": "{keyword}",
+      "language": "zh-CN",
+      "include_adult": "false"
+    },
+    "root": "results",
+    "list": true,
+    "fields": {
+      "id": "id",
+      "title": "title",
+      "original": "original_title",
+      "date": "release_date",
+      "rating": "vote_average"
+    }
+  },
+  "details": {
+    "path": "/3/movie/{id}",
+    "query": {
+      "language": "zh-CN",
+      "append_to_response": "credits"
+    },
+    "fields": {
+      "id": "id",
+      "title": "title",
+      "original": "original_title",
+      "date": "release_date",
+      "rating": "vote_average",
+      "summary": "overview",
+      "tags": "genres[].name",
+      "people": "credits.cast[].name",
+      "image": "poster_path"
+    }
+  },
+  "imagePrefix": "/t/p/w342"
+}
