@@ -14,12 +14,16 @@ var ErrOrganizationActive = errors.New("organization is active")
 
 // CreateTagOrganization 固定任务范围并通过唯一约束限制并发；相同请求返回原任务。
 func (s *SQLiteStore) CreateTagOrganization(ctx context.Context, id, requestID, reason, locale string, movieIDs []string, tasks ...string) (string, error) {
-	return s.createTagOrganization(ctx, id, requestID, reason, locale, movieIDs, "selected", tasks...)
+	return s.createTagOrganization(ctx, id, requestID, reason, locale, movieIDs, "selected", false, tasks...)
+}
+
+func (s *SQLiteStore) CreateSelectedOrganization(ctx context.Context, id string, req contracts.TagOrganizationRequest, locale string) (string, error) {
+	return s.createTagOrganization(ctx, id, req.RequestID, "manual", locale, req.MovieIDs, "selected", req.ForceRefresh, req.Tasks...)
 }
 
 // CreateAllTagOrganization snapshots the active library without loading full movie DTOs.
 func (s *SQLiteStore) CreateAllTagOrganization(ctx context.Context, id, requestID, reason, locale string) (string, error) {
-	return s.createTagOrganization(ctx, id, requestID, reason, locale, nil, "all")
+	return s.createTagOrganization(ctx, id, requestID, reason, locale, nil, "all", true)
 }
 
 // CreateRemainingTagOrganization captures a source-aware range in the same transaction as the job.
@@ -27,10 +31,10 @@ func (s *SQLiteStore) CreateRemainingTagOrganization(ctx context.Context, id, re
 	if scope != "unorganized" && scope != "outdated" && scope != "issues" {
 		return "", fmt.Errorf("invalid organization scope")
 	}
-	return s.createTagOrganization(ctx, id, requestID, reason, locale, nil, scope)
+	return s.createTagOrganization(ctx, id, requestID, reason, locale, nil, scope, true)
 }
 
-func (s *SQLiteStore) createTagOrganization(ctx context.Context, id, requestID, reason, locale string, movieIDs []string, scope string, tasks ...string) (string, error) {
+func (s *SQLiteStore) createTagOrganization(ctx context.Context, id, requestID, reason, locale string, movieIDs []string, scope string, force bool, tasks ...string) (string, error) {
 	if len(tasks) == 0 {
 		tasks = []string{"tags"}
 	}
@@ -48,7 +52,7 @@ func (s *SQLiteStore) createTagOrganization(ctx context.Context, id, requestID, 
 	if err != sql.ErrNoRows {
 		return "", err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO ai_tag_organization_jobs(id,request_id,status,trigger_reason,locale,created_at,updated_at,tasks_json) VALUES(?,?,'queued',?,?,?,?,?)`, id, requestID, reason, locale, nowUTC(), nowUTC(), string(taskJSON)); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO ai_tag_organization_jobs(id,request_id,status,trigger_reason,locale,created_at,updated_at,tasks_json,force_refresh) VALUES(?,?,'queued',?,?,?,?,?,?)`, id, requestID, reason, locale, nowUTC(), nowUTC(), string(taskJSON), force); err != nil {
 		return "", err
 	}
 	if scope == "all" {
@@ -103,7 +107,7 @@ func (s *SQLiteStore) createTagOrganization(ctx context.Context, id, requestID, 
 func (s *SQLiteStore) GetTagOrganization(ctx context.Context, id string) (contracts.TagOrganizationJobDTO, error) {
 	v := contracts.TagOrganizationJobDTO{}
 	var taskJSON string
-	err := s.db.QueryRowContext(ctx, `SELECT id,status,stage,trigger_reason,revision,created_at,updated_at,error,vocabulary_processed,vocabulary_ready,locale,tasks_json FROM ai_tag_organization_jobs WHERE id=? AND deleted_at=''`, id).Scan(&v.ID, &v.Status, &v.Stage, &v.TriggerReason, &v.Revision, &v.CreatedAt, &v.UpdatedAt, &v.Error, &v.VocabularyProcessed, &v.VocabularyReady, &v.Locale, &taskJSON)
+	err := s.db.QueryRowContext(ctx, `SELECT id,status,stage,trigger_reason,revision,created_at,updated_at,error,vocabulary_processed,vocabulary_ready,locale,tasks_json,force_refresh FROM ai_tag_organization_jobs WHERE id=? AND deleted_at=''`, id).Scan(&v.ID, &v.Status, &v.Stage, &v.TriggerReason, &v.Revision, &v.CreatedAt, &v.UpdatedAt, &v.Error, &v.VocabularyProcessed, &v.VocabularyReady, &v.Locale, &taskJSON, &v.ForceRefresh)
 	if err != nil {
 		return v, err
 	}
@@ -111,7 +115,7 @@ func (s *SQLiteStore) GetTagOrganization(ctx context.Context, id string) (contra
 		return v, err
 	}
 	v.TaskID = v.ID
-	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(status!='pending'),0),COALESCE(SUM(status='succeeded'),0),COALESCE(SUM(status='unresolved'),0),COALESCE(SUM(status IN ('failed','conflict')),0) FROM ai_tag_organization_items WHERE job_id=?`, id).Scan(&v.Total, &v.Processed, &v.Succeeded, &v.Unresolved, &v.Failed)
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(status!='pending'),0),COALESCE(SUM(status='succeeded'),0),COALESCE(SUM(status='unresolved'),0),COALESCE(SUM(status IN ('failed','conflict')),0),COALESCE(SUM(reused),0) FROM ai_tag_organization_items WHERE job_id=?`, id).Scan(&v.Total, &v.Processed, &v.Succeeded, &v.Unresolved, &v.Failed, &v.ReusedTags)
 	if err == nil && len(v.Tasks) > 0 && (len(v.Tasks) > 1 || v.Tasks[0] != "tags") {
 		err = s.organizationCounts(ctx, &v)
 	}

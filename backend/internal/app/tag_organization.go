@@ -73,7 +73,7 @@ func (a *App) StartTagOrganization(ctx context.Context, req contracts.TagOrganiz
 		if len(req.MovieIDs) == 0 || len(req.MovieIDs) > 600 {
 			return contracts.TagOrganizationJobDTO{}, &core.ToolError{Code: "BAD_REQUEST", Message: "select 1 to 600 movies"}
 		}
-		id, err = a.store.CreateTagOrganization(ctx, id, req.RequestID, "manual", locale, req.MovieIDs, req.Tasks...)
+		id, err = a.store.CreateSelectedOrganization(ctx, id, req, locale)
 	default:
 		return contracts.TagOrganizationJobDTO{}, &core.ToolError{Code: "BAD_REQUEST", Message: "invalid scope"}
 	}
@@ -374,12 +374,20 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 	if err = a.store.SetTagOrganizationVocabulary(ctx, id, defs); err != nil {
 		return
 	}
+	sameProvider := a.organizationSettingsUnchanged()
+	if err = a.store.PrepareTopicClassification(ctx, id, a.topicAnalysisKey(job.Locale, defs)); err != nil {
+		return
+	}
 	gw := a.newTopicApplyGateway()
 	budget := newClassificationBudget(a.currentAIProviderConfig().ContextWindow, defs)
 	batchSize := topicBatchLimit
 	for ctx.Err() == nil {
 		job, err = a.store.GetTagOrganization(ctx, id)
 		if err != nil || job.Status != "running" {
+			return
+		}
+		if !sameProvider() {
+			_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_SETTINGS_CHANGED")
 			return
 		}
 		if err = a.aiPermission(true); err != nil {
@@ -427,7 +435,6 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 			pages = append(pages, ends)
 			inputs = inputs[n:]
 		}
-		unchanged := a.organizationSettingsUnchanged()
 		results := make([]topicBatchResult, len(batches))
 		runOrganizationWindow(ctx, len(batches), func(ctx context.Context, i int) {
 			r := &results[i]
@@ -467,7 +474,7 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 				a.publishTagOrganization(id)
 				continue
 			}
-			if !unchanged() {
+			if !sameProvider() {
 				_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_SETTINGS_CHANGED")
 				return
 			}
@@ -605,6 +612,13 @@ func (a *App) buildTopicVocabulary(ctx context.Context, id string) ([]storage.To
 	if err := validateTopicVocabulary(defs); err != nil {
 		return nil, &core.ToolError{Code: "AI_ORGANIZATION_VOCABULARY_CONFLICT", Message: "Invalid saved vocabulary"}
 	}
+	var cached map[string]bool
+	if !job.ForceRefresh {
+		cached, err = a.store.TopicCacheHits(ctx, id, a.topicAnalysisKey(job.Locale, defs), nil)
+		if err != nil {
+			return nil, err
+		}
+	}
 	batchSize := 50
 	for offset := job.VocabularyProcessed; offset < job.Total; {
 		current, err := a.store.GetTagOrganization(ctx, id)
@@ -623,7 +637,7 @@ func (a *App) buildTopicVocabulary(ctx context.Context, id string) ([]storage.To
 		}
 		inputs := []topicVocabularySample{}
 		for _, item := range items {
-			if item.Status != "pending" {
+			if item.Status != "pending" || cached[item.MovieID] {
 				continue
 			}
 			input, e := a.store.TopicMovieInput(ctx, item.MovieID)

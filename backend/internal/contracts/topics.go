@@ -17,11 +17,12 @@ type HomepageTopicGroupDTO struct {
 
 // TagOrganizationRequest 固定影片范围和标签语言，不接受元数据写字段。
 type TagOrganizationRequest struct {
-	Tasks     []string `json:"tasks,omitempty"`
-	Locale    string   `json:"locale,omitempty"`
-	Scope     string   `json:"scope"`
-	MovieIDs  []string `json:"movieIds,omitempty"`
-	RequestID string   `json:"requestId"`
+	ForceRefresh bool     `json:"forceRefresh,omitempty"`
+	Tasks        []string `json:"tasks,omitempty"`
+	Locale       string   `json:"locale,omitempty"`
+	Scope        string   `json:"scope"`
+	MovieIDs     []string `json:"movieIds,omitempty"`
+	RequestID    string   `json:"requestId"`
 }
 
 // TagOrganizationStatsDTO partitions active movies by source freshness.
@@ -37,6 +38,8 @@ type TagOrganizationStatsDTO struct {
 
 // TagOrganizationJobDTO 保存可恢复整理的真实进度和触发来源。
 type TagOrganizationJobDTO struct {
+	ForceRefresh         bool     `json:"forceRefresh"`
+	ReusedTags           int      `json:"reusedTags"`
 	Tasks                []string `json:"tasks"`
 	TranslationProcessed int      `json:"translationProcessed"`
 	Locale               string   `json:"locale"`
