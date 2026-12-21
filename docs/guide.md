@@ -388,7 +388,7 @@ Built-in AI prompt text lives in `backend/internal/agent/prompts/*.txt`, followi
 | Purpose | TXT files |
 |---|---|
 | Book metadata | `book-metadata.txt`, `book-metadata-correction.txt` |
-| Topic organization | `topic-vocabulary.txt`, `topic-reuse.txt`, `topic-classification.txt` |
+| Topic organization | `topic-vocabulary.txt`, `topic-reuse.txt`, `topic-batch-reuse.txt`, `topic-classification.txt`, `organization-translation.txt` |
 | Polish, display translation, insights | `polish-comment.txt`, `translate-display.txt`, `insights-narrative.txt`, `action-source.txt` |
 | Provider connectivity probe | `provider-probe.txt` |
 | Subtitle translation | `subtitle-translation.txt` |
@@ -1200,7 +1200,14 @@ Mock 立即提供明确标记的模拟任务和提案，结果保存在当前浏
 
 翻译目标为提交时的界面语言。译文替换用户展示标题／简介，保留刮削原文；原文或用户字段在模型执行期间发生变化时，该项报告冲突而不覆盖。每个字段独立保存检查点，重启恢复和失败重试保留成功字段。空原文跳过并报告问题。任务中心的「撤销标签整理」仅撤销标签，保留译文。Mock 使用明确标记的模拟文本，不调用模型。
 
-需更新并重启 Server（自动执行0067迁移）及重新构建前端。既有 POST /api/ai/tag-organizations 新增 tasks 数组（tags/title/summary）；省略保持旧标签行为。无新增端点或 library-config 配置。
+### 批量整理与复用（2026-12-22）
+
+1. 在单片或批量已选的「AI 整理」中勾选标签、标题、简介。确认前显示预计能复用的影片标签分析数和译文字段数。预览仅查询当前资料库，不调用模型。预览不可用时仍可提交，执行时会重新核对。
+2. 默认复用资料、人工标签修订、题材词表、模型与整理规则均未变的分析，包括无匹配结论。若本次归纳出新题材，预计命中的影片可能需要重新分类。相同原文、字段、目标语言和模型可复用仍有效的 AI 译文。已受保护的人工编辑默认保留，相关翻译项显示待处理。
+3. 需要重新分析时勾选「忽略缓存，重新整理所选项目」。这会跳过持久缓存，**重新翻译会替换所选字段已有的人工展示内容**。运行期间的编辑仍受冲突检查保护。全库的「重新整理全部影片」继续强制重算，常规新增和更新可使用「整理未整理影片」或「更新已变更影片」。
+4. 任务中心详情显示实际复用数，翻译按字段计，包含同批相同原文去重。撤销只恢复该任务实际修改过的标签。复用不会产生新的标签变更。服务商的提示词命中 token 另见 Server 的 AI prompt cache usage 日志。
+
+需更新并重启 Server（自动执行 0077、0078 迁移）并更新前端。旧记录缺少版本信息时首次选片会重新分析。无新增 library-config 配置。
 
 
 ## Book storage directory removal

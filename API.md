@@ -3711,7 +3711,8 @@ All endpoints use the existing authenticated/unlocked API boundary. No endpoint 
 | GET | `/api/library/movies?topicId=...` | User-topic membership plus existing filters |
 | GET | `/api/homepage/topics` | At most three groups of six posters `{items}` |
 | GET | `/api/ai/tag-organizations` | Latest 50 persistent jobs `{items}` |
-| POST | `/api/ai/tag-organizations` | `{scope:"all"|"selected",movieIds?:string[],requestId:string,locale?:"zh-CN"|"en"|"ja"}`; 202 job; selected 1–600 |
+| POST | `/api/ai/tag-organizations/preview` | Read-only `{scope:"selected",movieIds,locale?}` for 1–600 movies. Returns `{tags,title,summary}` counts without starting a job or contacting a model. Rechecked during execution. |
+| POST | `/api/ai/tag-organizations` | `{scope,movieIds?,requestId,locale?,tasks?,forceRefresh?}`. 202 job. Scopes include all, selected, unorganized, outdated and issues. Selected supports 1–600 IDs, tasks tags/title/summary and explicit persistent-cache bypass. Full reorganization always recomputes. Job counters `reusedTags` and `reusedTranslations` count movies and fields respectively. |
 | GET | `/api/ai/tag-organizations/{jobId}` | Persistent progress/counters; frozen `locale` (default zh-CN), `vocabularyProcessed`, `vocabularyReady`; stage includes `vocabulary`, `classifying`, `applying`, `waiting_quota` |
 | GET | `/api/ai/tag-organizations/{jobId}/items?limit=25&offset=0` | Paged result/evidence records `{items}` |
 | POST | `/api/ai/tag-organizations/{jobId}/cancel` | Stop and retain committed results |
