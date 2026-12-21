@@ -31,7 +31,7 @@ In **Settings → General → Login startup**, you can [start Desktop and Server
 - **Play and capture.** Resume a movie in your browser or the desktop player. Save stills and GIFs and revisit them on the movie’s detail page. [Frame and clip capture](docs/guide.md#curated-capture-and-inspection) See which titles you capture most and optionally use capture history for [daily recommendations](docs/guide.md#capture-insights).
 - **Use AI for metadata and subtitles.** Connect an AI service to organize tags, translate titles and descriptions, or generate subtitles from Japanese audio. You can also translate a subtitle track again using its existing timing. [Subtitles](docs/guide.md#ai-subtitle-recognition-and-translation) · [Task Center](docs/guide.md#task-center)
 - **Move a library with its disk.** Export a catalog and its external assets, then verify the mounted media on the new Server. [Library migration](docs/guide.md#moving-an-existing-movie-library-to-another-server)
-- **Read comics and browse photo collections.** Enable either Beta library under **Settings → Libraries**, add a folder, and browse each work page by page. [Comic and photo libraries](docs/guide.md#comic-and-photo-library-beta)
+- **Read comics and browse photo collections.** Enable either Beta library under **Settings → Libraries**, add a folder, and browse each work page by page. [Comic and photo libraries](docs/guide.md#comic-and-photo-library-beta) · [Review AI translations, credits and actor matches](docs/guide.md#book-ai-metadata)
 - **Connect an external AI client.** Use [MCP](docs/guide.md#用-mcp-查询与整理资料库) for library queries and snapshot-backed edits. Built-in chat has been retired. [Export archived conversations](docs/guide.md#旧聊天记录) on the Server computer.
 
 ## Run from source
