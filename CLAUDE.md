@@ -310,6 +310,13 @@ POST   /api/library/health/scan              # Read-only SQLite/storage/file/ass
 POST   /api/library/health/repairs           # Start an explicitly confirmed bounded metadata repair queue
 GET    /api/library/health/repairs/{repairId} # Read persisted parent/child repair progress and per-item results
 POST   /api/library/health/actions           # Start confirmed audited orphan-state or strict import-staging cleanup
+POST   /api/library/movies/{movieId}/field-protection # Local: confirm/unlock/clear one tracked scraped movie field
+GET    /api/metadata/scrape-batches          # List metadata scrape change batches for Library Health review
+GET    /api/metadata/scrape-batches/{batchId} # Read one scrape batch with per-field diffs and skips
+POST   /api/metadata/scrape-batches/{batchId}/revert # Local: revision-checked conflict-aware batch/partial undo
+GET    /api/maintenance/file-recovery/candidates # Read vanished movie files and recovery candidates
+POST   /api/maintenance/file-recovery/candidates/{candidateId}/confirm # Local: confirm relink keeping original file_id
+POST   /api/maintenance/file-recovery/candidates/{candidateId}/reject  # Local: reject candidate keeping records separate
 GET    /api/homepage/recommendations        # Persisted UTC-day homepage hero + recommendation snapshot
 POST   /api/homepage/recommendations/refresh # Force-regenerate the current UTC-day homepage recommendation snapshot; optional body preserveHeroMovieIds keeps the hero slate and excludeRecommendationMovieIds avoids the current rail
 GET    /api/homepage/recommendations/feedback # List active explicit recommendation feedback

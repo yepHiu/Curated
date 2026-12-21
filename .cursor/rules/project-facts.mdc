@@ -5,6 +5,12 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-21 元数据保护与刮削撤销、失联文件恢复、无损升级引擎（REQ-0068 / REQ-0071～0074）
+
+- **元数据出处保护与刮削复核撤销（REQ-0071 / REQ-0072）**：迁移 `0075_movie_field_ownership_and_scrape_changes.sql` 新增 `movie_field_ownership`、`metadata_scrape_batches`、`metadata_scrape_changes`，覆盖全部 9 个刮削字段（`title`、`studio`、`summary`、`release_date`、`runtime_minutes`、`director`、`rating`、`metadata_tags`、`actors`）。仅对历史非空 `user_*` 展示覆盖回填 `manual + protected=1`，未改字段如实显示 `unknown`。`SaveMovieMetadataWithBatch` 与 `FillMovieFromWishlist` 跳过受保护字段并记录差异/跳过原因；`PATCH` 保留 `userTitle: null` 回退刮削语义，显式清空走 `POST /api/library/movies/{movieId}/field-protection`（`confirm|unlock|clear`）或 `clearFields`。AI 翻译与 MCP 快照同步递增字段修订号。撤销端点 `GET /api/metadata/scrape-batches`、`GET /api/metadata/scrape-batches/{batchId}`、`POST /api/metadata/scrape-batches/{batchId}/revert` 基于修订号做冲突检测（含改后改回原值）与幂等重试。前端 `MovieEditDialog` 改为脏字段提交；详情页新增 `MovieProvenanceDialog`；刮削复核卡片放在「设置 → 资料库健康」（`LibraryHealthScrapeReviewCard`），不进 AI 任务中心。
+- **文件级失联状态与身份找回（REQ-0073 / REQ-0074）**：迁移 `0076_movie_file_identity_and_vanished.sql` 为 `movie_files` 增加 `status`（`present|vanished`）、`original_location`、`vanished_at`、`vanished_reason`、`last_seen_at`、`file_size`、`file_mtime_ns`、`os_file_id`、`partial_hash`、`duration_sec`、`resolution` 及 `movie_file_recovery_candidates`。`storagehealth` 补齐 POSIX `Stat_t.Dev` 卷探测、跨平台 `ReadFileIdentity` 及 192 KiB 有界抽样 SHA-256 `ComputePartialHash`（Apple M6 实测 1/10/100 MiB 均约 0.068–0.069 ms/文件）；扫描采用缓存优先、远程挂载按需懒哈希。仅在在线且卷一致、遍历无错、二次 `os.Stat` 返回 `os.ErrNotExist` 时标记失联；失联分片播放返回 `409 MOVIE_FILE_VANISHED`，默认播放自动跳过失联分片。同卷唯一身份命中时自动找回保留原 `file_id` 并迁移字幕；歧义/换片/跨卷进入 `GET /api/maintenance/file-recovery/candidates` 与本机 `POST .../confirm|reject` 人工确认流（`LibraryHealthFileRecoveryCard`）。`scanLibraryHealth` 保持只读并上报 `vanished_file`。
+- **通用无损升级护栏（REQ-0068，master 底座）**：新增 `backend/internal/upgrade`（`manifest`、`reconcile`、`runner`、`disk_unix/windows`）及离线维护 `-maintenance upgrade-status|upgrade-verify|upgrade-rollback-check`。启动检测现有数据库存在待应用迁移时，先 `VACUUM INTO` 快照并校验磁盘空间，仅在副本上迁移并逐表/逐列/逐行/逐 BLOB SHA-256 对账，通过后原子切换并记录 `postUpgradeWrites` 写后保护锁。多库分支合并矩阵随 `codex/library-migration` 后续验收。
+
 ## 2026-12-20 萃取偏好（REQ-0075）
 
 个人洞察按需调用 GET /api/insights/captures。Server 本机 PUT /api/insights/captures/recommendations 管理资料库级开关，迁移 0074 默认关闭。统计和推荐仅查询萃取位置、日期与当前作品关系，不读媒体、不接入 AI。首页开启时使用 v8-captures 快照、90 天窗口及跨作品证据，关闭沿用 v8。Mock 仅从 IndexedDB 元数据展示统计。

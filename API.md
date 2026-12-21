@@ -1,5 +1,21 @@
 # Curated 后端 API 使用指南
 
+## Metadata protection, file recovery & upgrade maintenance — 2026-12-21
+
+All endpoints follow existing PIN/session authentication. Mutating endpoints marked **local** require direct loopback access (`isDirectLocalRequest`).
+
+| Method / path | Contract |
+|---|---|
+| `POST /api/library/movies/{movieId}/field-protection` | **local**. Protect (`confirm`), unlock (`unlock`), or protectively clear (`clear`) one of the 9 tracked scraped fields (`title`, `studio`, `summary`, `release_date`, `runtime_minutes`, `director`, `rating`, `metadata_tags`, `actors`). Returns refreshed `MovieDetailDTO` with `fieldProvenance`. |
+| `GET /api/metadata/scrape-batches?limit=&offset=` | Lists recorded metadata scrape batches with applied/skipped/reverted counters. |
+| `GET /api/metadata/scrape-batches/{batchId}` | Returns one batch header and its field-level diffs and protected skip reasons. |
+| `POST /api/metadata/scrape-batches/{batchId}/revert` | **local**. Revision-checked, idempotent undo for selected `changeIds` (or all applied changes when omitted). Skips fields modified after the scrape. |
+| `GET /api/maintenance/file-recovery/candidates` | Read-only snapshot of vanished `movie_files` and pending/resolved recovery candidates. |
+| `POST /api/maintenance/file-recovery/candidates/{candidateId}/confirm` | **local**. Re-verifies candidate exists on disk with matching size, then atomically relinks keeping the original `file_id`, progress, frames, and subtitle links. |
+| `POST /api/maintenance/file-recovery/candidates/{candidateId}/reject` | **local**. Marks candidate rejected, keeping vanished record and new file independent. |
+
+Playback of a `vanished` file returns `409 MOVIE_FILE_VANISHED`. Offline CLI supports `-maintenance upgrade-status`, `-maintenance upgrade-verify`, and `-maintenance upgrade-rollback-check`.
+
 ## AI subtitles — 2026-10-16
 
 All business calls use existing authentication/PIN rules. The write/test/reveal operations below require direct Server-local access; remote authenticated clients can read and download. `fileId` always belongs to the selected movie. Models: `configured-ai`, `qwen-flash`, `qwen-plus`.
