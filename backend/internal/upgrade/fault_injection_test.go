@@ -6,10 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
-	_ "github.com/glebarez/go-sqlite"
 	"curated-backend/internal/storage"
+	_ "github.com/glebarez/go-sqlite"
 )
 
 func TestUpgradeRunner_FaultInjectionAndRollbackGuard(t *testing.T) {
@@ -144,8 +145,10 @@ func TestUpgradeRunner_FreshInstallAndEndToEndFrom0070(t *testing.T) {
 	if _, err := db.Exec(`CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`); err != nil {
 		t.Fatal(err)
 	}
+	var pending []string
 	for _, e := range entries {
 		if e.Name() >= "0075_" {
+			pending = append(pending, e.Name())
 			continue
 		}
 		sqlBytes, err := os.ReadFile(filepath.Join("..", "storage", "migrations", e.Name()))
@@ -172,9 +175,12 @@ func TestUpgradeRunner_FreshInstallAndEndToEndFrom0070(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO movie_user_covers (movie_id, source_kind, frame_ids_json, layout_json, crop_json, full_mime, full_blob, wall_mime, wall_blob, created_at, updated_at) VALUES ('leg-1', 'single_frame', '[]', '', '{}', 'image/png', X'89504E47010203', 'image/jpeg', X'FFD8FF010203', '2026-06-01', '2026-06-01')`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(`INSERT INTO ai_tag_organization_jobs(id,request_id,status,trigger_reason,created_at,updated_at) VALUES('legacy','legacy','queued','manual','',''); INSERT INTO ai_tag_organization_items(job_id,movie_id) VALUES('legacy','leg-1')`); err != nil {
+		t.Fatal(err)
+	}
 	_ = db.Close()
 
-	// Upgrade end-to-end through 0075 and 0076!
+	// Compare every migration applied after the legacy snapshot, in order.
 	upgRes, err := RunIfPending(ctx, Options{
 		DatabasePath:  legacyPath,
 		DiskFreeBytes: func(string) (uint64, error) { return 1 << 30, nil },
@@ -182,7 +188,7 @@ func TestUpgradeRunner_FreshInstallAndEndToEndFrom0070(t *testing.T) {
 	if err != nil {
 		t.Fatalf("end-to-end legacy upgrade failed: %v", err)
 	}
-	if upgRes.Action != "upgraded" || !upgRes.Report.OK || len(upgRes.AppliedMigrations) != 2 {
+	if upgRes.Action != "upgraded" || !upgRes.Report.OK || !slices.Equal(upgRes.AppliedMigrations, pending) {
 		t.Fatalf("unexpected end-to-end result: %+v", upgRes)
 	}
 
@@ -192,6 +198,10 @@ func TestUpgradeRunner_FreshInstallAndEndToEndFrom0070(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = post.Close() }()
+	job, err := post.GetTagOrganization(ctx, "legacy")
+	if err != nil || !job.ForceRefresh || job.Total != 1 || job.ReusedTags != 0 {
+		t.Fatalf("legacy task changed: %+v %v", job, err)
+	}
 	detail, err := post.GetMovieDetail(ctx, "leg-1")
 	if err != nil {
 		t.Fatal(err)
