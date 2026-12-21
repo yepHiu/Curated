@@ -2891,6 +2891,7 @@
     "submitted": "AI organization submitted. View it in the task center."
   },
   "bookAI": {
+    "actorMatch": "View matching actor “{name}”",
     "action": "AI metadata",
     "description": "Submit a background organization task. Review and confirm changes in Task Center → task details after recognition.",
     "mock": "Mock preview. No real AI request; simulated results are stored only in this browser.",

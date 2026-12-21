@@ -71,11 +71,13 @@ function mapPhotoListItem(dto: PhotoBookListItemDTO): PhotoBook {
   }
 }
 
+/** 仅详情携带演员匹配，不把主名写进模特署名。 */
 function mapPhotoDetail(dto: PhotoBookDetailDTO): PhotoBook {
   return {
     ...mapPhotoListItem(dto),
+    modelActorMatches: dto.modelActorMatches,
     pages: (dto.pages ?? []).map(
-      (page): PhotoPage => ({
+      /* 将接口页信息投影到阅读器。 */ (page): PhotoPage => ({
         photoId: page.photoId,
         index: page.index,
         entryPath: page.entryPath,

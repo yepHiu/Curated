@@ -47,7 +47,8 @@ type PhotoBookListItemDTO struct {
 
 type PhotoBookDetailDTO struct {
 	PhotoBookListItemDTO
-	Pages []PhotoPageDTO `json:"pages"`
+	ModelActorMatches map[string]string `json:"modelActorMatches,omitempty"`
+	Pages             []PhotoPageDTO    `json:"pages"`
 }
 
 type ListPhotoBooksRequest struct {

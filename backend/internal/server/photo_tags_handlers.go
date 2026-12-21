@@ -11,6 +11,7 @@ import (
 	"curated-backend/internal/storage"
 )
 
+// handleReplacePhotoTags 保存个人标签，返回包含当前演员匹配的完整详情。
 func (h *Handler) handleReplacePhotoTags(w http.ResponseWriter, r *http.Request) {
 	if !h.requirePhotoLibraryEnabled(w) {
 		return
@@ -44,6 +45,6 @@ func (h *Handler) handleReplacePhotoTags(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	h.enrichPhotoDetailURLs(&detail)
+	h.enrichPhotoDetail(r, &detail)
 	writeJSON(w, http.StatusOK, detail)
 }

@@ -571,6 +571,8 @@ export interface PhotoPageDTO {
 }
 
 export interface PhotoBookDetailDTO extends PhotoBookListItemDTO {
+  /** 已确认的模特原名到唯一演员主名的只读匹配，仅详情返回。 */
+  modelActorMatches?: Record<string, string>
   pages: PhotoPageDTO[]
 }
 

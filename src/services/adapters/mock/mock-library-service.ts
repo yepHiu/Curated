@@ -533,6 +533,21 @@ function buildMockCompletedTask(taskId: string, type: string, message = ""): Tas
   }
 }
 
+/** 为写真详情匹配唯一的主名或合并别名，不根据局部字串选择演员。 */
+export function matchMockPhotoActors(names: string[]): Record<string, string> {
+  const actors = mockActorsFromMovies()
+  const matches = new Map<string, string>()
+  for (const name of names) {
+    const key = normalizeMockActorIdentity(name)
+    if ([...key].length < 3) continue
+    const candidates = actors.filter(/* 同一演员的主名和别名只计一次。 */ actor =>
+      [actor.name, ...mockActorAliasesFor(actor.name)].some(/* 对齐 Server 的归一化比较。 */ alias => normalizeMockActorIdentity(alias) === key),
+    )
+    if (candidates.length === 1 && candidates[0]) matches.set(name, candidates[0].name)
+  }
+  return Object.fromEntries(matches)
+}
+
 function findMockActor(name: string): ActorListItemDTO | undefined {
 	const normalized = resolveMockCanonicalActorName(name)
   if (!normalized) {

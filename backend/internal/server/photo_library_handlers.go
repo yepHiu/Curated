@@ -60,6 +60,7 @@ func (h *Handler) handleListPhotos(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, page)
 }
 
+// handleGetPhoto 返回写真详情及已确认模特对应的演员入口。
 func (h *Handler) handleGetPhoto(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
@@ -72,7 +73,7 @@ func (h *Handler) handleGetPhoto(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.enrichPhotoDetailURLs(&detail)
+	h.enrichPhotoDetail(r, &detail)
 	writeJSON(w, http.StatusOK, detail)
 }
 
@@ -103,7 +104,7 @@ func (h *Handler) handlePatchPhoto(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, err.Error())
 		return
 	}
-	h.enrichPhotoDetailURLs(&detail)
+	h.enrichPhotoDetail(r, &detail)
 	writeJSON(w, http.StatusOK, detail)
 }
 
@@ -242,7 +243,14 @@ func (h *Handler) loadPhotoPageForRequest(w http.ResponseWriter, r *http.Request
 	return detail, page, true
 }
 
-func (h *Handler) enrichPhotoDetailURLs(detail *contracts.PhotoBookDetailDTO) {
+// enrichPhotoDetail 只在详情响应中匹配演员，不影响列表、扫描和逐页读图。
+func (h *Handler) enrichPhotoDetail(r *http.Request, detail *contracts.PhotoBookDetailDTO) {
+	matches, err := h.store.PhotoActorMatches(r.Context(), detail.Metadata.Models)
+	if err == nil {
+		detail.ModelActorMatches = matches
+	} else if h.logger != nil {
+		h.logger.Warn("match photo actors failed", zap.Error(err))
+	}
 	h.enrichPhotoListItemURLs(&detail.PhotoBookListItemDTO)
 	for i := range detail.Pages {
 		h.enrichPhotoPageURLs(detail.ID, &detail.Pages[i])
