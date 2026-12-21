@@ -2,7 +2,9 @@ package storage
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 )
 
@@ -81,4 +83,36 @@ func (s *SQLiteStore) PrepareTopicClassification(ctx context.Context, jobID, key
 		}
 	}
 	return tx.Commit()
+}
+
+func translationDigest(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
+// Resolve only live, unchanged AI-owned display values. A manual edit or
+// deletion immediately removes a movie as a possible translation donor.
+func (s *SQLiteStore) CachedTranslation(ctx context.Context, v OrganizationTranslationInput) (string, error) {
+	if !v.Available || v.CacheKey == "" || v.Owner == "manual" {
+		return "", nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT CASE c.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,c.output_digest
+ FROM movie_translation_cache c JOIN movies m ON m.id=c.movie_id
+ JOIN movie_field_ownership o ON o.movie_id=c.movie_id AND o.field_name=c.kind AND o.revision=c.revision AND o.source_kind='ai_translation'
+ WHERE c.cache_key=? AND c.kind=? AND (CASE c.kind WHEN 'title' THEN m.title ELSE m.summary END)=? AND `+sqlMovieActiveClause, v.CacheKey, v.Kind, v.Source)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var text sql.NullString
+		var digest string
+		if err = rows.Scan(&text, &digest); err != nil {
+			return "", err
+		}
+		if text.String != "" && translationDigest(text.String) == digest {
+			return text.String, nil
+		}
+	}
+	return "", rows.Err()
 }

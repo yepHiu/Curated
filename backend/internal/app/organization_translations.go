@@ -29,7 +29,10 @@ func (a *App) runOrganizationTranslations(ctx context.Context, id string) bool {
 			return true
 		}
 		unchanged := a.organizationSettingsUnchanged()
-		results := a.translateOrganizationWindow(ctx, inputs, job.Locale)
+		results, err := a.organizationTranslationResults(ctx, inputs, job.Locale, job.ForceRefresh)
+		if err != nil {
+			return false
+		}
 		for i, input := range inputs[:len(results)] {
 			if ctx.Err() != nil {
 				return false
@@ -39,12 +42,18 @@ func (a *App) runOrganizationTranslations(ctx context.Context, id string) bool {
 				_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "translating_metadata", topicOrganizationErrorCode(r.err))
 				return false
 			}
-			if !unchanged() {
+			if !unchanged() || a.aiPermission(true) != nil {
 				_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "translating_metadata", "AI_SETTINGS_CHANGED")
 				return false
 			}
 			if r.reason != "" {
 				if a.store.CompleteOrganizationTranslation(ctx, id, input, "", "failed", r.reason) != nil {
+					return false
+				}
+				continue
+			}
+			if input.Reused && input.Override == r.text && input.Owner == "ai_translation" {
+				if a.store.CompleteOrganizationTranslation(ctx, id, input, r.text, "succeeded", "") != nil {
 					return false
 				}
 				continue
@@ -77,7 +86,7 @@ func (a *App) translateOrganizationField(ctx context.Context, input storage.Orga
 	if input.Kind == "summary" {
 		prompt = prompts.TranslateSummaryPrompt(locale)
 	}
-	raw, err := a.topicCompleteAttempt(ctx, prompts.Definition{Text: prompt, Version: "organization-translation-v1"}, map[string]string{"text": input.Source})
+	raw, err := a.topicCompleteAttempt(ctx, prompts.Definition{Text: prompt, Version: organizationTranslationVersion}, map[string]string{"text": input.Source})
 	if err != nil {
 		return translationResult{err: err}
 	}
@@ -129,4 +138,58 @@ func (a *App) applyOrganizationTranslation(ctx context.Context, id string, input
 	}
 	a.publishTagOrganization(id)
 	return true
+}
+
+const organizationTranslationVersion = "organization-translation-v1"
+
+func (a *App) translationKey(locale, kind, source string) string {
+	return a.organizationKey(locale, "translation", kind, organizationTranslationVersion, prompts.OrganizationTranslationPrompt(kind, locale).Version, source)
+}
+
+// Map hits and repeated sources back to their own guarded field checkpoints.
+// If the window does not fit, unprocessed rows remain pending for the next pass.
+func (a *App) organizationTranslationResults(ctx context.Context, inputs []storage.OrganizationTranslationInput, locale string, force bool) ([]translationResult, error) {
+	results := make([]translationResult, len(inputs))
+	var misses []storage.OrganizationTranslationInput
+	positions := map[string]int{}
+	for i := range inputs {
+		in := &inputs[i]
+		if !in.Available {
+			results[i].reason = "MOVIE_UNAVAILABLE"
+			continue
+		}
+		if !force && in.Owner == "manual" {
+			results[i].reason = "TRANSLATION_SOURCE_CHANGED"
+			continue
+		}
+		in.CacheKey = a.translationKey(locale, in.Kind, in.Source)
+		if !force {
+			text, err := a.store.CachedTranslation(ctx, *in)
+			if err != nil {
+				return nil, err
+			}
+			if text != "" {
+				in.Reused = true
+				results[i].text = text
+				continue
+			}
+		}
+		if _, seen := positions[in.CacheKey]; !seen {
+			positions[in.CacheKey] = len(misses)
+			misses = append(misses, *in)
+		}
+	}
+	generated := a.translateOrganizationWindow(ctx, misses, locale)
+	for i, in := range inputs {
+		if in.Reused || results[i].reason != "" {
+			continue
+		}
+		idx := positions[in.CacheKey]
+		if idx >= len(generated) {
+			return results[:i], nil
+		}
+		results[i] = generated[idx]
+		inputs[i].Reused = misses[idx].MovieID != in.MovieID && results[i].text != ""
+	}
+	return results, nil
 }

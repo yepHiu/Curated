@@ -38,6 +38,7 @@ type TagOrganizationStatsDTO struct {
 
 // TagOrganizationJobDTO 保存可恢复整理的真实进度和触发来源。
 type TagOrganizationJobDTO struct {
+	ReusedTranslations   int      `json:"reusedTranslations"`
 	ForceRefresh         bool     `json:"forceRefresh"`
 	ReusedTags           int      `json:"reusedTags"`
 	Tasks                []string `json:"tasks"`
