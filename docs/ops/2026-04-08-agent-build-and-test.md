@@ -1,5 +1,17 @@
 # Agent 构建 / 编译 / 测试范式（Curated）
 
+## 元数据预览原型（2026-12-22）
+
+仓库根目录执行。先按下节准备 OpenCode，预览页启动见[手册](../guide.md#metadata-lab)。自动测试只用临时库和本机模拟数据，真实来源另行手动验收。
+
+```bash
+go -C backend test -tags no_scraper,metadata_lab ./internal/catalog ./internal/server ./internal/app ./internal/localmedia ./internal/metadataext
+go -C backend test -race -tags no_scraper,metadata_lab ./internal/catalog ./internal/server -run 'TestCatalogProfiles|TestLookupBoundaries|TestRejectProfiles|TestMetadataLab'
+go -C backend test -tags release,no_scraper,metadata_lab ./internal/server -run TestMetadataLabExcluded
+go -C backend test ./internal/server -run TestMetadataLabExcluded
+go -C backend vet -tags no_scraper,metadata_lab ./internal/catalog ./internal/server
+```
+
 ## Go 聊天集成测试（2026-12-07）
 
 首次在仓库根运行 `python3 scripts/release/prepare_opencode.py <target>` 为源码构建和 `go test ./...` 准备固定版本 CLI。目标支持 `windows-x64`、`macos-arm64`、`linux-x64`、`linux-arm64`，也可设置 `CURATED_OPENCODE_BIN` 为已校验 v2.4.5 CLI 的绝对路径。正式聊天入口测试使用临时资料库和本机脚本模型，不需要付费凭据。真实模型回归需显式设置试点变量，见 [Server 聊天说明](../guide.md#opencode-server-chat)。

@@ -122,6 +122,13 @@
   </style>
 </head>
 <body>
+
+  <section><h2>元数据预览 · 2026-12-22</h2>
+    <p>仅独立开发构建。直连本机的 Server 页面通过 <code>internal/catalog</code> 读取本机描述并请求已配置的服务。<a href="../guide.md#metadata-lab">运行说明</a></p>
+    <table><thead><tr><th>能力</th><th>当前实现</th><th>边界</th></tr></thead><tbody>
+      <tr><td>只读查询</td><td>候选、详情、主图、季集核对</td><td>不写库，不自动匹配，不在正式包注册</td></tr>
+      <tr><td>来源隔离</td><td>主机由本机配置，连接独立凭据，图片源单列</td><td>正式渠道、按库授权和升级仍待验收</td></tr>
+    </tbody></table></section>
   <section id="movie-libraries">
     <h2>2026-12-13 · 单服务多资料库重构（开发分支）</h2>
     <a href="../plan/2026-12-13-library-architecture.svg"><img src="../plan/2026-12-13-library-architecture.svg" style="width:100%;max-width:1120px;height:auto" alt="同一 Server 的兼容库、本机只读影片库及升级保护" /></a>
