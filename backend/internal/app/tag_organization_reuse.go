@@ -166,3 +166,77 @@ func (a *App) topicReusePage(ctx context.Context, proposals, page []storage.Topi
 	}
 	return nil, &core.ToolError{Code: "AI_ORGANIZATION_REUSE_INVALID", Message: "Invalid topic reuse mapping after correction"}
 }
+
+// Reject the whole suggestion if it cannot be applied in one pass. The caller
+// then uses the existing per-proposal checks, including exact alias ownership.
+func batchTopicDuplicates(raw string, candidates []storage.TopicDefinition) (map[string]bool, bool) {
+	var result struct {
+		Matches []struct {
+			Proposed  string `json:"proposedName"`
+			Canonical string `json:"canonicalName"`
+		} `json:"matches"`
+		Ambiguous bool `json:"ambiguous"`
+	}
+	if decodeTopicJSON(raw, &result) != nil || result.Matches == nil || result.Ambiguous {
+		return nil, false
+	}
+	positions := map[string]int{}
+	for i, d := range candidates {
+		positions[d.Name] = i
+	}
+	duplicates := map[string]bool{}
+	for _, m := range result.Matches {
+		i, ok := positions[m.Proposed]
+		j, valid := positions[m.Canonical]
+		if !ok || !valid || i <= j || duplicates[m.Proposed] {
+			return nil, false
+		}
+		duplicates[m.Proposed] = true
+	}
+	for _, m := range result.Matches {
+		if duplicates[m.Canonical] {
+			return nil, false
+		}
+	}
+	return duplicates, true
+}
+
+func (a *App) compareNewTopics(ctx context.Context, proposals []storage.TopicDefinition, known map[string]bool) ([]storage.TopicDefinition, bool, error) {
+	seen := map[string]bool{}
+	var candidates []storage.TopicDefinition
+	for _, d := range proposals {
+		key := topicNameKey(d.Name)
+		if !known[key] && !seen[key] {
+			candidates = append(candidates, d)
+			seen[key] = true
+		}
+	}
+	if len(candidates) < 2 {
+		return candidates, false, nil
+	}
+	for _, d := range candidates {
+		for _, alias := range d.Aliases {
+			if seen[topicNameKey(alias)] {
+				return candidates, true, nil
+			}
+		}
+	}
+	raw, err := a.topicComplete(ctx, prompts.TopicBatchReusePrompt(), map[string]any{"candidates": candidates})
+	if err != nil {
+		if splittableTopicVocabulary(err) {
+			return candidates, true, nil
+		}
+		return nil, false, err
+	}
+	duplicate, ok := batchTopicDuplicates(raw, candidates)
+	if !ok {
+		return candidates, true, nil
+	}
+	unique := candidates[:0]
+	for _, d := range candidates {
+		if !duplicate[d.Name] {
+			unique = append(unique, d)
+		}
+	}
+	return unique, false, nil
+}

@@ -723,12 +723,16 @@ func (a *App) expandTopicVocabulary(ctx context.Context, previous, catalog []sto
 	for _, d := range defs {
 		known[strings.ToLower(d.Name)] = true
 	}
+	proposals, compareIndividually, err := a.compareNewTopics(ctx, proposals, known)
+	if err != nil {
+		return nil, err
+	}
 	added := []storage.TopicDefinition{}
 	for _, d := range proposals {
 		if !known[strings.ToLower(d.Name)] {
 			// Also compare proposals from the same response, so two new
 			// synonymous names cannot bypass the existing-catalog check.
-			if len(added) > 0 {
+			if compareIndividually && len(added) > 0 {
 				reused, err := a.reuseTopicProposals(ctx, []storage.TopicDefinition{d}, added)
 				if err != nil {
 					return nil, err

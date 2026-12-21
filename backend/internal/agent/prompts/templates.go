@@ -76,3 +76,7 @@ func ProviderProbePrompt() string {
 func SubtitleTranslationPrompt() Definition {
 	return Definition{Text: renderPrompt("subtitle-translation.txt", nil), Version: "subtitle-translation-v3"}
 }
+
+func TopicBatchReusePrompt() Definition {
+	return Definition{Text: renderPrompt("topic-batch-reuse.txt", nil), Version: "topic-batch-reuse-v3"}
+}
