@@ -45,3 +45,10 @@ it("forwards the chosen actions without implicitly enabling tags", async () => {
  await webTagOrganization.startTagOrganization("selected", ["synthetic"], ["title", "summary"])
  expect(state.post).toHaveBeenLastCalledWith("/ai/tag-organizations", expect.objectContaining({ tasks: ["title", "summary"] }))
 })
+
+it("uses a read-only preview before explicitly forcing a refresh", async () => {
+ await webTagOrganization.previewTagOrganization(["a"])
+ expect(state.post).toHaveBeenLastCalledWith("/ai/tag-organizations/preview", expect.objectContaining({ movieIds: ["a"] }))
+ await webTagOrganization.startTagOrganization("selected", ["a"], ["tags"], true)
+ expect(state.post).toHaveBeenLastCalledWith("/ai/tag-organizations", expect.objectContaining({ forceRefresh: true }))
+})

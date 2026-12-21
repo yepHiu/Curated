@@ -187,7 +187,7 @@ it("does not delete active tasks or hide records when deletion fails", async () 
   const pending = state.startSelected(["title", "summary"])
   await state.startSelected(["tags"])
   expect(api.startTagOrganization).toHaveBeenCalledOnce()
-  expect(api.startTagOrganization).toHaveBeenCalledWith("selected", ["one", "two"], ["title", "summary"])
+  expect(api.startTagOrganization).toHaveBeenCalledWith("selected", ["one", "two"], ["title", "summary"], false)
   expect(state.dialogOpen.value).toBe(true)
   accept(job("new", "queued")); await pending
   expect(state.dialogOpen.value).toBe(false)

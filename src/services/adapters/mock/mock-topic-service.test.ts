@@ -108,3 +108,13 @@ it("persists translation-only choices without touching tags or coverage", async 
  expect((await service.getTagOrganizationStats()).unorganized).toBe(1)
  expect((await service.getTagOrganizationItems(job.id))[0]?.translations).toHaveLength(2)
 })
+
+it("previews and reuses unchanged selected tags unless explicitly refreshed", async () => {
+ const { createMockTopicServices } = await import("./mock-topic-service")
+ const m = { id: 'a', title: 'A', tags: ['Theme'], userTags: [] } as unknown as Movie
+ const service = createMockTopicServices(() => [m], (_, tags) => { m.userTags = tags })
+ await service.startTagOrganization('selected', ['a'])
+ expect((await service.previewTagOrganization(['a'])).tags).toBe(1)
+ expect((await service.startTagOrganization('selected', ['a'])).reusedTags).toBe(1)
+ expect((await service.startTagOrganization('selected', ['a'], ['tags'], true)).reusedTags).toBe(0)
+})

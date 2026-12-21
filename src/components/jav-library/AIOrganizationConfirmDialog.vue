@@ -4,19 +4,37 @@ import { useI18n } from "vue-i18n"
 import { LoaderCircle } from "lucide-vue-next"
 import { useTagOrganization } from "@/composables/use-tag-organization"
 import { useAIPermissions } from "@/lib/ai-permissions"
-import type { OrganizationTask } from "@/services/contracts/topic-service"
+import type { OrganizationPreview, OrganizationTask } from "@/services/contracts/topic-service"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
-const { t } = useI18n(), state = useTagOrganization(), { writeEnabled } = useAIPermissions()
+const { t, locale } = useI18n(), state = useTagOrganization(), { writeEnabled } = useAIPermissions()
 const id = useId()
 const options: OrganizationTask[] = ["tags", "title", "summary"]
 const selected = ref<OrganizationTask[]>(["tags"])
-watch([state.dialogOpen, state.selection], () => { if (state.dialogOpen.value) selected.value = ["tags"] })
+const forceRefresh = ref(false)
+const preview = ref<OrganizationPreview>()
+const previewFailed = ref(false)
+const reusableTags = computed(() => selected.value.includes("tags") ? preview.value?.tags ?? 0 : 0)
+const reusableFields = computed(() => selected.value.reduce((n, task) => n + (task === "tags" ? 0 : preview.value?.[task] ?? 0), 0))
+watch([state.dialogOpen, state.selection], () => {
+  if (state.dialogOpen.value) { selected.value = ["tags"]; forceRefresh.value = false }
+})
 const invalid = computed(() => !state.selection.value?.movieIds.length || state.selection.value.movieIds.length > 600)
+watch([state.dialogOpen, state.selection, writeEnabled, () => locale?.value], async (_, __, onCleanup) => {
+  let current = true
+  onCleanup(() => { current = false })
+  preview.value = undefined
+  previewFailed.value = false
+  if (!state.dialogOpen.value || invalid.value || !writeEnabled.value || !state.selection.value) return
+  try {
+    const counts = await state.previewSelected([...state.selection.value.movieIds])
+    if (current) preview.value = counts
+  } catch { if (current) previewFailed.value = true }
+}, { immediate: true })
 function toggle(task: OrganizationTask, checked: boolean | "indeterminate") {
   selected.value = checked === true ? [...new Set([...selected.value, task])] : selected.value.filter(item => item !== task)
 }
@@ -49,12 +67,20 @@ function close(open: boolean) { if (!state.busy.value) state.dialogOpen.value = 
             </Field>
           </FieldGroup>
         </FieldSet>
-        <p v-if="selected.some(task => task !== 'tags')" class="text-xs text-muted-foreground">{{ t('organizationConfirm.translationHint') }}</p>
+        <div v-if="selected.length" class="space-y-1 border-t pt-2">
+          <Field orientation="horizontal" class="min-h-11">
+            <Checkbox :id="id + '-force'" v-model="forceRefresh" :disabled="state.busy.value" data-force-refresh />
+            <FieldLabel :for="id + '-force'" class="min-h-11 cursor-pointer">{{ t('organizationConfirm.forceRefresh') }}</FieldLabel>
+          </Field>
+          <p v-if="!forceRefresh && preview" class="text-xs text-muted-foreground" aria-live="polite" data-cache-preview>{{ t('organizationConfirm.preview', { tags: reusableTags, fields: reusableFields }) }}</p>
+          <p v-else-if="!forceRefresh && previewFailed" class="text-xs text-muted-foreground">{{ t('organizationConfirm.previewFailed') }}</p>
+          <p v-if="selected.some(task => task !== 'tags')" class="text-xs text-muted-foreground">{{ t(forceRefresh ? 'organizationConfirm.forceTranslation' : 'organizationConfirm.translationHint') }}</p>
+        </div>
         <Alert v-if="state.error.value || invalid || !writeEnabled" variant="destructive"><AlertDescription>{{ state.error.value || (invalid ? t('topics.selectionLimit') : t('topics.errors.AI_PERMISSION_REQUIRED')) }}</AlertDescription></Alert>
       </div>
       <DialogFooter class="shrink-0 gap-2">
         <Button variant="outline" class="min-h-11 rounded-full sm:min-h-9" :disabled="state.busy.value" @click="close(false)">{{ t('common.cancel') }}</Button>
-        <Button class="min-h-11 rounded-full sm:min-h-9" :disabled="state.busy.value || invalid || !writeEnabled || !selected.length" data-confirm-organization @click="state.startSelected(selected)">
+        <Button class="min-h-11 rounded-full sm:min-h-9" :disabled="state.busy.value || invalid || !writeEnabled || !selected.length" data-confirm-organization @click="state.startSelected(selected, forceRefresh)">
           <LoaderCircle v-if="state.busy.value" class="animate-spin" data-icon="inline-start" />
           {{ t(state.busy.value ? 'organizationConfirm.submitting' : 'organizationConfirm.confirm') }}
         </Button>

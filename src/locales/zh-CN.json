@@ -2885,7 +2885,12 @@
       "title": "AI 翻译标题",
       "summary": "AI 翻译简介"
     },
-    "translationHint": "翻译为当前界面语言，并替换对应的用户展示内容；刮削原文保留。",
+    "preview": "预计可复用 {tags} 部影片的标签分析和 {fields} 条译文。",
+    "reused": "已复用 {tags} 部影片的标签分析和 {fields} 条译文。",
+    "forceRefresh": "忽略缓存，重新整理所选项目",
+    "previewFailed": "暂时无法估算，开始后会重新检查缓存。",
+    "translationHint": "译为当前界面语言。保留人工编辑的内容，相关字段会标为待处理。",
+    "forceTranslation": "重新翻译会替换所选字段的人工编辑内容，刮削原文保留。",
     "confirm": "确认并开始",
     "submitting": "正在提交…",
     "submitted": "已提交 AI 整理任务，可在任务中心查看。"

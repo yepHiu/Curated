@@ -2885,7 +2885,12 @@
       "title": "Translate titles with AI",
       "summary": "Translate synopses with AI"
     },
-    "translationHint": "Translations use the interface language and replace the selected display fields. Scraped originals are preserved.",
+    "preview": "Estimated reuse covers tag analysis for {tags} movies and {fields} translations.",
+    "reused": "Reused tag analysis for {tags} movies and {fields} translations.",
+    "forceRefresh": "Ignore cached results and run again",
+    "previewFailed": "Estimate unavailable. The cache will be checked when you start.",
+    "translationHint": "Translate into the interface language. Manually edited fields are preserved and flagged for review.",
+    "forceTranslation": "Retranslating replaces manual edits to selected fields. Scraped originals are preserved.",
     "confirm": "Confirm and start",
     "submitting": "Submitting…",
     "submitted": "AI organization submitted. View it in the task center."

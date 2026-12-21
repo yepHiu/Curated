@@ -23,8 +23,10 @@ export const mockAIService: AIService = {
   async getTagOrganizationStats() { return (await import("./mock-library-service")).mockTopicServices.getTagOrganizationStats() },
   /** Read persistent mock task history. */
   async listTagOrganizations() { return (await import("./mock-library-service")).mockTopicServices.listTagOrganizations() },
+  /** 预览本地可复用数量。 */
+  async previewTagOrganization(movieIds) { return (await import("./mock-library-service")).mockTopicServices.previewTagOrganization(movieIds) },
   /** 整理只由显式动作触发。 */
-  async startTagOrganization(scope, movieIds, tasks) { return (await import("./mock-library-service")).mockTopicServices.startTagOrganization(scope, movieIds, tasks) },
+  async startTagOrganization(scope, movieIds, tasks, forceRefresh) { return (await import("./mock-library-service")).mockTopicServices.startTagOrganization(scope, movieIds, tasks, forceRefresh) },
   /** 读取模拟结果证据。 */
   async getTagOrganizationItems(id, offset) { return (await import("./mock-library-service")).mockTopicServices.getTagOrganizationItems(id, offset) },
   /** 停止模拟任务。 */

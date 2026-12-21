@@ -9,7 +9,11 @@ export interface LibraryTopic {
 }
 export interface HomepageTopicGroup { topic: LibraryTopic; movies: Movie[] }
 export type OrganizationTask = "tags" | "title" | "summary"
+export type OrganizationPreview = Record<OrganizationTask, number>
 export interface TagOrganizationJob {
+  forceRefresh?: boolean
+  reusedTags?: number
+  reusedTranslations?: number
   tasks?: OrganizationTask[]
   translationProcessed?: number
   locale?: "zh-CN" | "en" | "ja"
@@ -59,7 +63,8 @@ export interface TagOrganizationService {
   getTagOrganizationStats(): Promise<TagOrganizationStats>
   getTagOrganizationItems(id: string, offset?: number): Promise<TagOrganizationItem[]>
   listTagOrganizations(): Promise<TagOrganizationJob[]>
-  startTagOrganization(scope: TagOrganizationScope, movieIds?: string[], tasks?: OrganizationTask[]): Promise<TagOrganizationJob>
+  previewTagOrganization(movieIds: string[]): Promise<OrganizationPreview>
+  startTagOrganization(scope: TagOrganizationScope, movieIds?: string[], tasks?: OrganizationTask[], forceRefresh?: boolean): Promise<TagOrganizationJob>
   cancelTagOrganization(id: string): Promise<TagOrganizationJob>
   deleteTagOrganization(id: string): Promise<void>
   retryTagOrganization(id: string): Promise<TagOrganizationJob>
