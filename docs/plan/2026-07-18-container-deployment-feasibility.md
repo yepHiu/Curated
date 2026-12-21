@@ -21,6 +21,40 @@
 - 当前 SSH 连接拒绝本地端口转发，返回 `administratively prohibited`。[手册](../guide.md#linux-server-and-docker)中的回环转发方式需 SSH 服务端和登录凭据允许。远程浏览仍待验证。
 - 当前账号无权读写渲染设备，`vainfo` 无法打开设备。播放结论仅覆盖 CPU 软件转码，未验证 VAAPI 或 QSV。
 
+### 在 NAS 上临时验证 Docker 权限
+
+本机 Docker 服务处于 active 状态，`/run/docker.sock` 为 `root:docker 0660`。当前 SSH 账号属于 NAS 管理员组，但不属于 `docker` 组。重新登录不会改变已配置的组成员。非交互式 sudo 需要密码。已在临时 Unix 套接字上验证 ACL 添加和撤销，未修改 Docker 套接字，未实际运行管理员定时任务。
+
+仅验证一次时，管理员可对单条命令使用 `sudo docker version`。若需让同一账号的其他 SSH 会话连续运行构建和 Compose 验收，可在可信账号上临时授予套接字访问权。授权期间该账号的所有进程都能控制 Docker，权限接近宿主机 root。只有在接受这一范围时才执行。以下示例假设本地 SSH 别名为 `nas`、NAS 支持 systemd 和 POSIX ACL。密码只在自己的终端输入。
+
+```bash
+ssh -t nas '
+  set -e
+  uid=$(id -u)
+  sock=/run/docker.sock
+  test -S "$sock"
+  if getfacl -cpn "$sock" | grep -q "^user:$uid:"; then
+    echo "Existing ACL for this user. Check before continuing."
+    exit 1
+  fi
+  sudo -v
+  sudo /usr/bin/systemd-run --unit="curated-docker-revoke-$uid" \
+    --on-active=30m --timer-property=AccuracySec=1s --collect \
+    /usr/bin/setfacl -x "u:$uid" "$sock"
+  sudo /usr/bin/setfacl -m "u:$uid:rw" "$sock"
+  docker version --format "{{.Server.Version}}"
+'
+```
+
+先创建 30 分钟后撤销授权的定时任务，成功后才写入 ACL。新连接执行 `ssh nas docker version`，确认输出包含 Server。测试完应先清理本次创建的测试容器、网络和卷，再提前撤销权限。撤销只限制新连接，已连接的客户端和已启动的容器不会自动停止。Docker 重建套接字时授权可能提前失效。定时器执行前不要重复授权。
+
+```bash
+ssh -t nas 'sudo /usr/bin/setfacl -x "u:$(id -u)" /run/docker.sock'
+ssh nas 'getfacl -cpn /run/docker.sock && docker version'
+```
+
+撤销后应看不到当前 UID 的单独授权条目，未通过其他方式授权的新连接应再次被拒绝。若需要长期运行测试，可由管理员评估专用账号的 Docker 组权限，或独立的 Rootless Docker 环境。无需放宽套接字的全局权限、开放 TCP 管理端口或重启现有 Docker 服务。
+
 ## 2026-12-18 实施记录 · REQ-0070
 
 分支 `codex/linux-docker-server-compat`。本轮实现平台构建隔离、包体裁剪与 CI 验收入口。构建与试用命令见[操作手册](../guide.md#linux-server-and-docker)。后文的管理员向导、局域网快速部署、硬件转码和镜像仓库分发仍属后续提案。
