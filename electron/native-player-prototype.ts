@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { NativePlayerLab } from "./native-player-lab.js"
 import { NativeMpvPlayer } from "./native-mpv-player.js"
 import { NativePlayerWindow, type NativeWindowState } from "./native-player-window.js"
+import { createNativePlayerOverlay } from "./native-player-overlay.js"
 import { serverSessionPartition } from "./server-connections.js"
 import type { NativeLabControl, NativeLabStart } from "./native-player-contract.js"
 
@@ -123,14 +124,7 @@ app.whenReady().then(async () => {
   host.on("close-request", () => { /* 原生标题栏关闭也走同一有序回收路径。 */ app.quit() })
   host.on("fault", () => { /* 宿主异常立即停止本次播放并退出，不留下音频或代理。 */ app.quit() })
   registerIpc()
-  window = new BrowserWindow({ width: 1000, height: 800,
-    title: "Curated · Windows 原生播放原型", show: false, frame: false, transparent: true,
-    backgroundColor: "#00000000", thickFrame: false, skipTaskbar: true, autoHideMenuBar: true,
-    // owned window 仍是独立顶层窗口，必须撤销它的原生移动/缩放能力。
-    // 几何只由视频宿主的 SetWindowPos 控制。
-    resizable: false, movable: false, maximizable: false, minimizable: false, fullscreenable: false,
-    webPreferences: { preload: path.join(directory, "native-player-preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false,
-      backgroundThrottling: false } })
+  window = createNativePlayerOverlay(bounds, "Curated · Windows 原生播放原型", path.join(directory, "native-player-preload.cjs"))
   const handle = window.getNativeWindowHandle()
   await host.command("attach", { handle: (handle.length === 8 ? handle.readBigUInt64LE() : BigInt(handle.readUInt32LE())).toString() })
   window.webContents.setWindowOpenHandler(() => { // 控制页不打开外部窗口。
@@ -154,8 +148,6 @@ app.whenReady().then(async () => {
   window.on("close", (event) => { /* 浏览器关闭先保存进度，再关闭宿主和播放器。 */
     if (!disposed) { event.preventDefault(); app.quit() }
   })
-  window.on("will-move", (event) => { /* 拦截透明层自身的系统移动，宿主同步不触发此事件。 */ event.preventDefault() })
-  window.on("will-resize", (event) => { /* 拦截透明层自身的系统缩放，外框操作由视频宿主接收。 */ event.preventDefault() })
   await window.loadURL(page)
 }).catch(() => { // 启动失败不输出媒体或认证上下文。
   console.error("Native playback prototype startup failed")

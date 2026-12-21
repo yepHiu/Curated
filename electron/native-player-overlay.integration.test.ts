@@ -16,7 +16,7 @@ describe.skipIf(process.platform !== "win32" || !existsSync(entry) || !existsSyn
     // 测试生产原型入口，避免复制窗口选项后产生假通过。
     const temp = mkdtempSync(path.join(tmpdir(), "curated-native-overlay-"))
     const electron = createRequire(import.meta.url)("electron") as string
-    const env = { ...process.env, CURATED_NATIVE_PROFILE: path.join(temp, "profile") }
+    const env: NodeJS.ProcessEnv = { ...process.env, CURATED_NATIVE_PROFILE: path.join(temp, "profile") }
     delete env.ELECTRON_RUN_AS_NODE
     const child = spawn(electron, [entry], { cwd: root, windowsHide: true, stdio: "pipe",
       env })
@@ -30,7 +30,7 @@ describe.skipIf(process.platform !== "win32" || !existsSync(entry) || !existsSyn
       { windowsHide: true, timeout: 15000 })
       const result = JSON.parse(probe.stdout.trim()) as {
         overlayHits: number[]; finalOverlayHits: number[]; hostHits: number[]; overlayStyle: number
-        samples: { label: string; hostClient: number[]; overlay: number[] }[]
+        samples: { label: string; hostClient: number[]; overlay: number[]; overlayClient: number[] }[]
         overlayHiddenWhenMinimized: boolean; overlayVisibleAfterRestore: boolean
       }
       // HTCLIENT=1：透明层八个边角不能成为自己的系统缩放/拖动区域。
@@ -38,9 +38,16 @@ describe.skipIf(process.platform !== "win32" || !existsSync(entry) || !existsSyn
       expect(result.finalOverlayHits).toEqual(Array(8).fill(1))
       expect(result.overlayStyle & 0x00040000).toBe(0) // WS_THICKFRAME
       expect(result.hostHits).toEqual([13, 17, 2]) // 外框可缩放，标题栏可拖动。
-      expect(result.samples).toHaveLength(6)
-      for (const sample of result.samples) expect(sample.overlay, sample.label).toEqual(sample.hostClient)
-      expect(result.samples[4]!.hostClient).not.toEqual(result.samples[0]!.hostClient)
+      expect(result.samples).toHaveLength(8)
+      for (const sample of result.samples) {
+        expect(sample.overlay, sample.label).toEqual(sample.hostClient)
+        expect(sample.overlayClient, sample.label).toEqual(sample.hostClient)
+      }
+      const sizes = Object.fromEntries(result.samples.map(sample => [sample.label, sample.hostClient.slice(2)]))
+      expect(sizes["move-resize-3"]).not.toEqual(sizes.initial)
+      expect(sizes.maximized).not.toEqual(sizes["move-resize-3"])
+      expect(sizes.unmaximized).toEqual(sizes["move-resize-3"])
+      expect(sizes.restored).toEqual(sizes["move-resize-3"])
       expect(result.overlayHiddenWhenMinimized).toBe(true)
       expect(result.overlayVisibleAfterRestore).toBe(true)
       await Promise.race([ended, new Promise<never>((_resolve, reject) => {
