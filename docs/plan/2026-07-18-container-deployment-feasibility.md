@@ -2,6 +2,19 @@
 
 状态：in-progress
 
+### 2026-12-22 · Docker 与核显实机复测
+
+**Docker 部署和持久化通过。Intel 硬件编码在独立 FFmpeg 测试中通过，Curated 2.0.0 在 Linux 上仍使用软件转码。** 下文早期记录的权限问题在本次验证窗口中已通过定时 ACL 临时解决。测试沿用 8da8ce5d 的 amd64 产物，未改变用户组、系统驱动、Docker 配置或产品代码。测试容器、网络、卷、临时镜像标签和 NAS 工作目录已清理。
+
+| 项目 | 实测证据 |
+|---|---|
+| 构建与离线包 | Docker Engine 28.5.2、Compose 2.40.3。NAS 镜像代理获取基础镜像时返回 401。由 Mac 从 Docker Hub 获取官方 amd64 Debian bookworm-slim，核对清单和各层摘要后离线导入 NAS。测试副本仅替换基础镜像引用和 Compose 镜像名。构建、导出、校验、重新加载并比对镜像 ID 通过。 |
+| Compose | 分别使用空卷和 1.8.2 样例库启动。检查回环映射、健康状态、Web、非 root 用户、只读媒体、可写数据目录和 FFprobe 读取样本。两个项目强制重建后服务 ID 和保存视图均一致。 |
+| NAS 原生 | 实际加载 NAS 媒体运行库的 iHD 25.4.4，FFmpeg 7.1.3 的 VAAPI 与 QSV 各输出 90 帧 720p H.264。另测 1080p 各 60 帧，两个进程的 DRM 视频引擎计数均大于零。 |
+| 容器驱动对照 | 非 root 用户附加渲染设备组，仅透传 renderD128。标准镜像可读写设备但 VAAPI 初始化失败。在临时派生镜像中添加 intel-media-va-driver 和 vainfo 后，Debian FFmpeg 5.1.9 加载 iHD 23.1.1。 |
+| 容器编码 | 用上述派生镜像将 1080p HEVC 合成样本软解后硬编码为 H.264 fMP4 HLS。VAAPI 使用 NV12 和 hwupload，QSV 从 VAAPI 设备派生，使用 NV12 软件帧及 `-low_power 1 -q:v 24`。两份播放列表分别解码出全部 144 帧。QSV 的显式 hwupload 尝试报无效 surface，使用 `-global_quality 24` 时码率控制模式不受支持。此结果限于本机与本次驱动组合。 |
+| 应用选择 | 派生镜像开启推流、硬件解码及自动编码器后，Curated 对 MP4 返回直放，对同一 HEVC MKV 返回 HLS 和 `transcodeProfile=libx264`。第 10 节的 Linux 硬件编码候选与探测仍待实现。 |
+
 ## 2026-12-22 · x86-64 NAS 实测 · REQ-0070
 
 **Linux 原生 Server 在这台 NAS 上通过验证。Docker 通过了 Compose 配置检查和应用层隔离测试，尚未完成真实镜像验收。** 本轮使用已提交的 `8da8ce5d` 构建 Server 2.0.0，未包含工作区未提交的修改。目标为 Debian 12、定制 Linux 6.18 内核、amd64、FFmpeg / ffprobe 7.1.3。测试使用临时数据库、合成媒体和回环网络，结束后已清理 NAS 测试目录。未接入实际资料库，未验证 ARM64。
