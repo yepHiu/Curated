@@ -65,6 +65,7 @@ type Fields struct {
 type Operation struct {
 	Path            string            `json:"path"`
 	Query           map[string]string `json:"query,omitempty"`
+	Require         map[string]string `json:"require,omitempty"`
 	KeywordBodyType int               `json:"keywordBodyType,omitempty"`
 	Root            string            `json:"root,omitempty"`
 	List            bool              `json:"list,omitempty"`
@@ -147,11 +148,14 @@ func Load(dir string) ([]*Service, error) {
 	seen := map[string]bool{}
 	for i, b := range bindings {
 		var p Profile
-		if !keyPattern.MatchString(b.ID) || seen[b.ID] || !keyPattern.MatchString(b.Profile) || strings.TrimSpace(b.Name) == "" || !validOrigin(b.Origin) || b.ImageOrigin != "" && !validOrigin(b.ImageOrigin) || b.Source != "" && !recordPattern.MatchString(b.Source) || readJSON(filepath.Join(dir, b.Profile+".json"), &p) != nil || !p.valid(b) {
+		if !keyPattern.MatchString(b.ID) || seen[b.ID] ||
+			!keyPattern.MatchString(b.Profile) || strings.TrimSpace(b.Name) == "" || !validOrigin(b.Origin) ||
+			b.ImageOrigin != "" && !validOrigin(b.ImageOrigin) || b.Source != "" && !recordPattern.MatchString(b.Source) ||
+			readJSON(filepath.Join(dir, b.Profile+".json"), &p) != nil || !p.valid(b) {
 			return nil, fmt.Errorf("connection %d: %w", i+1, ErrConfig)
 		}
 		seen[b.ID] = true
-		services = append(services, &Service{Binding: b, Profile: p, token: os.Getenv("CURATED_CATALOG_" + strings.ToUpper(b.ID) + "_TOKEN"), client: &http.Client{Timeout: 16 * time.Second, CheckRedirect: rejectRedirect}})
+		services = append(services, &Service{Binding: b, Profile: p, token: os.Getenv("CURATED_CATALOG_" + strings.ToUpper(b.ID) + "_TOKEN"), client: &http.Client{Timeout: 30 * time.Second, CheckRedirect: rejectRedirect}})
 	}
 	return services, nil
 }

@@ -97,7 +97,11 @@ func (s *Service) document(ctx context.Context, op Operation, p params) (any, er
 	}
 	var body []byte
 	if op.KeywordBodyType != 0 {
-		body, _ = json.Marshal(map[string]any{"keyword": p.keyword, "filter": map[string]any{"type": []int{op.KeywordBodyType}}})
+		payload := struct {
+			Keyword string           `json:"keyword"`
+			Filter  map[string][]int `json:"filter"`
+		}{p.keyword, map[string][]int{"type": {op.KeywordBodyType}}}
+		body, _ = json.Marshal(payload)
 	}
 	data, err := s.request(ctx, endpoint, body, true, 4<<20)
 	if err != nil {

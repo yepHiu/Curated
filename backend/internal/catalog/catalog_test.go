@@ -79,14 +79,14 @@ func TestCatalogProfiles(t *testing.T) {
 			if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || body.Keyword != "示例" || len(body.Filter.Type) != 1 || body.Filter.Type[0] != 2 {
 				t.Error("invalid search")
 			}
-			fmt.Fprint(w, `{"data":[{"id":11,"name_cn":"","name":"Example"}]}`)
+			fmt.Fprint(w, `{"data":[{"type":2,"id":11,"name_cn":"","name":"Example"}]}`)
 		case "/v0/subjects/11":
-			fmt.Fprint(w, `{"id":11,"name_cn":"示例","name":"Example","rating":{"score":8.5},"meta_tags":["动画"],"images":{"medium":"/images/cover.png"}}`)
+			fmt.Fprint(w, `{"type":2,"id":11,"name_cn":"示例","name":"Example","rating":{"score":8.5},"meta_tags":["动画"],"images":{"medium":"/images/cover.png"}}`)
 		case "/v0/episodes":
 			if q.Get("subject_id") != "11" || q.Get("type") != "0" {
 				t.Error(q)
 			}
-			fmt.Fprint(w, `{"data":[{"id":51,"name":"First","ep":1,"sort":13},{"id":52,"name_cn":"续集","ep":2,"sort":14}]}`)
+			fmt.Fprint(w, `{"data":[{"type":1,"id":50,"ep":2,"name":"special"},{"type":0,"id":51,"name":"First","ep":1,"sort":13},{"type":0,"id":52,"name_cn":"续集","ep":2,"sort":14}]}`)
 		default:
 			t.Error(r.URL.Path)
 			w.WriteHeader(404)
@@ -153,7 +153,7 @@ func TestLookupBoundaries(t *testing.T) {
 		case "/3/tv/42/season/0/episode/1":
 			fmt.Fprint(w, `{"id":11,"name":"wrong season","season_number":1,"episode_number":1}`)
 		case "/v0/episodes":
-			fmt.Fprint(w, `{"data":[{"id":1,"ep":2,"name":"A"},{"id":2,"ep":2,"name":"B"}]}`)
+			fmt.Fprint(w, `{"data":[{"type":0,"id":1,"ep":2,"name":"A"},{"type":0,"id":2,"ep":2,"name":"B"}]}`)
 		default:
 			t.Errorf("unexpected HTTP request %s", r.URL.Path)
 		}

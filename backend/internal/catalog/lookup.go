@@ -73,9 +73,22 @@ func labels(obj any, path string) []string {
 	return out
 }
 
+// accepts 在本地复核条目类型，避免上游忽略筛选时混入其他媒体或特别篇。
+func (op Operation) accepts(row any) bool {
+	for k, expected := range op.Require {
+		if expected == "" || text(row, k) != expected {
+			return false
+		}
+	}
+	return true
+}
+
 // project 将单条记录映射为预览，核实外部来源及记录键。
 func (s *Service) project(row any, f Fields) (Item, error) {
-	v := Item{ID: text(row, f.ID), Title: text(row, f.Title), Original: text(row, f.Original), Number: text(row, f.Number), Source: text(row, f.Source), Date: text(row, f.Date), Studio: text(row, f.Studio), Rating: text(row, f.Rating), Summary: text(row, f.Summary), Tags: labels(row, f.Tags), People: labels(row, f.People), image: text(row, f.Image)}
+	v := Item{ID: text(row, f.ID), Title: text(row, f.Title), Original: text(row, f.Original),
+		Number: text(row, f.Number), Source: text(row, f.Source), Date: text(row, f.Date),
+		Studio: text(row, f.Studio), Rating: text(row, f.Rating), Summary: text(row, f.Summary),
+		Tags: labels(row, f.Tags), People: labels(row, f.People), image: text(row, f.Image)}
 	if !recordPattern.MatchString(v.ID) || v.Title == "" {
 		return Item{}, ErrResponse
 	}
@@ -103,6 +116,9 @@ func (s *Service) Search(ctx context.Context, keyword string) ([]Item, error) {
 	}
 	out := make([]Item, 0, min(len(rows), 20))
 	for _, row := range rows {
+		if !op.accepts(row) {
+			continue
+		}
 		v, err := s.project(row, op.Fields)
 		if err != nil {
 			return nil, err
@@ -129,7 +145,7 @@ func (s *Service) Details(ctx context.Context, id string) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	if v.ID != id {
+	if !op.accepts(row) || v.ID != id {
 		return Item{}, ErrMismatch
 	}
 	return v, nil
@@ -159,6 +175,9 @@ func (s *Service) Episode(ctx context.Context, id string, season, episode int) (
 	var found Item
 	f := op.Fields
 	for _, row := range rows {
+		if !op.accepts(row) {
+			continue
+		}
 		if f.Parent != "" && text(row, f.Parent) != id {
 			return Item{}, ErrMismatch
 		}
