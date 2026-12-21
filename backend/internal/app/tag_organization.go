@@ -267,7 +267,7 @@ func (a *App) topicCompleteAttempt(ctx context.Context, prompt prompts.Definitio
 		return "", err
 	}
 	inputBytes, outputTokens := organizationBudget(cfg.ContextWindow)
-	messages := []llm.ChatMessage{{Role: "system", Content: prompt.Text}, {Role: "user", Content: "<source>" + string(encoded) + "</source>"}}
+	messages := organizationMessages(prompt.Text, encoded)
 	serialized, _ := json.Marshal(messages)
 	if len(serialized) > inputBytes {
 		return "", &core.ToolError{Code: "AI_CONTEXT_TOO_LARGE", Message: "Organization input exceeds model context budget"}
@@ -375,7 +375,8 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 		return
 	}
 	gw := a.newTopicApplyGateway()
-	batchSize := 5
+	budget := newClassificationBudget(a.currentAIProviderConfig().ContextWindow, defs)
+	batchSize := topicBatchLimit
 	for ctx.Err() == nil {
 		job, err = a.store.GetTagOrganization(ctx, id)
 		if err != nil || job.Status != "running" {
@@ -418,12 +419,19 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 		if err = a.store.UpdateTagOrganization(ctx, id, "running", "classifying", ""); err != nil {
 			return
 		}
-		batches := slices.Collect(slices.Chunk(inputs, batchSize))
+		var batches [][]storage.TopicMovieInput
+		var pages [][]int
+		for len(inputs) > 0 && len(batches) < organizationConcurrency {
+			n, ends := budget.take(inputs[:min(len(inputs), batchSize)])
+			batches = append(batches, inputs[:n])
+			pages = append(pages, ends)
+			inputs = inputs[n:]
+		}
 		unchanged := a.organizationSettingsUnchanged()
 		results := make([]topicBatchResult, len(batches))
 		runOrganizationWindow(ctx, len(batches), func(ctx context.Context, i int) {
 			r := &results[i]
-			r.decisions, r.matches, r.err = a.classifyTopicBatch(ctx, defs, batches[i])
+			r.decisions, r.matches, r.err = a.classifyTopicPages(ctx, defs, batches[i], pages[i])
 		})
 		if ctx.Err() != nil {
 			return
@@ -436,7 +444,7 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 			_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_PERMISSION_REQUIRED")
 			return
 		}
-		batchSize = 5
+		batchSize = topicBatchLimit
 		for i, inputs := range batches {
 			result := results[i]
 			e := result.err

@@ -44,7 +44,7 @@ func TestTopicClassificationSharesVocabularyPrefixAcrossBatches(t *testing.T) {
 	defs := []storage.TopicDefinition{{Name: "Theme", Description: strings.Repeat("definition ", 500)}}
 	for _, id := range []string{"first", "second"} {
 		input := storage.TopicMovieInput{MovieID: id, Title: id, MetadataTags: []string{"Theme"}, UserTags: []string{}}
-		_, matches, err := a.classifyTopicBatch(context.Background(), defs, []storage.TopicMovieInput{input})
+		_, matches, err := a.classifyTopicPages(context.Background(), defs, []storage.TopicMovieInput{input}, nil)
 		if err != nil || len(matches[id]) != 1 || matches[id][0] != "Theme" {
 			t.Fatalf("classification lost source evidence: %v, %v", matches, err)
 		}

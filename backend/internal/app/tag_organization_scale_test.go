@@ -46,11 +46,13 @@ func TestTagOrganizationPagesOversizedExistingVocabulary(t *testing.T) {
 	if err := a.store.SaveTopicVocabulary(ctx, defs); err != nil {
 		t.Fatal(err)
 	}
+	var pageCalls int
 	seen := map[string]map[string]bool{}
 	scaleTopicProvider(t, a, func(vocabulary bool, source topicScaleRequest) (any, int) {
 		if vocabulary {
 			return map[string]any{"topics": []any{}}, 200
 		}
+		pageCalls++
 		movies := []topicClassification{}
 		for _, input := range source.Movies {
 			if seen[input.MovieID] == nil {
@@ -73,7 +75,7 @@ func TestTagOrganizationPagesOversizedExistingVocabulary(t *testing.T) {
 	id := createScaleTopicJob(t, a, ids)
 	a.runTagOrganization(ctx, id)
 	job, err := a.store.GetTagOrganization(ctx, id)
-	if err != nil || job.Status != "completed" || job.Succeeded != 6 || !job.VocabularyReady {
+	if err != nil || job.Status != "completed" || job.Succeeded != 6 || pageCalls > 4 || !job.VocabularyReady {
 		t.Fatalf("vocabulary overflow poisoned task: %+v err=%v", job, err)
 	}
 	for _, mid := range ids {
@@ -167,14 +169,14 @@ func testTagOrganizationScaleAndRestart(t *testing.T, count int) {
 			return map[string]any{"topics": defs}, 200
 		}
 		if classificationCalls.Add(1) == 9 {
-			cancel() // Service shutdown while a request is in flight, after 40 committed movies.
+			cancel() // Service shutdown while a request is in flight, after 80 committed movies.
 		}
 		return scaleTopicClassification(source), 200
 	})
 	id := createScaleTopicJob(t, a, ids)
 	a.runTagOrganization(ctx, id)
 	job, err := a.store.GetTagOrganization(context.Background(), id)
-	if err != nil || job.Status != "running" || job.Succeeded != 40 || !job.VocabularyReady || job.VocabularyProcessed != count {
+	if err != nil || job.Status != "running" || job.Succeeded != 80 || !job.VocabularyReady || job.VocabularyProcessed != count {
 		t.Fatalf("interrupted job=%+v err=%v", job, err)
 	}
 	defs, err := a.store.GetTagOrganizationVocabulary(context.Background(), id)
@@ -200,7 +202,7 @@ func testTagOrganizationScaleAndRestart(t *testing.T, count int) {
 	if err != nil || job.Status != "completed" || job.Succeeded != count || job.Failed != 0 {
 		t.Fatalf("resumed job=%+v err=%v", job, err)
 	}
-	if vocabCalls.Load() != int64(count/50) || classificationCalls.Load()-interruptedCalls != int64((count-40)/5) {
+	if vocabCalls.Load() != int64(count/50) || classificationCalls.Load()-interruptedCalls != int64((count-80)/10) {
 		t.Fatalf("repeated checkpoints: vocabulary=%d classification=%d", vocabCalls.Load(), classificationCalls.Load())
 	}
 	unchanged := 0
@@ -215,7 +217,7 @@ func testTagOrganizationScaleAndRestart(t *testing.T, count int) {
 			t.Fatal("movie was written more than once")
 		}
 	}
-	if unchanged != 40 {
+	if unchanged != 80 {
 		t.Fatalf("successful checkpoints were replayed: unchanged=%d", unchanged)
 	}
 }
@@ -369,7 +371,7 @@ func TestTagOrganizationProviderOutagePreservesPending(t *testing.T) {
 	id := createScaleTopicJob(t, a, ids)
 	a.runTagOrganization(ctx, id)
 	job, err := a.store.GetTagOrganization(ctx, id)
-	if err != nil || job.Status != "blocked" || job.Processed != 5 || job.Failed != 0 || calls.Load() != 4 {
+	if err != nil || job.Status != "blocked" || job.Processed != 10 || job.Failed != 0 || calls.Load() != 4 {
 		t.Fatalf("outage consumed remaining movies: %+v calls=%d err=%v", job, calls.Load(), err)
 	}
 	recoverProvider.Store(true)
@@ -378,7 +380,7 @@ func TestTagOrganizationProviderOutagePreservesPending(t *testing.T) {
 	}
 	a.runTagOrganization(ctx, id)
 	job, err = a.store.GetTagOrganization(ctx, id)
-	if err != nil || job.Status != "completed" || job.Succeeded != 60 || calls.Load() != 15 {
+	if err != nil || job.Status != "completed" || job.Succeeded != 60 || calls.Load() != 9 {
 		t.Fatalf("retry=%+v calls=%d err=%v", job, calls.Load(), err)
 	}
 }
