@@ -2,6 +2,25 @@
 
 状态：in-progress
 
+## 2026-12-22 · x86-64 NAS 实测 · REQ-0070
+
+**Linux 原生 Server 在这台 NAS 上通过验证。Docker 通过了 Compose 配置检查和应用层隔离测试，尚未完成真实镜像验收。** 本轮使用已提交的 `8da8ce5d` 构建 Server 2.0.0，未包含工作区未提交的修改。目标为 Debian 12、定制 Linux 6.18 内核、amd64、FFmpeg / ffprobe 7.1.3。测试使用临时数据库、合成媒体和回环网络，结束后已清理 NAS 测试目录。未接入实际资料库，未验证 ARM64。
+
+| 验证项 | 实测结果 |
+|---|---|
+| 原生启动与 Web | Web API 构建和 `release,headless` 出包成功。NAS 校验 SHA-256 后解包，运行 `deploy/linux/smoke.py` 两次启动，健康检查、Web 静态资源、前端路由、服务 ID 持久化和正常退出均通过。 |
+| 数据与升级 | `deploy/linux/lifecycle_smoke.py` 从 1.8.2 基线升级到 2.0.0，核对收藏、评分、进度、SQLite 迁移及完整性。备份恢复、分块上传中断恢复、迁移换盘与回滚、只读 MCP 审计和字幕任务取消均通过。 |
+| 播放 | 从只读中文目录扫描两段 12 秒合成视频。H.264 MP4 直放的 HTTP 206 响应逐字节匹配指定范围。MPEG-4 Part 2 MKV 经 libx264 转成 HLS，取回初始化文件和全部 7 个分片。NAS 解码首片成功。本机 Chromium 离线回放下载的 MP4 和 HLS 至结束，分别报告 288 和 289 帧。未覆盖长片、多路并发或远程 Web 端到端播放。 |
+| 自动化测试 | 在 NAS 执行 Linux amd64 版 Go 测试程序，`app`、`server`、`config`、`processlock`、`storagehealth` 和 `webui` 六包通过。本机构建脚本的 4 项 Linux 测试通过。 |
+| Compose 与打包 | Compose v2.40.3 成功解析生成的模板，核对回环端口、只读 `/media` 和 `/data` 命名卷声明。原生压缩包与 Docker 构建目录共有的 322 个文件逐项校验一致，后者另含 `container.json`。 |
+| 容器配置下的应用行为 | 在独立 Linux 用户、挂载、进程和网络命名空间中使用原样的 `container.json` 和容器入口命令。仅启用隔离网络的回环接口，UID/GID 均为 10001，有效 capabilities 为空，启用 `no_new_privs`。实际写入 `/media` 返回只读错误，`/data` 可写。空库启动、扫描、播放描述和健康检查通过。另用 1.8.2 样例库完成升级，重建隔离环境后服务 ID 和新旧保存视图一致。这里使用宿主机运行依赖和临时目录。 |
+
+### 本机环境限制与剩余验收
+
+- Docker CLI 28.5.2 已安装，当前 SSH 账号访问 Docker socket 返回 `permission denied`，Rootless Docker 缺少 `newuidmap` 和 `newgidmap`。需在目标 NAS 上获得授权的 Docker 执行环境，按 `.github/workflows/linux-server.yml` 验证镜像构建、容器健康状态、桥接端口、命名卷初始化、旧库升级与强制重建。验证时使用独立项目和测试卷。
+- 当前 SSH 连接拒绝本地端口转发，返回 `administratively prohibited`。[手册](../guide.md#linux-server-and-docker)中的回环转发方式需 SSH 服务端和登录凭据允许。远程浏览仍待验证。
+- 当前账号无权读写渲染设备，`vainfo` 无法打开设备。播放结论仅覆盖 CPU 软件转码，未验证 VAAPI 或 QSV。
+
 ## 2026-12-18 实施记录 · REQ-0070
 
 分支 `codex/linux-docker-server-compat`。本轮实现平台构建隔离、包体裁剪与 CI 验收入口。构建与试用命令见[操作手册](../guide.md#linux-server-and-docker)。后文的管理员向导、局域网快速部署、硬件转码和镜像仓库分发仍属后续提案。
