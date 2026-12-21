@@ -98,7 +98,17 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 		}
 	}
 
-	if len(sets) == 0 && !patch.UserTagsSet && !patch.MetadataTagsSet {
+	if patch.DirectorSet {
+		written = append(written, "director")
+		if patch.DirectorClear {
+			sets = append(sets, "director = ''")
+		} else {
+			sets = append(sets, "director = ?")
+			args = append(args, strings.TrimSpace(patch.Director))
+		}
+	}
+
+	if len(sets) == 0 && !patch.UserTagsSet && !patch.MetadataTagsSet && !patch.ActorsSet && len(patch.ClearFields) == 0 {
 		return nil
 	}
 
@@ -158,6 +168,20 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 		}
 	}
 
+	if patch.ActorsSet {
+		written = append(written, "actors")
+		var exists int
+		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM movies WHERE id = ?`, movieID).Scan(&exists); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrMovieNotFoundForPatch
+			}
+			return err
+		}
+		if err := replaceMovieActors(ctx, tx, movieID, canonicalStringSlice(patch.Actors)); err != nil {
+			return err
+		}
+	}
+
 	if len(sets) > 0 {
 		sets = append(sets, "updated_at = ?")
 		args = append(args, nowUTC())
@@ -175,8 +199,75 @@ func (s *SQLiteStore) PatchMovieUserPrefs(ctx context.Context, movieID string, p
 		if n == 0 {
 			return ErrMovieNotFoundForPatch
 		}
-	} else if patch.UserTagsSet || patch.MetadataTagsSet {
-		// Tag replace paths already verified movie exists when they ran
+	} else if patch.UserTagsSet || patch.MetadataTagsSet || patch.ActorsSet {
+		// Tag/actor replace paths already verified movie exists when they ran
+	}
+
+	// Keep movie_field_ownership in sync so manual / AI display edits protect the field and bump revision.
+	ts := nowUTC()
+	sourceKind := "manual"
+	if _, hasReceipt := ctx.Value(aiReceiptContextKey{}).(AIApplyReceiptKey); hasReceipt {
+		sourceKind = "ai_translation"
+	}
+	syncOwnership := func(field string, isRevertToScraped bool) error {
+		if isRevertToScraped {
+			cur, err := getMovieFieldOwnershipTx(ctx, tx, movieID, field)
+			if err != nil {
+				return err
+			}
+			_, _, err = bumpFieldOwnershipTx(ctx, tx, movieID, field, cur.SourceKind, cur.SourceDetail, false, false, ts)
+			return err
+		}
+		_, _, err := bumpFieldOwnershipTx(ctx, tx, movieID, field, sourceKind, "", true, false, ts)
+		return err
+	}
+	if patch.UserTitleSet {
+		if err := syncOwnership("title", patch.UserTitleClear); err != nil {
+			return err
+		}
+	}
+	if patch.UserStudioSet {
+		if err := syncOwnership("studio", patch.UserStudioClear); err != nil {
+			return err
+		}
+	}
+	if patch.UserSummarySet {
+		if err := syncOwnership("summary", patch.UserSummaryClear); err != nil {
+			return err
+		}
+	}
+	if patch.UserReleaseDateSet {
+		if err := syncOwnership("release_date", patch.UserReleaseDateClear); err != nil {
+			return err
+		}
+	}
+	if patch.UserRuntimeMinutesSet {
+		if err := syncOwnership("runtime_minutes", patch.UserRuntimeMinutesClear); err != nil {
+			return err
+		}
+	}
+	if patch.DirectorSet {
+		if err := syncOwnership("director", patch.DirectorClear || strings.TrimSpace(patch.Director) == ""); err != nil {
+			return err
+		}
+	}
+	if patch.MetadataTagsSet {
+		if err := syncOwnership("metadata_tags", len(canonicalStringSlice(patch.MetadataTags)) == 0); err != nil {
+			return err
+		}
+	}
+	if patch.ActorsSet {
+		if err := syncOwnership("actors", len(canonicalStringSlice(patch.Actors)) == 0); err != nil {
+			return err
+		}
+	}
+	for _, f := range patch.ClearFields {
+		if !isValidMetadataField(f) {
+			return fmt.Errorf("%w: %s", ErrInvalidMetadataField, f)
+		}
+		if _, _, err := bumpFieldOwnershipTx(ctx, tx, movieID, f, "manual", "", true, true, ts); err != nil {
+			return err
+		}
 	}
 
 	if err := saveAIDisplayReceiptTx(ctx, tx, movieID, patch); err != nil {

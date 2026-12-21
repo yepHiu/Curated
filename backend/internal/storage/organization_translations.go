@@ -73,6 +73,10 @@ func (s *SQLiteStore) CompleteOrganizationTranslation(ctx context.Context, id st
 		}
 		if n != 1 {
 			status, reason = "conflict", "TRANSLATION_SOURCE_CHANGED"
+		} else {
+			if _, _, e = bumpFieldOwnershipTx(ctx, tx, v.MovieID, column, "ai_translation", "", true, false, nowUTC()); e != nil {
+				return e
+			}
 		}
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE ai_organization_translations SET status=?,reason=? WHERE job_id=? AND movie_id=? AND kind=?`, status, reason, id, v.MovieID, v.Kind); err != nil {

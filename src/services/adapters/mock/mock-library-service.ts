@@ -1404,6 +1404,34 @@ export const mockLibraryService: LibraryService = {
     throw new Error("Library health cleanup requires Web API mode")
   },
 
+  async setMovieFieldProtection(): Promise<undefined> {
+    return undefined
+  },
+
+  async listMetadataScrapeBatches() {
+    return { items: [], total: 0 }
+  },
+
+  async getMetadataScrapeBatch(batchId: string) {
+    throw new Error(`Metadata scrape batch ${batchId} requires Web API mode`)
+  },
+
+  async revertMetadataScrapeBatch(): Promise<never> {
+    throw new Error("Metadata scrape undo requires Web API mode")
+  },
+
+  async listFileRecoveryCandidates() {
+    return { vanishedFiles: [], candidates: [] }
+  },
+
+  async confirmFileRecoveryCandidate(): Promise<never> {
+    throw new Error("File recovery requires Web API mode")
+  },
+
+  async rejectFileRecoveryCandidate(): Promise<never> {
+    throw new Error("File recovery requires Web API mode")
+  },
+
   async listConnectedClients(): Promise<ConnectedClientsDTO> {
     return buildMockConnectedClients()
   },

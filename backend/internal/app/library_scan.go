@@ -16,6 +16,8 @@ import (
 	"curated-backend/internal/library"
 	"curated-backend/internal/photoscanner"
 	"curated-backend/internal/scanner"
+	"curated-backend/internal/storage"
+	"curated-backend/internal/storagehealth"
 )
 
 func (a *App) resolveScanPaths(ctx context.Context, paths []string) ([]string, error) {
@@ -155,6 +157,40 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 		scanProgressFileStep    = 50
 	)
 	var lastProgressEmit time.Time
+	seenPaths := make(map[string]struct{})
+	onlineRoots := make(map[string]bool)
+	remoteRoots := make(map[string]bool)
+	if storageStatus, sErr := a.CheckLibraryPathStorageStatus(ctx, nil); sErr == nil {
+		for _, item := range storageStatus.Items {
+			cleanRoot := filepath.Clean(item.Path)
+			onlineRoots[cleanRoot] = item.Status == contracts.LibraryPathStorageStatusOnline
+			remoteRoots[cleanRoot] = strings.EqualFold(strings.TrimSpace(item.DriveType), "remote")
+		}
+	}
+	isPathRemote := func(p string) bool {
+		clean := filepath.Clean(p)
+		for root, isRemote := range remoteRoots {
+			if !isRemote {
+				continue
+			}
+			if rel, relErr := filepath.Rel(root, clean); relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return true
+			}
+		}
+		return false
+	}
+	isPathVolumeVerified := func(p string) bool {
+		clean := filepath.Clean(p)
+		for root, online := range onlineRoots {
+			if !online {
+				continue
+			}
+			if rel, relErr := filepath.Rel(root, clean); relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return true
+			}
+		}
+		return false
+	}
 
 	summary, err := a.scanner.Scan(ctx, taskID, paths, scanner.Hooks{
 		OnProgress: func(processed, total int, message string) {
@@ -248,7 +284,39 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 				}
 			}
 
-			outcome, err := a.store.PersistScanMovie(ctx, result)
+			cleanPath := filepath.Clean(result.Path)
+			seenPaths[cleanPath] = struct{}{}
+			var fileIdent storage.ScannedFileIdentity
+			fileIdent.VolumeVerified = isPathVolumeVerified(cleanPath)
+			if osIdent, idErr := storagehealth.ReadFileIdentity(cleanPath); idErr == nil {
+				fileIdent.Size = osIdent.Size
+				fileIdent.MtimeNS = osIdent.MtimeNS
+				fileIdent.OSFileID = osIdent.OSFileID
+				// Cache-first partial hash: zero disk reads for unchanged files; remote roots hash lazily only when a vanished file shares this size.
+				if cached, hit := a.store.LookupCachedFilePartialHash(ctx, cleanPath, osIdent.Size, osIdent.MtimeNS); hit {
+					fileIdent.PartialHash = cached
+				} else {
+					shouldHash := !isPathRemote(cleanPath)
+					if !shouldHash {
+						if has, hErr := a.store.HasVanishedFileWithSize(ctx, osIdent.Size); hErr == nil && has {
+							shouldHash = true
+						}
+					}
+					if shouldHash {
+						if h, _, hErr := storagehealth.ComputePartialHash(cleanPath); hErr == nil {
+							fileIdent.PartialHash = h
+						}
+					}
+				}
+			}
+
+			reconcileOut, err := a.store.PersistScanMovieWithIdentity(ctx, result, fileIdent)
+			outcome := reconcileOut.ScanPersistOutcome
+			if err == nil && reconcileOut.RelocatedFrom != "" && a.subtitles != nil {
+				if relErr := a.subtitles.RelocateAssets(ctx, reconcileOut.RelocatedFrom, cleanPath); relErr != nil {
+					a.logger.Warn("subtitle relocation after auto-relink incomplete", zap.String("taskId", taskID), zap.String("number", result.Number))
+				}
+			}
 			if err != nil {
 				a.logger.Error("scan persist movie failed; skipping file",
 					zap.Error(err),
@@ -376,6 +444,17 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 
 	if task.Metadata["trigger"] == "import" {
 		return
+	}
+	// Reconcile vanished files ONLY after a complete, error-free walk on verified online roots.
+	for _, rootPath := range paths {
+		cleanRoot := filepath.Clean(strings.TrimSpace(rootPath))
+		if onlineRoots[cleanRoot] {
+			if marked, recErr := a.store.ReconcileMissingFilesUnderRoot(ctx, cleanRoot, seenPaths, true, true, true); recErr != nil {
+				a.logger.Warn("failed to reconcile vanished files", zap.Error(recErr), zap.String("taskId", taskID))
+			} else if marked > 0 {
+				a.logger.Info("scan.files.vanished", zap.String("taskId", taskID), zap.Int("count", marked))
+			}
+		}
 	}
 	if clearErr := a.store.ClearFirstLibraryScanPendingAfterScan(ctx, paths); clearErr != nil {
 		a.logger.Warn("failed to clear first_library_scan_pending", zap.Error(clearErr), zap.String("taskId", taskID))

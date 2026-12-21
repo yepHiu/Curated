@@ -12,6 +12,7 @@ import (
 )
 
 type movieRow struct {
+	Director        string
 	FileCount       int
 	ID              string
 	Title           string
@@ -213,6 +214,10 @@ func (s *SQLiteStore) GetMovieDetail(ctx context.Context, movieID string) (contr
 	if err != nil {
 		return contracts.MovieDetailDTO{}, err
 	}
+	provenance, err := s.loadMovieFieldProvenance(ctx, movieID)
+	if err != nil {
+		return contracts.MovieDetailDTO{}, err
+	}
 	return contracts.MovieDetailDTO{
 		Files:            files,
 		MovieListItemDTO: listDTO,
@@ -223,7 +228,9 @@ func (s *SQLiteStore) GetMovieDetail(ctx context.Context, movieID string) (contr
 		UserRating:       userRatingPtr(row.UserRating),
 		ActorAvatarURLs:  actorAvatars,
 		MetadataProvider: strings.TrimSpace(row.Provider),
+		Director:         strings.TrimSpace(row.Director),
 		Homepage:         strings.TrimSpace(row.Homepage),
+		FieldProvenance:  provenance,
 	}, nil
 }
 
@@ -248,6 +255,7 @@ func scanMovieRow(scanner interface{ Scan(dest ...any) error }, row *movieRow) e
 		&row.ThumbURL,
 		&row.PreviewVideoURL,
 		&row.Provider,
+		&row.Director,
 		&row.TrashedAt,
 		&row.Homepage,
 		&row.FileCount,
@@ -287,21 +295,28 @@ func (s *SQLiteStore) lookupActorAvatarURLsByMovieID(ctx context.Context, movieI
 // release_date 同样 user 优先；trashed_at 用 IFNULL 归一为 ”，便于 Scan 与下游判断。
 const movieSelectEffectiveColumns = `
 SELECT m.id,
-	COALESCE(NULLIF(TRIM(m.user_title), ''), m.title) AS title,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'title' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN '' ELSE COALESCE(NULLIF(TRIM(m.user_title), ''), m.title) END AS title,
 	m.code,
-	COALESCE(NULLIF(TRIM(m.user_studio), ''), m.studio) AS studio,
-	COALESCE(NULLIF(TRIM(m.user_summary), ''), m.summary) AS summary,
-	COALESCE(m.user_runtime_minutes, m.runtime_minutes) AS runtime_minutes,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'studio' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN '' ELSE COALESCE(NULLIF(TRIM(m.user_studio), ''), m.studio) END AS studio,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'summary' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN '' ELSE COALESCE(NULLIF(TRIM(m.user_summary), ''), m.summary) END AS summary,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'runtime_minutes' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN 0 ELSE COALESCE(m.user_runtime_minutes, m.runtime_minutes) END AS runtime_minutes,
 	m.rating, m.user_rating, m.is_favorite, m.added_at, m.location, m.resolution,
 	CASE
+		WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'release_date' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN 0
 		WHEN NULLIF(TRIM(m.user_release_date), '') IS NOT NULL
 			AND LENGTH(TRIM(m.user_release_date)) >= 4
 			AND CAST(SUBSTR(TRIM(m.user_release_date), 1, 4) AS INTEGER) BETWEEN 1800 AND 3000
 		THEN CAST(SUBSTR(TRIM(m.user_release_date), 1, 4) AS INTEGER)
 		ELSE m.year
 	END AS year,
-	COALESCE(NULLIF(TRIM(m.user_release_date), ''), m.release_date) AS release_date,
-	m.cover_url, m.thumb_url, m.preview_video_url, m.provider,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'release_date' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN '' ELSE COALESCE(NULLIF(TRIM(m.user_release_date), ''), m.release_date) END AS release_date,
+	m.cover_url, m.thumb_url, m.preview_video_url, m.provider, m.director,
 	IFNULL(m.trashed_at, '') AS trashed_at,
 	IFNULL(m.homepage, '') AS homepage,
  (SELECT COUNT(*) FROM movie_files mf WHERE mf.movie_id=m.id) AS file_count`

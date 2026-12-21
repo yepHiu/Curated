@@ -590,8 +590,12 @@ type MovieDetailDTO struct {
 	// MetadataProvider is the Metatube movie provider that produced the current scraped metadata.
 	// Empty when the title has not been scraped yet.
 	MetadataProvider string `json:"metadataProvider,omitempty"`
+	// Director is the scraped or user-edited director name (movies.director).
+	Director string `json:"director,omitempty"`
 	// Homepage is the scraped source-site URL (movies.homepage). Empty when not scraped.
 	Homepage string `json:"homepage,omitempty"`
+	// FieldProvenance exposes per-field source, protection, explicit-clear state, and revision.
+	FieldProvenance []MovieFieldProvenanceDTO `json:"fieldProvenance,omitempty"`
 	// UserCover is set when a user cover replaces scraped poster delivery. Scraped assets remain stored.
 	UserCover *MovieUserCoverDTO `json:"userCover,omitempty"`
 	// User*Override: in-memory seed only (json:"-"); SQLite applies overrides in SQL. EffectiveXXX for API = merge in EffectiveMovieDetailDTO.
@@ -686,6 +690,14 @@ type PatchMovieInput struct {
 	UserRuntimeMinutesSet   bool
 	UserRuntimeMinutesClear bool
 	UserRuntimeMinutes      int
+
+	DirectorSet   bool
+	DirectorClear bool
+	Director      string
+	ActorsSet     bool
+	Actors        []string
+	// ExplicitClearFields lists tracked fields the user intentionally cleared (protected empty).
+	ClearFields []string
 }
 
 // EffectiveMovieDetailDTO returns a copy with title/studio/summary/release/runtime/year merged from User*Override (in-memory library).

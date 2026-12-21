@@ -1,9 +1,15 @@
 /** 同一番号下独立寻址的文件，按数字分片顺序返回。 */
 export interface MovieFile {
- id: string
- partIndex: number
- fileName: string
- location: string
+  id: string
+  partIndex: number
+  fileName: string
+  location: string
+  status?: "present" | "vanished"
+  vanishedAt?: string
+  vanishedReason?: string
+  fileSize?: number
+  durationSec?: number
+  resolution?: string
 }
 
 export interface Movie {
@@ -49,6 +55,10 @@ export interface Movie {
   actorAvatarUrls?: Record<string, string>
   /** 当前元数据来自哪个刮削源；未刮削时省略 */
   metadataProvider?: string
+  /** 导演 */
+  director?: string
+  /** 每个刮削字段的来源、保护、清空状态与修订号（REQ-0071） */
+  fieldProvenance?: import("@/api/types").MovieFieldProvenanceDTO[]
   /** 用户设置的封面；详情图和墙卡都改走这张图 */
   userCover?: {
     sourceKind: "single_frame" | "composition"

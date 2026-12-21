@@ -177,6 +177,31 @@ func (s *SQLiteStore) MCPSnapshotUpdateMovieUserData(
 	if err := restoreMovieUserPrefsSnapshotTx(ctx, tx, movieID, after); err != nil {
 		return MCPSnapshotWriteReceipt{}, err
 	}
+	ts := nowUTC()
+	for _, field := range changedFields {
+		switch field {
+		case "userTitle":
+			if _, _, err := bumpFieldOwnershipTx(ctx, tx, movieID, "title", "mcp", "", true, after.UserTitle == nil, ts); err != nil {
+				return MCPSnapshotWriteReceipt{}, err
+			}
+		case "userSummary":
+			if _, _, err := bumpFieldOwnershipTx(ctx, tx, movieID, "summary", "mcp", "", true, after.UserSummary == nil, ts); err != nil {
+				return MCPSnapshotWriteReceipt{}, err
+			}
+		case "userStudio":
+			if _, _, err := bumpFieldOwnershipTx(ctx, tx, movieID, "studio", "mcp", "", true, after.UserStudio == nil, ts); err != nil {
+				return MCPSnapshotWriteReceipt{}, err
+			}
+		case "userReleaseDate":
+			if _, _, err := bumpFieldOwnershipTx(ctx, tx, movieID, "release_date", "mcp", "", true, after.UserReleaseDate == nil, ts); err != nil {
+				return MCPSnapshotWriteReceipt{}, err
+			}
+		case "userRuntimeMinutes":
+			if _, _, err := bumpFieldOwnershipTx(ctx, tx, movieID, "runtime_minutes", "mcp", "", true, after.UserRuntimeMinutes == nil, ts); err != nil {
+				return MCPSnapshotWriteReceipt{}, err
+			}
+		}
+	}
 	summary := "updated " + strings.Join(changedFields, ", ")
 	receipt, err := ensureSnapshotBatchAndRecordTx(ctx, tx, wctx, MCPSnapshotEntityMovieUserPrefs, movieID, label, "update", summary, before, after)
 	if err != nil {

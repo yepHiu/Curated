@@ -48,6 +48,13 @@ const aiBusy = computed(() => aiBusyField.value !== null)
 
 const releaseDateInputRx = /^\d{4}-\d{2}-\d{2}$/
 const showAIActions = computed(() => aiEnabled.value)
+const initialDraft = ref({
+  title: "",
+  studio: "",
+  summary: "",
+  releaseDate: "",
+  runtime: "",
+})
 
 function syncDraftsFromMovie() {
   movieEditError.value = ""
@@ -57,6 +64,13 @@ function syncDraftsFromMovie() {
   editDraftRelease.value = props.movie.releaseDate?.trim() ?? ""
   editDraftRuntime.value =
     props.movie.runtimeMinutes > 0 ? String(props.movie.runtimeMinutes) : ""
+  initialDraft.value = {
+    title: editDraftTitle.value,
+    studio: editDraftStudio.value,
+    summary: editDraftSummary.value,
+    releaseDate: editDraftRelease.value,
+    runtime: editDraftRuntime.value,
+  }
 }
 
 watch(
@@ -74,15 +88,26 @@ watch(open, (isOpen) => {
 }, { immediate: true })
 
 function buildMovieDisplayPatchBody(): PatchMovieBody {
-  const rt = editDraftRuntime.value.trim()
-  return {
-    userTitle: editDraftTitle.value.trim() === "" ? null : editDraftTitle.value.trim(),
-    userStudio: editDraftStudio.value.trim() === "" ? null : editDraftStudio.value.trim(),
-    userSummary: editDraftSummary.value.trim() === "" ? null : editDraftSummary.value.trim(),
-    userReleaseDate:
-      editDraftRelease.value.trim() === "" ? null : editDraftRelease.value.trim(),
-    userRuntimeMinutes: rt === "" ? null : Number.parseInt(editDraftRuntime.value, 10),
+  const body: PatchMovieBody = {}
+  const init = initialDraft.value
+  if (editDraftTitle.value !== init.title) {
+    body.userTitle = editDraftTitle.value.trim() === "" ? null : editDraftTitle.value.trim()
   }
+  if (editDraftStudio.value !== init.studio) {
+    body.userStudio = editDraftStudio.value.trim() === "" ? null : editDraftStudio.value.trim()
+  }
+  if (editDraftSummary.value !== init.summary) {
+    body.userSummary = editDraftSummary.value.trim() === "" ? null : editDraftSummary.value.trim()
+  }
+  if (editDraftRelease.value !== init.releaseDate) {
+    body.userReleaseDate =
+      editDraftRelease.value.trim() === "" ? null : editDraftRelease.value.trim()
+  }
+  if (editDraftRuntime.value !== init.runtime) {
+    const rt = editDraftRuntime.value.trim()
+    body.userRuntimeMinutes = rt === "" ? null : Number.parseInt(editDraftRuntime.value, 10)
+  }
+  return body
 }
 
 function submitMovieEditDialog() {
@@ -101,6 +126,10 @@ function submitMovieEditDialog() {
     }
   }
   const body = buildMovieDisplayPatchBody()
+  if (Object.keys(body).length === 0) {
+    open.value = false
+    return
+  }
   movieEditSaving.value = true
   props.patchMovieDisplay(body, (err?: unknown) => {
     movieEditSaving.value = false

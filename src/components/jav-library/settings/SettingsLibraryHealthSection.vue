@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import SettingsHint from "./SettingsHint.vue"
+import LibraryHealthScrapeReviewCard from "./LibraryHealthScrapeReviewCard.vue"
+import LibraryHealthFileRecoveryCard from "./LibraryHealthFileRecoveryCard.vue"
 import { computed, onBeforeUnmount, ref } from "vue"
 import { useI18n } from "vue-i18n"
 import {
@@ -137,6 +139,7 @@ function categoryLabel(category: string): string {
     foreign_key_violation: "settings.libraryHealthCategoryForeignKey",
     storage_unavailable: "settings.libraryHealthCategoryStorage",
     source_missing: "settings.libraryHealthCategorySourceMissing",
+    vanished_file: "fileRecovery.vanishedBadge",
     source_unreadable: "settings.libraryHealthCategorySourceUnreadable",
     source_empty: "settings.libraryHealthCategorySourceEmpty",
     asset_missing: "settings.libraryHealthCategoryAssetMissing",
@@ -530,6 +533,9 @@ function downloadDiagnostics() {
         <p v-else-if="!reportBusy" class="text-xs leading-relaxed text-muted-foreground" role="status">{{ t("settings.libraryHealthIdleTitle") }}</p>
       </div>
     </section>
+
+    <LibraryHealthScrapeReviewCard :supported="props.supported" />
+    <LibraryHealthFileRecoveryCard :supported="props.supported" />
 
     <Dialog v-model:open="repairDialogOpen">
       <DialogContent class="rounded-2xl border-border/70 sm:max-w-md">

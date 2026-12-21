@@ -5,9 +5,11 @@ package storagehealth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 type defaultProbe struct{}
@@ -39,6 +41,19 @@ func (defaultProbe) Probe(ctx context.Context, path string) (ProbeResult, error)
 		out.PathReadable = pathReadable(cleaned)
 		if !out.PathReadable {
 			out.PermissionDenied = true
+		}
+		if st, ok := info.Sys().(*syscall.Stat_t); ok && st != nil {
+			out.VolumeID = fmt.Sprintf("dev:%d", st.Dev)
+			out.IdentityConfidence = "medium"
+			parent := filepath.Dir(cleaned)
+			if parent != cleaned {
+				if pInfo, pErr := os.Stat(parent); pErr == nil {
+					if pst, pok := pInfo.Sys().(*syscall.Stat_t); pok && pst != nil && pst.Dev != st.Dev {
+						// Crossing a device boundary confirms a distinct mountpoint.
+						out.IdentityConfidence = "high"
+					}
+				}
+			}
 		}
 	case errors.Is(statErr, os.ErrNotExist):
 		out.PathExists = false

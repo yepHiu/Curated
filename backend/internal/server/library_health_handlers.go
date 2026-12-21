@@ -211,6 +211,26 @@ func (h *Handler) scanLibraryHealth(ctx context.Context, limit int) (contracts.L
 		}
 	}
 
+	// Emit read-only vanished_file findings and skip them from generic source_missing checks.
+	vanishedPaths := make(map[string]struct{})
+	if recoverySnap, recErr := h.store.GetFileRecoverySnapshot(ctx); recErr == nil {
+		for _, vf := range recoverySnap.VanishedFiles {
+			if norm := normalizeLibraryHealthPath(vf.Location); norm != "" {
+				vanishedPaths[norm] = struct{}{}
+			}
+			collector.add(contracts.LibraryHealthFindingDTO{
+				Category:      "vanished_file",
+				Severity:      "warning",
+				EntityType:    "movie_file",
+				EntityID:      vf.ID,
+				Label:         firstNonEmpty(vf.FileName, vf.ID),
+				Path:          vf.Location,
+				Message:       firstNonEmpty(vf.VanishedReason, "file vanished on online storage; personal records preserved"),
+				RepairActions: []string{"rescan_storage", "review_file_recovery"},
+			})
+		}
+	}
+
 	normalizedCodes := make(map[string][]storage.LibraryHealthMovieRecord)
 	normalizedPaths := make(map[string][]storage.LibraryHealthMovieRecord)
 	for _, movie := range snapshot.Movies {
@@ -221,12 +241,17 @@ func (h *Handler) scanLibraryHealth(ctx context.Context, limit int) (contracts.L
 		for _, location := range locations {
 			source := movie
 			source.Location = location
+			pathKey := normalizeLibraryHealthPath(location)
+			if _, isVanished := vanishedPaths[pathKey]; isVanished {
+				// Already reported as vanished_file with preserved records.
+				continue
+			}
 			if rootStatus, matched := libraryHealthStatusForPath(location, storageList.Items); matched && rootStatus.Status != contracts.LibraryPathStorageStatusOnline {
 				collector.summary.SkippedOfflineFiles++
 			} else {
 				addMovieSourceHealthFinding(collector, source)
 			}
-			if pathKey := normalizeLibraryHealthPath(location); pathKey != "" {
+			if pathKey != "" {
 				normalizedPaths[pathKey] = append(normalizedPaths[pathKey], source)
 			}
 		}

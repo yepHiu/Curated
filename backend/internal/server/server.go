@@ -560,6 +560,12 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/maintenance/backups/preflight", localServerManagement(h.handlePreflightBackupRestore))
 	mux.HandleFunc("POST /api/library/health/scan", localServerManagement(h.handleScanLibraryHealth))
 	mux.HandleFunc("POST /api/library/health/repairs", localServerManagement(h.handleStartLibraryHealthRepair))
+	mux.HandleFunc("GET /api/metadata/scrape-batches", h.handleListMetadataScrapeBatches)
+	mux.HandleFunc("GET /api/metadata/scrape-batches/{batchId}", h.handleGetMetadataScrapeBatch)
+	mux.HandleFunc("POST /api/metadata/scrape-batches/{batchId}/revert", localServerManagement(h.handleRevertMetadataScrapeBatch))
+	mux.HandleFunc("GET /api/maintenance/file-recovery/candidates", h.handleListFileRecoveryCandidates)
+	mux.HandleFunc("POST /api/maintenance/file-recovery/candidates/{candidateId}/confirm", localServerManagement(h.handleConfirmFileRecoveryCandidate))
+	mux.HandleFunc("POST /api/maintenance/file-recovery/candidates/{candidateId}/reject", localServerManagement(h.handleRejectFileRecoveryCandidate))
 	mux.HandleFunc("GET /api/library/health/repairs/{repairId}", localServerManagement(h.handleGetLibraryHealthRepair))
 	mux.HandleFunc("POST /api/library/health/actions", localServerManagement(h.handleStartLibraryHealthAction))
 	mux.HandleFunc("GET /api/library/topics", h.handleListTopics)
@@ -623,6 +629,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/library/movies/{movieId}/comment", h.handlePutMovieComment)
 	mux.HandleFunc("GET /api/library/movies/{movieId}", h.handleGetMovie)
 	mux.HandleFunc("PATCH /api/library/movies/{movieId}", h.handlePatchMovie)
+	mux.HandleFunc("POST /api/library/movies/{movieId}/field-protection", localServerManagement(h.handleSetMovieFieldProtection))
 	mux.HandleFunc("POST /api/library/movies/{movieId}/restore", h.handleRestoreMovie)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/scrape", h.handleRefreshMovieMetadata)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/clips", h.handleCreateMovieClip)
@@ -1201,6 +1208,10 @@ func (h *Handler) handleGetMoviePlayback(w http.ResponseWriter, r *http.Request)
 
 	detail, err := h.store.GetMoviePlaybackDetail(r.Context(), movieID)
 	if err != nil {
+		if errors.Is(err, contracts.ErrMovieFileVanished) {
+			writeAppError(w, http.StatusConflict, contracts.ErrorCodeMovieFileVanished, "selected movie file is vanished")
+			return
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "movie not found")
 			return
@@ -1705,6 +1716,24 @@ func parsePatchMovieInput(body []byte) (contracts.PatchMovieInput, error) {
 	if err := parsePatchOptionalStringField(m, "userReleaseDate", &in.UserReleaseDateSet, &in.UserReleaseDateClear, &in.UserReleaseDate); err != nil {
 		return in, err
 	}
+	if err := parsePatchOptionalStringField(m, "director", &in.DirectorSet, &in.DirectorClear, &in.Director); err != nil {
+		return in, err
+	}
+	if raw, ok := m["actors"]; ok {
+		in.ActorsSet = true
+		var actors []string
+		if err := json.Unmarshal(raw, &actors); err != nil {
+			return in, err
+		}
+		in.Actors = actors
+	}
+	if raw, ok := m["clearFields"]; ok {
+		var fields []string
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return in, err
+		}
+		in.ClearFields = fields
+	}
 	if raw, ok := m["userRuntimeMinutes"]; ok {
 		in.UserRuntimeMinutesSet = true
 		t := bytes.TrimSpace(raw)
@@ -1787,7 +1816,7 @@ func patchMovieInputHasFields(in contracts.PatchMovieInput) bool {
 	if in.MetadataTagsSet {
 		return true
 	}
-	if in.UserTitleSet || in.UserStudioSet || in.UserSummarySet || in.UserReleaseDateSet || in.UserRuntimeMinutesSet {
+	if in.UserTitleSet || in.UserStudioSet || in.UserSummarySet || in.UserReleaseDateSet || in.UserRuntimeMinutesSet || in.DirectorSet || in.ActorsSet || len(in.ClearFields) > 0 {
 		return true
 	}
 	return false

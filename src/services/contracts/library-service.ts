@@ -322,4 +322,26 @@ export interface LibraryService extends TopicLibraryService {
   putMovieComment(movieId: string, body: PutMovieCommentBody): Promise<MovieCommentDTO>
   /** Web：POST /curated-frames/export；Mock：不支持后端打包导出 */
   exportCuratedFrames(body: PostCuratedFramesExportBody): Promise<{ blob: Blob; filename: string }>
+  /** REQ-0071: protect/unlock/clear a single tracked scraped metadata field. */
+  setMovieFieldProtection(
+    movieId: string,
+    body: import("@/api/types").MovieFieldProtectionBody,
+  ): Promise<Movie | undefined>
+  /** REQ-0072: list scrape batches for review inside Library Health. */
+  listMetadataScrapeBatches(
+    params?: { limit?: number; offset?: number },
+  ): Promise<import("@/api/types").MetadataScrapeBatchListDTO>
+  /** REQ-0072: get one scrape batch with field-level diffs and protected skips. */
+  getMetadataScrapeBatch(batchId: string): Promise<import("@/api/types").MetadataScrapeBatchDetailDTO>
+  /** REQ-0072: revert selected or all applied changes in a scrape batch. */
+  revertMetadataScrapeBatch(
+    batchId: string,
+    changeIds?: string[],
+  ): Promise<import("@/api/types").RevertMetadataScrapeResultDTO>
+  /** REQ-0073/0074: list vanished files and recovery candidates. */
+  listFileRecoveryCandidates(): Promise<import("@/api/types").FileRecoverySnapshotDTO>
+  /** REQ-0074: confirm relinking a vanished file record to a candidate path. */
+  confirmFileRecoveryCandidate(candidateId: string): Promise<import("@/api/types").MovieFileRecoveryCandidateDTO>
+  /** REQ-0074: reject a recovery candidate, preserving both records independently. */
+  rejectFileRecoveryCandidate(candidateId: string): Promise<{ id: string; status: string }>
 }

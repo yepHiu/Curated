@@ -129,7 +129,19 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 		a.logger.Error("failed to emit scraper progress", zap.Error(err), zap.String("taskId", task.TaskID))
 	}
 
-	if err := a.store.SaveMovieMetadata(ctx, metadata); err != nil {
+	triggerKind := "scrape"
+	batchID := ""
+	if parent, ok := task.Metadata["parentScanTaskId"].(string); ok && strings.TrimSpace(parent) != "" {
+		triggerKind = "scan"
+		batchID = "scan-" + strings.TrimSpace(parent)
+	} else if task.TaskID != "" {
+		batchID = "task-" + strings.TrimSpace(task.TaskID)
+	}
+	if err := a.store.SaveMovieMetadataWithBatch(ctx, storage.MetadataSaveOptions{
+		BatchID:     batchID,
+		TriggerKind: triggerKind,
+		TaskID:      task.TaskID,
+	}, metadata); err != nil {
 		a.logger.Warn("scrape.movie.failed", zap.String("taskId", task.TaskID), zap.String("movieId", result.MovieID), zap.String("stage", "save_metadata"))
 		task = a.tasks.Fail(task.TaskID, contracts.ErrorCodeScraperRun, err.Error())
 		task.ErrorCategory = classifyNetworkError(err)

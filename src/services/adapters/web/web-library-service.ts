@@ -629,6 +629,37 @@ function createWebLibraryService(): LibraryService {
       return api.startLibraryHealthAction(body)
     },
 
+    async setMovieFieldProtection(movieId, body) {
+      const dto = await api.setMovieFieldProtection(movieId, body)
+      const mapped = mapMovieDetail(dto)
+      this.mergeMovieIntoCache(mapped)
+      return mapped
+    },
+
+    async listMetadataScrapeBatches(params) {
+      return api.listMetadataScrapeBatches(params)
+    },
+
+    async getMetadataScrapeBatch(batchId) {
+      return api.getMetadataScrapeBatch(batchId)
+    },
+
+    async revertMetadataScrapeBatch(batchId, changeIds) {
+      return api.revertMetadataScrapeBatch(batchId, changeIds)
+    },
+
+    async listFileRecoveryCandidates() {
+      return api.listFileRecoveryCandidates()
+    },
+
+    async confirmFileRecoveryCandidate(candidateId) {
+      return api.confirmFileRecoveryCandidate(candidateId)
+    },
+
+    async rejectFileRecoveryCandidate(candidateId) {
+      return api.rejectFileRecoveryCandidate(candidateId)
+    },
+
     async checkLibraryPathStorageStatus(libraryPathIds?: string[]) {
       const cleaned = libraryPathIds?.map((id) => id.trim()).filter(Boolean) ?? []
       const dto = await api.checkLibraryPathStorageStatus(
