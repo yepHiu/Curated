@@ -6,8 +6,10 @@ import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { watchDebounced } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
 import { PlayCircle } from "lucide-vue-next"
+import { api } from "@/api/endpoints"
 import { HttpClientError } from "@/api/http-client"
 import type {
+  EncoderStatusDTO,
   HardwareEncoderPreference,
   NativePlayerPreset,
   PatchPlayerSettingsBody,
@@ -38,7 +40,7 @@ import {
   persistNativePlayerBrowserTemplate,
   resolveNativePlayerBrowserTemplate,
 } from "@/lib/native-player-launch"
-import { normalizeHardwareEncoderPreference } from "@/lib/playback-settings-normalize"
+import { hardwareEncoderOptions, normalizeHardwareEncoderPreference } from "@/lib/playback-settings-normalize"
 import { useLibraryService } from "@/services/library-service"
 
 const props = defineProps<{
@@ -52,14 +54,6 @@ const { withPreservedScroll } = useSettingsScrollPreserve()
 
 const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
 
-const PLAYBACK_HARDWARE_ENCODER_OPTIONS: readonly HardwareEncoderPreference[] = [
-  "auto",
-  "amf",
-  "qsv",
-  "nvenc",
-  "videotoolbox",
-  "software",
-]
 const PLAYBACK_NATIVE_PLAYER_PRESET_OPTIONS: readonly NativePlayerPreset[] = [
   "custom",
   "potplayer",
@@ -146,6 +140,8 @@ function playbackHardwareEncoderLabel(value: HardwareEncoderPreference): string 
   switch (value) {
     case "amf":
       return t("settings.playbackHardwareEncoderAmf")
+    case "vaapi":
+      return "Intel VA-API"
     case "qsv":
       return t("settings.playbackHardwareEncoderQsv")
     case "nvenc":
@@ -159,6 +155,54 @@ function playbackHardwareEncoderLabel(value: HardwareEncoderPreference): string 
       return t("settings.playbackHardwareEncoderAuto")
   }
 }
+
+const encoderStatus = ref<EncoderStatusDTO>()
+const encoderOptions = computed(() => hardwareEncoderOptions(
+  encoderStatus.value?.platform,
+  playbackHardwareEncoderDraft.value,
+))
+const encoderMessage = computed(() => {
+  if (!playbackHardwareDecodeDraft.value || playbackHardwareEncoderDraft.value === "software") return ""
+  const status = encoderStatus.value
+  if (!status) return ""
+  if (!playbackStreamPushEnabledDraft.value) return t("settings.encoderNeedsStreaming")
+  switch (status.state) {
+    case "checking": return t("settings.encoderChecking")
+    case "no_device": return t("settings.encoderNoDevice")
+    case "unavailable": return t("settings.encoderUnavailable")
+    case "ready": return t("settings.encoderReady", {
+      names: (status.available ?? []).map(playbackHardwareEncoderLabel).join(", "),
+    })
+    default: return ""
+  }
+})
+
+// Read the cached result without replacing unsaved drafts with a settings refresh.
+watch([isServerLocal, () => libraryService.playerSettings.value.encoderStatus], ([local, status], _, onCleanup) => {
+  encoderStatus.value = local ? status : undefined
+  if (!local || !useWebApi || status?.state !== "checking") return
+  let stopped = false
+  let attempts = 0
+  let timer: ReturnType<typeof setTimeout>
+  async function poll() {
+    try {
+      const next = (await api.getSettings()).player?.encoderStatus
+      if (stopped) return
+      encoderStatus.value = next
+      if (next?.state !== "checking") return
+    } catch {
+      if (stopped) return
+    }
+    attempts += 1
+    if (attempts < 15) timer = setTimeout(poll, 2000)
+    else encoderStatus.value = undefined
+  }
+  timer = setTimeout(poll, 800)
+  onCleanup(() => {
+    stopped = true
+    clearTimeout(timer)
+  })
+}, { immediate: true })
 
 /** 仅本机管理可提交服务端默认值；远端只保存浏览器协议模板。 */
 function buildPlaybackPatchFromDraft(): PatchPlayerSettingsBody | null {
@@ -396,6 +440,9 @@ onBeforeUnmount(() => {
                   <SettingsScopeBadge scope="server" />
                 </p>
               </SettingsHint>
+              <p v-if="encoderMessage" class="text-xs leading-relaxed text-muted-foreground" role="status">
+                {{ encoderMessage }}
+              </p>
             </div>
             <div class="flex w-full min-w-0 justify-stretch sm:w-auto sm:shrink-0 sm:justify-end">
               <Select v-model="playbackHardwareEncoderDraft" :disabled="!playbackHardwareDecodeDraft">
@@ -404,7 +451,7 @@ onBeforeUnmount(() => {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem
-                    v-for="option in PLAYBACK_HARDWARE_ENCODER_OPTIONS"
+                    v-for="option in encoderOptions"
                     :key="option"
                     :value="option"
                   >

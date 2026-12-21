@@ -660,13 +660,21 @@ export type HardwareEncoderPreference =
   | "auto"
   | "amf"
   | "qsv"
+  | "vaapi"
   | "nvenc"
   | "videotoolbox"
   | "software"
 
 export type NativePlayerPreset = "mpv" | "potplayer" | "custom"
 
+export interface EncoderStatusDTO {
+  platform: string
+  state: "disabled" | "checking" | "no_device" | "unavailable" | "ready"
+  available?: HardwareEncoderPreference[]
+}
+
 export interface PlayerSettingsDTO {
+  encoderStatus?: EncoderStatusDTO
   hardwareDecode: boolean
   hardwareEncoder?: HardwareEncoderPreference
   nativePlayerPreset?: NativePlayerPreset

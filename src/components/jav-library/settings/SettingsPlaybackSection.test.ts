@@ -5,11 +5,11 @@ import type { PatchPlayerSettingsBody, PlayerSettingsDTO } from "@/api/types"
 import { setDevRemoteSimulation } from "@/lib/dev-remote-simulation"
 import SettingsPlaybackSection from "./SettingsPlaybackSection.vue"
 
-const { health, service } = vi.hoisted(() => {
+const { health, service, getSettings } = vi.hoisted(() => {
   // 保留真实本机判断，仅替换 HTTP 和资料库服务。
-  return { health: vi.fn(), service: vi.fn() }
+  return { health: vi.fn(), service: vi.fn(), getSettings: vi.fn() }
 })
-vi.mock("@/api/endpoints", () => ({ api: { health } }))
+vi.mock("@/api/endpoints", () => ({ api: { health, getSettings } }))
 vi.mock("@/services/library-service", () => ({ useLibraryService: service }))
 vi.mock("vue-i18n", () => ({
   /** 使用稳定翻译键断言选项可见性。 */
@@ -70,6 +70,36 @@ afterEach(() => {
 })
 
 describe("playback settings visibility and saving", () => {
+  it("shows Intel encoders from the Server and saves VA-API without writing probe data", async () => {
+    playerSettings.value.hardwareEncoder = "auto"
+    playerSettings.value.encoderStatus = { platform: "linux", state: "checking" }
+    getSettings.mockResolvedValueOnce({ player: { encoderStatus: {
+      platform: "linux", state: "ready", available: ["qsv", "vaapi"],
+    } } })
+    wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain("settings.encoderChecking")
+    expect(wrapper.text()).toContain("Intel VA-API")
+    expect(wrapper.text()).not.toContain("settings.playbackHardwareEncoderNvenc")
+    await vi.advanceTimersByTimeAsync(900)
+    expect(wrapper.text()).toContain("settings.encoderReady")
+    expect(patchPlayerSettings).not.toHaveBeenCalled()
+    wrapper.findAllComponents({ name: "Select" })[0]!.vm.$emit("update:modelValue", "vaapi")
+    await vi.advanceTimersByTimeAsync(600)
+    expect(patchPlayerSettings.mock.calls[0]![0]).toMatchObject({ hardwareEncoder: "vaapi" })
+    expect(patchPlayerSettings.mock.calls[0]![0]).not.toHaveProperty("encoderStatus")
+  })
+
+  it("reports a missing render node and hides the result for remote users", async () => {
+    playerSettings.value.encoderStatus = { platform: "linux", state: "no_device" }
+    wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain("settings.encoderNoDevice")
+    setDevRemoteSimulation(true)
+    await flushPromises()
+    expect(wrapper.text()).not.toContain("settings.encoderNoDevice")
+  })
+
   it("keeps the Desktop switch inside playback preferences and saves locally with a remote server", async () => {
     const capability = { protocol: 1, available: true, preferences: { preferNative: false, volume: 1, speed: 1 } }
     const setPreferences = vi.fn().mockResolvedValue({

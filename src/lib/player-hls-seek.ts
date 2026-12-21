@@ -11,6 +11,7 @@ export function hlsStartupBufferOptions(transcodeProfile?: string | null): { sec
     case "h264_amf":
     case "h264_nvenc":
     case "h264_qsv":
+    case "h264_vaapi":
     case "h264_videotoolbox":
       return { seconds: 4, timeoutMs: 2_000 }
     default:

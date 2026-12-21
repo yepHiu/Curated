@@ -314,6 +314,7 @@ function applyPlayerSettingsFromDTO(next: SettingsDTO) {
   const forceStreamPush =
     streamPushEnabled && Boolean(player?.forceStreamPush)
   playerSettingsState.value = {
+    encoderStatus: player?.encoderStatus,
     hardwareDecode: player?.hardwareDecode !== false,
     hardwareEncoder: normalizeHardwareEncoderPreference(player?.hardwareEncoder),
     nativePlayerPreset: normalizeNativePlayerPreset(
@@ -546,6 +547,7 @@ function createWebLibraryService(): LibraryService {
       }
       playerSettingsState.value = {
         ...merged,
+        encoderStatus: prev.encoderStatus,
         hardwareEncoder: normalizeHardwareEncoderPreference(merged.hardwareEncoder),
         nativePlayerPreset: normalizeNativePlayerPreset(
           merged.nativePlayerPreset,
