@@ -21,7 +21,7 @@ func (a *App) runOrganizationTranslations(ctx context.Context, id string) bool {
 		if err != nil || job.Status != "running" {
 			return false
 		}
-		inputs, err := a.store.PendingOrganizationTranslations(ctx, id, organizationConcurrency)
+		inputs, err := a.store.PendingOrganizationTranslations(ctx, id, translationBatchLimit*organizationConcurrency)
 		if err != nil {
 			return false
 		}
@@ -29,11 +29,8 @@ func (a *App) runOrganizationTranslations(ctx context.Context, id string) bool {
 			return true
 		}
 		unchanged := a.organizationSettingsUnchanged()
-		results := make([]translationResult, len(inputs))
-		runOrganizationWindow(ctx, len(inputs), func(ctx context.Context, i int) {
-			results[i] = a.translateOrganizationField(ctx, inputs[i], job.Locale)
-		})
-		for i, input := range inputs {
+		results := a.translateOrganizationWindow(ctx, inputs, job.Locale)
+		for i, input := range inputs[:len(results)] {
 			if ctx.Err() != nil {
 				return false
 			}
@@ -84,11 +81,15 @@ func (a *App) translateOrganizationField(ctx context.Context, input storage.Orga
 	if err != nil {
 		return translationResult{err: err}
 	}
+	return cleanTranslation(input.Kind, raw)
+}
+
+func cleanTranslation(kind, raw string) translationResult {
 	proposed := sanitizeActionText(raw)
 	if proposed == "" {
 		return translationResult{reason: "TRANSLATION_EMPTY"}
 	}
-	if input.Kind == "summary" {
+	if kind == "summary" {
 		proposed = clipUTF8Bytes(proposed, core.MaxMovieSummaryBytes)
 	}
 	return translationResult{text: proposed}

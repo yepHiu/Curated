@@ -26,7 +26,7 @@ func (s *SQLiteStore) NextOrganizationTranslation(ctx context.Context, id string
 }
 
 func (s *SQLiteStore) PendingOrganizationTranslations(ctx context.Context, id string, limit int) ([]OrganizationTranslationInput, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') FROM ai_organization_translations t LEFT JOIN movies m ON m.id=t.movie_id WHERE t.job_id=? AND t.status='pending' ORDER BY t.movie_id,t.kind LIMIT ?`, id, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') FROM ai_organization_translations t LEFT JOIN movies m ON m.id=t.movie_id WHERE t.job_id=? AND t.status='pending' ORDER BY t.kind,t.movie_id LIMIT ?`, id, limit)
 	if err != nil {
 		return nil, err
 	}

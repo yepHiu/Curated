@@ -80,3 +80,7 @@ func SubtitleTranslationPrompt() Definition {
 func TopicBatchReusePrompt() Definition {
 	return Definition{Text: renderPrompt("topic-batch-reuse.txt", nil), Version: "topic-batch-reuse-v3"}
 }
+
+func OrganizationTranslationPrompt(kind, locale string) Definition {
+	return Definition{Text: renderPrompt("organization-translation.txt", map[string]string{"Kind": kind, "Locale": locale}), Version: "organization-translation-batch-v1"}
+}

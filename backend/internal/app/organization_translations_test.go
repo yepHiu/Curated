@@ -5,16 +5,20 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"curated-backend/internal/config"
+	"curated-backend/internal/llm"
+	"curated-backend/internal/storage"
 )
 
 func TestOrganizationTranslationOnlyWorker(t *testing.T) {
 	a := governanceTestApp(t)
-	ids, _ := seedTopicMovies(t, a, 2)
+	ids, _ := seedTopicMovies(t, a, 20)
 	ctx := context.Background()
 	var calls atomic.Int64
 	bothStarted := make(chan struct{})
@@ -29,7 +33,22 @@ func TestOrganizationTranslationOnlyWorker(t *testing.T) {
 			http.Error(w, "timed out", 500)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": "Translated title"}}}})
+		var req struct{ Messages []llm.ChatMessage }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		var batch translationBatch
+		raw := strings.TrimSuffix(strings.TrimPrefix(req.Messages[1].Content, "<source>"), "</source>")
+		if err := json.Unmarshal([]byte(raw), &batch); err != nil || len(batch.Items) != 10 {
+			t.Error("expected ten titles")
+			return
+		}
+		for i := range batch.Items {
+			batch.Items[i] = translationItem{strconv.Itoa(i + 1), "Translated title"}
+		}
+		content, _ := json.Marshal(batch)
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(content)}}}})
 	}))
 	defer server.Close()
 	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: server.URL, Model: "translation-fixture"}
@@ -40,7 +59,7 @@ func TestOrganizationTranslationOnlyWorker(t *testing.T) {
 	}
 	a.runTagOrganization(ctx, id)
 	job, err := a.GetTagOrganization(ctx, id)
-	if err != nil || job.Status != "completed" || job.Succeeded != 2 || calls.Load() != 2 {
+	if err != nil || job.Status != "completed" || job.Succeeded != 20 || calls.Load() != 2 {
 		t.Fatalf("job %+v calls %d error %v", job, calls.Load(), err)
 	}
 	for _, mid := range ids {
@@ -88,5 +107,30 @@ func TestOrganizationProviderFailureCanResume(t *testing.T) {
 	job, err := a.GetTagOrganization(ctx, id)
 	if err != nil || job.Status != "completed" || calls.Load() != 2 {
 		t.Fatalf("job=%+v calls=%d err=%v", job, calls.Load(), err)
+	}
+}
+
+func TestOrganizationTranslationMissingFieldFallsBackAlone(t *testing.T) {
+	a := governanceTestApp(t)
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		content := `{"items":[{"id":"2","text":"second"}]}`
+		if calls == 2 {
+			var req struct{ Messages []llm.ChatMessage }
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			if !strings.Contains(req.Messages[1].Content, "source-a") {
+				t.Error("retried wrong field")
+			}
+			content = "first"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": content}}}})
+	}))
+	defer server.Close()
+	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: server.URL, Model: "fixture"}
+	inputs := []storage.OrganizationTranslationInput{{Available: true, Kind: "summary", Source: "source-a"}, {Available: true, Kind: "summary", Source: "source-b"}}
+	results := a.translateOrganizationWindow(context.Background(), inputs, "en")
+	if calls != 2 || results[0].text != "first" || results[1].text != "second" {
+		t.Fatal(calls, results)
 	}
 }
