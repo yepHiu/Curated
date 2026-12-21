@@ -30,6 +30,10 @@ func TestTagOrganizationCacheLifecycle(t *testing.T) {
 	}
 	run("initial", false, 0, 3)
 	a = &App{cfg: a.cfg, store: a.store}
+	preview, err := a.PreviewTagOrganization(ctx, contracts.TagOrganizationRequest{Scope: "selected", Locale: "en", MovieIDs: ids})
+	if err != nil || preview.Tags != 20 || count.Load() != 3 {
+		t.Fatal(preview, err)
+	}
 	run("warm", false, 20, 0)
 	items, err := a.store.TagOrganizationItems(ctx, "warm", false, 20, 0)
 	if err != nil || len(items) != 20 || len(items[0].Evidence) != 1 {

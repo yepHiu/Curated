@@ -90,3 +90,10 @@ type TagOrganizationUndoDTO struct {
 	Restored  int `json:"restored"`
 	Conflicts int `json:"conflicts"`
 }
+
+// OrganizationPreviewDTO counts eligible checkpoints, never model estimates.
+type OrganizationPreviewDTO struct {
+	Tags    int `json:"tags"`
+	Title   int `json:"title"`
+	Summary int `json:"summary"`
+}

@@ -129,3 +129,17 @@ func TestDeleteTagOrganizationHTTP(t *testing.T) {
 		})
 	}
 }
+
+func (f *topicHandlerFixture) PreviewTagOrganization(context.Context, contracts.TagOrganizationRequest) (contracts.OrganizationPreviewDTO, error) {
+	return contracts.OrganizationPreviewDTO{Tags: 1}, nil
+}
+
+func TestTopicPreviewIsReadOnly(t *testing.T) {
+	f := &topicHandlerFixture{}
+	h := &Handler{topicOrganization: f}
+	res := httptest.NewRecorder()
+	h.handleTagOrganizationPreview(res, httptest.NewRequest(http.MethodPost, "/api/ai/tag-organizations/preview", strings.NewReader(`{"scope":"selected","movieIds":["a"]}`)))
+	if res.Code != 200 || res.Header().Get("Cache-Control") != "no-store" || f.starts != 0 || !strings.Contains(res.Body.String(), `"tags":1`) {
+		t.Fatal(res.Body)
+	}
+}

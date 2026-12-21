@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 
 	"curated-backend/internal/contracts"
@@ -29,7 +30,16 @@ func (s *SQLiteStore) NextOrganizationTranslation(ctx context.Context, id string
 }
 
 func (s *SQLiteStore) PendingOrganizationTranslations(ctx context.Context, id string, limit int) ([]OrganizationTranslationInput, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') ,COALESCE(o.revision,0),COALESCE(o.source_kind,'') FROM ai_organization_translations t LEFT JOIN movies m ON m.id=t.movie_id LEFT JOIN movie_field_ownership o ON o.movie_id=m.id AND o.field_name=t.kind WHERE t.job_id=? AND t.status='pending' ORDER BY t.kind,t.movie_id LIMIT ?`, id, limit)
+	return s.translationInputs(ctx, `ai_organization_translations`, `t.job_id=? AND t.status='pending'`, id, limit)
+}
+
+func (s *SQLiteStore) PreviewTranslationInputs(ctx context.Context, ids []string) ([]OrganizationTranslationInput, error) {
+	raw, _ := json.Marshal(ids)
+	return s.translationInputs(ctx, `(SELECT DISTINCT value AS movie_id,kind FROM json_each(?) CROSS JOIN (SELECT 'title' kind UNION ALL SELECT 'summary'))`, `1`, string(raw), len(ids)*2)
+}
+
+func (s *SQLiteStore) translationInputs(ctx context.Context, source, filter, arg string, limit int) ([]OrganizationTranslationInput, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') ,COALESCE(o.revision,0),COALESCE(o.source_kind,'') FROM `+source+` t LEFT JOIN movies m ON m.id=t.movie_id LEFT JOIN movie_field_ownership o ON o.movie_id=m.id AND o.field_name=t.kind WHERE `+filter+` ORDER BY t.kind,t.movie_id LIMIT ?`, arg, limit)
 	if err != nil {
 		return nil, err
 	}

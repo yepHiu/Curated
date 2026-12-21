@@ -169,6 +169,10 @@ func TestOrganizationTranslationCacheAndManualOverride(t *testing.T) {
 	title := []string{"title"}
 	run("initial", "en", ids[:2], false, both, 2, 2, 0)
 	a = &App{cfg: a.cfg, store: a.store}
+	preview, err := a.PreviewTagOrganization(ctx, contracts.TagOrganizationRequest{Scope: "selected", Locale: "en", MovieIDs: ids})
+	if err != nil || preview.Title != 3 || preview.Summary != 3 || preview.Tags != 0 || calls.Load() != 2 {
+		t.Fatal(preview, err)
+	}
 	run("third", "en", ids[2:], false, both, 0, 2, 0)
 	run("warm", "en", ids, false, both, 0, 6, 0)
 	run("locale", "ja", ids, false, title, 1, 2, 0)

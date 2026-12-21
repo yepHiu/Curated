@@ -579,6 +579,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/ai/book-organizations/{jobId}/items", h.handleBookOrganizationItems)
 	mux.HandleFunc("POST /api/ai/book-organizations/{jobId}/{operation}", localServerManagement(h.handleBookOrganizations))
 	mux.HandleFunc("POST /api/ai/tag-organizations", h.handleTagOrganizations)
+	mux.HandleFunc("POST /api/ai/tag-organizations/preview", h.handleTagOrganizationPreview)
 	mux.HandleFunc("GET /api/ai/tag-organizations/{jobId}", h.handleTagOrganization)
 	mux.HandleFunc("DELETE /api/ai/tag-organizations/{jobId}", h.handleTagOrganization)
 	mux.HandleFunc("GET /api/ai/tag-organizations/{jobId}/{operation}", h.handleTagOrganization)
