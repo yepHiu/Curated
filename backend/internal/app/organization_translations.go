@@ -152,6 +152,10 @@ func (a *App) organizationTranslationResults(ctx context.Context, inputs []stora
 	results := make([]translationResult, len(inputs))
 	var misses []storage.OrganizationTranslationInput
 	positions := map[string]int{}
+	cached, err := a.lookupTranslationCache(ctx, inputs, locale, force)
+	if err != nil {
+		return nil, err
+	}
 	for i := range inputs {
 		in := &inputs[i]
 		if !in.Available {
@@ -162,17 +166,14 @@ func (a *App) organizationTranslationResults(ctx context.Context, inputs []stora
 			results[i].reason = "TRANSLATION_SOURCE_CHANGED"
 			continue
 		}
-		in.CacheKey = a.translationKey(locale, in.Kind, in.Source)
-		if !force {
-			text, err := a.store.CachedTranslation(ctx, *in)
-			if err != nil {
-				return nil, err
-			}
-			if text != "" {
-				in.Reused = true
-				results[i].text = text
-				continue
-			}
+		if cached[i] != "" {
+			in.Reused = true
+			results[i].text = cached[i]
+			continue
+		}
+		if in.Source == "" {
+			results[i].reason = "TRANSLATION_SOURCE_EMPTY"
+			continue
 		}
 		if _, seen := positions[in.CacheKey]; !seen {
 			positions[in.CacheKey] = len(misses)

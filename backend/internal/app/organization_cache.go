@@ -55,15 +55,12 @@ func (a *App) PreviewTagOrganization(ctx context.Context, req contracts.TagOrgan
 	if err != nil {
 		return out, err
 	}
-	for _, input := range inputs {
-		if !input.Available || input.Source == "" || input.Owner == "manual" {
-			continue
-		}
-		input.CacheKey = a.translationKey(req.Locale, input.Kind, input.Source)
-		text, err := a.store.CachedTranslation(ctx, input)
-		if err != nil {
-			return out, err
-		}
+	texts, err := a.lookupTranslationCache(ctx, inputs, req.Locale, false)
+	if err != nil {
+		return out, err
+	}
+	for i, text := range texts {
+		input := inputs[i]
 		if text != "" {
 			if input.Kind == "title" {
 				out.Title++
@@ -73,4 +70,18 @@ func (a *App) PreviewTagOrganization(ctx context.Context, req contracts.TagOrgan
 		}
 	}
 	return out, nil
+}
+
+// One indexed lookup for the entire preview or inference window.
+func (a *App) lookupTranslationCache(ctx context.Context, inputs []storage.OrganizationTranslationInput, locale string, force bool) ([]string, error) {
+	for i := range inputs {
+		v := &inputs[i]
+		if v.Available && v.Source != "" {
+			v.CacheKey = a.translationKey(locale, v.Kind, v.Source)
+		}
+	}
+	if force {
+		return make([]string, len(inputs)), nil
+	}
+	return a.store.CachedTranslations(ctx, inputs)
 }

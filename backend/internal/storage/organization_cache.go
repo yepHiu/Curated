@@ -92,27 +92,60 @@ func translationDigest(text string) string {
 
 // Resolve only live, unchanged AI-owned display values. A manual edit or
 // deletion immediately removes a movie as a possible translation donor.
-func (s *SQLiteStore) CachedTranslation(ctx context.Context, v OrganizationTranslationInput) (string, error) {
-	if !v.Available || v.CacheKey == "" || v.Owner == "manual" {
-		return "", nil
+func (s *SQLiteStore) CachedTranslations(ctx context.Context, inputs []OrganizationTranslationInput) ([]string, error) {
+	out := make([]string, len(inputs))
+	type lookup struct{ key, kind, source string }
+	wanted := map[lookup][]int{}
+	own := map[[2]string]int{}
+	var keys []string
+	for i, v := range inputs {
+		if !v.Available || v.CacheKey == "" || v.Owner == "manual" {
+			continue
+		}
+		k := lookup{v.CacheKey, v.Kind, v.Source}
+		if len(wanted[k]) == 0 {
+			keys = append(keys, v.CacheKey)
+		}
+		wanted[k] = append(wanted[k], i)
+		own[[2]string{v.MovieID, v.Kind}] = i
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT CASE c.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,c.output_digest
+	if len(keys) == 0 {
+		return out, nil
+	}
+	raw, _ := json.Marshal(keys)
+	rows, err := s.db.QueryContext(ctx, `SELECT c.cache_key,c.kind,c.movie_id,CASE c.kind WHEN 'title' THEN m.title ELSE m.summary END,
+ CASE c.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,c.output_digest
  FROM movie_translation_cache c JOIN movies m ON m.id=c.movie_id
  JOIN movie_field_ownership o ON o.movie_id=c.movie_id AND o.field_name=c.kind AND o.revision=c.revision AND o.source_kind='ai_translation'
- WHERE c.cache_key=? AND c.kind=? AND (CASE c.kind WHEN 'title' THEN m.title ELSE m.summary END)=? AND `+sqlMovieActiveClause, v.CacheKey, v.Kind, v.Source)
+ WHERE c.cache_key IN (SELECT value FROM json_each(?)) AND `+sqlMovieActiveClause, string(raw))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer rows.Close()
+	donors := map[lookup]string{}
 	for rows.Next() {
+		var k lookup
+		var movie, digest string
 		var text sql.NullString
-		var digest string
-		if err = rows.Scan(&text, &digest); err != nil {
-			return "", err
+		if err = rows.Scan(&k.key, &k.kind, &movie, &k.source, &text, &digest); err != nil {
+			return nil, err
 		}
-		if text.String != "" && translationDigest(text.String) == digest {
-			return text.String, nil
+		if len(wanted[k]) == 0 || text.String == "" || translationDigest(text.String) != digest {
+			continue
+		}
+		if donors[k] == "" {
+			donors[k] = text.String
+		}
+		if i, ok := own[[2]string{movie, k.kind}]; ok && inputs[i].CacheKey == k.key {
+			out[i] = text.String
 		}
 	}
-	return "", rows.Err()
+	for k, indices := range wanted {
+		for _, i := range indices {
+			if out[i] == "" {
+				out[i] = donors[k]
+			}
+		}
+	}
+	return out, rows.Err()
 }
