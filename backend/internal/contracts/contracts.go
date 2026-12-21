@@ -1428,19 +1428,27 @@ type MovieImportUploadDTO struct {
 // CreateMovieImportUploadResponse is returned after creating a resumable movie import upload.
 type CreateMovieImportUploadResponse = MovieImportUploadDTO
 
+// EncoderStatusDTO summarizes a test encode, without device paths or FFmpeg output.
+type EncoderStatusDTO struct {
+	Platform  string   `json:"platform"`
+	State     string   `json:"state"`
+	Available []string `json:"available,omitempty"`
+}
+
 // PlayerSettingsDTO holds player/playback preferences exposed to the Settings UI.
 type PlayerSettingsDTO struct {
-	HardwareDecode      bool   `json:"hardwareDecode"`
-	HardwareEncoder     string `json:"hardwareEncoder,omitempty"`
-	NativePlayerPreset  string `json:"nativePlayerPreset,omitempty"`
-	NativePlayerEnabled bool   `json:"nativePlayerEnabled"`
-	NativePlayerCommand string `json:"nativePlayerCommand,omitempty"`
-	StreamPushEnabled   bool   `json:"streamPushEnabled"`
-	ForceStreamPush     bool   `json:"forceStreamPush,omitempty"`
-	FFmpegCommand       string `json:"ffmpegCommand,omitempty"`
-	PreferNativePlayer  bool   `json:"preferNativePlayer"`
-	SeekForwardStepSec  int    `json:"seekForwardStepSec"`
-	SeekBackwardStepSec int    `json:"seekBackwardStepSec"`
+	EncoderStatus       *EncoderStatusDTO `json:"encoderStatus,omitempty"`
+	HardwareDecode      bool              `json:"hardwareDecode"`
+	HardwareEncoder     string            `json:"hardwareEncoder,omitempty"`
+	NativePlayerPreset  string            `json:"nativePlayerPreset,omitempty"`
+	NativePlayerEnabled bool              `json:"nativePlayerEnabled"`
+	NativePlayerCommand string            `json:"nativePlayerCommand,omitempty"`
+	StreamPushEnabled   bool              `json:"streamPushEnabled"`
+	ForceStreamPush     bool              `json:"forceStreamPush,omitempty"`
+	FFmpegCommand       string            `json:"ffmpegCommand,omitempty"`
+	PreferNativePlayer  bool              `json:"preferNativePlayer"`
+	SeekForwardStepSec  int               `json:"seekForwardStepSec"`
+	SeekBackwardStepSec int               `json:"seekBackwardStepSec"`
 }
 
 // PatchPlayerSettingsDTO is the partial-update body for player settings.

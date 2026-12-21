@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"context"
 	"runtime"
 	"strings"
 	"testing"
@@ -73,9 +74,6 @@ func TestEncoderAvailabilitySnapshotCachesPerCommand(t *testing.T) {
 		t.Skip("no hardware encoder candidates on this platform")
 	}
 
-	restore := probeEncoderRuntimeFunc
-	defer func() { probeEncoderRuntimeFunc = restore }()
-
 	manager := New(Config{})
 	t.Cleanup(manager.Close)
 
@@ -83,7 +81,8 @@ func TestEncoderAvailabilitySnapshotCachesPerCommand(t *testing.T) {
 	// when a worker gets scheduled before the timer fires.
 	first, second := make(chan struct{}), make(chan struct{})
 	calls := make(chan string, len(hardwareEncoderSpecs())*2)
-	probeEncoderRuntimeFunc = func(cmdName string, encoder string) bool {
+	manager.probeEncoder = func(_ context.Context, cmdName string, spec hwEncoderProfileSpec) bool {
+		encoder := spec.Name
 		if cmdName == "ffmpeg-one" {
 			<-first
 		} else {
@@ -125,7 +124,7 @@ func TestEncoderAvailabilitySnapshotCachesPerCommand(t *testing.T) {
 	if snapshot != nil {
 		t.Fatalf("expected separate in-flight probe for the second command, got %v", snapshot)
 	}
-	// Join the worker before restoring the shared probe function.
+	// Join the worker before reading the final call count.
 	if got := manager.encoderAvailabilitySnapshot("ffmpeg-two", 2*time.Second); got == nil || got[hardwareEncoderSpecs()[0].Name] || len(calls) != 2*len(hardwareEncoderSpecs()) {
 		t.Fatalf("second probe = %v", got)
 	}
@@ -134,10 +133,7 @@ func TestEncoderAvailabilitySnapshotCachesPerCommand(t *testing.T) {
 
 func TestHardwareEncoderSpecsUseRealtimePresets(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS != "windows" {
-		t.Skip("realtime NVENC/QSV/AMF presets are Windows-only in this phase")
-	}
-	specs := hardwareEncoderSpecs()
+	specs := platformEncoderSpecs("windows")
 	joined := make(map[string]string, len(specs))
 	for _, spec := range specs {
 		joined[spec.Name] = strings.Join(spec.EncoderArgs, " ")
@@ -158,7 +154,7 @@ func TestHardwareEncoderSpecsUseRealtimePresets(t *testing.T) {
 	if args := inputs["h264_amf"]; args != "-hwaccel d3d11va" {
 		t.Fatalf("h264_amf input args = %q, want -hwaccel d3d11va", args)
 	}
-	if args := inputs["h264_qsv"]; args != "-hwaccel qsv" {
+	if args := inputs["h264_qsv"]; args != "-hwaccel qsv -hwaccel_device qs -hwaccel_output_format qsv" {
 		t.Fatalf("h264_qsv input args = %q, want -hwaccel qsv", args)
 	}
 }
