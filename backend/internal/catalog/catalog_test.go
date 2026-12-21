@@ -18,7 +18,7 @@ import (
 // examples 读取交付用的真实描述文件，仅把目标替换为内存测试服务。
 func examples(t *testing.T, server string) map[string]*Service {
 	t.Helper()
-	for _, id := range []string{"TMDB_TV", "TMDB_MOVIE", "BANGUMI"} {
+	for _, id := range []string{"TMDB_TV", "TMDB_MOVIE", "BANGUMI", "BANGUMI_LEGACY"} {
 		t.Setenv("CURATED_CATALOG_"+id+"_TOKEN", "test-token")
 	}
 	dir, err := filepath.Abs("../../../examples/metadata")
@@ -82,6 +82,8 @@ func TestCatalogProfiles(t *testing.T) {
 			fmt.Fprint(w, `{"data":[{"type":2,"id":11,"name_cn":"","name":"Example"}]}`)
 		case "/v0/subjects/11":
 			fmt.Fprint(w, `{"type":2,"id":11,"name_cn":"示例","name":"Example","rating":{"score":8.5},"meta_tags":["动画"],"images":{"medium":"/images/cover.png"}}`)
+		case "/subject/11/ep", "/subject/12/ep":
+			fmt.Fprint(w, `{"id":11,"eps":[{"type":1,"id":99,"sort":2,"name":"SP"},{"type":0,"id":77,"sort":2,"name":"Part II"}]}`)
 		case "/v0/episodes":
 			if q.Get("subject_id") != "11" || q.Get("type") != "0" {
 				t.Error(q)
@@ -123,6 +125,13 @@ func TestCatalogProfiles(t *testing.T) {
 		t.Fatal(v, e)
 	}
 	if _, e := a.Episode(ctx, "11", 0, 14); e != ErrNotFound {
+		t.Fatal(e)
+	}
+	legacy := services["bangumi_legacy"]
+	if v, e := legacy.Episode(ctx, "11", 0, 2); e != nil || v.ID != "77" {
+		t.Fatal(v, e)
+	}
+	if _, e := legacy.Episode(ctx, "12", 0, 2); e != ErrMismatch {
 		t.Fatal(e)
 	}
 	for service, item := range map[*Service]Item{m: movie, a: anime} {

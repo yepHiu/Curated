@@ -67,6 +67,7 @@ type Operation struct {
 	Query           map[string]string `json:"query,omitempty"`
 	Require         map[string]string `json:"require,omitempty"`
 	KeywordBodyType int               `json:"keywordBodyType,omitempty"`
+	ContainerID     string            `json:"containerId,omitempty"`
 	Root            string            `json:"root,omitempty"`
 	List            bool              `json:"list,omitempty"`
 	Fields          Fields            `json:"fields"`

@@ -7,6 +7,13 @@
     "imageOrigin": "https://lain.bgm.tv"
   },
   {
+    "id": "bangumi_legacy",
+    "name": "Bangumi · 番剧（旧分集接口）",
+    "profile": "bangumi_legacy",
+    "origin": "https://api.bgm.tv",
+    "imageOrigin": "https://lain.bgm.tv"
+  },
+  {
     "id": "tmdb_movie",
     "name": "TMDB · 电影",
     "profile": "tmdb_movie",

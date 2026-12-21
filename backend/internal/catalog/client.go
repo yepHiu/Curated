@@ -113,6 +113,10 @@ func (s *Service) document(ctx context.Context, op Operation, p params) (any, er
 	if dec.Decode(&doc) != nil || dec.Decode(new(any)) != io.EOF {
 		return nil, ErrResponse
 	}
+	// 旧式章节接口在列表外层返回条目 ID。验证后才可读取列表。
+	if op.ContainerID != "" && (p.id == "" || text(doc, op.ContainerID) != p.id) {
+		return nil, ErrMismatch
+	}
 	return field(doc, op.Root), nil
 }
 
