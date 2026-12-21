@@ -105,6 +105,7 @@ class DockerGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / 'compose.yaml').write_text('test')
+            (root / 'compose.intel.yaml').write_text('intel')
             env = dict(os.environ, OUT=temp, ARCH='amd64', VERSION='test', GITHUB_STEP_SUMMARY=str(root / 'summary'))
             for status in (7, 0):
                 script = f'docker() {{ echo image; return {status}; }}\n' + command
@@ -112,4 +113,5 @@ class DockerGateTests(unittest.TestCase):
                 self.assertEqual(result.returncode, status)
                 self.assertEqual((root / 'DOCKER-SHA256SUMS.txt').exists(), status == 0)
             self.assertEqual(gzip.decompress((root / 'Curated-Docker-test-amd64.tar.gz').read_bytes()), b'image\n')
+            self.assertIn('compose.intel.yaml', (root / 'DOCKER-SHA256SUMS.txt').read_text())
             subprocess.run(['sha256sum', '-c', 'DOCKER-SHA256SUMS.txt'], cwd=root, check=True)

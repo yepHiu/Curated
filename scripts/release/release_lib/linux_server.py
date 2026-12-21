@@ -67,6 +67,8 @@ def package(root: Path, arch: str, web: Path, output: Path) -> Path:
         image = f'curated-server:{version}-{arch}'
         template = (root / 'deploy/linux/compose.yaml').read_text()
         (work / 'compose.yaml').write_text(template.replace('${CURATED_IMAGE:?set CURATED_IMAGE}', image))
+        if arch == 'amd64':
+            shutil.copy2(root / 'deploy/linux/compose.intel.yaml', work / 'compose.intel.yaml')
         print(f'{arch}: server={(payload / "curated").stat().st_size} archive={archive.stat().st_size} bytes')
         work.rename(output)
     return output / plan['fileName']

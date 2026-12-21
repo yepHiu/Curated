@@ -1,7 +1,10 @@
 # The build context is the verified Linux runtime, never the repository.
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl ffmpeg tzdata \
+RUN set -eu; \
+    intel_driver=""; \
+    if [ "$(dpkg --print-architecture)" = amd64 ]; then intel_driver=intel-media-va-driver; fi; \
+    apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl ffmpeg tzdata $intel_driver \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o 10001 -g 10001 -m 0700 /data /data/config /data/data /data/logs /data/cache
 WORKDIR /opt/curated

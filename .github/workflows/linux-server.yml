@@ -81,7 +81,7 @@ jobs:
           pnpm exec vite build --configLoader native
       - name: Test headless runtime
         working-directory: backend
-        run: go test -tags release,headless ./cmd/curated ./internal/app ./internal/server ./internal/config ./internal/processlock ./internal/storagehealth ./internal/webui
+        run: go test -tags release,headless ./cmd/curated ./internal/app ./internal/server ./internal/playback ./internal/config ./internal/processlock ./internal/storagehealth ./internal/webui
       - name: Package and smoke test the current Server
         run: |
           python -m scripts.release.release_lib.linux_server --arch "$ARCH"
@@ -182,6 +182,9 @@ jobs:
           mkdir -m 755 "$CURATED_MEDIA"
           compose=(docker compose -f "$OUT/compose.yaml" -p "curated-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCH")
           "${compose[@]}" config --quiet
+          if [[ "$ARCH" == amd64 ]]; then
+            CURATED_RENDER_GID=105 docker compose -f "$OUT/compose.yaml" -f "$OUT/compose.intel.yaml" config --quiet
+          fi
           trap '"${compose[@]}" logs; "${compose[@]}" down -v' EXIT
           # Exercise a previous release volume on amd64 and a fresh install on arm64.
           if [[ "$ARCH" == amd64 ]]; then
@@ -190,6 +193,13 @@ jobs:
           fi
           "${compose[@]}" up -d --wait --wait-timeout 100
           "${compose[@]}" exec -T curated sh -ec 'test "$(id -u)" != 0; test -w /data; test ! -w /media; ffmpeg -version; ffprobe -version'
+          if [[ "$ARCH" == amd64 ]]; then
+            "${compose[@]}" exec -T curated sh -ec '
+              test -r /usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so
+              encoders=$(ffmpeg -hide_banner -encoders)
+              echo "$encoders" | grep -w h264_qsv
+              echo "$encoders" | grep -w h264_vaapi'
+          fi
           before=$(python deploy/linux/smoke.py --port "$CURATED_PORT" --version "$VERSION")
           views=("${compose[@]}" exec -T curated curl --noproxy '*' -fsS http://127.0.0.1:8081/api/library/saved-views)
           if [[ "$ARCH" == amd64 ]]; then
@@ -211,7 +221,7 @@ jobs:
           compressor=gzip
           if command -v pigz >/dev/null; then compressor=pigz; fi
           docker save "$image" | "$compressor" -1 > "$OUT/Curated-Docker-$VERSION-$ARCH.tar.gz"
-          (cd "$OUT" && sha256sum Curated-Docker-*.tar.gz compose.yaml > DOCKER-SHA256SUMS.txt)
+          (cd "$OUT" && sha256sum Curated-Docker-*.tar.gz compose*.yaml > DOCKER-SHA256SUMS.txt)
           docker image inspect --format 'Docker size in bytes: {{.Size}}' "$image" >> "$GITHUB_STEP_SUMMARY"
       - name: Record archive sizes
         run: |
@@ -233,7 +243,7 @@ jobs:
           path: |
             ${{ env.OUT }}/Curated-Docker-*.tar.gz
             ${{ env.OUT }}/DOCKER-SHA256SUMS.txt
-            ${{ env.OUT }}/compose.yaml
+            ${{ env.OUT }}/compose*.yaml
           compression-level: 0
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || (github.event_name == 'push' && github.ref == 'refs/heads/master' && 7 || 14) }}

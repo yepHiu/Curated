@@ -20,7 +20,7 @@ class LinuxServerTests(unittest.TestCase):
 
     def test_release_ownership(self):
         self.assertEqual(affected('deploy/linux/lifecycle_smoke.py'), set())
-        for path in ('deploy/linux/Dockerfile', 'deploy/linux/compose.yaml',
+        for path in ('deploy/linux/Dockerfile', 'deploy/linux/compose.yaml', 'deploy/linux/compose.intel.yaml',
                      'scripts/release/release_lib/linux_server.py'):
             self.assertEqual(affected(path), {'server'})
         for path in ('scripts/build/desktop-main.mjs', 'vite.desktop-release.config.ts'):
@@ -82,5 +82,18 @@ class LinuxServerTests(unittest.TestCase):
                 self.assertNotIn('CURATED_IMAGE', compose)
                 self.assertIn('127.0.0.1:', compose)
                 self.assertIn('read_only: true', compose)
+                self.assertNotIn('renderD', compose)
+                override = out / 'compose.intel.yaml'
+                self.assertEqual(override.exists(), arch == 'amd64')
+                if override.exists():
+                    content = override.read_text()
+                    self.assertIn('CURATED_RENDER_GID:?', content)
+                    self.assertIn('CURATED_INTEL_RENDER_NODE:-/dev/dri/renderD128', content)
+                    self.assertNotIn('privileged:', content)
+                    intel_config = json.loads(content.split('content: |', 1)[1])
+                    self.assertEqual(intel_config.pop('player'), {
+                        'hardwareDecode': True, 'streamPushEnabled': True, 'hardwareEncoder': 'auto',
+                    })
+                    self.assertEqual(intel_config, config)
                 with self.assertRaises(FileExistsError):
                     linux_server.package(repo, arch, web, out)

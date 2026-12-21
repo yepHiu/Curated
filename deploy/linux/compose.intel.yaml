@@ -1,0 +1,24 @@
+# Optional amd64 override. Supply the host render node's numeric group ID.
+services:
+  curated:
+    devices:
+      - "${CURATED_INTEL_RENDER_NODE:-/dev/dri/renderD128}:${CURATED_INTEL_RENDER_NODE:-/dev/dri/renderD128}:rw"
+    group_add:
+      - "${CURATED_RENDER_GID:?set CURATED_RENDER_GID to the render node group ID}"
+    environment:
+      CURATED_INTEL_RENDER_NODE: "${CURATED_INTEL_RENDER_NODE:-/dev/dri/renderD128}"
+    command: ["-config", "/opt/curated/container-intel.json"]
+    configs:
+      - source: intel-playback
+        target: /opt/curated/container-intel.json
+configs:
+  intel-playback:
+    content: |
+      {
+        "httpAddr": "0.0.0.0:8081",
+        "lanEnabled": true,
+        "discoveryEnabled": false,
+        "organizeLibrary": false,
+        "libraryPaths": ["/media"],
+        "player": {"streamPushEnabled": true, "hardwareDecode": true, "hardwareEncoder": "auto"}
+      }
