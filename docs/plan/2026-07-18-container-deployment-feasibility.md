@@ -21,6 +21,37 @@
 - 当前 SSH 连接拒绝本地端口转发，返回 `administratively prohibited`。[手册](../guide.md#linux-server-and-docker)中的回环转发方式需 SSH 服务端和登录凭据允许。远程浏览仍待验证。
 - 当前账号无权读写渲染设备，`vainfo` 无法打开设备。播放结论仅覆盖 CPU 软件转码，未验证 VAAPI 或 QSV。
 
+### 2026-12-22 · Intel 核显复查与验证步骤
+
+宿主机是 i7-10710U 的 Comet Lake UHD，PCI 设备为 `8086:9bca`，内核已绑定 `i915`。已安装 iHD 驱动、libmfx1，FFmpeg 7.1.3 列出 `h264_qsv` 和 `h264_vaapi`。直接读写打开 `/dev/dri/renderD128` 返回 `EACCES`，设备为 `root:render 0660`，组 ID 为 105。当前 SSH 账号不含该组，VAAPI 初始化失败。尚未验证此驱动的实际编码能力。
+
+**宿主机一次性验证**可在支持指定运行组的 sudo 策略下执行下列命令。两个进程用当前 UID 和 render 组运行，不持久修改账号、设备或 Docker 权限。需要在本人的终端输入 sudo 密码。
+
+~~~bash
+ssh -t nas '
+  set -e
+  sudo -u "$(id -un)" -g render -- /usr/bin/vainfo --display drm --device /dev/dri/renderD128
+  sudo -u "$(id -un)" -g render -- /usr/bin/ffmpeg -nostdin -hide_banner -xerror \
+    -vaapi_device /dev/dri/renderD128 -f lavfi -i testsrc2=size=1280x720:rate=30 \
+    -vf format=nv12,hwupload -frames:v 90 -c:v h264_vaapi -f null -
+'
+~~~
+
+确认 VA 显示初始化成功、H.264 支持编码入口，且 FFmpeg 以 `h264_vaapi` 完成 90 帧并正常退出。此测试只覆盖硬件编码。若设备可访问但驱动不提供编码入口，需再检查用户态驱动的编码支持和 QSV 实测结果。原生长期运行时给实际 Server 进程附加 render 组，例如 systemd 服务使用 `SupplementaryGroups=render`。
+
+**Docker** 可直接给容器进程附加渲染设备组，SSH 登录账号无需永久加入 render 组。通过可选 Compose 覆盖文件只映射该设备，启动前执行 `export RENDER_GID=$(stat -c %g /dev/dri/renderD128)`。保留非 root 用户和现有权限限制。实际镜像需具备兼容的 Intel 用户态驱动，容器内另做编码验证。
+
+~~~yaml
+services:
+  curated:
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128:rw
+    group_add:
+      - "${RENDER_GID:?set RENDER_GID}"
+~~~
+
+**Curated** 当前 Linux 没有硬件编码候选。依第 10 节补 Linux QSV / VAAPI，使用相同设备、帧格式和上传参数做探测与实际转码，避免硬件输出被共享的 `-pix_fmt yuv420p` 覆盖。优先直放或转封装，硬件转码启动失败时保留 `libx264`。应用验收需检查 HLS 会话实际编码器、分片解码、核显视频引擎活动和无设备时的软件回退。
+
 ### 在 NAS 上临时验证 Docker 权限
 
 本机 Docker 服务处于 active 状态，`/run/docker.sock` 为 `root:docker 0660`。当前 SSH 账号属于 NAS 管理员组，但不属于 `docker` 组。重新登录不会改变已配置的组成员。非交互式 sudo 需要密码。已在临时 Unix 套接字上验证 ACL 添加和撤销，未修改 Docker 套接字，未实际运行管理员定时任务。
