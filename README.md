@@ -36,7 +36,7 @@ In **Settings → General → Login startup**, you can [start Desktop and Server
 
 ## Run from source
 
-[Linux Server and Docker test builds](docs/guide.md#linux-server-and-docker) support x64 and ARM64. Public images are pending runtime verification.
+[Linux Server and Docker test builds](docs/guide.md#linux-server-and-docker) support x64 and ARM64. See [Intel HLS acceleration](docs/guide.md#intel-核显转码) for Windows, Linux and amd64 Docker. Public images are pending runtime verification.
 
 Use Node.js 24, pnpm 11, and Go 1.25.4 or later. At the repository root, copy `.env.example` to `.env` and keep `VITE_USE_WEB_API=true`.
 

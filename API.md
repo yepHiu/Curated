@@ -1784,7 +1784,8 @@ Body：
 | `libraryPaths` | 已配置库根 |
 | `defaultImportLibraryPathId` | 默认导入目标库根 ID |
 | `backupDirectory` | 最近一次成功创建备份所用的绝对目录；只保存目录，空字符串表示未记住 |
-| `player` | 播放器设置 |
+| `player` | 播放器设置。`hardwareEncoder` 支持 `auto`、`qsv`、`vaapi`（Linux Intel）、`nvenc`、`amf`、`videotoolbox`、`software`。硬件偏好允许启动失败后回退。 |
+| `player.encoderStatus` | 可选只读缓存，不接受 PATCH。`platform` 为 Server 操作系统。`state` 为 `disabled`、`checking`、`no_device`（Linux 未发现可访问的 Intel 节点）、`unavailable` 或 `ready`。`available` 可列出通过试编码的编码器，如 `["qsv","vaapi"]`。当前会话实际编码器见播放描述符 `transcodeProfile`。 |
 | `organizeLibrary` | 扫描后是否整理目录 |
 | `autoLibraryWatch` | 是否启用目录监听扫描 |
 | `autoActorProfileScrape` | 是否在影片刮削成功后及后台分批检查时自动补刮缺少头像的演员。已有简介等资料会保留。默认关闭。 |

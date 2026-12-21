@@ -27,6 +27,41 @@ tar -xzf Curated-Server-*.tar.gz
 CURATED_DATA_DIR="$HOME/.local/share/curated-test" ./curated-server/curated -mode http
 ```
 
+### Intel 核显转码
+
+硬件加速运行在提供 HLS 的 **Server** 上，输出 H.264。浏览器能直放或转封装时仍优先走原路径。这个开关不控制 Desktop 本机播放器，不提供 HDR 色调映射。
+
+在 Server 本机的「设置 → 播放偏好」打开推流和硬件加速，编码器选「自动适配」。无需开启强制推流。原生 Server 也可在启动配置的顶层合并以下字段，已保存在 `library-config.cfg` 的同名播放设置优先。
+
+```json
+{
+  "player": {
+    "streamPushEnabled": true,
+    "hardwareDecode": true,
+    "hardwareEncoder": "auto"
+  }
+}
+```
+
+- **Windows** 需要启用 Intel 显卡并安装 Intel 驱动。确认 Server 使用的 FFmpeg 提供 `h264_qsv`。混合显卡机器如需优先使用核显，选择 QSV。自动模式仍可选择 NVENC 或 AMF。
+- **Linux** 需要可读写的 Intel 渲染节点、用户态驱动和支持 QSV 或 VA-API 的 FFmpeg。Debian 上适配 iHD 的机型可安装 `intel-media-va-driver`。给实际服务进程补充设备所属组并重启，例如节点属组为 render 时使用 systemd 的 `SupplementaryGroups=render`。服务默认查找可访问的 Intel 节点，也可用 `CURATED_INTEL_RENDER_NODE` 指定。首次自动选择按 QSV、VA-API、软件编码的顺序尝试。
+- **Docker** 使用上述 amd64 产物及 Compose 2.23.1 或更新版本。普通模板不映射显卡。启用下方覆盖文件时，容器以原来的非 root 用户运行，附加设备组，只映射一个渲染节点。新数据卷默认打开推流与硬件加速。已有卷若保存过关闭状态，先检查持久化播放设置。无需特权模式或挂入 Docker socket。
+
+在已载入镜像、设置好 `CURATED_MEDIA` 的目录执行。先查找厂商值为 `0x8086` 的设备，按结果替换示例中的 `renderD128`。
+
+```bash
+grep -H 0x8086 /sys/class/drm/renderD*/device/vendor
+export CURATED_INTEL_RENDER_NODE=/dev/dri/renderD128
+export CURATED_RENDER_GID=$(stat -c %g "$CURATED_INTEL_RENDER_NODE")
+docker compose -f compose.yaml -f compose.intel.yaml up -d --wait
+```
+
+升级或重建时继续使用两个文件。若设备已移除，使用 `docker compose -f compose.yaml up -d --wait` 重建并保留数据卷。Docker 在映射不存在的设备时会拒绝创建容器，只有 Server 已启动时才能执行软件回退。
+
+本机设置页显示短时编码测试结果。提示没有设备时检查节点映射、组权限和容器内的 `/sys/class/drm`。测试失败时检查驱动和 FFmpeg，修复后重启 Server 或关闭再开启硬件加速。打开需要转码的影片并查看播放统计，`Intel QSV` 或 `Intel VA-API` 表示该会话实际使用了硬件编码。部分片源仍需 CPU 解码或转换像素格式。启动失败会尝试其他可用编码器，最后回退至 `libx264`。
+
+维护者可在有 Intel 显卡和 FFmpeg 的主机上进入 `backend` 目录，设置环境变量 `CURATED_TEST_INTEL=qsv`（Linux 也可用 `vaapi`），再运行 `go test -count=1 -run '^TestIntelHLSOnDevice$' ./internal/playback`。该用例检查指定硬件编码器、起播、跳转和 HLS 解码，软件回退会导致用例失败。
+
 ### 维护者构建与验证
 
 在仓库根目录运行，使用 Python 3.11+、Go 和锁定的前端依赖。输出目录已存在时指定新的 `--output`。原生包和 Docker 镜像共用一次 Go 编译，Docker 的构建上下文仅为 `context/`。以下示例在同架构 Linux 主机上运行。
@@ -690,7 +725,7 @@ Settings → Playback shows hardware acceleration, encoder selection, HLS enable
 
 Opening a curated frame passes its requested position into the first playback request. Each HLS playback session is independent, so opening the same movie on another device keeps the first device's session intact. A failed replacement can return to the previous stream until the replacement's first frame data arrives.
 
-HLS network and media failures get bounded recovery attempts before reporting an error; use the play button to retry after recovery is exhausted. An expired session is recreated at the current position. Short seeks wait at most four seconds for encoding to catch up, with the decision based on encoder speed. Hardware HLS startup (AMF/NVENC/QSV/VideoToolbox) returns once the initialization file and first complete, published segment are available, so browser downloads overlap subsequent encoding. The player targets four seconds of contiguous downloaded playback ahead, waiting at most two additional seconds. Software transcode retains its four-segment server prebuffer (up to twelve additional seconds); software, remux and unknown profiles retain the eight-second / four-second client buffer policy. Both client targets account for playback speed and remaining movie duration. Smaller hardware startup buffers reduce waiting but provide less protection against slow encoders or network stalls; sustained encoding below playback speed still requires fixing the encoding or I/O bottleneck.
+HLS network and media failures get bounded recovery attempts before reporting an error; use the play button to retry after recovery is exhausted. An expired session is recreated at the current position. Short seeks wait at most four seconds for encoding to catch up, with the decision based on encoder speed. Hardware HLS startup (AMF/NVENC/QSV/VA-API/VideoToolbox) returns once the initialization file and first complete, published segment are available, so browser downloads overlap subsequent encoding. The player targets four seconds of contiguous downloaded playback ahead, waiting at most two additional seconds. Software transcode retains its four-segment server prebuffer (up to twelve additional seconds); software, remux and unknown profiles retain the eight-second / four-second client buffer policy. Both client targets account for playback speed and remaining movie duration. Smaller hardware startup buffers reduce waiting but provide less protection against slow encoders or network stalls; sustained encoding below playback speed still requires fixing the encoding or I/O bottleneck.
 
 FFmpeg is paced and suspended/resumed when it runs far ahead of requested segments. Windows controls the actual FFmpeg child (including resolving Scoop shims); supported Unix builds use stop/continue signals. Unsupported process control falls back to paced input. Long event playlists still retain generated segments until session cleanup; per-byte cache quotas and on-demand VOD remain future work. Review and implementation evidence: [playback audit](plan/2026-08-16-playback-pipeline-capability-and-performance-audit.md).
 

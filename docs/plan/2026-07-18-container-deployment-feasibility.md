@@ -2,6 +2,23 @@
 
 状态：in-progress
 
+## 2026-12-22 · Curated 的 Intel HLS 实现与验收
+
+本节记录最新实现。后文保留早期调研与旧版本基线。启用方式见[操作手册](../guide.md#intel-核显转码)。
+
+| 运行环境 | 实现与验证 |
+|---|---|
+| Windows x64 | 用 Intel 厂商 ID 选择 D3D11 适配器并派生 QSV。混合显卡可显式优先 QSV。已检查参数构造并交叉编译 Server 与播放测试程序。仍需 Windows Intel 实机运行 `TestIntelHLSOnDevice`。 |
+| Linux x64 NAS | 在隔离数据目录使用开发版 Server 和宿主机 FFmpeg。自动选择 `h264_qsv`，指定 VA-API 时使用 `h264_vaapi`。两种编码器均验证首片和跳转。 |
+| Docker amd64 | 使用 Debian 测试镜像临时派生安装 iHD，挂载开发版 Server，以非 root 用户访问单个渲染节点。两种编码器得到与原生相同的选择结果。另行验证 Compose 覆盖文件，两段均选中 QSV。普通模板不映射设备。 |
+| 无渲染节点或权限 | 不映射设备的容器自动选择 `libx264`。临时授权撤销后，重新打包的 Linux x64 Server 在 NAS 上通过播放模块测试，设置 API 返回 `no_device`。关闭再开启硬件加速时依次为 `disabled` 和 `no_device`。指定 VA-API 仍可用 CPU 起播与跳转。 |
+
+硬件验证使用两段 14 秒合成的 720p24 HEVC，Main 从头播放，Main 10 从第 4 秒起播。原生与容器分别核对播放描述符、2 秒首片及初始化段和首片合并后的解码。未映射设备的容器也通过同样检查。授权到期后在 NAS 使用两段 360p 合成 HEVC 复查软件回退。测试资源已清理，未变更正式库或常驻服务。
+
+QSV 使用 `-forced_idr 1` 让强制关键帧形成独立分片，解决本机首片长达约 10.4 秒的问题。Linux QSV 使用低功耗 CQP。优先在显存内解码、转换和编码，驱动不支持 VPP 时可在系统内存转换 NV12 后硬编。硬解不支持时还可软解硬编。设置页报告试编码结果，会话报告实际编码器，两者都不证明每一步由 GPU 完成。
+
+本次重新构建并校验了 Linux amd64 和 arm64 原生归档。最终 Dockerfile 的镜像仍需在带核显的主机重建复测。发布前还需核对 Windows 实机、长时间播放及应用内 4K 负载。下文的 4K GPU 数据来自独立 FFmpeg 对照。当前实现不包含 HDR 色调映射和单独的 GPU 并发配额。
+
 ## 2026-12-22 · NAS CPU 容量评估
 
 **这台 NAS 足够运行单人或家庭使用的 Curated Server。现有 CPU 可保留。优先直放和转封装，常规软件转码按单路 1080p 规划。频繁转码 4K 前先接入 Intel 核显。** 双路 1080p 在此次短测中有余量，暂不作为持续并发保证。
@@ -23,7 +40,7 @@
 
 **大库基准**在 NAS 上运行同一源码的 BenchmarkHomepageLargeLibrary，每组测两次。1 万条合成记录按每页 500 条顺序读取并编码 JSON 共约 271–276 毫秒，首页题材查询约 326–697 毫秒。该基准不含海报加载、网络和浏览器渲染。
 
-**核显对照**在 NAS 宿主机单独执行 FFmpeg VAAPI 硬解和硬编，使用相同的两段 4K 输入，各取 30 秒。24 帧样本输出 720 帧，进程 CPU 折合整机 4.44%，峰值 50°C。30 帧 Main 10 样本输出 900 帧，折合 4.82%，峰值 56°C。两次均核对 HLS 解码帧数和 DRM 视频引擎活动。该对照使用宿主机 FFmpeg 及不同编码参数，仅用于评估硬件卸载潜力。当前标准 Linux 版 Curated 仍使用 CPU 软件转码。
+**核显对照**在 NAS 宿主机单独执行 FFmpeg VAAPI 硬解和硬编，使用相同的两段 4K 输入，各取 30 秒。24 帧样本输出 720 帧，进程 CPU 折合整机 4.44%，峰值 50°C。30 帧 Main 10 样本输出 900 帧，折合 4.82%，峰值 56°C。两次均核对 HLS 解码帧数和 DRM 视频引擎活动。该对照使用宿主机 FFmpeg 及不同编码参数，仅用于评估硬件卸载潜力。该基线构建的 Linux 版 Curated 使用 CPU 软件转码。
 
 实际容量还受片源复杂度、字幕处理、散热、磁盘及同时进行的其他 NAS 任务影响。以上是短时样本，不包含长期满载、真实大库扫描、HDR 色调映射或后台 AI 推理。4K 直放只需传输原文件，软件转码的温度结论不适用于直放。
 
@@ -38,7 +55,7 @@
 | NAS 原生 | 实际加载 NAS 媒体运行库的 iHD 25.4.4，FFmpeg 7.1.3 的 VAAPI 与 QSV 各输出 90 帧 720p H.264。另测 1080p 各 60 帧，两个进程的 DRM 视频引擎计数均大于零。 |
 | 容器驱动对照 | 非 root 用户附加渲染设备组，仅透传 renderD128。标准镜像可读写设备但 VAAPI 初始化失败。在临时派生镜像中添加 intel-media-va-driver 和 vainfo 后，Debian FFmpeg 5.1.9 加载 iHD 23.1.1。 |
 | 容器编码 | 用上述派生镜像将 1080p HEVC 合成样本软解后硬编码为 H.264 fMP4 HLS。VAAPI 使用 NV12 和 hwupload，QSV 从 VAAPI 设备派生，使用 NV12 软件帧及 `-low_power 1 -q:v 24`。两份播放列表分别解码出全部 144 帧。QSV 的显式 hwupload 尝试报无效 surface，使用 `-global_quality 24` 时码率控制模式不受支持。此结果限于本机与本次驱动组合。 |
-| 应用选择 | 派生镜像开启推流、硬件解码及自动编码器后，Curated 对 MP4 返回直放，对同一 HEVC MKV 返回 HLS 和 `transcodeProfile=libx264`。第 10 节的 Linux 硬件编码候选与探测仍待实现。 |
+| 应用选择 | 派生镜像开启推流、硬件解码及自动编码器后，Curated 对 MP4 返回直放，对同一 HEVC MKV 返回 HLS 和 `transcodeProfile=libx264`。该旧版尚无 Linux 硬件编码候选。 |
 
 ## 2026-12-22 · x86-64 NAS 实测 · REQ-0070
 
@@ -88,7 +105,7 @@ services:
       - "${RENDER_GID:?set RENDER_GID}"
 ~~~
 
-**Curated** 当前 Linux 没有硬件编码候选。依第 10 节补 Linux QSV / VAAPI，使用相同设备、帧格式和上传参数做探测与实际转码，避免硬件输出被共享的 `-pix_fmt yuv420p` 覆盖。优先直放或转封装，硬件转码启动失败时保留 `libx264`。应用验收需检查 HLS 会话实际编码器、分片解码、核显视频引擎活动和无设备时的软件回退。
+**早期基线** 当时的 Linux 版没有硬件编码候选。原计划依第 10 节补 Linux QSV / VAAPI，使用相同设备、帧格式和上传参数做探测与实际转码，避免硬件输出被共享的 `-pix_fmt yuv420p` 覆盖。优先直放或转封装，硬件转码启动失败时保留 `libx264`。应用验收需检查 HLS 会话实际编码器、分片解码、核显视频引擎活动和无设备时的软件回退。
 
 ### 在 NAS 上临时验证 Docker 权限
 
@@ -1414,10 +1431,10 @@ GPU 调试在同一个 dev container 中执行 `vainfo`、FFmpeg capability 和�
 - [ ] 非 root 生产用户能打开选定 render node，无需 privileged。
 - [ ] 容器内 `vainfo` 能针对 render node 返回能力。
 - [ ] 容器内 FFmpeg 构建包含计划使用的 QSV / VAAPI hwaccel、decoder 和 H.264 encoder。
-- [ ] Curated 主动测试真实通过，而不是只根据 encoder 列表报告可用。
+- [x] Curated 在 NAS 原生和临时派生镜像中执行短时试编码，并通过真实 HLS 起播检查。
 - [ ] 1080p HEVC 目标样本最终使用 `h264_qsv` 或 `h264_vaapi`，GPU video engine 有可观测利用率。
-- [ ] remux profile 不因开启硬件加速而加入不必要的 hwaccel 参数。
-- [ ] libx264 profile 不携带 QSV / VAAPI 设备参数。
+- [x] remux profile 不因开启硬件加速而加入不必要的 hwaccel 参数。
+- [x] libx264 profile 不携带 QSV / VAAPI 设备参数。
 - [ ] 设备未映射、组权限错误、驱动缺失和不支持 codec 时均产生稳定错误码并按设置回退。
 - [ ] 最大并发转码限制有效，超限行为明确，不会把主机拖入失控负载。
 - [ ] seek、首分片、长时间播放、容器停止和 FFmpeg 子进程清理通过验收。

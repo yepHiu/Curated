@@ -374,7 +374,7 @@ GET    /api/import/movies/uploads/{id}      # Active ledger or compact committed
 PUT    /api/import/movies/uploads/{id}/files/{fileId}/chunks/{chunkIndex} # Raw chunk, 200 session JSON by default or 204 with ?ack=minimal (including retries)
 POST   /api/import/movies/uploads/{id}/commit # Optional ?async=1 returns original task after durable intent. Follow metadata.scanTaskId for indexing
 DELETE /api/import/movies/uploads/{id}      # Abort resumable upload and remove staging files
-GET    /api/settings                        # Get settings (includes backupDirectory / autoDownloadUpdates / launchAtLogin / launchAtLoginSupported / lanEnabled / lanListening / lanAccessUrls)
+GET    /api/settings                        # Get settings (includes read-only player.encoderStatus / backupDirectory / autoDownloadUpdates / launchAtLogin / launchAtLoginSupported / lanEnabled / lanListening / lanAccessUrls)
 PATCH  /api/settings                        # Partial update (persisted to config/library-config.cfg)
 POST   /api/settings/logs/reveal             # Open default Server log directory; direct loopback only, no path input
 POST   /api/proxy/ping-javbus               # Test proxy: GET https://www.javbus.com/ (body.proxy optional = use form draft; omit = use persisted proxy)
