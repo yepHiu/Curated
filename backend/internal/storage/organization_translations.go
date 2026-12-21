@@ -11,6 +11,7 @@ import (
 
 // Translation writes and their checkpoints commit together. Source metadata is read-only.
 type OrganizationTranslationInput struct {
+	Manual                          bool
 	MovieID, Kind, Source, Override string
 	Available                       bool
 	Revision                        int64
@@ -39,7 +40,7 @@ func (s *SQLiteStore) PreviewTranslationInputs(ctx context.Context, ids []string
 }
 
 func (s *SQLiteStore) translationInputs(ctx context.Context, source, filter, arg string, limit int) ([]OrganizationTranslationInput, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') ,COALESCE(o.revision,0),COALESCE(o.source_kind,'') FROM `+source+` t LEFT JOIN movies m ON m.id=t.movie_id LEFT JOIN movie_field_ownership o ON o.movie_id=m.id AND o.field_name=t.kind WHERE `+filter+` ORDER BY t.kind,t.movie_id LIMIT ?`, arg, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') ,COALESCE(o.revision,0),COALESCE(o.source_kind,''), COALESCE(o.source_kind!='ai_translation' AND o.protected=1,0) FROM `+source+` t LEFT JOIN movies m ON m.id=t.movie_id LEFT JOIN movie_field_ownership o ON o.movie_id=m.id AND o.field_name=t.kind WHERE `+filter+` ORDER BY t.kind,t.movie_id LIMIT ?`, arg, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +48,7 @@ func (s *SQLiteStore) translationInputs(ctx context.Context, source, filter, arg
 	var out []OrganizationTranslationInput
 	for rows.Next() {
 		var v OrganizationTranslationInput
-		if err = rows.Scan(&v.MovieID, &v.Kind, &v.Source, &v.Override, &v.Available, &v.Revision, &v.Owner); err != nil {
+		if err = rows.Scan(&v.MovieID, &v.Kind, &v.Source, &v.Override, &v.Available, &v.Revision, &v.Owner, &v.Manual); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -83,16 +84,20 @@ func (s *SQLiteStore) CompleteOrganizationTranslation(ctx context.Context, id st
 		if current != 1 {
 			status, reason = "conflict", "TRANSLATION_SOURCE_CHANGED"
 			v.Reused = false
-		} else if !v.Reused || proposed != v.Override || v.Owner != "ai_translation" {
-			if _, err = tx.ExecContext(ctx, `UPDATE movies SET user_`+column+`=?,updated_at=? WHERE id=?`, proposed, nowUTC(), v.MovieID); err != nil {
-				return err
-			}
-			_, owner, e := bumpFieldOwnershipTx(ctx, tx, v.MovieID, column, "ai_translation", "", true, false, nowUTC())
-			if e != nil {
-				return e
+		} else {
+			revision := v.Revision
+			if !v.Reused || proposed != v.Override || v.Owner != "ai_translation" {
+				if _, err = tx.ExecContext(ctx, `UPDATE movies SET user_`+column+`=?,updated_at=? WHERE id=?`, proposed, nowUTC(), v.MovieID); err != nil {
+					return err
+				}
+				_, owner, e := bumpFieldOwnershipTx(ctx, tx, v.MovieID, column, "ai_translation", "", true, false, nowUTC())
+				if e != nil {
+					return e
+				}
+				revision = owner.Revision
 			}
 			if v.CacheKey != "" {
-				_, err = tx.ExecContext(ctx, `INSERT INTO movie_translation_cache(movie_id,kind,cache_key,revision,output_digest) VALUES(?,?,?,?,?) ON CONFLICT(movie_id,kind) DO UPDATE SET cache_key=excluded.cache_key,revision=excluded.revision,output_digest=excluded.output_digest`, v.MovieID, v.Kind, v.CacheKey, owner.Revision, translationDigest(proposed))
+				_, err = tx.ExecContext(ctx, `INSERT INTO movie_translation_cache(movie_id,kind,cache_key,revision,output_digest) VALUES(?,?,?,?,?) ON CONFLICT(movie_id,kind) DO UPDATE SET cache_key=excluded.cache_key,revision=excluded.revision,output_digest=excluded.output_digest`, v.MovieID, v.Kind, v.CacheKey, revision, translationDigest(proposed))
 				if err != nil {
 					return err
 				}

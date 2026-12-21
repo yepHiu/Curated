@@ -185,4 +185,8 @@ func TestOrganizationTranslationCacheAndManualOverride(t *testing.T) {
 	if err != nil || detail.Title != "Keep this edit" {
 		t.Fatal("manual edit overwritten", err)
 	}
+	if err = a.store.SetMovieFieldProtection(ctx, ids[0], "title", "unlock"); err != nil {
+		t.Fatal(err)
+	}
+	run("unlocked", "ja", ids[:1], false, title, 0, 1, 0)
 }

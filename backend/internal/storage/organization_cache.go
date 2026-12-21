@@ -99,7 +99,7 @@ func (s *SQLiteStore) CachedTranslations(ctx context.Context, inputs []Organizat
 	own := map[[2]string]int{}
 	var keys []string
 	for i, v := range inputs {
-		if !v.Available || v.CacheKey == "" || v.Owner == "manual" {
+		if !v.Available || v.CacheKey == "" || v.Manual {
 			continue
 		}
 		k := lookup{v.CacheKey, v.Kind, v.Source}

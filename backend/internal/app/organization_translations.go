@@ -162,7 +162,7 @@ func (a *App) organizationTranslationResults(ctx context.Context, inputs []stora
 			results[i].reason = "MOVIE_UNAVAILABLE"
 			continue
 		}
-		if !force && in.Owner == "manual" {
+		if !force && in.Manual {
 			results[i].reason = "TRANSLATION_SOURCE_CHANGED"
 			continue
 		}
