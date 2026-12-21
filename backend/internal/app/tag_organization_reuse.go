@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 
 	"curated-backend/internal/agent/core"
@@ -17,21 +16,29 @@ import (
 func topicVocabularyHints(defs []storage.TopicDefinition, inputs []topicVocabularySample) []storage.TopicDefinition {
 	text, _ := json.Marshal(inputs)
 	source := strings.ToLower(string(text))
-	ordered := append([]storage.TopicDefinition(nil), defs...)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		return strings.Contains(source, strings.ToLower(ordered[i].Name)) && !strings.Contains(source, strings.ToLower(ordered[j].Name))
-	})
-	out := []storage.TopicDefinition{}
-	bytes := 0
-	for _, d := range ordered {
-		// Definitions are retained for classification; the hint only needs names.
-		d.Description = ""
-		encoded, _ := json.Marshal(d)
-		if bytes+len(encoded) > 6000 {
-			continue
+	// Select relevant names first, then serialize the chosen set in catalog
+	// order. A different movie must not reorder every shared hint.
+	selected := make([]bool, len(defs))
+	remaining := 6000
+	for _, relevant := range []bool{true, false} {
+		for i, d := range defs {
+			if strings.Contains(source, strings.ToLower(d.Name)) != relevant {
+				continue
+			}
+			d.Description = ""
+			encoded, _ := json.Marshal(d)
+			if len(encoded) <= remaining {
+				selected[i] = true
+				remaining -= len(encoded)
+			}
 		}
-		out = append(out, d)
-		bytes += len(encoded)
+	}
+	out := []storage.TopicDefinition{}
+	for i, d := range defs {
+		if selected[i] {
+			d.Description = ""
+			out = append(out, d)
+		}
 	}
 	return out
 }

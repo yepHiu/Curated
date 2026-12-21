@@ -63,3 +63,17 @@ func TestTopicClassificationSharesVocabularyPrefixAcrossBatches(t *testing.T) {
 		t.Fatal("distinct batches did not retain their source data")
 	}
 }
+
+func TestTopicHintsKeepOrderAndRelevantTail(t *testing.T) {
+	defs := []storage.TopicDefinition{{Name: "Travel", Description: "Long"}, {Name: "Hiking"}}
+	a := topicVocabularyHints(defs, []topicVocabularySample{{Title: "Hiking"}})
+	b := topicVocabularyHints(defs, []topicVocabularySample{{Title: "Travel"}})
+	if len(a) != 2 || len(b) != 2 || a[0].Name != "Travel" || b[0].Name != "Travel" || a[0].Description != "" || defs[0].Description == "" {
+		t.Fatal(a, b)
+	}
+	defs = append(defs, storage.TopicDefinition{Name: "Other", Aliases: []string{strings.Repeat("x", 5850)}}, storage.TopicDefinition{Name: "Tail", Aliases: []string{strings.Repeat("y", 200)}})
+	hints := topicVocabularyHints(defs, []topicVocabularySample{{Title: "Tail"}})
+	if len(hints) != 3 || hints[2].Name != "Tail" {
+		t.Fatal("relevance lost under budget")
+	}
+}
