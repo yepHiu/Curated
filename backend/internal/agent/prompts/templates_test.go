@@ -10,15 +10,15 @@ import (
 	"curated-backend/internal/contracts"
 )
 
-// TestTXTTemplatesPreserveMessages 对照迁移前捕获的消息哈希，保护空白、默认值及源资料不被二次渲染。
+// TestTXTTemplatesPreserveMessages 对照已确认的消息哈希，保护空白、默认值及源资料不被二次渲染。
 func TestTXTTemplatesPreserveMessages(t *testing.T) {
 	page := &contracts.AIChatContext{Route: "movie-detail", MovieID: "m1", ActorName: "A", SelectedMovieIDs: []string{"m2"}, ActiveFilters: &contracts.AIChatActiveFilters{Query: "query", PlayState: "unwatched"}, Mentions: []contracts.AIChatMention{{Kind: "movie", ID: "m3", Label: "{{.Locale}}"}}}
 	cases := map[string]string{
 		"system-empty": SystemPrompt(""), "system-context": SystemPrompt("zh-CN") + PageContextPrompt(page),
 	}
 	expected := map[string]string{
-		"system-empty":   "be64c2e3dbda381ef9bd3eff30d887723f3f09d3d620ca2b2558f794eea58669",
-		"system-context": "932bce671c3cb469e73bab5b8eb905451cc9faba7df86ebfbc9e6e679bfbf9e3",
+		"system-empty":   "aefe5bcfe035dd24d7745fdc673a8e065bc951c9ae56ad0bbc7671bb16b0e6d9",
+		"system-context": "8325202e6d69d6cd3e4946bc08851a7b3374db28c6044498fc7cfeb43f914d6b",
 	}
 	for name, value := range cases {
 		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(value))); got != expected[name] {

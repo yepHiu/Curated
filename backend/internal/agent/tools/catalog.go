@@ -173,7 +173,7 @@ func listTopics(q ExtendedLibraryQuery) core.ToolDefinition {
 func listRecentTasks(q ExtendedLibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
 		Name:        "list_recent_tasks",
-		Description: "List recent finished background tasks (bounded to 25). Comic and photo tasks appear only when their Beta is enabled. Read-only.",
+		Description: "List recent finished background tasks (bounded to 25). Comic and photo tasks appear only for media types with configured directories. Read-only.",
 		ParamsSchema: object(map[string]core.Schema{
 			"limit": intField("Max rows, default 10, max 25", 1, 25),
 		}),

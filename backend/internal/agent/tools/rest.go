@@ -94,7 +94,7 @@ func getCuratedFramesStats(q LibraryQuery) core.ToolDefinition {
 func getTaskStatus(q LibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
 		Name:        "get_task_status",
-		Description: "Look up a background task by taskId. Movie scan/scrape/import tasks are always available. Comic or photo scan/import tasks are available only when that library Beta is enabled. Do not poll in a loop; report once and finish.",
+		Description: "Look up a background task by taskId. Movie scan/scrape/import tasks are always available. Comic or photo scan/import tasks are available only for media types with configured directories. Do not poll in a loop; report once and finish.",
 		ParamsSchema: object(map[string]core.Schema{
 			"taskId": strField("Task id"),
 		}, "taskId"),

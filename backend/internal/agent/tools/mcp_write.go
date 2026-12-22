@@ -508,7 +508,7 @@ func mcpUpdateComicMetadataTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "comicId")
 	return core.ToolDefinition{
 		Name:         MCPUpdateComicMetadataName,
-		Description:  "Update a comic book's display title override and/or structured metadata (authors, circles, translated title) with automatic snapshot rollback. Requires comic library Beta enabled.",
+		Description:  "Update a comic book's display title override and/or structured metadata (authors, circles, translated title) with automatic snapshot rollback. Requires a configured comic directory.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
@@ -539,7 +539,7 @@ func mcpSetComicCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "comicId", "body")
 	return core.ToolDefinition{
 		Name:         MCPSetComicCommentName,
-		Description:  "Set or clear the personal note on a comic book with automatic snapshot rollback. Requires comic library Beta enabled.",
+		Description:  "Set or clear the personal note on a comic book with automatic snapshot rollback. Requires a configured comic directory.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
@@ -570,7 +570,7 @@ func mcpUpdatePhotoMetadataTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "photoId")
 	return core.ToolDefinition{
 		Name:         MCPUpdatePhotoMetadataName,
-		Description:  "Update a photo book's display title override and/or structured metadata (models, photographers, translated title) with automatic snapshot rollback. Requires photo library Beta enabled.",
+		Description:  "Update a photo book's display title override and/or structured metadata (models, photographers, translated title) with automatic snapshot rollback. Requires a configured photo directory.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
@@ -601,7 +601,7 @@ func mcpSetPhotoCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "photoId", "body")
 	return core.ToolDefinition{
 		Name:         MCPSetPhotoCommentName,
-		Description:  "Set or clear the personal note on a photo book with automatic snapshot rollback. Requires photo library Beta enabled.",
+		Description:  "Set or clear the personal note on a photo book with automatic snapshot rollback. Requires a configured photo directory.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,

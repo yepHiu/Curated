@@ -58,7 +58,7 @@ const catalog = computed(() => {
   const value = movies && "value" in movies ? movies.value : []
   return Array.isArray(value) ? value : []
 })
-/** 已启用漫画库时，用当前已加载列表生成 @ 漫画候选项。 */
+/** 已配置漫画路径时，用当前已加载列表生成 @ 漫画候选项。 */
 const comicCatalog = computed(() => {
   if (!comics.hasComicPaths.value) return []
   const list = comics.comics
@@ -66,7 +66,7 @@ const comicCatalog = computed(() => {
   const value = list && "value" in list ? list.value : []
   return Array.isArray(value) ? value : []
 })
-/** 已启用写真库时，用当前已加载列表生成 @ 写真候选项。 */
+/** 已配置写真路径时，用当前已加载列表生成 @ 写真候选项。 */
 const photoCatalog = computed(() => {
   if (!photos.hasPhotoPaths.value) return []
   const list = photos.photos

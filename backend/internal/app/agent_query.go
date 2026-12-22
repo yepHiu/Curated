@@ -244,7 +244,7 @@ func (a *App) FindLibraryMoviesByCodes(ctx context.Context, codes []string) (map
 	return a.store.FindActiveMoviesByCodes(ctx, codes)
 }
 
-// ListComicBooks lists comics for Agent search after the comic Beta gate.
+// ListComicBooks lists comics for Agent search when a comic directory is configured.
 func (a *App) ListComicBooks(ctx context.Context, req contracts.ListComicBooksRequest) (contracts.ComicBooksPageDTO, error) {
 	if !a.ComicLibraryEnabled() {
 		return contracts.ComicBooksPageDTO{}, tools.ErrComicLibraryDisabled
@@ -252,7 +252,7 @@ func (a *App) ListComicBooks(ctx context.Context, req contracts.ListComicBooksRe
 	return a.store.ListComicBooks(ctx, req)
 }
 
-// GetComicBookDetail returns one comic for Agent after the comic Beta gate.
+// GetComicBookDetail returns one comic for Agent when a comic directory is configured.
 func (a *App) GetComicBookDetail(ctx context.Context, comicID string) (contracts.ComicBookDetailDTO, error) {
 	if !a.ComicLibraryEnabled() {
 		return contracts.ComicBookDetailDTO{}, tools.ErrComicLibraryDisabled
@@ -276,7 +276,7 @@ func (a *App) UpsertComicComment(ctx context.Context, comicID, body string, expe
 	return a.store.UpsertComicComment(ctx, comicID, body, expected...)
 }
 
-// ListPhotoBooks lists photo books for Agent search after the photo Beta gate.
+// ListPhotoBooks lists photo books for Agent search when a photo directory is configured.
 func (a *App) ListPhotoBooks(ctx context.Context, req contracts.ListPhotoBooksRequest) (contracts.PhotoBooksPageDTO, error) {
 	if !a.PhotoLibraryEnabled() {
 		return contracts.PhotoBooksPageDTO{}, tools.ErrPhotoLibraryDisabled
@@ -284,7 +284,7 @@ func (a *App) ListPhotoBooks(ctx context.Context, req contracts.ListPhotoBooksRe
 	return a.store.ListPhotoBooks(ctx, req)
 }
 
-// GetPhotoBookDetail returns one photo book for Agent after the photo Beta gate.
+// GetPhotoBookDetail returns one photo book for Agent when a photo directory is configured.
 func (a *App) GetPhotoBookDetail(ctx context.Context, photoID string) (contracts.PhotoBookDetailDTO, error) {
 	if !a.PhotoLibraryEnabled() {
 		return contracts.PhotoBookDetailDTO{}, tools.ErrPhotoLibraryDisabled
@@ -308,7 +308,7 @@ func (a *App) UpsertPhotoComment(ctx context.Context, photoID, body string, expe
 	return a.store.UpsertPhotoComment(ctx, photoID, body, expected...)
 }
 
-// PatchComicBook updates comic fields for Agent title writes after the comic Beta gate.
+// PatchComicBook updates comic fields for Agent title writes when a comic directory is configured.
 func (a *App) PatchComicBook(ctx context.Context, comicID string, patch contracts.PatchComicBookRequest) (contracts.ComicBookDetailDTO, error) {
 	if !a.ComicLibraryEnabled() {
 		return contracts.ComicBookDetailDTO{}, tools.ErrComicLibraryDisabled
@@ -316,7 +316,7 @@ func (a *App) PatchComicBook(ctx context.Context, comicID string, patch contract
 	return a.store.PatchComicBook(ctx, comicID, patch)
 }
 
-// PatchPhotoBook updates photo fields for Agent title writes after the photo Beta gate.
+// PatchPhotoBook updates photo fields for Agent title writes when a photo directory is configured.
 func (a *App) PatchPhotoBook(ctx context.Context, photoID string, patch contracts.PatchPhotoBookRequest) (contracts.PhotoBookDetailDTO, error) {
 	if !a.PhotoLibraryEnabled() {
 		return contracts.PhotoBookDetailDTO{}, tools.ErrPhotoLibraryDisabled

@@ -13,10 +13,10 @@ import (
 )
 
 var (
-	// ErrComicLibraryDisabled is returned by App when the comic Beta is off.
-	ErrComicLibraryDisabled = errors.New("comic library is disabled")
-	// ErrPhotoLibraryDisabled is returned by App when the photo Beta is off.
-	ErrPhotoLibraryDisabled = errors.New("photo library is disabled")
+	// ErrComicLibraryDisabled is returned by App when no comic directory is configured.
+	ErrComicLibraryDisabled = errors.New("no comic directory configured")
+	// ErrPhotoLibraryDisabled is returned by App when no photo directory is configured.
+	ErrPhotoLibraryDisabled = errors.New("no photo directory configured")
 )
 
 // BookLibraryQuery is the read surface for enabled comic and photo libraries.
@@ -92,7 +92,7 @@ func RegisterBookWriteTools(reg *core.Registry, write BookLibraryWrite) error {
 	return nil
 }
 
-// searchComics 在漫画 Beta 开启时按标题、文件名和标签检索本地漫画。
+// searchComics 在已配置漫画目录时按标题、文件名和标签检索本地漫画。
 func searchComics(q BookLibraryQuery) core.ToolDefinition {
 	schema := object(map[string]core.Schema{
 		"q":          strField("Free-text query over comic title, file name, and tags"),
@@ -104,13 +104,13 @@ func searchComics(q BookLibraryQuery) core.ToolDefinition {
 	})
 	return core.ToolDefinition{
 		Name: "search_comics",
-		Description: "Search the local comic library when the comic Beta is enabled. " +
+		Description: "Search the local comic library when a comic directory is configured. " +
 			"Never invent comic IDs. Results omit filesystem paths. Paginate with limit (max 50) and offset.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
-			// 关闭 Beta 时拒绝检索，结果不含文件系统路径。
+			// 未配置目录时拒绝检索，结果不含文件系统路径。
 			if !q.ComicLibraryEnabled() {
 				return disabledBookResult(true), nil
 			}
@@ -154,7 +154,7 @@ func getComicDetail(q BookLibraryQuery) core.ToolDefinition {
 	}, "comicId")
 	return core.ToolDefinition{
 		Name:         "get_comic_detail",
-		Description:  "Get one comic book by id when the comic Beta is enabled. Optional include: comment. Does not return archive paths or page binaries.",
+		Description:  "Get one comic book by id when a comic directory is configured. Optional include: comment. Does not return archive paths or page binaries.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
@@ -181,7 +181,7 @@ func getComicDetail(q BookLibraryQuery) core.ToolDefinition {
 	}
 }
 
-// searchPhotos 在写真 Beta 开启时按标题、文件名和标签检索本地写真。
+// searchPhotos 在已配置写真目录时按标题、文件名和标签检索本地写真。
 func searchPhotos(q BookLibraryQuery) core.ToolDefinition {
 	schema := object(map[string]core.Schema{
 		"q":     strField("Free-text query over photo-book title, file name, and tags"),
@@ -191,13 +191,13 @@ func searchPhotos(q BookLibraryQuery) core.ToolDefinition {
 	})
 	return core.ToolDefinition{
 		Name: "search_photos",
-		Description: "Search the local photo-book library when the photo Beta is enabled. " +
+		Description: "Search the local photo-book library when a photo directory is configured. " +
 			"Never invent photo IDs. Results omit filesystem paths. Paginate with limit (max 50) and offset.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
-			// 关闭 Beta 时拒绝检索，结果不含文件系统路径。
+			// 未配置目录时拒绝检索，结果不含文件系统路径。
 			if !q.PhotoLibraryEnabled() {
 				return disabledBookResult(false), nil
 			}
@@ -239,7 +239,7 @@ func getPhotoDetail(q BookLibraryQuery) core.ToolDefinition {
 	}, "photoId")
 	return core.ToolDefinition{
 		Name:         "get_photo_detail",
-		Description:  "Get one photo book by id when the photo Beta is enabled. Optional include: comment. Does not return archive paths or page binaries.",
+		Description:  "Get one photo book by id when a photo directory is configured. Optional include: comment. Does not return archive paths or page binaries.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
@@ -672,7 +672,7 @@ func presentBookIDs(raw any, idField string) []string {
 	return ids
 }
 
-// disabledBookResult 在对应 Beta 关闭时返回稳定的库禁用错误。
+// disabledBookResult 在未配置对应目录时沿用原有错误码。
 func disabledBookResult(comic bool) core.Result {
 	code := contracts.ErrorCodePhotoLibraryDisabled
 	message := ErrPhotoLibraryDisabled.Error()

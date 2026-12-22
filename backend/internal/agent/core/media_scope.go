@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// IsBookLibraryRoute reports whether the Agent page route belongs to the comic or photo Beta.
+// IsBookLibraryRoute reports whether the Agent page route belongs to the comic or photo library.
 func IsBookLibraryRoute(route string) bool {
 	value := strings.ToLower(strings.TrimSpace(route))
 	switch value {
