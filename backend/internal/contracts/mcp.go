@@ -7,6 +7,8 @@ type MCPToolSummaryDTO struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Permission  string `json:"permission"`
+	Pack        string `json:"pack,omitempty"`
+	Tier        string `json:"tier,omitempty"`
 }
 
 // MCPSettingsDTO is the governance view for the MCP interface.
@@ -15,6 +17,9 @@ type MCPSettingsDTO struct {
 	Enabled            bool                `json:"enabled"`
 	ReadOnly           bool                `json:"readOnly"`
 	WriteEnabled       bool                `json:"writeEnabled"`
+	ActionsEnabled     bool                `json:"actionsEnabled"`
+	EnabledPacks       []string            `json:"enabledPacks"`
+	AvailablePacks     []string            `json:"availablePacks"`
 	MaxWritesPerMinute int                 `json:"maxWritesPerMinute"`
 	MaxWritesPerBatch  int                 `json:"maxWritesPerBatch"`
 	Privacy            string              `json:"privacy"`
@@ -29,13 +34,15 @@ type MCPSettingsDTO struct {
 	Tools              []MCPToolSummaryDTO `json:"tools"`
 }
 
-// PatchMCPSettingsRequest updates the persisted MCP switches, write guardrails, and redaction level.
+// PatchMCPSettingsRequest updates the persisted MCP switches, packs, write guardrails, and redaction level.
 type PatchMCPSettingsRequest struct {
-	Enabled            *bool   `json:"enabled,omitempty"`
-	WriteEnabled       *bool   `json:"writeEnabled,omitempty"`
-	MaxWritesPerMinute *int    `json:"maxWritesPerMinute,omitempty"`
-	MaxWritesPerBatch  *int    `json:"maxWritesPerBatch,omitempty"`
-	Privacy            *string `json:"privacy,omitempty"`
+	Enabled            *bool     `json:"enabled,omitempty"`
+	WriteEnabled       *bool     `json:"writeEnabled,omitempty"`
+	ActionsEnabled     *bool     `json:"actionsEnabled,omitempty"`
+	EnabledPacks       *[]string `json:"enabledPacks,omitempty"`
+	MaxWritesPerMinute *int      `json:"maxWritesPerMinute,omitempty"`
+	MaxWritesPerBatch  *int      `json:"maxWritesPerBatch,omitempty"`
+	Privacy            *string   `json:"privacy,omitempty"`
 }
 
 // MCPSnapshotBatchDTO summarizes one transactional change batch recorded for MCP writes.
