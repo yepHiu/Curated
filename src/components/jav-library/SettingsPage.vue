@@ -23,18 +23,13 @@ import type {
   HealthDTO,
   LibraryPathStorageStatusDTO,
   ProviderHealthDTO,
-  ProxySettingsDTO,
-  ProxyMode,
 } from "@/api/types"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
 import { useScanTaskTracker } from "@/composables/use-scan-task-tracker"
 import { useConnectedClients } from "@/composables/use-connected-clients"
 import { pushAppToast } from "@/composables/use-app-toast"
-import {
-  SETTINGS_SCROLL_EL_KEY,
-  SETTINGS_SCROLL_ROOT_ID,
-  useSettingsScrollPreserve,
-} from "@/composables/use-settings-scroll-preserve"
+import { useSettingsScrollPreserve, SETTINGS_SCROLL_EL_KEY, SETTINGS_SCROLL_ROOT_ID } from "@/composables/use-settings-scroll-preserve"
+import { useSettingsProxy } from "@/composables/use-settings-proxy"
 import { useTheme } from "@/composables/use-theme"
 import { pickLibraryDirectory } from "@/lib/pick-directory"
 import { isAbsoluteLibraryPath } from "@/lib/path-validation"
@@ -93,9 +88,6 @@ import {
   type SettingsSectionSlug,
   resolveSettingsSectionSlug,
 } from "@/lib/settings-nav"
-import {
-  statusTextClass,
-} from "@/lib/ui/status-tone"
 import { cn } from "@/lib/utils"
 import {
   listDailyWatchTime,
@@ -119,8 +111,6 @@ const SETTINGS_LIBRARY_PATH_ACTION_ICONS_CLASS =
 
 const { t, locale } = useI18n()
 const { themePreference, setThemePreference } = useTheme()
-type ProxyScheme = "http" | "socks5"
-const DEFAULT_PROXY_HOST = "127.0.0.1"
 
 function setThemeFromSelect(v: unknown) {
   if (v === "light" || v === "dark" || v === "system") {
@@ -281,538 +271,34 @@ const curatedExportFormatError = ref("")
 const metadataMovieSaving = ref(false)
 const metadataMovieError = ref("")
 
-const proxyModeDraft = ref<ProxyMode>("direct")
-const proxySchemeDraft = ref<ProxyScheme>("http")
-const proxyHostDraft = ref(DEFAULT_PROXY_HOST)
-const proxyPortDraft = ref("")
-const proxyUsernameDraft = ref("")
-const proxyPasswordDraft = ref("")
-const proxySaving = ref(false)
-const proxyError = ref("")
-const proxyJavbusBusy = ref(false)
-const proxyJavbusResult = ref("")
-const proxyJavbusResultOk = ref<boolean | null>(null)
-const proxyGoogleBusy = ref(false)
-const proxyGoogleResult = ref("")
-const proxyGoogleResultOk = ref<boolean | null>(null)
-const proxyAutoVerifyBusy = ref(false)
-let proxyDraftSyncDepth = 0
-let proxyAutoVerifySeq = 0
-
-const proxyOutboundPingBusy = computed(
-  () => proxyJavbusBusy.value || proxyGoogleBusy.value || proxyAutoVerifyBusy.value,
-)
-
-/** 测试结果在对应按钮中短暂显示；重试或离开页面时清理旧计时器。 */
-function resetProxyResultAfterDelay(result: Ref<string>, busy: Ref<boolean>, ok: Ref<boolean | null>) {
-  watch([result, busy], ([text, pending], _previous, onCleanup) => {
-    if (!text || pending) return
-    const timer = setTimeout(() => {
-      result.value = ""
-      ok.value = null
-    }, 3000)
-    onCleanup(() => clearTimeout(timer))
-  })
-}
-
-resetProxyResultAfterDelay(proxyJavbusResult, proxyJavbusBusy, proxyJavbusResultOk)
-resetProxyResultAfterDelay(
-  proxyGoogleResult,
-  computed(() => proxyGoogleBusy.value || proxyAutoVerifyBusy.value),
-  proxyGoogleResultOk,
-)
-
-/** 代理用户名/密码折叠；有已保存认证信息时默认展开 */
-const proxyAuthExpanded = ref(false)
-
-function runWithoutProxyDraftSideEffects<T>(fn: () => T): T {
-  proxyDraftSyncDepth += 1
-  try {
-    return fn()
-  } finally {
-    proxyDraftSyncDepth = Math.max(0, proxyDraftSyncDepth - 1)
-  }
-}
-
-function syncProxyDraftFromService() {
-  runWithoutProxyDraftSideEffects(() => {
-    const p = libraryService.proxy.value
-    const parsed = parseProxyUrlDraftParts(p.url)
-    proxyModeDraft.value = p.mode ?? (p.enabled ? "manual" : "direct")
-    proxySchemeDraft.value = parsed.scheme
-    proxyHostDraft.value = parsed.host
-    proxyPortDraft.value = parsed.port
-    proxyUsernameDraft.value = (p.username ?? parsed.username ?? "").trim()
-    proxyPasswordDraft.value = p.password ?? parsed.password ?? ""
-    const hasAuth =
-      !!(p.username?.trim() || (p.password ?? "").length > 0)
-    if (hasAuth) {
-      proxyAuthExpanded.value = true
-    }
-  })
-}
-
-function parseProxyUrlDraftParts(rawUrl?: string | null): {
-  scheme: ProxyScheme
-  host: string
-  port: string
-  username?: string
-  password?: string
-} {
-  const fallback = {
-    scheme: "http" as ProxyScheme,
-    host: DEFAULT_PROXY_HOST,
-    port: "",
-  }
-  const trimmed = rawUrl?.trim()
-  if (!trimmed) return fallback
-
-  try {
-    const parsed = new URL(trimmed)
-    const protocol = parsed.protocol.replace(/:$/, "").toLowerCase()
-    const scheme: ProxyScheme = protocol.startsWith("socks5") ? "socks5" : "http"
-    return {
-      scheme,
-      host: parsed.hostname || DEFAULT_PROXY_HOST,
-      port: parsed.port || "",
-      username: parsed.username ? decodeURIComponent(parsed.username) : undefined,
-      password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
-    }
-  } catch {
-    const match = /^([a-z0-9+.-]+):\/\/([^:/?#]+)(?::(\d+))?/i.exec(trimmed)
-    if (!match) return fallback
-    return {
-      scheme: match[1].toLowerCase().startsWith("socks5") ? "socks5" : "http",
-      host: match[2]?.trim() || DEFAULT_PROXY_HOST,
-      port: match[3]?.trim() || "",
-    }
-  }
-}
-
-function normalizeProxyHostDraft(): string {
-  return proxyHostDraft.value.trim() || DEFAULT_PROXY_HOST
-}
-
-function buildProxySettingsFromDraft(): ProxySettingsDTO | null {
-  proxyError.value = ""
-
-  if (proxyModeDraft.value !== "manual") {
-    return { mode: proxyModeDraft.value, enabled: proxyModeDraft.value === "system" }
-  }
-
-  const host = normalizeProxyHostDraft()
-  if (!host) {
-    proxyError.value = t("settings.proxyHostRequired")
-    return null
-  }
-
-  const portRaw = proxyPortDraft.value.trim()
-  if (!portRaw) {
-    proxyError.value = t("settings.proxyPortRequired")
-    return null
-  }
-  if (!/^\d+$/.test(portRaw)) {
-    proxyError.value = t("settings.proxyPortInvalid")
-    return null
-  }
-
-  const port = Number.parseInt(portRaw, 10)
-  if (!Number.isFinite(port) || port <= 0 || port > 65535) {
-    proxyError.value = t("settings.proxyPortInvalid")
-    return null
-  }
-
-  return {
-    mode: "manual",
-    enabled: true,
-    url: `${proxySchemeDraft.value}://${host}:${port}`,
-    username: proxyUsernameDraft.value.trim() || undefined,
-    password: proxyPasswordDraft.value || undefined,
-  }
-}
-
-function clearProxyTestResults() {
-  proxyJavbusResult.value = ""
-  proxyJavbusResultOk.value = null
-  proxyGoogleResult.value = ""
-  proxyGoogleResultOk.value = null
-}
-
-watch(
-  () => [
-    proxyModeDraft.value,
-    proxySchemeDraft.value,
-    proxyHostDraft.value,
-    proxyPortDraft.value,
-    proxyUsernameDraft.value,
-    proxyPasswordDraft.value,
-  ] as const,
-  () => {
-    if (proxyDraftSyncDepth > 0) return
-    clearProxyTestResults()
-  },
-)
-
-const proxyJavbusStatusMessage = computed(() => {
-  if (proxyJavbusResult.value && proxyJavbusResultOk.value !== null) {
-    return {
-      text: proxyJavbusResult.value,
-      className: proxyJavbusResultOk.value ? statusTextClass("success") : statusTextClass("danger"),
-    }
-  }
-  return null
+const {
+  proxyModeDraft,
+  proxySchemeDraft,
+  proxyHostDraft,
+  proxyPortDraft,
+  proxyUsernameDraft,
+  proxyPasswordDraft,
+  proxySaving,
+  proxyJavbusBusy,
+  proxyGoogleBusy,
+  proxyAutoVerifyBusy,
+  proxyOutboundPingBusy,
+  proxyAuthExpanded,
+  proxyJavbusStatusMessage,
+  proxyGoogleStatusMessage,
+  proxyStatusMessage,
+  syncProxyDraftFromService,
+  saveProxySettings,
+  testProxyJavbus,
+  testProxyGoogle,
+} = useSettingsProxy({
+  libraryService,
+  t,
+  withPreservedScroll,
+  useWebApi: import.meta.env.VITE_USE_WEB_API === "true",
 })
-
-const proxyGoogleStatusMessage = computed(() => {
-  if (proxyGoogleResult.value && proxyGoogleResultOk.value !== null) {
-    return {
-      text: proxyGoogleResult.value,
-      className: proxyGoogleResultOk.value ? statusTextClass("success") : statusTextClass("danger"),
-    }
-  }
-  return null
-})
-
-const proxyStatusMessage = computed(() => {
-  if (proxyError.value) {
-    return {
-      text: proxyError.value,
-      className: cn("text-sm", statusTextClass("danger")),
-    }
-  }
-  return null
-})
-
-function applySavedProxyGoogleResult(
-  seq: number,
-  result: { ok: boolean; latencyMs?: number; httpStatus?: number; message?: string },
-) {
-  if (seq !== proxyAutoVerifySeq) return
-  if (result.ok) {
-    proxyGoogleResultOk.value = true
-    proxyGoogleResult.value = t("settings.proxyPingGoogleOk", {
-      ms: result.latencyMs,
-      status: result.httpStatus ?? "—",
-    })
-    pushAppToast(
-      t("settings.proxySaveToastVerified", {
-        ms: result.latencyMs,
-        status: result.httpStatus ?? "—",
-      }),
-      {
-        variant: "success",
-        durationMs: 4200,
-      },
-    )
-    return
-  }
-
-  const detail = result.message?.trim() || t("settings.proxyPingJavbusFailUnknown")
-  proxyGoogleResultOk.value = false
-  proxyGoogleResult.value = t("settings.proxyPingJavbusFail", { message: detail })
-  pushAppToast(t("settings.proxySaveToastUnverified", { message: detail }), {
-    variant: "warning",
-    durationMs: 5200,
-  })
-}
-
-async function verifySavedProxyInBackground(seq: number) {
-  try {
-    const verifyResult = await libraryService.pingProxyGoogle()
-    applySavedProxyGoogleResult(seq, verifyResult)
-  } catch (err) {
-    const detail =
-      err instanceof HttpClientError && err.apiError?.message
-        ? err.apiError.message
-        : err instanceof Error && err.message
-          ? err.message
-          : t("settings.proxyPingJavbusFailUnknown")
-    applySavedProxyGoogleResult(seq, { ok: false, message: detail })
-  } finally {
-    if (seq === proxyAutoVerifySeq) {
-      proxyAutoVerifyBusy.value = false
-    }
-  }
-}
-
-/** 日志保留天数：0=模块默认约 7 天；另含 1/5/10/30 预设；其它已保存值会多出一项「当前 n 天」 */
-async function saveProxySettings() {
-  const body = buildProxySettingsFromDraft()
-  if (!body) return
-  try {
-    await withPreservedScroll(async () => {
-      proxySaving.value = true
-      try {
-        await libraryService.setProxy(body)
-        syncProxyDraftFromService()
-      } finally {
-        proxySaving.value = false
-      }
-    })
-    if (!useWebApi) {
-      pushAppToast(t("settings.proxySaveToastMock"), {
-        variant: "success",
-        durationMs: 3200,
-      })
-      return
-    }
-
-    if (!body.enabled) {
-      pushAppToast(t("settings.proxySaveToastDisabled"), {
-        variant: "success",
-        durationMs: 3200,
-      })
-      return
-    }
-
-    proxyAutoVerifySeq += 1
-    const verifySeq = proxyAutoVerifySeq
-    proxyAutoVerifyBusy.value = true
-    proxyGoogleResult.value = ""
-    proxyGoogleResultOk.value = null
-    pushAppToast(t("settings.proxySaveToastSaved"), {
-      variant: "success",
-      durationMs: 2400,
-    })
-    void verifySavedProxyInBackground(verifySeq)
-  } catch (err) {
-    console.error("[settings] save proxy failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      proxyError.value = err.apiError.message
-    } else if (err instanceof Error && err.message) {
-      proxyError.value = err.message
-    } else {
-      proxyError.value = t("settings.errSaveTitle")
-    }
-    pushAppToast(proxyError.value, {
-      variant: "destructive",
-      durationMs: 4200,
-    })
-  }
-}
 
 const settingsAutoSaveReady = ref(false)
-/*
-async function performSavePlaybackSettings() {
-  playbackError.value = ""
-  const shouldPatchServer = !playbackDraftMatchesServer()
-  const shouldPersistBrowserTemplate = !playbackBrowserTemplateMatchesPersisted()
-  let patch: PatchPlayerSettingsBody | null = null
-  if (shouldPatchServer) {
-    patch = buildPlaybackPatchFromDraft()
-    if (!patch) {
-      return
-    }
-  }
-  try {
-    // 播放项自动保存极高频；不再包 withPreservedScroll，避免 finally 里连续滚动回写与 Vue patch 冲突导致白屏。
-    playbackSaving.value = true
-    try {
-      if (shouldPatchServer && patch) {
-        await libraryService.patchPlayerSettings(patch)
-        await nextTick()
-        syncPlaybackDraftFromService()
-      }
-      if (shouldPersistBrowserTemplate) {
-        playbackNativePlayerProtocolTemplateDraft.value = persistNativePlayerBrowserTemplate(
-          playbackNativePlayerPresetDraft.value,
-          playbackNativePlayerProtocolTemplateDraft.value,
-        )
-      }
-      flashPlaybackSaved()
-    } finally {
-      playbackSaving.value = false
-    }
-  } catch (err) {
-    console.error("[settings] save playback settings failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      playbackError.value = err.apiError.message
-    } else if (err instanceof Error && err.message) {
-      playbackError.value = err.message
-    } else {
-      playbackError.value = t("settings.errSaveTitle")
-    }
-  }
-}
-
-async function savePlaybackSettings() {
-  if (playbackSavePromise) {
-    playbackSaveQueued = true
-    return playbackSavePromise
-  }
-
-  playbackSavePromise = (async () => {
-    do {
-      playbackSaveQueued = false
-      await performSavePlaybackSettings()
-    } while (playbackSaveQueued)
-  })()
-
-  try {
-    await playbackSavePromise
-  } finally {
-    playbackSavePromise = null
-  }
-}
-
-function backendLogDraftMatchesServer(): boolean {
-  const b = libraryService.backendLog.value
-  if (backendLogDirDraft.value.trim() !== (b.logDir ?? "").trim()) {
-    return false
-  }
-  const lvl = (backendLogLevelDraft.value || "info").trim() || "info"
-  const serverLvl = ((b.logLevel ?? "info").trim() || "info") as string
-  if (lvl !== serverLvl) {
-    return false
-  }
-  const cur = Number.parseInt(backendLogMaxAgeDaysChoice.value, 10)
-  const s = b.logMaxAgeDays
-  if (s === undefined || s <= 0) {
-    return backendLogMaxAgeDaysChoice.value === "0"
-  }
-  return Number.isFinite(cur) && cur === s
-}
-
-watchDebounced(
-  () =>
-    [
-      backendLogDirDraft.value,
-      backendLogMaxAgeDaysChoice.value,
-      backendLogLevelDraft.value,
-    ] as const,
-  async () => {
-    if (!isServerLocal.value || !settingsAutoSaveReady.value || !useWebApi) {
-      return
-    }
-    if (backendLogDraftMatchesServer()) {
-      return
-    }
-    await saveBackendLogSettings()
-  },
-  { debounce: 550, maxWait: 5000 },
-)
-
-watchDebounced(
-  () =>
-    [
-      playbackHardwareDecodeDraft.value,
-      playbackHardwareEncoderDraft.value,
-      playbackNativePlayerPresetDraft.value,
-      playbackNativePlayerEnabledDraft.value,
-      playbackNativePlayerProtocolTemplateDraft.value,
-      playbackStreamPushEnabledDraft.value,
-      playbackForceStreamPushDraft.value,
-      playbackFfmpegCommandDraft.value,
-      playbackPreferNativePlayerDraft.value,
-      playbackSeekForwardStepDraft.value,
-      playbackSeekBackwardStepDraft.value,
-    ] as const,
-  async () => {
-    try {
-      if (!isServerLocal.value || !settingsAutoSaveReady.value) {
-        return
-      }
-      if (playbackDraftMatchesServer() && playbackBrowserTemplateMatchesPersisted()) {
-        return
-      }
-      await savePlaybackSettings()
-    } catch (err) {
-      console.error("[settings] playback autosave failed", err)
-    }
-  },
-  { debounce: 550, maxWait: 5000 },
-)
-*/
-
-async function testProxyJavbus() {
-  const draft = buildProxySettingsFromDraft()
-  if (!draft) return
-  proxyJavbusResult.value = ""
-  proxyJavbusResultOk.value = null
-  if (!useWebApi) {
-    return
-  }
-  await withPreservedScroll(async () => {
-    proxyJavbusBusy.value = true
-      try {
-        const body = {
-          proxy: draft,
-        }
-        const res = await libraryService.pingProxyJavbus(body)
-        if (res.ok) {
-          proxyJavbusResultOk.value = true
-          proxyJavbusResult.value = t("settings.proxyPingJavbusOk", {
-            ms: res.latencyMs,
-            status: res.httpStatus ?? "—",
-          })
-        } else {
-          proxyJavbusResultOk.value = false
-          const detail = res.message?.trim() || t("settings.proxyPingJavbusFailUnknown")
-          proxyJavbusResult.value = t("settings.proxyPingJavbusFail", { message: detail })
-        }
-      } catch (err) {
-        proxyJavbusResultOk.value = false
-        if (err instanceof HttpClientError && err.apiError?.message) {
-          proxyJavbusResult.value = t("settings.proxyPingJavbusFail", {
-            message: err.apiError.message,
-          })
-        } else if (err instanceof Error) {
-          proxyJavbusResult.value = t("settings.proxyPingJavbusFail", { message: err.message })
-        } else {
-          proxyJavbusResult.value = t("settings.proxyPingJavbusFail", {
-            message: t("settings.proxyPingJavbusFailUnknown"),
-          })
-        }
-      } finally {
-        proxyJavbusBusy.value = false
-      }
-    })
-}
-
-async function testProxyGoogle() {
-  const draft = buildProxySettingsFromDraft()
-  if (!draft) return
-  proxyGoogleResult.value = ""
-  proxyGoogleResultOk.value = null
-  if (!useWebApi) {
-    return
-  }
-  await withPreservedScroll(async () => {
-    proxyGoogleBusy.value = true
-      try {
-        const body = {
-          proxy: draft,
-        }
-        const res = await libraryService.pingProxyGoogle(body)
-        if (res.ok) {
-          proxyGoogleResultOk.value = true
-          proxyGoogleResult.value = t("settings.proxyPingGoogleOk", {
-            ms: res.latencyMs,
-            status: res.httpStatus ?? "—",
-          })
-        } else {
-          proxyGoogleResultOk.value = false
-          const detail = res.message?.trim() || t("settings.proxyPingJavbusFailUnknown")
-          proxyGoogleResult.value = t("settings.proxyPingJavbusFail", { message: detail })
-        }
-      } catch (err) {
-        proxyGoogleResultOk.value = false
-        if (err instanceof HttpClientError && err.apiError?.message) {
-          proxyGoogleResult.value = t("settings.proxyPingJavbusFail", {
-            message: err.apiError.message,
-          })
-        } else if (err instanceof Error) {
-          proxyGoogleResult.value = t("settings.proxyPingJavbusFail", { message: err.message })
-        } else {
-          proxyGoogleResult.value = t("settings.proxyPingJavbusFail", {
-            message: t("settings.proxyPingJavbusFailUnknown"),
-          })
-        }
-      } finally {
-        proxyGoogleBusy.value = false
-      }
-    })
-}
 
 const organizeLibrary = computed(() => libraryService.organizeLibrary.value)
 const autoLibraryWatch = computed(() => libraryService.autoLibraryWatch.value)
