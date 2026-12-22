@@ -29,7 +29,6 @@ let listRequest = 0
 const photosLoadedState = ref(false)
 const photoSettingsHydratedState = ref(false)
 const loadErrorState = ref<string | null>(null)
-const photoLibraryEnabledState = ref(false)
 const autoPhotoLibraryWatchState = ref(true)
 const photoLibraryPathsState = ref<PhotoLibrarySetting[]>([])
 const defaultPhotoImportLibraryPathIdState = ref("")
@@ -128,7 +127,6 @@ function photoPatchToBody(patch: PhotoPatch): PatchPhotoBookBody {
 
 /** 把设置 DTO 写入写真库前端状态，并标记设置已hydrate。 */
 function applySettingsFromDTO(settings: SettingsDTO) {
-  photoLibraryEnabledState.value = Boolean(settings.photoLibraryEnabled)
   autoPhotoLibraryWatchState.value = settings.autoPhotoLibraryWatch ?? true
   photoLibraryPathsState.value = (settings.photoLibraryPaths ?? []).map(mapPhotoLibraryPath)
   defaultPhotoImportLibraryPathIdState.value =
@@ -181,13 +179,13 @@ async function fetchPagedPhotos(params: PhotoListParams = {}, isCurrent: () => b
 function createWebPhotoLibraryService(): PhotoLibraryService {
   const impl: PhotoLibraryService = {
     async importPhotos(files, options) {
-      if (!photoLibraryEnabledState.value) throw new Error("Photo library is disabled")
+      if (!photoLibraryPathsState.value.length) throw new Error("Photo directory is not configured")
       return photoApi.importPhotos(files, options)
     },
     photos: computed(() => visibleBooks("photo", photosState.value)),
     photosLoaded: computed(() => photosLoadedState.value),
     loadError: computed(() => loadErrorState.value),
-    photoLibraryEnabled: computed(() => photoLibraryEnabledState.value),
+    hasPhotoPaths: computed(() => photoLibraryPathsState.value.length > 0),
     autoPhotoLibraryWatch: computed(() => autoPhotoLibraryWatchState.value),
     photoLibraryPaths: computed(() => photoLibraryPathsState.value),
     defaultPhotoImportLibraryPathId: computed(() => defaultPhotoImportLibraryPathIdState.value),
@@ -196,12 +194,6 @@ function createWebPhotoLibraryService(): PhotoLibraryService {
 
     async refreshSettings() {
       const settings = await photoApi.getSettings()
-      applySettingsFromDTO(settings)
-    },
-
-    async setPhotoLibraryEnabled(value: boolean) {
-      photoLibraryEnabledState.value = value
-      const settings = await photoApi.patchPhotoSettings({ photoLibraryEnabled: value })
       applySettingsFromDTO(settings)
     },
 

@@ -25,11 +25,11 @@ async function guardComicRouteIfNeeded(name: unknown) {
   } catch (error) {
     console.warn("[router] comic settings refresh failed", error)
   }
-  if (!comicService.comicLibraryEnabled.value) {
+  if (!comicService.hasComicPaths.value) {
     return {
       name: "settings",
       query: {
-        section: "comics",
+        section: "library",
       },
     }
   }
@@ -46,11 +46,11 @@ async function guardPhotoRouteIfNeeded(name: unknown) {
   } catch (error) {
     console.warn("[router] photo settings refresh failed", error)
   }
-  if (!photoService.photoLibraryEnabled.value) {
+  if (!photoService.hasPhotoPaths.value) {
     return {
       name: "settings",
       query: {
-        section: "photos",
+        section: "library",
       },
     }
   }

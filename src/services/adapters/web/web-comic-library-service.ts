@@ -34,7 +34,6 @@ let listRequest = 0
 const comicsLoadedState = ref(false)
 const comicSettingsHydratedState = ref(false)
 const loadErrorState = ref<string | null>(null)
-const comicLibraryEnabledState = ref(false)
 const autoComicLibraryWatchState = ref(true)
 const comicLibraryPathsState = ref<ComicLibrarySetting[]>([])
 const comicLibraryPathStorageStatusesState: Ref<LibraryPathStorageStatusDTO[]> = ref([])
@@ -110,7 +109,6 @@ function mapComicDetail(dto: ComicBookDetailDTO): ComicBook {
 
 /** 把设置 DTO 写入漫画库前端状态，并标记设置已hydrate。 */
 function applySettingsFromDTO(settings: SettingsDTO) {
-  comicLibraryEnabledState.value = Boolean(settings.comicLibraryEnabled)
   autoComicLibraryWatchState.value = settings.autoComicLibraryWatch ?? true
   comicLibraryPathsState.value = (settings.comicLibraryPaths ?? []).map(mapComicLibraryPath)
   defaultComicImportLibraryPathIdState.value =
@@ -229,7 +227,7 @@ function createWebComicLibraryService(): ComicLibraryService {
     comics: computed(() => visibleBooks("comic", comicsState.value)),
     comicsLoaded: computed(() => comicsLoadedState.value),
     loadError: computed(() => loadErrorState.value),
-    comicLibraryEnabled: computed(() => comicLibraryEnabledState.value),
+    hasComicPaths: computed(() => comicLibraryPathsState.value.length > 0),
     autoComicLibraryWatch: computed(() => autoComicLibraryWatchState.value),
     comicLibraryPaths: computed(() => comicLibraryPathsState.value),
     comicLibraryPathStorageStatuses: computed(() => comicLibraryPathStorageStatusesState.value),
@@ -252,12 +250,6 @@ function createWebComicLibraryService(): ComicLibraryService {
         comicLibraryPathStorageStatusesState.value.filter((status) =>
           ids.includes(status.libraryPathId),
         )
-    },
-
-    async setComicLibraryEnabled(value: boolean) {
-      comicLibraryEnabledState.value = value
-      const settings = await comicApi.patchComicSettings({ comicLibraryEnabled: value })
-      applySettingsFromDTO(settings)
     },
 
     async setAutoComicLibraryWatch(value: boolean) {

@@ -98,7 +98,7 @@ function settingsDto(overrides: Partial<SettingsDTO> = {}): SettingsDTO {
   return {
     libraryPaths: [],
     backupDirectory: "",
-    comicLibraryEnabled: true,
+    comicLibraryEnabled: false,
     autoComicLibraryWatch: true,
     comicLibraryPaths: [
       {
@@ -317,7 +317,7 @@ describe("webComicLibraryService", () => {
     const { webComicLibraryService } = await import("./web-comic-library-service")
     await webComicLibraryService.refreshSettings()
 
-    expect(webComicLibraryService.comicLibraryEnabled.value).toBe(true)
+    expect(webComicLibraryService.hasComicPaths.value).toBe(true)
     expect(webComicLibraryService.autoComicLibraryWatch.value).toBe(true)
     expect(webComicLibraryService.comicLibraryPaths.value).toEqual([
       {

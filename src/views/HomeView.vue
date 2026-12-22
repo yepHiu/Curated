@@ -28,7 +28,7 @@ const { libraries } = useLocalLibraries()
 const comics = useComicLibraryService()
 const photos = usePhotoLibraryService()
 const otherMedia = computed(() => import.meta.env.VITE_USE_WEB_API === "true" && ((includesSource("local") && libraries.value.length > 0) ||
-  (includesSource("comic") && comics.comicLibraryEnabled.value) || (includesSource("photo") && photos.photoLibraryEnabled.value)))
+  (includesSource("comic") && comics.hasComicPaths.value) || (includesSource("photo") && photos.hasPhotoPaths.value)))
 const openLibraryFromHome = inject(openLibraryFromHomeKey, () => {
   void router.push({ name: "library" })
 })

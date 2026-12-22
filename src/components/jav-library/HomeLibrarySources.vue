@@ -17,8 +17,8 @@ const local = useLocalLibraryService()
 const { libraries } = useLocalLibraries()
 const films = ref<LocalMovie[]>([])
 const failed = ref(false)
-const showComics = computed(() => comic.comicLibraryEnabled.value && includesSource("comic"))
-const showPhotos = computed(() => photo.photoLibraryEnabled.value && includesSource("photo"))
+const showComics = computed(() => comic.hasComicPaths.value && includesSource("comic"))
+const showPhotos = computed(() => photo.hasPhotoPaths.value && includesSource("photo"))
 const showLocal = computed(() => libraries.value.length > 0 && includesSource("local"))
 watch([showComics, showPhotos, showLocal, activeLibraryView], async ([books, albums, movies, view], _, onCleanup) => {
   let stale = false

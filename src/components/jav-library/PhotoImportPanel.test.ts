@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import PhotoImportPanel from "./PhotoImportPanel.vue"
 const mocks = vi.hoisted(() => ({ enabled: true, target: "photos", importPhotos: vi.fn(), refreshSettings: vi.fn(), start: vi.fn(), toast: vi.fn() }))
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }))
-vi.mock("@/services/photo-library-service", () => ({ usePhotoLibraryService: () => ({ photoLibraryEnabled: computed(() => mocks.enabled), photoLibraryPaths: computed(() => [{id: "photos", path: "D:/Photos"}]), defaultPhotoImportLibraryPathId: computed(() => mocks.target), importPhotos: mocks.importPhotos, refreshSettings: mocks.refreshSettings }) }))
+vi.mock("@/services/photo-library-service", () => ({ usePhotoLibraryService: () => ({ hasPhotoPaths: computed(() => mocks.enabled), photoLibraryPaths: computed(() => [{id: "photos", path: "D:/Photos"}]), defaultPhotoImportLibraryPathId: computed(() => mocks.target), importPhotos: mocks.importPhotos, refreshSettings: mocks.refreshSettings }) }))
 vi.mock("@/composables/use-scan-task-tracker", () => ({ useScanTaskTracker: () => ({ start: mocks.start }) }))
 vi.mock("@/composables/use-app-toast", () => ({ pushAppToast: mocks.toast }))
 beforeEach(() => { vi.clearAllMocks(); mocks.enabled = true; mocks.target = "photos"; mocks.refreshSettings.mockResolvedValue(undefined) })
@@ -14,7 +14,7 @@ async function select(wrapper: ReturnType<typeof mount>, files = [new File(["zip
   await input.trigger("change")
 }
 describe("PhotoImportPanel", () => {
-  it.each([[false, "photos"], [true, ""]])("cannot upload without enabled Beta and default target", async (enabled, target) => {
+  it.each([[false, "photos"], [true, ""]])("cannot upload without a photo directory and default target", async (enabled, target) => {
     mocks.enabled = enabled; mocks.target = target
     const wrapper = mount(PhotoImportPanel, { props: { active: true } })
     await select(wrapper)

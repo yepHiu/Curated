@@ -187,14 +187,14 @@ describe("webPhotoLibraryService", () => {
       ratingClear: true,
     })
   })
-  it("rejects disabled photo uploads and delegates enabled ones", async () => {
+  it("checks photo folders even when the legacy switch disagrees", async () => {
     const { webPhotoLibraryService: service } = await import("./web-photo-library-service")
     photoApiMocks.getSettings.mockResolvedValueOnce(settingsDto())
     await service.refreshSettings()
     const files = [new File(["zip"], "photos.zip")]
     await expect(service.importPhotos(files)).rejects.toThrow()
     expect(photoApiMocks.importPhotos).not.toHaveBeenCalled()
-    photoApiMocks.getSettings.mockResolvedValueOnce(settingsDto({photoLibraryEnabled: true}))
+    photoApiMocks.getSettings.mockResolvedValueOnce(settingsDto({ photoLibraryEnabled: false, photoLibraryPaths: [{ id: "photos", path: "/Photos", title: "Photos", firstLibraryScanPending: false }] }))
     await service.refreshSettings()
     photoApiMocks.importPhotos.mockResolvedValueOnce({ taskId: "photo-import" })
     const options = { onUploadProgress: vi.fn() }
@@ -205,7 +205,7 @@ describe("webPhotoLibraryService", () => {
   it("loads photo settings from independent photo fields in settings", async () => {
     photoApiMocks.getSettings.mockResolvedValueOnce(
       settingsDto({
-        photoLibraryEnabled: true,
+        photoLibraryEnabled: false,
         autoPhotoLibraryWatch: false,
         photoLibraryPaths: [
           {
@@ -230,7 +230,7 @@ describe("webPhotoLibraryService", () => {
     const { webPhotoLibraryService } = await import("./web-photo-library-service")
     await webPhotoLibraryService.refreshSettings()
 
-    expect(webPhotoLibraryService.photoLibraryEnabled.value).toBe(true)
+    expect(webPhotoLibraryService.hasPhotoPaths.value).toBe(true)
     expect(webPhotoLibraryService.autoPhotoLibraryWatch.value).toBe(false)
     expect(webPhotoLibraryService.photoLibraryPaths.value).toEqual([
       {

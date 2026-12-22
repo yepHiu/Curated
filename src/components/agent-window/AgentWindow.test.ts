@@ -72,14 +72,14 @@ vi.mock("@/services/library-service", () => ({
 
 vi.mock("@/services/comic-library-service", () => ({
   useComicLibraryService: () => ({
-    comicLibraryEnabled: { value: false },
+    hasComicPaths: { value: false },
     comics: { value: [] },
   }),
 }))
 
 vi.mock("@/services/photo-library-service", () => ({
   usePhotoLibraryService: () => ({
-    photoLibraryEnabled: { value: false },
+    hasPhotoPaths: { value: false },
     photos: { value: [] },
   }),
 }))

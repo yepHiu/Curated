@@ -28,20 +28,20 @@ describe("comicApi", () => {
 
   it("patches only comic settings through the shared settings endpoint", async () => {
     const settings = {
-      comicLibraryEnabled: true,
+      autoComicLibraryWatch: true,
       defaultComicImportLibraryPathId: "comic-library-1",
     }
     const patch = vi.spyOn(httpClient, "patch").mockResolvedValueOnce(settings)
 
     await expect(
       comicApi.patchComicSettings({
-        comicLibraryEnabled: true,
+        autoComicLibraryWatch: true,
         defaultComicImportLibraryPathId: "comic-library-1",
       }),
     ).resolves.toEqual(settings)
 
     expect(patch).toHaveBeenCalledWith("/settings", {
-      comicLibraryEnabled: true,
+      autoComicLibraryWatch: true,
       defaultComicImportLibraryPathId: "comic-library-1",
     })
   })

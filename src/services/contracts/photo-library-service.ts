@@ -13,7 +13,7 @@ export interface PhotoLibraryService {
   photos: ComputedRef<readonly PhotoBook[]>
   photosLoaded: ComputedRef<boolean>
   loadError: ComputedRef<string | null>
-  photoLibraryEnabled: ComputedRef<boolean>
+  hasPhotoPaths: ComputedRef<boolean>
   autoPhotoLibraryWatch: ComputedRef<boolean>
   photoLibraryPaths: ComputedRef<readonly PhotoLibrarySetting[]>
   defaultPhotoImportLibraryPathId: ComputedRef<string>
@@ -22,7 +22,6 @@ export interface PhotoLibraryService {
   refreshSettings(): Promise<void>
   /** 首次进入补齐设置与全量列表；已加载则跳过。扫描/导入终态仍应调用 reloadPhotosFromApi。 */
   ensurePhotosLoaded(): Promise<void>
-  setPhotoLibraryEnabled(value: boolean): Promise<void>
   setAutoPhotoLibraryWatch(value: boolean): Promise<void>
   addPhotoLibraryPath(path: string, title?: string): Promise<TaskDTO | null>
   updatePhotoLibraryPathTitle(id: string, title: string): Promise<void>

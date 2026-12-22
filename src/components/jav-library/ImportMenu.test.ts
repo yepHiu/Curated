@@ -5,8 +5,8 @@ import ImportMenu from "./ImportMenu.vue"
 
 const state = vi.hoisted(() => ({ comic: undefined as unknown, photo: undefined as unknown, refresh: vi.fn() }))
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }))
-vi.mock("@/services/comic-library-service", () => ({ useComicLibraryService: () => ({ comicLibraryEnabled: state.comic, refreshSettings: state.refresh }) }))
-vi.mock("@/services/photo-library-service", () => ({ usePhotoLibraryService: () => ({ photoLibraryEnabled: state.photo, refreshSettings: state.refresh }) }))
+vi.mock("@/services/comic-library-service", () => ({ useComicLibraryService: () => ({ hasComicPaths: state.comic, refreshSettings: state.refresh }) }))
+vi.mock("@/services/photo-library-service", () => ({ usePhotoLibraryService: () => ({ hasPhotoPaths: state.photo, refreshSettings: state.refresh }) }))
 vi.mock("./MovieImportDialog.vue", () => ({ __esModule: true, default: { name: "MovieImportDialog", props: ["open", "embedded"], emits: ["busy", "completed"], template: '<input data-movie-files />' } }))
 vi.mock("./ComicImportDialog.vue", () => ({ __esModule: true, default: { name: "ComicImportDialog", props: ["open", "embedded"], emits: ["busy", "completed"], template: '<input data-comic-files />' } }))
 vi.mock("./PhotoImportPanel.vue", () => ({ __esModule: true, default: { name: "PhotoImportPanel", props: ["active"], emits: ["busy", "completed"], template: '<input data-photo-files />' } }))
@@ -25,7 +25,7 @@ async function openMenu(comic: boolean, photo: boolean) {
 }
 
 describe("unified media import", () => {
-  it.each([[false, false], [true, false], [false, true], [true, true]])("shows only enabled tabs: comic=%s photo=%s", async (comic, photo) => {
+  it.each([[false, false], [true, false], [false, true], [true, true]])("shows only tabs with configured paths: comic=%s photo=%s", async (comic, photo) => {
     const wrapper = await openMenu(comic, photo)
     expect(wrapper.get("[data-import-trigger]").text()).toBe("import.mediaTrigger")
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
@@ -34,7 +34,7 @@ describe("unified media import", () => {
     expect(document.querySelector('[role="tab"][data-state="active"]')?.textContent).toBe("import.trigger")
   })
 
-  it("preserves panel state on switching and returns to movies when a gate closes", async () => {
+  it("preserves panel state on switching and returns to movies when the last path is removed", async () => {
     await openMenu(true, true)
     const photoTab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(tab => tab.textContent === "import.photoTrigger")!
     photoTab.click(); await flushPromises()

@@ -127,3 +127,62 @@ test("shared folders survive switching, editing, refresh and removal on desktop 
   await expect(editor.getByRole("group", { name: "电视剧" })).toContainText("Shows")
   expect([...items.values()].map(item => item.name)).toEqual(["Favorites"])
 })
+
+test("comic and photo entries follow directories even with obsolete settings", async ({ page }) => {
+  const settings: Record<string, unknown> = { libraryPaths: [], comicLibraryPaths: [], photoLibraryPaths: [] }
+  const writes: string[] = []
+  await page.route("http://127.0.0.1:4174/api/**", async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.slice(5)
+    if (path === "settings" && request.method() === "PATCH") writes.push(request.postData() ?? "")
+    const directory = path.match(/^library\/(comic|photo)s\/paths(?:\/[^/]+)?$/)
+    if (directory) {
+      const id = directory[1]!
+      if (request.method() === "DELETE") {
+        settings[id + "LibraryPaths"] = []
+        return route.fulfill({ status: 204 })
+      }
+      if (request.method() === "POST") {
+        const entry = { title: id, ...request.postDataJSON(), id, firstLibraryScanPending: true }
+        settings[id + "LibraryPaths"] = [entry]
+        return route.fulfill({ status: 201, json: entry })
+      }
+    }
+    const replies: Record<string, unknown> = {
+      "auth/status": { pinEnabled: false, unlocked: true, setupRequired: false, pinLength: 4, trustedForever: false, sessionTtlMinutes: 60, lanRequiresPin: true, lockOnRestart: true },
+      health: { name: "curated-dev", version: "test", channel: "dev", canManageLibraryPaths: true, transport: "http", databasePath: "test.db" },
+      "library/movies": { items: [], limit: 500, offset: 0, total: 0 },
+      "library/played-movies": { movieIds: [] },
+      "curated-frames/stats": { total: 0 },
+      settings: { ...settings, comicLibraryEnabled: false, photoLibraryEnabled: false },
+      "library-views": { items: [], paths: [] },
+      "tasks/recent": { tasks: [] },
+    }
+    return route.fulfill({ json: replies[path] ?? { items: [], total: 0 } })
+  })
+  await page.goto("http://127.0.0.1:4174/#/settings?section=library")
+  const storage = page.locator("#settings-section-library")
+  await expect(storage).toBeVisible()
+  for (const [kind, label] of [["comic", "漫画"], ["photo", "写真"]] as const) {
+    const link = page.getByRole("link", { name: label, exact: true })
+    await expect(link).toHaveCount(0)
+    await storage.getByRole("button", { name: "添加路径", exact: true }).click()
+    await page.locator("[data-media-type-select]").selectOption(kind)
+    await page.locator("#new-lib-path").fill("/Media/" + kind)
+    await page.locator("[data-add-path-submit]").click()
+    await expect(link).toBeVisible()
+    await page.reload()
+    await expect(link).toBeVisible()
+    await expect(storage).not.toContainText("启用" + label + "库")
+    await page.locator("[data-import-trigger]:visible").first().click()
+    await expect(page.getByRole("tab", { name: "添加" + label })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await storage.locator("[data-" + kind + "-path-actions-trigger]").click()
+    await page.locator("[data-remove-" + kind + "-path]").click()
+    await expect(link).toHaveCount(0)
+    await page.locator("[data-import-trigger]:visible").first().click()
+    await expect(page.getByRole("tab", { name: "添加" + label })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+  }
+  expect(writes.join("")).not.toMatch(/(comic|photo)LibraryEnabled/)
+})

@@ -18,7 +18,7 @@ function mockRouteDependencies() {
   }))
   vi.doMock("@/services/comic-library-service", () => ({
     useComicLibraryService: () => ({
-      comicLibraryEnabled: {
+      hasComicPaths: {
         get value() {
           return comicServiceState.enabled
         },
@@ -38,7 +38,7 @@ function mockRouteDependencies() {
 }
 
 describe("comic library routes", () => {
-  it("redirects the comic wall to comic settings when comics are disabled", async () => {
+  it("redirects the comic wall to storage settings when there are no comic directories", async () => {
     comicServiceState.enabled = false
     mockRouteDependencies()
 
@@ -48,10 +48,10 @@ describe("comic library routes", () => {
 
     expect(comicServiceState.refreshSettings).toHaveBeenCalled()
     expect(router.currentRoute.value.name).toBe("settings")
-    expect(router.currentRoute.value.query.section).toBe("comics")
+    expect(router.currentRoute.value.query.section).toBe("library")
   })
 
-  it("allows the comic wall route when comics are enabled", async () => {
+  it("allows the comic wall route when a comic directory exists", async () => {
     comicServiceState.enabled = true
     mockRouteDependencies()
 

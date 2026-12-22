@@ -8,7 +8,6 @@ import SettingsPhotoLibrarySection from "./SettingsPhotoLibrarySection.vue"
 
 type MockFunction = ReturnType<typeof vi.fn>
 type TestPhotoService = PhotoLibraryService & {
-  setPhotoLibraryEnabled: MockFunction
   setAutoPhotoLibraryWatch: MockFunction
   addPhotoLibraryPath: MockFunction
   updatePhotoLibraryPathTitle: MockFunction
@@ -143,7 +142,7 @@ function createPhotoServiceMock(
   overrides: Partial<TestPhotoService> = {},
 ): TestPhotoService {
   return {
-    photoLibraryEnabled: computed(() => false),
+    hasPhotoPaths: computed(() => false),
     autoPhotoLibraryWatch: computed(() => true),
     photoLibraryPaths: computed(() => []),
     defaultPhotoImportLibraryPathId: computed(() => ""),
@@ -156,7 +155,6 @@ function createPhotoServiceMock(
       maxBytes: 5 * 1024 * 1024 * 1024,
     })),
     refreshSettings: vi.fn().mockResolvedValue(undefined),
-    setPhotoLibraryEnabled: vi.fn().mockResolvedValue(undefined),
     setAutoPhotoLibraryWatch: vi.fn().mockResolvedValue(undefined),
     addPhotoLibraryPath: vi.fn().mockResolvedValue(null),
     updatePhotoLibraryPathTitle: vi.fn().mockResolvedValue(undefined),
@@ -182,7 +180,7 @@ describe("SettingsPhotoLibrarySection", () => {
   it("keeps remote client controls without server administration", async () => {
     setDevRemoteSimulation(true)
     try {
-      mockState.photoService = createPhotoServiceMock({ photoLibraryEnabled: computed(() => true) })
+      mockState.photoService = createPhotoServiceMock({ hasPhotoPaths: computed(() => true) })
       const wrapper = mount(SettingsPhotoLibrarySection)
       expect(wrapper.find("[data-photo-beta-switch]").exists()).toBe(false)
       expect(wrapper.find("[data-photo-auto-watch]").exists()).toBe(false)
@@ -191,46 +189,15 @@ describe("SettingsPhotoLibrarySection", () => {
     } finally { setDevRemoteSimulation(false) }
   })
 
-  it("hides paths and viewer configuration until beta is enabled", () => {
+  it("omits preferences when there are no directories", () => {
     const wrapper = mount(SettingsPhotoLibrarySection)
-
-    expect(wrapper.text()).toContain("settings.photoLibraryEnable")
-    expect(wrapper.text()).not.toContain("settings.photoLibraryDisabledDesc")
-    expect(wrapper.findAllComponents({ name: "SettingsHint" }).some(hint => hint.props("text") === "settings.photoLibraryDisabledDesc")).toBe(true)
-    expect(wrapper.text()).not.toContain("settings.photoLibraryPathsEmpty")
-    expect(wrapper.find("[data-photo-viewer]").exists()).toBe(false)
-    expect(wrapper.find("[data-photo-beta-switch]").exists()).toBe(true)
-  })
-
-  it("enables photo beta before paths are configured", async () => {
-    const wrapper = mount(SettingsPhotoLibrarySection)
-
-    await wrapper.get("[data-photo-beta-switch]").trigger("click")
-
-    expect(wrapper.text()).not.toContain("settings.photoLibraryPathRequired")
-    expect(mockState.photoService?.setPhotoLibraryEnabled).toHaveBeenCalledWith(true)
-  })
-
-  it("enables the photo library through photo settings when a path exists", async () => {
-    mockState.photoService = createPhotoServiceMock({
-      photoLibraryPaths: computed(() => [
-        {
-          id: "photo-path-1",
-          path: "D:/Photos",
-          title: "Photos",
-        },
-      ]),
-    })
-    const wrapper = mount(SettingsPhotoLibrarySection)
-
-    await wrapper.get("[data-photo-beta-switch]").trigger("click")
-
-    expect(mockState.photoService?.setPhotoLibraryEnabled).toHaveBeenCalledWith(true)
+    expect(wrapper.find("details").exists()).toBe(false)
+    expect(wrapper.find("[data-photo-beta-switch]").exists()).toBe(false)
   })
 
   it("renders photo path controls and removes a configured path", async () => {
     mockState.photoService = createPhotoServiceMock({
-      photoLibraryEnabled: computed(() => true),
+      hasPhotoPaths: computed(() => true),
       photoLibraryPaths: computed(() => [
         {
           id: "photo-path-1",
@@ -251,7 +218,7 @@ describe("SettingsPhotoLibrarySection", () => {
 
   it("scans a configured photo path from the path actions menu", async () => {
     mockState.photoService = createPhotoServiceMock({
-      photoLibraryEnabled: computed(() => true),
+      hasPhotoPaths: computed(() => true),
       photoLibraryPaths: computed(() => [
         {
           id: "photo-path-1",
@@ -270,7 +237,7 @@ describe("SettingsPhotoLibrarySection", () => {
 
   it("toggles automatic photo library watching independently", async () => {
     mockState.photoService = createPhotoServiceMock({
-      photoLibraryEnabled: computed(() => true),
+      hasPhotoPaths: computed(() => true),
       autoPhotoLibraryWatch: computed(() => false),
     })
     const wrapper = mount(SettingsPhotoLibrarySection)
@@ -278,12 +245,11 @@ describe("SettingsPhotoLibrarySection", () => {
     await wrapper.get("[data-photo-auto-watch-switch]").trigger("click")
 
     expect(mockState.photoService?.setAutoPhotoLibraryWatch).toHaveBeenCalledWith(true)
-    expect(mockState.photoService?.setPhotoLibraryEnabled).not.toHaveBeenCalled()
   })
 
-  it("shows viewer defaults when the photo library is enabled", () => {
+  it("shows viewer defaults when a photo directory exists", () => {
     mockState.photoService = createPhotoServiceMock({
-      photoLibraryEnabled: computed(() => true),
+      hasPhotoPaths: computed(() => true),
     })
 
     const wrapper = mount(SettingsPhotoLibrarySection)

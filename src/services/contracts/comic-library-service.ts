@@ -23,7 +23,7 @@ export interface ComicLibraryService {
   comics: ComputedRef<readonly ComicBook[]>
   comicsLoaded: ComputedRef<boolean>
   loadError: ComputedRef<string | null>
-  comicLibraryEnabled: ComputedRef<boolean>
+  hasComicPaths: ComputedRef<boolean>
   autoComicLibraryWatch: ComputedRef<boolean>
   comicLibraryPaths: ComputedRef<readonly ComicLibrarySetting[]>
   comicLibraryPathStorageStatuses: ComputedRef<readonly LibraryPathStorageStatusDTO[]>
@@ -34,7 +34,6 @@ export interface ComicLibraryService {
   /** 首次进入补齐设置与全量列表；已加载则跳过。扫描/导入终态仍应调用 reloadComicsFromApi。 */
   ensureComicsLoaded(): Promise<void>
   checkComicLibraryPathStorageStatus(libraryPathIds?: string[]): Promise<void>
-  setComicLibraryEnabled(value: boolean): Promise<void>
   setAutoComicLibraryWatch(value: boolean): Promise<void>
   addComicLibraryPath(path: string, title?: string): Promise<TaskDTO | null>
   updateComicLibraryPathTitle(id: string, title: string): Promise<void>

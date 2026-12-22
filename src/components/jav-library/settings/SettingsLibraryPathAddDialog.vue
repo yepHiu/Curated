@@ -151,7 +151,6 @@ function updateNewPathTitle(value: unknown) {
           {{ t('settings.localVideoMode') }}
         </label>
         <p v-if="mediaType === 'anime' || mediaType === 'series'" class="text-xs text-muted-foreground">{{ t('localLibrary.seriesHint') }}</p>
-        <p v-if="mediaType === 'comic' || mediaType === 'photo'" class="text-xs text-muted-foreground">{{ t('settings.imageDirectoryHint') }}</p>
         <p v-if="local" class="text-xs text-muted-foreground">{{ t('settings.localFirstScan') }}</p>
         <details v-if="local" class="space-y-3 rounded-2xl border border-border/50 p-3">
           <summary class="cursor-pointer text-sm font-medium">{{ t('settings.scanPolicy') }}</summary>

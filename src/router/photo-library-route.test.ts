@@ -24,7 +24,7 @@ function mockRouteDependencies() {
   }))
   vi.doMock("@/services/comic-library-service", () => ({
     useComicLibraryService: () => ({
-      comicLibraryEnabled: {
+      hasComicPaths: {
         get value() {
           return comicServiceState.enabled
         },
@@ -34,7 +34,7 @@ function mockRouteDependencies() {
   }))
   vi.doMock("@/services/photo-library-service", () => ({
     usePhotoLibraryService: () => ({
-      photoLibraryEnabled: {
+      hasPhotoPaths: {
         get value() {
           return photoServiceState.enabled
         },
@@ -60,7 +60,7 @@ function mockRouteDependencies() {
 }
 
 describe("photo library routes", () => {
-  it("redirects the photo wall to photo settings when photos are disabled", async () => {
+  it("redirects the photo wall to storage settings when there are no photo directories", async () => {
     photoServiceState.enabled = false
     mockRouteDependencies()
 
@@ -70,10 +70,10 @@ describe("photo library routes", () => {
 
     expect(photoServiceState.refreshSettings).toHaveBeenCalled()
     expect(router.currentRoute.value.name).toBe("settings")
-    expect(router.currentRoute.value.query.section).toBe("photos")
+    expect(router.currentRoute.value.query.section).toBe("library")
   })
 
-  it("allows the photo wall route when photos are enabled", async () => {
+  it("allows the photo wall route when a photo directory exists", async () => {
     photoServiceState.enabled = true
     mockRouteDependencies()
 
@@ -85,7 +85,7 @@ describe("photo library routes", () => {
     expect(router.currentRoute.value.name).toBe("photos")
   })
 
-  it("resolves photo detail routes when photos are enabled", async () => {
+  it("resolves photo detail routes when a photo directory exists", async () => {
     photoServiceState.enabled = true
     mockRouteDependencies()
 
@@ -97,7 +97,7 @@ describe("photo library routes", () => {
     expect(router.currentRoute.value.params.id).toBe("photo-1")
   })
 
-  it("resolves photo viewer routes when photos are enabled", async () => {
+  it("resolves photo viewer routes when a photo directory exists", async () => {
     photoServiceState.enabled = true
     mockRouteDependencies()
 

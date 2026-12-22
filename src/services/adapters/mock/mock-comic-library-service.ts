@@ -91,7 +91,6 @@ function comicSeed(
 
 loadMockComicPrefs()
 
-const comicLibraryEnabledMock = ref(false)
 const autoComicLibraryWatchMock = ref(true)
 const comicLibraryPathsMock = ref<ComicLibrarySetting[]>([])
 const comicLibraryPathStorageStatusesMock = ref<LibraryPathStorageStatusDTO[]>([])
@@ -216,7 +215,7 @@ export const mockComicLibraryService: ComicLibraryService = {
   comics: computed(() => comicsState.value),
   comicsLoaded: computed(() => true),
   loadError: computed(() => null),
-  comicLibraryEnabled: computed(() => comicLibraryEnabledMock.value),
+  hasComicPaths: computed(() => comicLibraryPathsMock.value.length > 0),
   autoComicLibraryWatch: computed(() => autoComicLibraryWatchMock.value),
   comicLibraryPaths: computed(() => comicLibraryPathsMock.value),
   comicLibraryPathStorageStatuses: computed(() => comicLibraryPathStorageStatusesMock.value),
@@ -262,10 +261,6 @@ export const mockComicLibraryService: ComicLibraryService = {
     comicLibraryPathStorageStatusesMock.value = [...next.values()]
   },
 
-  async setComicLibraryEnabled(value: boolean) {
-    comicLibraryEnabledMock.value = value
-  },
-
   async setAutoComicLibraryWatch(value: boolean) {
     autoComicLibraryWatchMock.value = value
   },
@@ -301,9 +296,6 @@ export const mockComicLibraryService: ComicLibraryService = {
     comicLibraryPathsMock.value = comicLibraryPathsMock.value.filter((item) => item.id !== trimmed)
     if (defaultComicImportLibraryPathIdMock.value === trimmed) {
       defaultComicImportLibraryPathIdMock.value = comicLibraryPathsMock.value[0]?.id ?? ""
-    }
-    if (comicLibraryPathsMock.value.length === 0) {
-      comicLibraryEnabledMock.value = false
     }
   },
 

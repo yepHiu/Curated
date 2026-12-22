@@ -593,13 +593,15 @@ export interface SettingsDTO {
   defaultImportLibraryPathId?: string
   /** Remembered directory for newly generated backup package filenames. Empty means not configured. */
   backupDirectory: string
-  comicLibraryEnabled: boolean
+  /** Legacy server hint. Directory membership drives navigation. */
+  comicLibraryEnabled?: boolean
   autoComicLibraryWatch: boolean
   comicLibraryPaths: ComicLibraryPathDTO[]
   defaultComicImportLibraryPathId?: string
   comicReader: ComicReaderSettingsDTO
   comicCache: ComicCacheSettingsDTO
-  photoLibraryEnabled: boolean
+  /** Legacy server hint. Directory membership drives navigation. */
+  photoLibraryEnabled?: boolean
   autoPhotoLibraryWatch: boolean
   photoLibraryPaths: PhotoLibraryPathDTO[]
   defaultPhotoImportLibraryPathId?: string
@@ -1082,7 +1084,6 @@ export interface ProxyJavBusPingResponse {
 }
 
 export interface PatchComicSettingsBody {
-  comicLibraryEnabled?: boolean
   autoComicLibraryWatch?: boolean
   defaultComicImportLibraryPathId?: string
   comicReader?: ComicReaderSettingsDTO
@@ -1090,7 +1091,6 @@ export interface PatchComicSettingsBody {
 }
 
 export interface PatchPhotoSettingsBody {
-  photoLibraryEnabled?: boolean
   autoPhotoLibraryWatch?: boolean
   defaultPhotoImportLibraryPathId?: string
   photoViewer?: PhotoViewerSettingsDTO

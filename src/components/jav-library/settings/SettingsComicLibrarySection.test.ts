@@ -8,7 +8,6 @@ import SettingsComicLibrarySection from "./SettingsComicLibrarySection.vue"
 
 type MockFunction = ReturnType<typeof vi.fn>
 type TestComicService = ComicLibraryService & {
-  setComicLibraryEnabled: MockFunction
   setAutoComicLibraryWatch: MockFunction
   patchComicReader: MockFunction
   patchComicCache: MockFunction
@@ -143,7 +142,7 @@ function createComicServiceMock(
     comics: computed(() => []),
     comicsLoaded: computed(() => true),
     loadError: computed(() => null),
-    comicLibraryEnabled: computed(() => false),
+    hasComicPaths: computed(() => false),
     autoComicLibraryWatch: computed(() => true),
     comicLibraryPaths: computed(() => []),
     defaultComicImportLibraryPathId: computed(() => ""),
@@ -156,7 +155,6 @@ function createComicServiceMock(
       maxBytes: 2 * 1024 * 1024 * 1024,
     })),
     refreshSettings: vi.fn().mockResolvedValue(undefined),
-    setComicLibraryEnabled: vi.fn().mockResolvedValue(undefined),
     setAutoComicLibraryWatch: vi.fn().mockResolvedValue(undefined),
     addComicLibraryPath: vi.fn().mockResolvedValue(null),
     updateComicLibraryPathTitle: vi.fn().mockResolvedValue(undefined),
@@ -202,7 +200,7 @@ describe("SettingsComicLibrarySection", () => {
   it("keeps remote client controls without server administration", async () => {
     setDevRemoteSimulation(true)
     try {
-      mockState.comicService = createComicServiceMock({ comicLibraryEnabled: computed(() => true) })
+      mockState.comicService = createComicServiceMock({ hasComicPaths: computed(() => true) })
       const wrapper = mount(SettingsComicLibrarySection)
       expect(wrapper.find("[data-comic-beta-switch]").exists()).toBe(false)
       expect(wrapper.find("[data-comic-auto-watch]").exists()).toBe(false)
@@ -211,27 +209,15 @@ describe("SettingsComicLibrarySection", () => {
     } finally { setDevRemoteSimulation(false) }
   })
 
-  it("renders disabled state with an enable action", () => {
+  it("omits preferences when there are no directories", () => {
     const wrapper = mount(SettingsComicLibrarySection)
-
-    expect(wrapper.text()).toContain("settings.comicLibraryEnable")
-    expect(wrapper.text()).not.toContain("settings.comicLibraryDisabledDesc")
-    expect(wrapper.findAllComponents({ name: "SettingsHint" }).some(hint => hint.props("text") === "settings.comicLibraryDisabledDesc")).toBe(true)
-    expect(wrapper.find("[data-comic-beta-switch]").exists()).toBe(true)
-  })
-
-  it("enables comic beta before paths are configured", async () => {
-    const wrapper = mount(SettingsComicLibrarySection)
-
-    await wrapper.get("[data-comic-beta-switch]").trigger("click")
-
-    expect(wrapper.text()).not.toContain("settings.comicLibraryPathRequired")
-    expect(mockState.comicService?.setComicLibraryEnabled).toHaveBeenCalledWith(true)
+    expect(wrapper.find("details").exists()).toBe(false)
+    expect(wrapper.find("[data-comic-beta-switch]").exists()).toBe(false)
   })
 
   it("keeps reading and cache preferences separate from the shared directory list", () => {
     mockState.comicService = createComicServiceMock({
-      comicLibraryEnabled: computed(() => true),
+      hasComicPaths: computed(() => true),
       autoComicLibraryWatch: computed(() => true),
       comicLibraryPaths: computed(() => [
         {
@@ -253,7 +239,7 @@ describe("SettingsComicLibrarySection", () => {
 
   it("toggles automatic comic library watching independently", async () => {
     mockState.comicService = createComicServiceMock({
-      comicLibraryEnabled: computed(() => true),
+      hasComicPaths: computed(() => true),
       autoComicLibraryWatch: computed(() => false),
       comicLibraryPaths: computed(() => [
         {
@@ -268,31 +254,11 @@ describe("SettingsComicLibrarySection", () => {
     await wrapper.get("[data-comic-auto-watch-switch]").trigger("click")
 
     expect(mockState.comicService?.setAutoComicLibraryWatch).toHaveBeenCalledWith(true)
-    expect(mockState.comicService?.setComicLibraryEnabled).not.toHaveBeenCalled()
-  })
-
-  it("disables comic library without deleting comic data or cache", async () => {
-    mockState.comicService = createComicServiceMock({
-      comicLibraryEnabled: computed(() => true),
-      comicLibraryPaths: computed(() => [
-        {
-          id: "comic-path-1",
-          path: "D:/Comics",
-          title: "Comics",
-        },
-      ]),
-    })
-    const wrapper = mount(SettingsComicLibrarySection)
-
-    await wrapper.get("[data-comic-beta-switch]").trigger("click")
-
-    expect(mockState.comicService?.setComicLibraryEnabled).toHaveBeenCalledWith(false)
-    expect(mockState.comicService?.cleanupComicCache).not.toHaveBeenCalled()
   })
 
   it("offers expected comic cache size presets", () => {
     mockState.comicService = createComicServiceMock({
-      comicLibraryEnabled: computed(() => true),
+      hasComicPaths: computed(() => true),
       comicLibraryPaths: computed(() => [
         {
           id: "comic-path-1",
@@ -313,7 +279,7 @@ describe("SettingsComicLibrarySection", () => {
 
   it("starts a manual comic scan for the selected comic storage path", async () => {
     mockState.comicService = createComicServiceMock({
-      comicLibraryEnabled: computed(() => true),
+      hasComicPaths: computed(() => true),
       comicLibraryPaths: computed(() => [
         {
           id: "comic-path-1",

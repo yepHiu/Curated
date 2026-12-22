@@ -95,20 +95,20 @@ describe("photoApi", () => {
 
   it("patches only photo settings through the shared settings endpoint", async () => {
     const settings = {
-      photoLibraryEnabled: true,
+      autoPhotoLibraryWatch: true,
       defaultPhotoImportLibraryPathId: "photo-library-1",
     }
     const patch = vi.spyOn(httpClient, "patch").mockResolvedValueOnce(settings)
 
     await expect(
       photoApi.patchPhotoSettings({
-        photoLibraryEnabled: true,
+        autoPhotoLibraryWatch: true,
         defaultPhotoImportLibraryPathId: "photo-library-1",
       }),
     ).resolves.toEqual(settings)
 
     expect(patch).toHaveBeenCalledWith("/settings", {
-      photoLibraryEnabled: true,
+      autoPhotoLibraryWatch: true,
       defaultPhotoImportLibraryPathId: "photo-library-1",
     })
   })

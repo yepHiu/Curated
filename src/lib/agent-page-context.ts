@@ -1,7 +1,7 @@
 import type { RouteLocationNormalizedLoaded } from "vue-router"
 import type { AIChatActiveFiltersDTO, AIChatContextDTO } from "@/api/types"
 
-/** 漫画 / 写真 Beta 路由，用于采集独立书库上下文而不是影片锚点。 */
+/** 漫画 / 写真路由，用于采集独立书库上下文而不是影片锚点。 */
 function isBookLibraryRoute(route: RouteLocationNormalizedLoaded): boolean {
   return ["comics", "comic-detail", "comic-reader", "photos", "photo-detail", "photo-viewer"].includes(String(route.name ?? ""))
     || /^\/(?:comics|photos)(?:\/|$)/.test(route.path ?? "")

@@ -26,9 +26,9 @@ const routeState = ref({
   query: {} as Record<string, unknown>,
 })
 const activePlaybackSessionState = ref<unknown>(null)
-const comicLibraryEnabled = ref(false)
+const hasComicPaths = ref(false)
 const refreshComicSettings = vi.fn()
-const photoLibraryEnabled = ref(false)
+const hasPhotoPaths = ref(false)
 const refreshPhotoSettings = vi.fn()
 
 vi.mock("vue-i18n", () => ({
@@ -57,14 +57,14 @@ vi.mock("@/services/library-service", () => ({
 
 vi.mock("@/services/comic-library-service", () => ({
   useComicLibraryService: () => ({
-    comicLibraryEnabled: computed(() => comicLibraryEnabled.value),
+    hasComicPaths: computed(() => hasComicPaths.value),
     refreshSettings: refreshComicSettings,
   }),
 }))
 
 vi.mock("@/services/photo-library-service", () => ({
   usePhotoLibraryService: () => ({
-    photoLibraryEnabled: computed(() => photoLibraryEnabled.value),
+    hasPhotoPaths: computed(() => hasPhotoPaths.value),
     refreshSettings: refreshPhotoSettings,
   }),
 }))
@@ -130,8 +130,8 @@ function setActivePlaybackSession() {
 }
 
 beforeEach(() => {
-  comicLibraryEnabled.value = false
-  photoLibraryEnabled.value = false
+  hasComicPaths.value = false
+  hasPhotoPaths.value = false
   refreshComicSettings.mockReset()
   refreshPhotoSettings.mockReset()
   routeState.value = {
@@ -190,8 +190,8 @@ describe("AppSidebar", () => {
     }
   })
 
-  it("hides the comic entry when the comic library is disabled", async () => {
-    comicLibraryEnabled.value = false
+  it("hides the comic entry when no comic directory exists", async () => {
+    hasComicPaths.value = false
 
     const wrapper = mount(AppSidebar, { props: { compact: false } })
     await flushPromises()
@@ -199,8 +199,8 @@ describe("AppSidebar", () => {
     expect(wrapper.text()).not.toContain("nav.comics")
   })
 
-  it("shows the comic entry when the comic library is enabled", async () => {
-    comicLibraryEnabled.value = true
+  it("shows the comic entry when a comic directory exists", async () => {
+    hasComicPaths.value = true
 
     const wrapper = mount(AppSidebar, { props: { compact: false } })
     await flushPromises()
@@ -212,8 +212,8 @@ describe("AppSidebar", () => {
     expect(comicLink?.attributes("data-to")).toContain('"name":"comics"')
   })
 
-  it("hides the photo entry when the photo library is disabled", async () => {
-    photoLibraryEnabled.value = false
+  it("hides the photo entry when no photo directory exists", async () => {
+    hasPhotoPaths.value = false
 
     const wrapper = mount(AppSidebar, { props: { compact: false } })
     await flushPromises()
@@ -221,8 +221,8 @@ describe("AppSidebar", () => {
     expect(wrapper.text()).not.toContain("nav.photos")
   })
 
-  it("shows the photo entry when the photo library is enabled", async () => {
-    photoLibraryEnabled.value = true
+  it("shows the photo entry when a photo directory exists", async () => {
+    hasPhotoPaths.value = true
 
     const wrapper = mount(AppSidebar, { props: { compact: false } })
     await flushPromises()

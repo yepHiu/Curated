@@ -11,9 +11,7 @@ import type {
   ComicReaderSettings,
 } from "@/domain/comic/types"
 import { useComicLibraryService } from "@/services/comic-library-service"
-import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import SettingsComicCacheSection from "./SettingsComicCacheSection.vue"
 import SettingsComicReaderSection from "./SettingsComicReaderSection.vue"
 
@@ -21,17 +19,16 @@ const { t } = useI18n()
 const { isServerLocal } = useServerLocalAccess()
 const comicService = useComicLibraryService()
 
-const comicLibraryEnabled = computed(() => comicService.comicLibraryEnabled.value)
+const { hasComicPaths } = comicService
 const autoComicLibraryWatch = computed(() => comicService.autoComicLibraryWatch.value)
 const comicReader = computed(() => comicService.comicReader.value)
 const comicCache = computed(() => comicService.comicCache.value)
 
-const enableBusy = ref(false)
 const autoWatchBusy = ref(false)
 const readerBusy = ref(false)
 const cacheBusy = ref(false)
 const cacheCleanupBusy = ref(false)
-const enableError = ref("")
+const loadError = ref("")
 const autoWatchError = ref("")
 const readerError = ref("")
 const cacheError = ref("")
@@ -49,22 +46,9 @@ function errorMessage(err: unknown, fallbackKey = "settings.errSaveTitle"): stri
 
 onMounted(() => {
   void comicService.refreshSettings().catch((err) => {
-    enableError.value = errorMessage(err)
+    loadError.value = errorMessage(err)
   })
 })
-
-async function setComicLibraryEnabled(value: boolean) {
-  if (enableBusy.value) return
-  enableError.value = ""
-  try {
-    enableBusy.value = true
-    await comicService.setComicLibraryEnabled(value)
-  } catch (err) {
-    enableError.value = errorMessage(err)
-  } finally {
-    enableBusy.value = false
-  }
-}
 
 async function changeAutoComicLibraryWatch(value: boolean) {
   autoWatchError.value = ""
@@ -117,87 +101,53 @@ async function cleanupCache() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <section
-      class="glass-card rounded-3xl border border-border p-6"
-      data-comic-enable-section
-      :aria-busy="enableBusy"
+  <p v-if="loadError" role="alert" class="text-sm text-destructive">{{ loadError }}</p>
+  <details v-if="isServerLocal && hasComicPaths" class="glass-card space-y-4 rounded-3xl border border-border px-6 py-4">
+    <summary class="cursor-pointer text-sm font-semibold leading-8">
+      {{ t('settings.comicPreferences') }} <SettingsScopeBadge class="ml-1" scope="server" />
+    </summary>
+    <div
+      data-comic-auto-watch
+      class="flex items-center justify-between gap-3 rounded-2xl border border-border/50 bg-muted/5 p-4"
+      :aria-busy="autoWatchBusy"
     >
-      <FieldGroup>
-        <Field orientation="horizontal" class="items-center justify-between">
-          <div class="flex min-w-0 flex-wrap items-center gap-2">
-            <SettingsHint :text="comicLibraryEnabled ? t('settings.comicLibraryEnabledDesc') : t('settings.comicLibraryDisabledDesc')">
-              <FieldLabel for="comic-library-enabled" class="text-lg font-semibold">
-                {{ t("settings.comicLibraryEnable") }}
-              </FieldLabel>
-            </SettingsHint>
-            <SettingsScopeBadge scope="server" />
-            <Badge variant="secondary">Beta</Badge>
-          </div>
-          <Switch
-            v-if="isServerLocal"
-            id="comic-library-enabled"
-            data-comic-beta-switch
-            :model-value="comicLibraryEnabled"
-            :disabled="enableBusy"
-            :aria-label="t('settings.comicLibraryEnable')"
-            @update:model-value="setComicLibraryEnabled"
-          />
-        </Field>
-      </FieldGroup>
-      <p v-if="enableBusy" class="mt-3 text-xs text-muted-foreground motion-safe:animate-pulse">
-        {{ t("settings.comicLibrarySyncing") }}
-      </p>
-      <p v-if="enableError" role="alert" class="mt-3 text-sm text-destructive">{{ enableError }}</p>
-      <template v-if="isServerLocal && comicLibraryEnabled">
-        <div
-          data-comic-auto-watch
-          class="mt-4 flex items-center justify-between gap-3 border-t border-border/50 pt-4"
-          :aria-busy="autoWatchBusy"
+      <div class="flex min-w-0 flex-col gap-1">
+        <SettingsHint :text="t('settings.comicAutoWatchDesc')">
+          <p class="text-sm font-semibold text-foreground">
+            {{ t("settings.comicAutoWatchTitle") }}
+          </p>
+        </SettingsHint>
+        <p
+          v-if="autoWatchBusy"
+          class="text-xs text-muted-foreground motion-safe:animate-pulse"
         >
-          <div class="flex min-w-0 flex-col gap-1">
-            <SettingsHint :text="t('settings.comicAutoWatchDesc')">
-              <p class="text-sm font-semibold text-foreground">
-                {{ t("settings.comicAutoWatchTitle") }}
-              </p>
-            </SettingsHint>
-            <p
-              v-if="autoWatchBusy"
-              class="text-xs text-muted-foreground motion-safe:animate-pulse"
-            >
-              {{ t("settings.comicAutoWatchSyncing") }}
-            </p>
-          </div>
-          <Switch
-            data-comic-auto-watch-switch
-            class="motion-safe:transition-colors motion-safe:duration-200"
-            :model-value="autoComicLibraryWatch"
-            :disabled="autoWatchBusy"
-            :aria-label="t('settings.comicAutoWatchTitle')"
-            @update:model-value="changeAutoComicLibraryWatch"
-          />
-        </div>
-        <p v-if="autoWatchError" class="text-sm text-destructive">{{ autoWatchError }}</p>
-      </template>
-    </section>
-
-    <details v-if="comicLibraryEnabled && isServerLocal" class="space-y-4">
-      <summary class="cursor-pointer px-2 text-sm font-medium text-muted-foreground">{{ t('settings.comicPreferences') }}</summary>
-      <SettingsComicReaderSection
-        :reader="comicReader"
-        :saving="readerBusy"
-        :error="readerError"
-        @patch-reader="patchReader"
+          {{ t("settings.comicAutoWatchSyncing") }}
+        </p>
+      </div>
+      <Switch
+        data-comic-auto-watch-switch
+        class="motion-safe:transition-colors motion-safe:duration-200"
+        :model-value="autoComicLibraryWatch"
+        :disabled="autoWatchBusy"
+        :aria-label="t('settings.comicAutoWatchTitle')"
+        @update:model-value="changeAutoComicLibraryWatch"
       />
-      <SettingsComicCacheSection
-        :max-bytes="comicCache.maxBytes"
-        :status="comicCacheStatus"
-        :saving="cacheBusy"
-        :cleanup-busy="cacheCleanupBusy"
-        :error="cacheError"
-        @change-max-bytes="patchCache"
-        @cleanup="cleanupCache"
-      />
-    </details>
-  </div>
+    </div>
+    <p v-if="autoWatchError" class="text-sm text-destructive">{{ autoWatchError }}</p>
+    <SettingsComicReaderSection
+      :reader="comicReader"
+      :saving="readerBusy"
+      :error="readerError"
+      @patch-reader="patchReader"
+    />
+    <SettingsComicCacheSection
+      :max-bytes="comicCache.maxBytes"
+      :status="comicCacheStatus"
+      :saving="cacheBusy"
+      :cleanup-busy="cacheCleanupBusy"
+      :error="cacheError"
+      @change-max-bytes="patchCache"
+      @cleanup="cleanupCache"
+    />
+  </details>
 </template>

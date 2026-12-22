@@ -85,8 +85,8 @@ onMounted(() => {
   })
 })
 
-const comicLibraryEnabled = computed(() => comicService.comicLibraryEnabled.value)
-const photoLibraryEnabled = computed(() => photoService.photoLibraryEnabled.value)
+const hasComicPaths = computed(() => comicService.hasComicPaths.value)
+const hasPhotoPaths = computed(() => photoService.hasPhotoPaths.value)
 
 const backendStatusText = computed(() => {
   void locale.value
@@ -155,10 +155,10 @@ const sidebarNavGroups = computed(/* 使用同一导航结构展示影片和 FC2
     { label: t("nav.fc2"), page: "fc2", icon: Film },
   )
 
-  if (includesSource("comic") && comicLibraryEnabled.value) {
+  if (includesSource("comic") && hasComicPaths.value) {
     browse.push({ label: t("nav.comics"), page: "comics", icon: Images })
   }
-  if (includesSource("photo") && photoLibraryEnabled.value) {
+  if (includesSource("photo") && hasPhotoPaths.value) {
     browse.push({ label: t("nav.photos"), page: "photos", icon: Images })
   }
 

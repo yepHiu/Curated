@@ -23,7 +23,7 @@ const skipped = ref(0)
 const dragActive = ref(false)
 const progress = ref<PhotoImportUploadProgress | null>(null)
 const target = computed(() => service.photoLibraryPaths.value.find(path => path.id === service.defaultPhotoImportLibraryPathId.value))
-const canSubmit = computed(() => service.photoLibraryEnabled.value && !!target.value && files.value.length > 0 && !busy.value)
+const canSubmit = computed(() => service.hasPhotoPaths.value && !!target.value && files.value.length > 0 && !busy.value)
 watch(busy, value => emit("busy", value), { flush: "sync" })
 watch(() => props.active, async value => {
   if (value) {

@@ -60,7 +60,7 @@ const catalog = computed(() => {
 })
 /** 已启用漫画库时，用当前已加载列表生成 @ 漫画候选项。 */
 const comicCatalog = computed(() => {
-  if (!comics.comicLibraryEnabled.value) return []
+  if (!comics.hasComicPaths.value) return []
   const list = comics.comics
   if (Array.isArray(list)) return list
   const value = list && "value" in list ? list.value : []
@@ -68,7 +68,7 @@ const comicCatalog = computed(() => {
 })
 /** 已启用写真库时，用当前已加载列表生成 @ 写真候选项。 */
 const photoCatalog = computed(() => {
-  if (!photos.photoLibraryEnabled.value) return []
+  if (!photos.hasPhotoPaths.value) return []
   const list = photos.photos
   if (Array.isArray(list)) return list
   const value = list && "value" in list ? list.value : []

@@ -17,18 +17,18 @@ const photoService = usePhotoLibraryService()
 const open = ref(false)
 const active = ref("movie")
 const busy = ref(false)
-const comicEnabled = computed(() => comicService.comicLibraryEnabled.value)
-const photoEnabled = computed(() => photoService.photoLibraryEnabled.value)
+const hasComicPaths = computed(() => comicService.hasComicPaths.value)
+const hasPhotoPaths = computed(() => photoService.hasPhotoPaths.value)
 
-/** Refresh gates independently; a failed settings request cannot enable a Tab. */
-async function refreshGates() {
+/** Refresh configured import directories for each media type. */
+async function refreshDirectories() {
   await Promise.allSettled([comicService.refreshSettings(), photoService.refreshSettings()])
 }
-onMounted(refreshGates)
-watch(open, (value) => { if (value) { active.value = "movie"; void refreshGates() } })
-watch([comicEnabled, photoEnabled, busy], () => {
+onMounted(refreshDirectories)
+watch(open, (value) => { if (value) { active.value = "movie"; void refreshDirectories() } })
+watch([hasComicPaths, hasPhotoPaths, busy], () => {
   if (busy.value) return
-  if ((active.value === "comic" && !comicEnabled.value) || (active.value === "photo" && !photoEnabled.value)) active.value = "movie"
+  if ((active.value === "comic" && !hasComicPaths.value) || (active.value === "photo" && !hasPhotoPaths.value)) active.value = "movie"
 })
 /** Keep the current upload mounted until it has returned its result. */
 function updateOpen(value: boolean) { if (!busy.value) open.value = value }
@@ -53,16 +53,16 @@ function finishImport() { busy.value = false; open.value = false }
         <Tabs :model-value="active" class="min-w-0 gap-4" @update:model-value="selectMedia">
           <TabsList class="w-full" :aria-label="t('import.mediaType')">
             <TabsTrigger value="movie" class="flex-1" :disabled="busy">{{ t("import.trigger") }}</TabsTrigger>
-            <TabsTrigger v-if="comicEnabled" value="comic" class="flex-1" :disabled="busy">{{ t("import.comicTrigger") }}</TabsTrigger>
-            <TabsTrigger v-if="photoEnabled" value="photo" class="flex-1" :disabled="busy">{{ t("import.photoTrigger") }}</TabsTrigger>
+            <TabsTrigger v-if="hasComicPaths" value="comic" class="flex-1" :disabled="busy">{{ t("import.comicTrigger") }}</TabsTrigger>
+            <TabsTrigger v-if="hasPhotoPaths" value="photo" class="flex-1" :disabled="busy">{{ t("import.photoTrigger") }}</TabsTrigger>
           </TabsList>
           <TabsContent value="movie" force-mount v-show="active === 'movie'">
             <MovieImportDialog embedded :open="open && active === 'movie'" @busy="busy = $event" @completed="finishImport" />
           </TabsContent>
-          <TabsContent v-if="comicEnabled || (busy && active === 'comic')" value="comic" force-mount v-show="active === 'comic'">
+          <TabsContent v-if="hasComicPaths || (busy && active === 'comic')" value="comic" force-mount v-show="active === 'comic'">
             <ComicImportDialog embedded :open="open && active === 'comic'" @busy="busy = $event" @completed="finishImport" />
           </TabsContent>
-          <TabsContent v-if="photoEnabled || (busy && active === 'photo')" value="photo" force-mount v-show="active === 'photo'">
+          <TabsContent v-if="hasPhotoPaths || (busy && active === 'photo')" value="photo" force-mount v-show="active === 'photo'">
             <PhotoImportPanel :active="open && active === 'photo'" @busy="busy = $event" @completed="finishImport" />
           </TabsContent>
         </Tabs>

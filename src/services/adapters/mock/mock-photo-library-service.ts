@@ -60,7 +60,6 @@ function photoSeed(
   }
 }
 
-const photoLibraryEnabled = ref(false)
 const autoPhotoLibraryWatch = ref(true)
 const photoLibraryPaths = ref<PhotoLibrarySetting[]>([])
 const defaultPhotoImportLibraryPathId = ref("")
@@ -166,7 +165,7 @@ for (const photo of photosState.value) {
 export const mockPhotoLibraryService: PhotoLibraryService = {
   /** Mock acknowledges an upload without copying files to the local filesystem. */
   async importPhotos(files, options) {
-    if (!photoLibraryEnabled.value) throw new Error("Photo library is disabled")
+    if (!photoLibraryPaths.value.length) throw new Error("Photo directory is not configured")
     if (!defaultPhotoImportLibraryPathId.value) throw new Error("Default photo path is not configured")
     const total = files.reduce((sum, file) => sum + file.size, 0)
     options?.onUploadProgress?.({ loaded: total, total, percent: 100 })
@@ -175,7 +174,7 @@ export const mockPhotoLibraryService: PhotoLibraryService = {
   photos: computed(() => photosState.value),
   photosLoaded: computed(() => true),
   loadError: computed(() => null),
-  photoLibraryEnabled: computed(() => photoLibraryEnabled.value),
+  hasPhotoPaths: computed(() => photoLibraryPaths.value.length > 0),
   autoPhotoLibraryWatch: computed(() => autoPhotoLibraryWatch.value),
   photoLibraryPaths: computed(() => photoLibraryPaths.value),
   defaultPhotoImportLibraryPathId: computed(() => defaultPhotoImportLibraryPathId.value),
@@ -184,9 +183,6 @@ export const mockPhotoLibraryService: PhotoLibraryService = {
   async refreshSettings() {},
   /** Mock 列表已在内存中，暖页短路无需请求。 */
   async ensurePhotosLoaded() {},
-  async setPhotoLibraryEnabled(value: boolean) {
-    photoLibraryEnabled.value = value
-  },
   async setAutoPhotoLibraryWatch(value: boolean) {
     autoPhotoLibraryWatch.value = value
   },
