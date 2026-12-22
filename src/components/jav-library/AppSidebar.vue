@@ -32,6 +32,7 @@ import { statusDotClass } from "@/lib/ui/status-tone"
 import { useComicLibraryService } from "@/services/comic-library-service"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
 
+const emit = defineEmits<{ navigate: [] }>()
 const props = withDefaults(
   defineProps<{
     compact?: boolean
@@ -264,7 +265,7 @@ const getNavigationTarget = ({ page, libraryId }: NavigationItem) => {
       </RouterLink>
     </div>
 
-    <LibrarySwitcher :compact="props.compact" :portal="props.libraryPortal" />
+    <LibrarySwitcher :compact="props.compact" :portal="props.libraryPortal" @navigate="emit('navigate')" />
 
     <!-- Give the focus ring room inside the scrollport without moving the links. -->
     <div class="app-sidebar-scroll -mx-1 min-h-0 min-w-0 flex-1 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain px-1">

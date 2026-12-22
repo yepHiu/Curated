@@ -16,6 +16,9 @@ defineProps<{ title: string, icon: Component }>()
         <span>{{ title }}</span>
         <SettingsScopeBadge scope="server" />
       </CardTitle>
+      <div v-if="$slots.action" class="col-span-2 sm:col-span-1 sm:col-start-3 sm:row-start-1">
+        <slot name="action" />
+      </div>
     </CardHeader>
     <CardContent class="flex flex-col gap-3 pt-0">
       <slot />

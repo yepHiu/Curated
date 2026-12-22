@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test"
 test.use({ locale: "zh-CN" })
 test("shared folders survive switching, editing, refresh and removal on desktop and mobile", async ({ page }) => {
   const paths = ["A", "B"].map(id => ({ key: "movie:" + id, title: "Folder " + id, path: "/Media/" + id }))
+  const local = { id: "shows", name: "Shows", category: "anime", roots: ["/Media/Shows"], total: 2, profile: "filename" }
   const items = new Map<string, { id: string, name: string, sources: string[] }>()
   const films = ["A", "B"].map((id, i) => ({ id, sourcePathIds: [id], title: "Film " + id, code: "AB-10" + i,
     actors: [], tags: [], runtimeMinutes: 22, studio: "Studio", rating: 3, isFavorite: false,
@@ -12,7 +13,7 @@ test("shared folders survive switching, editing, refresh and removal on desktop 
     const req = route.request()
     const path = new URL(req.url()).pathname.slice(5)
     if (path.startsWith("library-views")) {
-      if (req.method() === "GET") return route.fulfill({ json: { items: [...items.values()], paths } })
+      if (req.method() === "GET") return route.fulfill({ json: { items: [...items.values()], paths: [...paths, { key: "local:C", title: local.name, path: local.roots[0], owner: local.id }] } })
       const id = path.split("/")[1] ?? String(items.size + 1)
       if (req.method() === "DELETE") {
         items.delete(id)
@@ -21,10 +22,15 @@ test("shared folders survive switching, editing, refresh and removal on desktop 
       items.set(id, { id, ...req.postDataJSON() })
       return route.fulfill({ json: { id } })
     }
+    if (path === "local-libraries/shows" && req.method() === "PUT") {
+      Object.assign(local, req.postDataJSON())
+      return route.fulfill({ json: { id: local.id } })
+    }
     const replies: Record<string, unknown> = {
       "auth/status": { pinEnabled: false, unlocked: true, setupRequired: false, pinLength: 4, trustedForever: false, sessionTtlMinutes: 60, lanRequiresPin: true, lockOnRestart: true },
       health: { name: "curated-dev", version: "test", channel: "dev", canManageLibraryPaths: true, transport: "http", databasePath: "test.db" },
       settings: { libraryPaths: [], comicLibraryEnabled: false, photoLibraryEnabled: false },
+      "local-libraries": { items: [local] },
       "library/movies": { items: films, limit: 500, offset: 0, total: films.length },
       "library/played-movies": { movieIds: [] },
       "tasks/recent": { tasks: [] },
@@ -40,25 +46,45 @@ test("shared folders survive switching, editing, refresh and removal on desktop 
     await toggle.click()
     await page.getByRole("menuitem", { name, exact: true }).click()
   }
+  const manager = page.locator("#settings-section-libraries")
+  async function manage() {
+    await toggle.click()
+    const menu = page.getByRole("menu")
+    await expect(menu).not.toContainText("新建 Library")
+    await expect(menu).not.toContainText("管理 Library")
+    const icon = menu.getByRole("menuitem", { name: "管理 Library" })
+    const all = menu.getByRole("menuitem", { name: "All library" })
+    await expect(icon).toBeVisible()
+    await expect.poll(async () => Math.round((await icon.boundingBox())!.y - (await all.boundingBox())!.y)).toBe(0)
+    await icon.click()
+    await expect(manager).toBeVisible()
+  }
   async function save() {
-    await editor.getByRole("button", { name: "保存并进入" }).click()
+    await editor.getByRole("button", { name: "保存" }).click()
     await expect(editor).not.toBeVisible()
   }
   await expect(toggle).toHaveText("All library")
   await expect(content).toContainText("Film B")
   for (const name of ["Weekend", "Favorites"]) {
-    await choose("新建 Library")
+    await manage()
+    await manager.getByRole("button", { name: "新建 Library" }).click()
+    await expect(editor.getByRole("group", { name: "番剧" })).toContainText("Shows")
     await editor.getByRole("textbox").fill(name)
     await editor.getByRole("checkbox").first().check()
     await save()
+    await expect(manager).toContainText(name)
+    await choose(name)
     await expect(toggle).toHaveText(name)
     await expect(content).toContainText("Film A")
     await expect(content).not.toContainText("Film B")
   }
-  await choose("管理 Library")
-  await editor.getByRole("button", { name: "编辑 Library Weekend" }).click()
-  await editor.getByRole("checkbox").last().check()
+  await manage()
+  await expect(manager).toContainText("Favorites当前")
+  await manager.getByRole("button", { name: "编辑 Library Weekend" }).click()
+  await editor.getByRole("checkbox").nth(1).check()
   await save()
+  await expect(toggle).toHaveText("Favorites")
+  await choose("Weekend")
   await expect(content).toContainText("Film B")
   await choose("Favorites")
   await expect(content).not.toContainText("Film B")
@@ -68,8 +94,29 @@ test("shared folders survive switching, editing, refresh and removal on desktop 
   await page.locator("[data-shell-header] button").first().click()
   await page.locator("[data-shell-mobile-drawer] [data-library-switcher]").click()
   await page.getByRole("menuitem", { name: "管理 Library" }).click()
-  await editor.getByRole("button", { name: "删除 Library Weekend" }).click()
+  const remove = manager.getByRole("button", { name: "删除 Library Weekend" })
+  await expect(remove).toBeVisible()
+  const bounds = await remove.boundingBox()
+  expect(Math.min(bounds!.width, bounds!.height)).toBeGreaterThanOrEqual(44)
+  await remove.click()
   await editor.getByRole("button", { name: "删除 Library", exact: true }).click()
   await expect(editor).not.toBeVisible()
+  const section = page.locator("#settings-section-select")
+  await page.setViewportSize({ width: 320, height: 760 })
+  expect(await manager.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await section.selectOption("series")
+  await expect(page.locator("#settings-section-series [data-local-libraries]")).toBeVisible()
+  await section.selectOption("anime")
+  const anime = page.locator("#settings-section-anime")
+  await expect(anime).toContainText("Shows")
+  await anime.getByRole("button", { name: "编辑" }).click()
+  await anime.getByRole("combobox").selectOption("series")
+  await anime.locator('button[type="submit"]').click()
+  await expect(anime).not.toContainText("Shows")
+  await section.selectOption("series")
+  await expect(page.locator("#settings-section-series")).toContainText("Shows")
+  await section.selectOption("libraries")
+  await manager.getByRole("button", { name: "新建 Library" }).click()
+  await expect(editor.getByRole("group", { name: "电视剧" })).toContainText("Shows")
   expect([...items.values()].map(item => item.name)).toEqual(["Favorites"])
 })

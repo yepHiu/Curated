@@ -390,7 +390,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                   :duration="homeLibraryDrawerTransition ? (prefersReducedMotion ? 0 : 560) : undefined"
                   @after-enter="homeLibraryDrawerTransition = undefined"
                 >
-                  <component :is="Component" :key="viewKey" />
+                  <component :is="Component" :key="route.name === 'settings' ? 'settings' : viewKey" />
                 </Transition>
               </RouterView>
               <ActivePlaybackHost v-if="playbackHost.target.value" :host="playbackHost" />
@@ -431,7 +431,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
           :aria-label="t('shell.navDialog')"
         >
           <div class="min-h-0 flex-1 overflow-hidden p-3 pt-4">
-            <AppSidebar library-portal="#mobile-library-portal" />
+            <AppSidebar library-portal="#mobile-library-portal" @navigate="mobileSidebarOpen = false" />
           </div>
         </aside>
       </div>

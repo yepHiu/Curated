@@ -880,6 +880,7 @@ const selectedProviderToAdd = ref<string>("")
 const metadataMovieChainSaving = ref(false)
 const metadataMovieChainError = ref("")
 
+const SettingsLibraryViews = defineAsyncComponent(() => import("./settings/SettingsLibraryViews.vue"))
 const SettingsLocalLibraries = defineAsyncComponent(() => import("./settings/SettingsLocalLibraries.vue"))
 const viteMode = import.meta.env.MODE
 const isViteDev = import.meta.env.DEV
@@ -2053,6 +2054,12 @@ async function runFullScan() {
     <h2 class="sr-only">{{ t("settings.navSecurity") }}</h2>
       <SettingsSecuritySection />
     </section>
+    </TabsContent>
+
+    <TabsContent v-if="shouldRenderSettingsSection('libraries')" value="libraries" class="mt-0 min-w-0 flex-1 outline-none">
+      <section id="settings-section-libraries" :aria-label="t('libraryView.manage')">
+        <SettingsLibraryViews />
+      </section>
     </TabsContent>
 
     <TabsContent
