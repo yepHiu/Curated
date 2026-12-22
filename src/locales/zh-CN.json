@@ -2365,6 +2365,21 @@
         "conflictHint": "为避免覆盖你的手动编辑，冲突条目已自动跳过。确认不需要保留后续改动时可点击下方按钮强制覆盖回滚：",
         "forceRevert": "强制覆盖回滚",
         "revertedSummary": "已成功热回滚 {count} 条 MCP 变更，数据已恢复至修改前状态。"
+      },
+      "actionsEnabled": "允许高权限操作（Tier 2）",
+      "actionsEnabledHint": "允许外部 Agent 拉起本机播放、标记已播、刷新首页推荐与触发资料库扫描。默认关闭。",
+      "toolActionTag": "高权限操作",
+      "packsTitle": "能力包（Capability Packs）",
+      "packsHint": "按需开关外部 Agent 可见的工具组，减少上下文开销。核心目录始终保持开启。",
+      "packLocked": "必开",
+      "packs": {
+        "core.catalog": "核心目录",
+        "core.curation": "策展与快照",
+        "discovery.wishlist": "发现与愿望单",
+        "media.subtitles": "字幕与台词",
+        "media.visual": "视觉与萃取帧",
+        "books.library": "漫画与写真",
+        "ops.control": "运维与播放控制"
       }
     },
     "statuses": {

@@ -2365,6 +2365,21 @@
         "conflictHint": "手動編集を保護するため競合項目はスキップされました。スナップショット状態へ上書きする場合は強制復元を実行してください。",
         "forceRevert": "強制上書きして復元",
         "revertedSummary": "{count} 件の MCP 変更を変更前の状態へ復元しました。"
+      },
+      "actionsEnabled": "高権限アクションを許可（Tier 2）",
+      "actionsEnabledHint": "外部エージェントによるローカル再生の起動、視聴済み設定、おすすめ更新、スキャン開始を許可します。既定ではオフです。",
+      "toolActionTag": "操作",
+      "packsTitle": "ケーパビリティパック",
+      "packsHint": "外部エージェントに公開するツール群を選択し、コンテキスト量を抑えます。コアカタログは常時有効です。",
+      "packLocked": "必須",
+      "packs": {
+        "core.catalog": "コアカタログ",
+        "core.curation": "キュレーション・スナップショット",
+        "discovery.wishlist": "発見・ウィッシュリスト",
+        "media.subtitles": "字幕・セリフ",
+        "media.visual": "ビジュアル・抽出フレーム",
+        "books.library": "コミック・写真集",
+        "ops.control": "運用・再生制御"
       }
     },
     "statuses": {

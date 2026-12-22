@@ -49,11 +49,15 @@ beforeEach(() => {
   mocks.updateSettings.mockImplementation(async (patch) => {
     const nextEnabled = patch.enabled ?? currentState.enabled
     const nextWriteEnabled = patch.writeEnabled ?? currentState.writeEnabled
+    const nextActionsEnabled = patch.actionsEnabled ?? currentState.actionsEnabled
+    const nextPacks = patch.enabledPacks ?? currentState.enabledPacks
     const mint = nextEnabled && !currentState.hasToken
     currentState = {
       ...currentState,
       enabled: nextEnabled,
       writeEnabled: nextWriteEnabled,
+      actionsEnabled: nextActionsEnabled,
+      enabledPacks: nextPacks,
       readOnly: !nextWriteEnabled,
       maxWritesPerMinute: patch.maxWritesPerMinute ?? currentState.maxWritesPerMinute,
       maxWritesPerBatch: patch.maxWritesPerBatch ?? currentState.maxWritesPerBatch,
@@ -132,6 +136,26 @@ describe("SettingsMCPSection", () => {
     await input.trigger("blur")
     expect(input.element.value).toBe("812")
     expect(mocks.updateSettings).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
+  })
+
+  it("toggles Tier 2 actions and capability packs while keeping core.catalog locked", async () => {
+    currentState = baseSettings({ enabled: true, actionsEnabled: false })
+    const wrapper = mount(SettingsMCPSection)
+    await flushPromises()
+
+    const actionsSwitch = wrapper.get("[data-ai-mcp-actions-enabled]")
+    await actionsSwitch.trigger("click")
+    await flushPromises()
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({ actionsEnabled: true })
+
+    expect(wrapper.find('[data-ai-mcp-pack="core.catalog"]').exists()).toBe(false)
+    const subsSwitch = wrapper.get('[data-ai-mcp-pack="media.subtitles"]')
+    await subsSwitch.trigger("click")
+    await flushPromises()
+    const lastCall = mocks.updateSettings.mock.lastCall?.[0]
+    expect(lastCall.enabledPacks).toContain("core.catalog")
+    expect(lastCall.enabledPacks).not.toContain("media.subtitles")
     wrapper.unmount()
   })
 

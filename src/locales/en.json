@@ -2365,6 +2365,21 @@
         "conflictHint": "Conflicted items were skipped to protect your manual edits. You can force overwrite them if you want to restore the snapshot state:",
         "forceRevert": "Force overwrite & revert",
         "revertedSummary": "Successfully rolled back {count} MCP change(s) to their pre-edit state."
+      },
+      "actionsEnabled": "Allow high-privilege actions (Tier 2)",
+      "actionsEnabledHint": "Allow external agents to launch local playback, mark movies played, refresh recommendations, and start library scans. Off by default.",
+      "toolActionTag": "Action",
+      "packsTitle": "Capability Packs",
+      "packsHint": "Toggle which tool groups are exposed to external agents to keep context lean. Core catalog stays enabled.",
+      "packLocked": "Required",
+      "packs": {
+        "core.catalog": "Core Catalog",
+        "core.curation": "Curation & Snapshots",
+        "discovery.wishlist": "Discovery & Wishlist",
+        "media.subtitles": "Subtitles & Dialogue",
+        "media.visual": "Visual & Frames",
+        "books.library": "Comics & Photos",
+        "ops.control": "Ops & Playback"
       }
     },
     "statuses": {
