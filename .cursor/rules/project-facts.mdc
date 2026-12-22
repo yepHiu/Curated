@@ -5,6 +5,13 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-21 MCP v2 能力治理与扩展（`<domain>_<verb>` · 7 Packs · Tiers · 多模态）
+
+- 废除旧 `mcp_` 前缀与平行双轨命名，所有 MCP 工具统一迁移为正交 `<domain>_<verb>`（如 `library_facets`、`movies_search`/`get`/`batch_get`/`related`/`batch_set_topics`、`views_create`/`run`、`wishlist_check`/`add`/`update`、`recommendations_get`/`feedback_submit`、`subtitles_list`/`read`/`search`、`frames_get_image`/`update_tags`、`movies_get_cover_image`、`changes_list`/`get`、`playback_launch` 等），新增 `core.RegisterTyped[In]` 泛型自动 Schema 与 `MCP_*` 可恢复错误码（含 `hint`）。
+- 7 大正交 Capability Packs（`core.catalog` 常驻、`core.curation`、`discovery.wishlist`、`media.subtitles`、`media.visual`、`books.library` 随 Beta 动态显隐零死工具、`ops.control`）与 Execution Tiers（`tier0_read`、`tier1_snapshot_write`、`tier2_action` 需显式开启 `actionsEnabled`，默认 `false`）；`library-config.cfg.mcp` 新增 `actionsEnabled` 与 `enabledPacks`（向后兼容旧配置）。
+- 协议层新增原生 `image` content block（受控缩放 JPEG，≤512 KiB）、`2025-06-18` `structuredContent`、7 个动态 `resources/templates/list` URI 与 6 个复合工作流 Prompts；修复 `views_create`/`views_update` 与 `SavedViewFiltersV1` 契约漂移、`comics_get`/`photos_get` 缺失 `metadata`/`originalTitle`/`isFavorite`、`movies_search` 筛选/排序与 `unplayed` 别名问题；`subtitles_read`/`subtitles_search` 在 `minimal` 隐私模式下拒绝返回台词正文。
+- 事务级行快照扩展支持漫画/写真 `favorite`/`rating`/`tags`（兼容旧快照）、萃取帧标签、愿望单与推荐反馈热回滚。`*App` 编译期实现 `tools.MCPExtendedCapabilities`。前端 `SettingsMCPSection.vue` 同步提供 `actionsEnabled` 开关、Capability Packs 开关与 Pack/Tier 徽章。契约守门测试见 `backend/internal/app/mcp_v2_contract_test.go`。详见 `docs/plan/2026-12-21-mcp-capability-audit-and-expansion.md`。
+
 ## 2026-12-21 元数据保护与刮削撤销、失联文件恢复、无损升级引擎（REQ-0068 / REQ-0071～0074）
 
 - **元数据出处保护与刮削复核撤销（REQ-0071 / REQ-0072）**：迁移 `0075_movie_field_ownership_and_scrape_changes.sql` 新增 `movie_field_ownership`、`metadata_scrape_batches`、`metadata_scrape_changes`，覆盖全部 9 个刮削字段（`title`、`studio`、`summary`、`release_date`、`runtime_minutes`、`director`、`rating`、`metadata_tags`、`actors`）。仅对历史非空 `user_*` 展示覆盖回填 `manual + protected=1`，未改字段如实显示 `unknown`。`SaveMovieMetadataWithBatch` 与 `FillMovieFromWishlist` 跳过受保护字段并记录差异/跳过原因；`PATCH` 保留 `userTitle: null` 回退刮削语义，显式清空走 `POST /api/library/movies/{movieId}/field-protection`（`confirm|unlock|clear`）或 `clearFields`。AI 翻译与 MCP 快照同步递增字段修订号。撤销端点 `GET /api/metadata/scrape-batches`、`GET /api/metadata/scrape-batches/{batchId}`、`POST /api/metadata/scrape-batches/{batchId}/revert` 基于修订号做冲突检测（含改后改回原值）与幂等重试。前端 `MovieEditDialog` 改为脏字段提交；详情页新增 `MovieProvenanceDialog`；刮削复核卡片放在「设置 → 资料库健康」（`LibraryHealthScrapeReviewCard`），不进 AI 任务中心。

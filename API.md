@@ -2637,21 +2637,21 @@ usage 返回 `{summary,items,total,limit,offset}`。summary 包含 runs/failed/p
 
 audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessionId/tool/permission/result/errorCode/durationMs，不返回 args_summary 或原始文本。新的审计不再保存原始参数摘要。治理查询和新请求完成会自动清理到期统计、审计及未关联聊天会话的 Action 回执；旧聊天和关联回执仅在明确执行离线清理时移除。清理不撤销业务修改；未用确认票据继续遵循原 TTL。
 
-#### 只读/快照可写 MCP 服务与管理（2026-11-29）
+#### MCP v2 服务与治理管理（2026-12-21 更新）
 
-向本机及已启用局域网中的直连 MCP 客户端（Cursor / Claude Code / Claude Desktop 等）提供 Streamable HTTP 接口。启用 MCP 后默认允许事务级行快照写入，关闭写入立即切换为只读；独立于专项 AI 开关和 LLM Provider。
+向本机及已启用局域网中的直连 MCP 客户端提供 Streamable HTTP（JSON-RPC 2.0）接口，采用 `<domain>_<verb>` 正交命名、7 大 Capability Packs 动态裁剪（`core.catalog` / `core.curation` / `discovery.wishlist` / `media.subtitles` / `media.visual` / `books.library` Beta 动态门控 / `ops.control`）与 Execution Tiers（`tier0_read`、`tier1_snapshot_write`、`tier2_action` 显式开关默认关闭）；独立于专项 AI 开关和 LLM Provider。
 
 | 方法 | 路径 | 行为 |
 | --- | --- | --- |
-| GET | `/api/ai/mcp/settings` | 返回 `MCPSettingsDTO`（含启用状态、`writeEnabled`、`maxWritesPerMinute`、`maxWritesPerBatch`、脱敏级别、令牌脱敏尾号、本机管理标记与当前暴露的工具列表）；直连 LAN 时另含 `lanEndpointUrl`，由服务器 TCP 套接字地址及端口生成；远程只读并隐藏令牌信息 |
-| PATCH | `/api/ai/mcp/settings` | 仅本机直连；部分更新 `enabled` / `writeEnabled` / `maxWritesPerMinute`（1–999） / `maxWritesPerBatch`（1–999） / `privacy`（`sanitized` \| `minimal`）；首次开启且尚无令牌时自动签发并在 `issuedToken` 一次性返回 |
+| GET | `/api/ai/mcp/settings` | 返回 `MCPSettingsDTO`（含启用状态、`writeEnabled`、`actionsEnabled`、`enabledPacks`、`availablePacks`、`maxWritesPerMinute`、`maxWritesPerBatch`、脱敏级别、令牌脱敏尾号、本机管理标记与当前暴露的工具列表含 `pack`/`tier`）；直连 LAN 时另含 `lanEndpointUrl`；远程只读并隐藏令牌信息 |
+| PATCH | `/api/ai/mcp/settings` | 仅本机直连；部分更新 `enabled` / `writeEnabled` / `actionsEnabled` / `enabledPacks`（`core.catalog` 常驻） / `maxWritesPerMinute`（1–999） / `maxWritesPerBatch`（1–999） / `privacy`（`sanitized` \| `minimal`）；首次开启且尚无令牌时自动签发并在 `issuedToken` 一次性返回 |
 | POST | `/api/ai/mcp/token/rotate` | 仅本机直连；生成并替换新的随机 Bearer Token，磁盘仅保存 SHA-256 哈希，响应 `issuedToken` 一次性返回明文 |
 | DELETE | `/api/ai/mcp/token` | 仅本机直连；吊销现有令牌并立即关闭 MCP，保留写入偏好 |
 | GET | `/api/ai/mcp/snapshots` | 分页返回 `MCPSnapshotBatchListDTO`（`limit` 1–100，`offset` 0–100000），按创建时间降序列出 MCP 写入快照批次 |
 | GET | `/api/ai/mcp/snapshots/{batchId}` | 返回 `MCPSnapshotBatchDetailDTO`，含该批次全部有序行级前后快照（`before`/`after` Diff） |
 | POST | `/api/ai/mcp/snapshots/{batchId}/revert` | 仅本机直连；Body `{mode?:"batch"|"to_before", force?:bool}`，按 `id DESC` 事务热回滚整批或回退至该批次之前；默认检测人工事后修改并跳过冲突项，返回 `MCPSnapshotRevertResultDTO` |
 | POST | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | 仅本机直连；Body `{force?:bool}`，事务热回滚单条快照记录 |
-| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0）；跳过浏览器 Cookie PIN 锁，改由端点强制四重校验：直连本机回环或已启用并正在监听的 LAN（拒绝 `Forwarded`/`X-Forwarded-*`）+ 拒绝非空浏览器 `Origin` + `mcp.enabled=true` + `Authorization: Bearer <token>`；`writeEnabled=false` 时开放当前注册的只读工具（完整目录 25 个），`writeEnabled=true` 时额外开放 13 个自动快照保护的非破坏性 SQLite 写入工具（影片个人数据/评论、题材/视图、漫画/写真元数据与评论、演员标签与外链；永久排除删除/回收站/磁盘文件/想看写/系统设置）；全部调用经 `core.Gateway` 脱敏投影、读写分别限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
+| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0，支持 `initialize` / `ping` / `tools/list` / `tools/call` / `resources/list` / `resources/templates/list` / `resources/read` / `prompts/list` / `prompts/get`）；支持原生 `image` content block（受控缩放 JPEG，≤512 KiB）与 `2025-06-18` `structuredContent`；`subtitles_read`/`subtitles_search` 在 `minimal` 隐私模式下拒绝返回台词正文；全部调用经 `core.Gateway` 校验、脱敏投影、读写限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
 
 新增只读工具均通过 `tools/call` 调用。列表参数 `limit` 默认 20，上限 50，`offset` 从 0 开始。结果中的 `nextCursor` 为下一页的十进制偏移量。
 
