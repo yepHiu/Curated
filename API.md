@@ -2761,7 +2761,7 @@ Body：
 - 单轮工具步数默认不限（0）；用户设置正上限后触顶返回 `partial/tool_step_limit`，不再调用模型。修正不绕过步骤和上下文预算。
 - provider 未配置（缺 `baseUrl`/`model`）时以 `AI_PROVIDER_UNAVAILABLE` 的 `error` 事件返回。
 - 推荐或点名具体影片优先调用 `submit_answer`。兼容 UI 投影工具 `present_movies`（最多 6 个已在本轮检索到的 `movieId`）。成功后额外发出 `movie_cards`（`movies: [{ movieId, title, code, actors, coverUrl, thumbUrl, reason }]`），前端在助手回复下渲染可点击横条卡片。未知或本轮未读取本地资料的 ID 被拒绝，不会出卡；自由文本 `reason` 不再显示。库外源站作品（`search_provider_titles` 且 `inLibrary=false`）没有 `movieId`，不能用于 `present_movies`。
-- 漫画 / 写真在对应 Beta 启用时使用独立工具：`search_comics` / `get_comic_detail` / `present_comics`，以及 `search_photos` / `get_photo_detail` / `present_photos`。呈现成功后额外发出 `book_cards`（`books: [{ kind, comicId?, photoId?, title, coverUrl, tags }]`，最多 6 张）。书卡不包含存储路径。本轮未读取过标题或封面的 ID 被拒绝；不能把书 ID 交给 `present_movies` 或 `submit_answer`。库关闭时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。
+- 漫画 / 写真在已配置对应路径时使用独立工具：`search_comics` / `get_comic_detail` / `present_comics`，以及 `search_photos` / `get_photo_detail` / `present_photos`。呈现成功后额外发出 `book_cards`（`books: [{ kind, comicId?, photoId?, title, coverUrl, tags }]`，最多 6 张）。书卡不包含存储路径。本轮未读取过标题或封面的 ID 被拒绝；不能把书 ID 交给 `present_movies` 或 `submit_answer`。未配置对应路径时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。
 - `get_movie_detail` / `get_actor_profile` 在已刮削时带 `homepage`；影片另有 `metadataRating`、`metadataProvider`。
 - `search_provider_titles` 只接受本轮已见的 `actorName` 和/或 `movieId`（含页面 context / `@` 引用），禁止自由文本 `query`。底层走已配置刮削源站检索并对账本地番号；失败留在工具结果内。
 - `get_source_page` 只接受本轮工具结果里出现过的 https `homepage` / `externalLinks`；拒绝非 https、私网与允许名单外跳转；抽出可见文本约 32KiB。
@@ -2773,9 +2773,9 @@ Body：
 
 后端总期限为 2 分钟；Web 适配同样提供 2 分钟超时和可取消 signal。聊天流式请求由 Web 适配在连续 90 秒无数据时取消，并将缺失 `message_done` 的 EOF 视为中断；客户端保留部分回复，不自动重放确认写入。
 
-- `polish_comment`：笔记润色，经 `save_movie_comment` / `save_comic_comment` / `save_photo_comment` preview。模型自识别原文语言并同语言润色。Body 三选一：`{ "movieId", "body?" }`、`{ "comicId", "body?" }` 或 `{ "photoId", "body?" }`。对应库未启用时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。
+- `polish_comment`：笔记润色，经 `save_movie_comment` / `save_comic_comment` / `save_photo_comment` preview。模型自识别原文语言并同语言润色。Body 三选一：`{ "movieId", "body?" }`、`{ "comicId", "body?" }` 或 `{ "photoId", "body?" }`。未配置对应路径时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。
 - `translate_summary`：把当前展示简介翻译到界面语言，经 `update_movie_display_overrides` 写入 `userSummary`，永不改刮削列，也不改标题。Body：`{ "movieId", "body?", "locale?" }`。
-- `translate_title`：翻译当前展示标题到界面语言，不改简介。影片走 `update_movie_display_overrides` 写 `userTitle`；漫画 / 写真走 `update_comic_title` / `update_photo_title` 写独立 `user_title`。Body 三选一：`{ "movieId", "body?", "locale?" }`、`{ "comicId", "body?", "locale?" }` 或 `{ "photoId", "body?", "locale?" }`。对应书库未启用时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。`translate_summary` 仍只服务影片。
+- `translate_title`：翻译当前展示标题到界面语言，不改简介。影片走 `update_movie_display_overrides` 写 `userTitle`；漫画 / 写真走 `update_comic_title` / `update_photo_title` 写独立 `user_title`。Body 三选一：`{ "movieId", "body?", "locale?" }`、`{ "comicId", "body?", "locale?" }` 或 `{ "photoId", "body?", "locale?" }`。未配置对应路径时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。`translate_summary` 仍只服务影片。
 - `insights_narrative`：只读解读，无确认卡。后端先调 insights 聚合再生成文本。Body：`{ "range?", "timezone?", "locale?" }`。
 
 成功：`200 AIActionPreviewDTO`。写类含 `confirmToken`（无改动时 `noop: true`）。`insights_narrative` 只返回 `proposedText` 且 `noop: true`。未配 provider 为 `400 AI_PROVIDER_UNAVAILABLE`。未知 name 为 `404`。
@@ -3669,9 +3669,11 @@ interface ActorMergeValuesSummaryDTO {
 - 新增错误场景时优先复用现有错误码；需要稳定区分时再新增错误码。
 - 新增 query/body 字段时在 handler、Go DTO、TS types、本文档中同时落地。
 
-## Comic and photo library Beta
+<a id="comic-and-photo-library-beta"></a>
 
-Both libraries default off. `GET/PATCH /api/settings` reads/persists independent `comicLibraryEnabled`, `photoLibraryEnabled`, `autoComicLibraryWatch`, `autoPhotoLibraryWatch`, `comicReader`, `photoViewer`, `comicCache`, `photoCache`, and default import path ids. GET also includes `comicLibraryPaths` and `photoLibraryPaths`. Enabling requires no path; scanning requires an enabled library and configured roots. Existing PIN middleware applies. Disabled content/scan calls return a structured `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED` error (HTTP 400); settings/path management remain available.
+## Comic and photo directories
+
+`GET /api/settings` returns `comicLibraryPaths` and `photoLibraryPaths`. For older clients, `comicLibraryEnabled` and `photoLibraryEnabled` indicate whether the corresponding directory list is nonempty. Server settings files and PATCH requests can still contain those keys, but their values are ignored. `PATCH /api/settings` persists `autoComicLibraryWatch`, `autoPhotoLibraryWatch`, `comicReader`, `photoViewer`, `comicCache`, `photoCache` and default import path IDs. Scans require configured paths. Imports require a default target. PIN and local path-management restrictions still apply.
 
 | Method | Route | Behavior |
 | --- | --- | --- |
@@ -3679,7 +3681,7 @@ Both libraries default off. `GET/PATCH /api/settings` reads/persists independent
 | PATCH / DELETE | `/api/library/comics/paths/{id}`, `/api/library/photos/paths/{id}` | Update or remove a root |
 | POST | `/api/library/comics/scans`, `/api/library/photos/scans` | Queue ZIP/CBZ scan; optional `paths` restricts to configured roots |
 | POST | `/api/import/comics` | Copy uploaded archives to default comic root; preserve source and reject overwrite |
-| POST | `/api/import/photos` | Upload ZIP/CBZ to default photo root; Beta required; preserve source; no overwrite; queue photo scan |
+| POST | `/api/import/photos` | Upload ZIP/CBZ to default photo root; preserve source; no overwrite; queue photo scan |
 | GET | `/api/library/comics`, `/api/library/photos` | List books |
 | GET | `/api/library/comics/{id}`, `/api/library/photos/{id}` | Book detail |
 | PATCH / DELETE | `/api/library/photos/{id}` | Photo display title (`title`), favorite (`favorite`), local rating (`ratingSet` / `ratingClear` / `rating` 0–5), or index deletion that preserves the source archive |
@@ -3690,15 +3692,15 @@ Both libraries default off. `GET/PATCH /api/settings` reads/persists independent
 | GET | `/api/library/{comics|photos}/books/{id}/pages/{index}/thumbnail` | Thumbnail; photos return a JPEG with longest side <=420px and private ETag revalidation |
 | GET / PUT / DELETE | `/api/library/comics/books/{id}/progress` | Comic reading progress |
 | GET / PUT | `/api/library/comics/books/{id}/preferences` | Comic reading preferences |
-| GET / PUT | `/api/library/comics/books/{id}/comment`, `/api/library/photos/books/{id}/comment` | Per-book personal notes (`{ body, updatedAt }`); empty body when none saved; 10000 Unicode scalars; Beta required |
+| GET / PUT | `/api/library/comics/books/{id}/comment`, `/api/library/photos/books/{id}/comment` | Per-book personal notes (`{ body, updatedAt }`); empty body when none saved; 10000 Unicode scalars |
 | GET | `/api/library/comics/cache/status` | Independent comic cache usage |
 | POST | `/api/library/comics/cache/cleanup` | Delete derived comic cache only |
 
-Photo per-book progress/preferences APIs and concrete cache cleanup are not implemented. `photoCache.maxBytes` remains reserved. The default photo import target is used by the Add media photo Tab. Closing Beta preserves settings, indexes and archives and stops its watcher. UI configuration exists only under Settings → Experimental and only while that library is enabled.
+Photo per-book progress/preferences APIs and concrete cache cleanup are not implemented. `photoCache.maxBytes` remains reserved. The default photo import target is used by the Add media photo Tab. Settings → Media Manager → Storage Directories shows preferences for each configured type. Turning off automatic watching leaves manual scans and browsing available.
 
 ### Book comments
 
-`GET/PUT /api/library/comics/books/{comicId}/comment` and `GET/PUT /api/library/photos/books/{photoId}/comment` store one personal note per book. They are independent of `library_movie_comments` and require the matching Beta flag.
+`GET/PUT /api/library/comics/books/{comicId}/comment` and `GET/PUT /api/library/photos/books/{photoId}/comment` store one personal note per book. They are independent of `library_movie_comments`.
 
 Success: `200 ComicCommentDTO` or `200 PhotoCommentDTO`
 
@@ -3709,7 +3711,7 @@ Success: `200 ComicCommentDTO` or `200 PhotoCommentDTO`
 }
 ```
 
-No saved note returns empty `body` and empty `updatedAt`. PUT trims the body and accepts at most 10000 Unicode scalars. Disabled Beta returns `400 COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`. Missing books return `404 COMIC_BOOK_NOT_FOUND` / `PHOTO_BOOK_NOT_FOUND`. Over-length bodies return `400 COMMON_BAD_REQUEST`. Deleting a comic or photo book also deletes its note.
+No saved note returns empty `body` and empty `updatedAt`. PUT trims the body and accepts at most 10000 Unicode scalars. Missing books return `404 COMIC_BOOK_NOT_FOUND` / `PHOTO_BOOK_NOT_FOUND`. Over-length bodies return `400 COMMON_BAD_REQUEST`. Deleting a comic or photo book also deletes its note.
 
 ### Book ratings
 
@@ -3717,7 +3719,6 @@ Movie, comic, and photo detail pages place the rating card below tags in the inf
 
 - Comics: `PATCH /api/library/comics/{comicId}` with `ratingSet` / `ratingClear` / `rating`
 - Photos: `PATCH /api/library/photos/{photoId}` with the same fields
-- Disabled Beta returns `400 COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`
 - Missing books return `404 COMIC_BOOK_NOT_FOUND` / `PHOTO_BOOK_NOT_FOUND`
 - Out-of-range ratings return `400 COMMON_BAD_REQUEST`
 
@@ -3732,7 +3733,7 @@ List and detail `title` is the display overlay: `COALESCE(NULLIF(TRIM(user_title
 
 ### Photo archive upload (2026-09-11)
 
-`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses the configured `defaultPhotoImportLibraryPathId`, returns HTTP 202 with an `import.photos` TaskDTO after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A 202 response can contain `failed` or `partial_failed`; callers must inspect status. Missing target returns `PHOTO_IMPORT_TARGET_MISSING`, disabled Beta returns `PHOTO_LIBRARY_DISABLED`, and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied within the configured photo root and existing archives are never overwritten. Agent tools do not expose photo import tasks.
+`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses the configured `defaultPhotoImportLibraryPathId`, returns HTTP 202 with an `import.photos` TaskDTO after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A 202 response can contain `failed` or `partial_failed`; callers must inspect status. Missing target returns `PHOTO_IMPORT_TARGET_MISSING` and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied within the configured photo root and existing archives are never overwritten. Agent can read photo import status when a photo path is configured.
 
 ### Book page previews (2026-09-11)
 

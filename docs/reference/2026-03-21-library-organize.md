@@ -10,8 +10,8 @@ The optional comic module uses separate keys in `config/library-config.cfg`; the
 
 | Field | Default | Meaning |
 |------|---------|---------|
-| `comicLibraryEnabled` | `false` | Enables comic routes and frontend comic navigation. When false, comic entry points stay hidden. |
-| `autoComicLibraryWatch` | `true` | Enables independent fsnotify-driven comic scans when `comicLibraryEnabled=true` and the global `libraryWatchEnabled` gate permits watchers. |
+| `comicLibraryEnabled` | legacy | Ignored. The settings response reports whether comic directories exist. |
+| `autoComicLibraryWatch` | `true` | Enables independent fsnotify-driven comic scans when comic paths exist and the global `libraryWatchEnabled` gate permits watchers. |
 | `defaultComicImportLibraryPathId` | empty | Comic library path id used by `POST /api/import/comics`. |
 | `comicReader` | `{ "mode": "page", "fit": "contain", "direction": "ltr" }` | Global comic reader defaults. `mode` is `page` or `scroll`; `fit` is `contain` or `width`; `direction` is `ltr` or `rtl`. |
 | `comicCache` | `{ "maxBytes": 2147483648 }` | Separate comic cache limit. `0` normalizes to the default 2GB; negative values mean unlimited. |
@@ -31,8 +31,8 @@ The optional photo book module uses separate keys in `config/library-config.cfg`
 
 | Field | Default | Meaning |
 |------|---------|---------|
-| `photoLibraryEnabled` | `false` | Enables photo routes and frontend photo navigation. When false, photo entry points stay hidden. |
-| `autoPhotoLibraryWatch` | `true` | Enables independent fsnotify-driven photo scans when `photoLibraryEnabled=true` and the global `libraryWatchEnabled` gate permits watchers. `photowatch` listens to configured photo roots for `.zip` / `.cbz` changes and queues `scan.photos`. |
+| `photoLibraryEnabled` | legacy | Ignored. The settings response reports whether photo directories exist. |
+| `autoPhotoLibraryWatch` | `true` | Enables independent fsnotify-driven photo scans when photo paths exist and the global `libraryWatchEnabled` gate permits watchers. `photowatch` listens to configured photo roots for `.zip` / `.cbz` changes and queues `scan.photos`. |
 | `defaultPhotoImportLibraryPathId` | empty | Photo library path id used by `POST /api/import/photos`. |
 | `photoViewer` | `{ "mode": "page", "fit": "contain", "direction": "ltr" }` | Global photo viewer defaults. `mode` is `page` or `scroll`; `fit` is `contain` or `width`; `direction` is `ltr` or `rtl`. |
 | `photoCache` | `{ "maxBytes": 5368709120 }` | Separate photo cache limit. The cache endpoints and concrete cache cleanup are pending the photo content/backend slice. |
@@ -62,9 +62,9 @@ Photo library current slice:
 | `backupDirectory` | 最近一次通过设置页成功创建备份时使用的绝对目录。只保存目录，不保存自动生成的包文件名；每次创建仍生成新的 UTC 时间戳文件名。空字符串或缺省表示使用默认目录：正式版 `<Curated 用户数据目录>/backups`（Windows 为 `%LOCALAPPDATA%\Curated\backups`，跟随 `CURATED_DATA_DIR`），开发版为绝对 `backend/runtime/backups`。自定义目录优先；`GET /api/settings` 返回实际生效路径，但只读查询不创建目录或写回配置。`PATCH /api/settings` 写空可恢复默认，成功创建备份后仍记住所用目录。 |
 | `autoActorProfileScrape` | 默认关闭。在「设置 → 元数据 → 自动刮削演员资料」开启后，影片刮削成功时和后台分批检查时会为缺少头像的演员补刮，保留已有简介等资料。 |
 | `autoLibraryWatch` | 默认 **`true`**。为 **`true`** 且主配置允许目录监听时，库根下新文件经 **fsnotify** 防抖后会触发与 **`POST /api/scans`** 同类的扫描链（任务元数据常带 `trigger: fsnotify`），并可能对新增条目排队刮削。为 **`false`** 时**不**因监听排队扫描；**手动扫描、周期 `autoScanIntervalSeconds` 全库扫描**不受影响。由设置页「自动刮削元数据」或 `PATCH /api/settings` 的 `autoLibraryWatch` 更新。 |
-| `autoComicLibraryWatch` | 默认 **`true`**。为 **`true`** 且漫画库已启用、主配置允许目录监听时，漫画存储路径下新增或变更的 `.zip` / `.cbz` 会经独立漫画 watcher 防抖后触发 `scan.comics`（任务元数据常带 `trigger: fsnotify`）。为 **`false`** 时不因监听排队漫画扫描；手动漫画扫描与漫画导入后的扫描不受影响。 |
-| `autoPhotoLibraryWatch` | 默认 **`true`**。为 **`true`** 且写真库已启用、主配置允许目录监听时，独立写真 watcher 会监听写真存储路径下新增或变更的 `.zip` / `.cbz`，并经防抖后触发 `scan.photos`。 |
-| `photoLibraryEnabled` / `defaultPhotoImportLibraryPathId` / `photoViewer` / `photoCache` | 写真库开关、默认导入目标、浏览器默认设置和缓存上限；由设置页「实验性功能 → 写真库 Beta」或 `PATCH /api/settings` 更新。写真路径列表来自独立 SQLite 表 `photo_library_paths`。 |
+| `autoComicLibraryWatch` | 默认 **`true`**。为 **`true`** 且已有漫画路径、主配置允许目录监听时，漫画存储路径下新增或变更的 `.zip` / `.cbz` 会经独立漫画 watcher 防抖后触发 `scan.comics`（任务元数据常带 `trigger: fsnotify`）。为 **`false`** 时不因监听排队漫画扫描；手动漫画扫描与漫画导入后的扫描不受影响。 |
+| `autoPhotoLibraryWatch` | 默认 **`true`**。为 **`true`** 且已有写真路径、主配置允许目录监听时，独立写真 watcher 会监听写真存储路径下新增或变更的 `.zip` / `.cbz`，并经防抖后触发 `scan.photos`。 |
+| `defaultPhotoImportLibraryPathId` / `photoViewer` / `photoCache` | 默认写真导入目标、浏览器偏好和缓存上限由「媒体管理 → 存储路径管理」或 `PATCH /api/settings` 更新。写真路径列表来自 SQLite 表 `photo_library_paths`。 |
 | `launchAtLogin` | 默认 **`false`**。由设置页「通用」或 `PATCH /api/settings` 更新；在支持的 Windows 运行时中会同步当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 项，命令行为 `curated(.exe) -mode tray -autostart`。Windows 登录触发的这次启动会**静默进入托盘**，只拉起本地服务与托盘图标，**不会自动打开浏览器页面**。 |
 | `lanEnabled` | 默认 **`false`**。由设置页「网络」或 `PATCH /api/settings` 更新。为 **`true`** 时启动会把 loopback/`0.0.0.0` 监听改成 `0.0.0.0:<port>`；关闭时强制绑回 `127.0.0.1:<port>`。不要求应用 PIN。改绑需**完全退出** Curated 后重新打开，只关窗口不够。 |
 | `autoDownloadUpdates` | 默认 **`false`**。由设置页「通用」或 `PATCH /api/settings` 更新；开启后，启动阶段的后台更新检查若发现较新的 installer，会自动下载并完成 SHA256 校验；安装仍须用户在 Settings -> About 显式确认，不会自动静默安装。 |
@@ -103,11 +103,11 @@ Photo library current slice:
 
 文件名清洗与解析见 `internal/scanner/number.go`（含站点前缀、`-C` 等后缀处理）。
 
-## 漫画与写真 Beta 开关（2026-09-10）
+## 漫画与写真目录（2026-12-23）
 
-两个库均在「设置 → 实验性功能」提供默认关闭的独立开关。启用后才显示对应路径、自动扫描、阅读/浏览和缓存设置；允许先开启再添加路径。关闭后保留 `library-config.cfg` 设置、SQLite 路径和索引、源文件，但隐藏入口和配置并停止相应 watcher。手动扫描仍要求该库启用且已配置路径。
+在「设置 → 媒体管理 → 存储路径管理」添加对应类型的路径后，显示该类型的自动扫描、阅读或浏览和缓存偏好。旧配置以及 PATCH 请求中的 `comicLibraryEnabled`、`photoLibraryEnabled` 会被忽略。GET 返回的兼容字段由相应的路径列表是否非空决定。手动扫描仍需有效路径。
 
-Web 模式的开关和偏好由 `PATCH /api/settings` 原子持久化。写真缓存上限目前仅保存为预留配置，缩略图由独立有界内存缓存生成 420px JPEG，尚无磁盘缓存清理；默认写真导入路径由「添加媒体 → 添加写真」使用，上传 ZIP/CBZ 后排队独立写真扫描。新表迁移为 0046 / 0047 / 0048。
+Web 模式的自动扫描和阅读偏好由 `PATCH /api/settings` 原子持久化。写真缓存上限目前仅保存为预留配置，缩略图由独立有界内存缓存生成 420px JPEG，尚无磁盘缓存清理；默认写真导入路径由「添加媒体 → 添加写真」使用，上传 ZIP/CBZ 后排队独立写真扫描。新表迁移为 0046 / 0047 / 0048。
 
 2026-09-11：写真缩略图内存 LRU 上限固定为 32 MiB，不使用 `photoCache.maxBytes`（该项为未来磁盘缓存配置）；进程重启释放缓存，再访问时按需生成。
 

@@ -461,7 +461,7 @@ If a preflight fails, check the selected data root, available space and version 
 
 On the Server computer, open the Web API interface. **All library** at the top of the sidebar shows all available sources, including folders added later. A new window or refresh starts here. On a phone, open the navigation drawer first.
 
-1. Open **Settings → Media Manager → Storage Directories**. Choose **Add path** and select one media type per directory. Video covers movies and ordinary videos. Anime and Series use the same episode grouping. Comic and Photo use the image readers. Enable the corresponding reader below the directory list to browse its contents. Register as many distinct folders of each type as you need. New registrations cannot nest different media types inside one another. Existing registrations are retained on upgrade.
+1. Open **Settings → Media Manager → Storage Directories**. Choose **Add path** and select one media type per directory. Video covers movies and ordinary videos. Anime and Series use the same episode grouping. Comic and Photo use the image readers. Adding the first folder makes that type available in All library. Register as many distinct folders of each type as you need. New registrations cannot nest different media types inside one another. Existing registrations are retained on upgrade.
 2. Open **Settings → Media Manager → Library Manager** or use the icon at the top right of the sidebar library menu. Choose **New library**, enter a name, select folders by category and choose **Save**. The same folder can appear in any number of libraries. Saving keeps you on the management page. The current library is marked there. Deleting it returns the selection to **All library**. Files, scans, favorites, ratings and progress remain shared. Relocating a local folder through Settings preserves its selections.
 3. Switch libraries from the sidebar. Home shows a preview of each available media type. Movie search, watch history and book lists follow the current selection. Use the local movie page for series, local search and per-file resume. A movie with parts in two folders appears in either selection as one title.
 
@@ -856,24 +856,24 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 - `docs/review/` holds one-off audits; they are snapshots, not living specs.
 - Cursor/agent rules in `.cursor/rules/` are operational memory for agents; this handbook is the human-readable map of the same project.
 
-## Comic and photo library Beta
+<a id="comic-and-photo-library-beta"></a>
 
-设置页导航现按「使用与功能、资料库、访问与连接、系统」分组；窄屏使用分组选择器。旧的 `?section=experimental` 链接会跳到漫画库，`?section=logging` 跳到维护与备份。已连接客户端位于「网络与设备」；自动下载更新位于「关于与更新」；日志与开发诊断位于「维护与备份」。
+## Comic and photo directories
 
-漫画库与写真库现以 Beta 合入主线。真实试用时设置 `VITE_USE_WEB_API=true`，运行新版后端及前端，进入 **设置 → 资料库 → 漫画库 / 写真库**：
+在运行 Server 的电脑上，打开 **设置 → 媒体管理 → 存储路径管理**。旧的漫画、写真设置链接也会打开此页。
 
-1. 开启「漫画库 Beta」或「写真库 Beta」。两个开关独立，初始默认关闭。
-2. 开启后才显示该库的配置。添加绝对存储路径，通过路径「更多操作 → 扫描漫画 / 扫描写真」扫描 `.zip` / `.cbz`。
-3. 从侧栏「漫画 / 写真」打开详情与阅读器。漫画支持导入、阅读进度/偏好、收藏评分标签及独立缓存清理；写真支持 ZIP/CBZ 导入、扫描和浏览。
-4. 关闭开关会隐藏该库的内容入口与配置、停止目录监听，保留源包、索引和已保存设置。设置中的 Beta 入口仍可用于再次开启。
+1. 选择「添加路径」，将目录类型设为「漫画」或「写真」，填写绝对路径并保存。每类可以登记多个目录。
+2. 通过目录行的「更多操作」扫描 ZIP/CBZ。在 All library 中可以直接从侧栏打开漫画或写真。自建 Library 只显示勾选的目录。
+3. 在目录列表下展开对应的扫描、阅读或浏览与缓存偏好。关闭自动扫描后仍可手动扫描、导入和浏览。
+4. 移除某类最后一条路径后，该类型的导航、导入和偏好入口会收起。若只想调整当前 Library 展示的内容，请在「库管理」修改勾选。
 
-开关及路径在 Web 模式下刷新或重启后保留；Mock 开关仅当前会话有效。写真暂未实现单册进度/偏好 API 或独立缓存清理，缩略图使用最长边 420px 的 JPEG，进程内缓存最多 32 MiB；设置中的磁盘缓存上限仍为预留项。支持 ZIP/CBZ，不支持 RAR/CBR/7z。
+升级后，已有路径直接生效，旧的启用开关值会被忽略。写真暂未实现单册进度和偏好 API 或独立缓存清理。缩略图使用最长边 420px 的 JPEG，进程内缓存最多 32 MiB，磁盘缓存上限仍为预留项。支持 ZIP/CBZ，不支持 RAR/CBR/7z。
 
-旧实验 worktree 和数据保留，合并不会搬移其运行数据库或真实媒体。迁移使用 `0046_comic_library.sql`、`0047_photo_library.sql`、`0048_photo_books.sql`、`0049_comic_photo_comments.sql`。详情见 [Beta 整合与验收记录](plan/2026-09-10-comic-photo-beta-integration.md)、[配置说明](reference/2026-03-21-library-organize.md) 与 [API](../API.md#comic-and-photo-library-beta)。
+旧实验 worktree 和数据保留，合并不会搬移其运行数据库或真实媒体。迁移使用 `0046_comic_library.sql`、`0047_photo_library.sql`、`0048_photo_books.sql`、`0049_comic_photo_comments.sql`。详情见 [Beta 整合与验收记录](plan/2026-09-10-comic-photo-beta-integration.md)、[配置说明](reference/2026-03-21-library-organize.md) 与 [API](../API.md#comic-and-photo-directories)。
 
-### AI Agent scope for media Beta
+### AI Agent scope for comics and photos
 
-漫画库或写真库启用后，Agent 可以查询、展示该库内容，并预览/润色个人笔记。未启用的库仍在范围外。个人洞察、Saved Views、源站检索、萃取帧和评分写工具仍只服务影片，不能把影片统计说成全部媒体。在漫画/写真页面打开 Agent 会附带该页的图册与筛选上下文。详见 [漫画 / 写真接入 Agent](plan/2026-09-12-comic-photo-agent.md)。
+配置漫画或写真路径后，Agent 可以查询、展示该库内容，并预览/润色个人笔记。未配置路径的类型不参与查询。个人洞察、Saved Views、源站检索、萃取帧和评分写工具仍只服务影片，不能把影片统计说成全部媒体。在漫画/写真页面打开 Agent 会附带该页的图册与筛选上下文。详见 [漫画 / 写真接入 Agent](plan/2026-09-12-comic-photo-agent.md)。
 
 ## 搜索与顶栏（2026-12-15）
 
@@ -887,11 +887,11 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 ## 添加媒体（2026-09-11）
 
-点击顶栏「添加媒体」，在同一个弹窗内选择「添加影片 / 添加漫画 / 添加写真」。影片 Tab 始终显示；漫画、写真 Tab 仅在「设置 → 资料库 → 漫画库 / 写真库」开启对应 Beta 后显示。首次打开默认选择影片。
+点击顶栏「添加媒体」，在同一个弹窗内选择「添加影片 / 添加漫画 / 添加写真」。影片 Tab 始终显示；漫画、写真 Tab 在配置对应类型的路径后显示。首次打开默认选择影片。
 
-影片库默认导入目录通过「设置 → 资料库 → 影片库」中目录行右侧的三点菜单设置。选择「设置为默认导入目录」后，该行显示绿色边框；默认目录始终只有一个，改选其它目录会自动取消原目录的标记。目录列表使用单行布局，长路径可悬停查看完整内容；目录批量管理已移除，打开、重命名、重新扫描、移除及需要时的磁盘重新绑定通过各行菜单操作。
+影片库默认导入目录通过「设置 → 媒体管理 → 存储路径管理」中目录行右侧的三点菜单设置。选择「设置为默认导入目录」后，该行显示绿色边框；默认目录始终只有一个，改选其它目录会自动取消原目录的标记。目录列表使用单行布局，长路径可悬停查看完整内容；目录批量管理已移除，打开、重命名、重新扫描、移除及需要时的磁盘重新绑定通过各行菜单操作。
 
-在各库配置中设置默认导入目录，再选择文件并开始导入。影片保留断点续传与番号重复提示；漫画和写真支持 ZIP/CBZ，复制后自动扫描各自的库。原始文件保留，重名文件不会覆盖。切换 Tab 保留已选文件；上传中暂时无法切换或关闭弹窗。写真部分失败会保留结果提示，不会显示成功并关闭。
+为对应类型设置默认导入目录，再选择文件并开始导入。影片保留断点续传与番号重复提示；漫画和写真支持 ZIP/CBZ，复制后自动扫描各自的库。原始文件保留，重名文件不会覆盖。切换 Tab 保留已选文件；上传中暂时无法切换或关闭弹窗。写真部分失败会保留结果提示，不会显示成功并关闭。
 
 ## 漫画与写真浏览（2026-09-11）
 

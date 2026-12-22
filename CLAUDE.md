@@ -585,7 +585,7 @@ User comments/notes per movie:
 
 ### Comic and photo comments
 
-The same notes card (Chinese title 我的评论) also appears on comic and photo detail pages. Reads and writes stay on the independent comic/photo services; Agent can polish and preview-write these notes when the matching library Beta is enabled.
+The same notes card (Chinese title 我的评论) also appears on comic and photo detail pages. Reads and writes stay on the independent comic/photo services; Agent can polish and preview-write these notes when the matching directory is configured.
 
 - **Web API mode:** `GET/PUT /api/library/comics/books/{id}/comment` (`comic_book_comments`) and `GET/PUT /api/library/photos/books/{id}/comment` (`photo_book_comments`)
 - **Mock mode:** `curated-mock-comic-comments-v1` and `curated-mock-photo-comments-v1`
@@ -683,9 +683,11 @@ When viewing library with `actor=` query param and `VITE_USE_WEB_API=true`, the 
 - Task / provider diagnostics now carry machine-readable failure categories (`errorCategory`) for mainland-network troubleshooting
 - i18n locale files are in `src/locales/` (en.json, ja.json, zh-CN.json)
 
-## Comic and photo library Beta
+<a id="comic-and-photo-library-beta"></a>
 
-Both libraries default off. `GET/PATCH /api/settings` reads/persists independent `comicLibraryEnabled`, `photoLibraryEnabled`, `autoComicLibraryWatch`, `autoPhotoLibraryWatch`, `comicReader`, `photoViewer`, `comicCache`, `photoCache`, and default import path ids. GET also includes `comicLibraryPaths` and `photoLibraryPaths`. Enabling requires no path; scanning requires an enabled library and configured roots. Existing PIN middleware applies. Disabled content/scan calls return a structured `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED` error (HTTP 400); settings/path management remain available.
+## Comic and photo directories
+
+`GET /api/settings` returns `comicLibraryPaths` and `photoLibraryPaths`. For older clients, `comicLibraryEnabled` and `photoLibraryEnabled` indicate whether the corresponding directory list is nonempty. Server settings files and PATCH requests can still contain those keys, but their values are ignored. `PATCH /api/settings` persists `autoComicLibraryWatch`, `autoPhotoLibraryWatch`, `comicReader`, `photoViewer`, `comicCache`, `photoCache` and default import path IDs. Scans require configured paths. Imports require a default target. PIN and local path-management restrictions still apply.
 
 | Method | Route | Behavior |
 | --- | --- | --- |
@@ -693,12 +695,12 @@ Both libraries default off. `GET/PATCH /api/settings` reads/persists independent
 | PATCH / DELETE | `/api/library/comics/paths/{id}`, `/api/library/photos/paths/{id}` | Update or remove a root on Server computer only |
 | POST | `/api/library/comics/scans`, `/api/library/photos/scans` | Queue ZIP/CBZ scan; optional `paths` restricts to configured roots |
 | POST | `/api/import/comics` | Copy uploaded archives to default comic root; preserve source and reject overwrite |
-| POST | `/api/import/photos` | Upload ZIP/CBZ to default photo root; Beta required; preserve source; no overwrite; queue photo scan |
+| POST | `/api/import/photos` | Upload ZIP/CBZ to default photo root; preserve source; no overwrite; queue photo scan |
 | GET | `/api/library/comics`, `/api/library/photos` | List books |
 | GET | `/api/library/comics/{id}`, `/api/library/photos/{id}` | Book detail |
 | PATCH / DELETE | `/api/library/photos/{id}` | Photo display title (`title`), favorite (`favorite`), local rating (`ratingSet` / `ratingClear` / `rating` 0–5), or index deletion that preserves the source archive |
-| PATCH | `/api/library/photos/books/{id}/tags` | Replace photo tags with `{ tags: string[] }`; returns updated detail, requires photo Beta |
-| GET / PUT | `/api/library/comics/books/{id}/comment`, `/api/library/photos/books/{id}/comment` | Per-book personal notes (`{ body, updatedAt }`); empty body when none saved; 10000 Unicode scalars; Beta required |
+| PATCH | `/api/library/photos/books/{id}/tags` | Replace photo tags with `{ tags: string[] }`; returns updated detail |
+| GET / PUT | `/api/library/comics/books/{id}/comment`, `/api/library/photos/books/{id}/comment` | Per-book personal notes (`{ body, updatedAt }`); empty body when none saved; 10000 Unicode scalars |
 | PATCH / DELETE | `/api/library/comics/{id}` | Comic metadata update / delete; `title` writes the display overlay |
 | POST | `/api/library/comics/books/{id}/reveal` | Reveal source archive locally |
 | GET | `/api/library/comics/books/{id}/pages`, `/api/library/photos/books/{id}/pages` | Ordered page metadata |
@@ -709,17 +711,17 @@ Both libraries default off. `GET/PATCH /api/settings` reads/persists independent
 | GET | `/api/library/comics/cache/status` | Independent comic cache usage |
 | POST | `/api/library/comics/cache/cleanup` | Delete derived comic cache only |
 
-Photo per-book progress/preferences APIs and concrete cache cleanup are not implemented. `photoCache.maxBytes` remains reserved. The default photo import target is used by the Add media photo Tab. Closing Beta preserves settings, indexes and archives and stops its watcher. Settings → Libraries → Photo library keeps the Beta switch visible; path, viewer, watcher and cache controls appear only while the library is enabled.
+Photo per-book progress/preferences APIs and concrete cache cleanup are not implemented. `photoCache.maxBytes` remains reserved. The default photo import target is used by the Add media photo Tab. Settings → Media Manager → Storage Directories shows preferences for each configured type. Turning off automatic watching leaves manual scans and browsing available.
 
 ### Agent domain boundary
 
 Agent context continuity (2026-09-21): `POST /api/ai/chat` additionally emits `context_status` with `context.phase=compacting|ready|limited`, under one `message_start` and monotonic sequence. Migration 0052 stores independent session checkpoints; original messages stay intact, session deletion cascades to checkpoints. Recent history is combined with incrementally summarized older goals; same-session chat requests are serialized. Settings GET/PATCH persists aiProvider.contextWindow (default 65536 tokens, integers 32768–2097152); model presets fill capacity only. Each chat snapshots this setting. Working context reserves min(32768, W/4) output and W/20 safety, then compacts at 80% of the remaining input budget, conservatively charging JSON bytes rather than measured tokens; explicit provider context overflow has one recovery retry. Irreducible input returns `context_input_too_large` and can continue in the same session. `agent-system-v7` treats summaries as untrusted history without granting fact references or write authority. No new endpoint; contextWindow is the new library-config field. Chat and summary requests send the output reserve as max_tokens; standalone Actions and connectivity probes keep their existing policy. See `docs/plan/2026-09-21-agent-context-continuity.md` for limits and deferred run recovery.
 
-When comic or photo Beta is enabled, Agent can search, present, polish notes, and translate display titles for that library. Page context is collected on the six book routes, `@` mentions include loaded books, `get_task_status` can read the matching scan/import/cache tasks, and chat cards use `present_comics` / `present_photos` plus SSE `book_cards`. Insights, Saved Views, provider/source-page tools, curated frames, summary translation, and ratings remain movie-only. Disabled libraries return `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`. See `docs/plan/2026-09-12-comic-photo-agent.md` and `docs/plan/2026-09-14-comic-photo-title-edit.md`.
+When a comic or photo directory is configured, Agent can search, present, polish notes, and translate display titles for that library. Page context is collected on the six book routes, `@` mentions include loaded books, `get_task_status` can read the matching scan/import/cache tasks, and chat cards use `present_comics` / `present_photos` plus SSE `book_cards`. Insights, Saved Views, provider/source-page tools, curated frames, summary translation, and ratings remain movie-only. For missing directories, Agent tools return `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`. See `docs/plan/2026-09-12-comic-photo-agent.md` and `docs/plan/2026-09-14-comic-photo-title-edit.md`.
 
 ### Photo archive upload (2026-09-11)
 
-`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses the configured `defaultPhotoImportLibraryPathId`, returns HTTP 202 with an `import.photos` TaskDTO after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A 202 response can contain `failed` or `partial_failed`; callers must inspect status. Missing target returns `PHOTO_IMPORT_TARGET_MISSING`, disabled Beta returns `PHOTO_LIBRARY_DISABLED`, and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied within the configured photo root and existing archives are never overwritten. Agent tools do not expose a dedicated photo-import write action; `get_task_status` can read `import.photos` when photo Beta is enabled.
+`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses the configured `defaultPhotoImportLibraryPathId`, returns HTTP 202 with an `import.photos` TaskDTO after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A 202 response can contain `failed` or `partial_failed`; callers must inspect status. Missing target returns `PHOTO_IMPORT_TARGET_MISSING` and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied within the configured photo root and existing archives are never overwritten. Agent tools do not expose a dedicated photo-import write action; `get_task_status` can read `import.photos` when a photo directory is configured.
 
 ### Book page previews (2026-09-11)
 
