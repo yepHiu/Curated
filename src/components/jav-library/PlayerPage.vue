@@ -58,7 +58,6 @@ import { recordMoviePlayed } from "@/lib/played-movies-storage"
 import CaptureReceipt from "@/components/jav-library/CaptureReceipt.vue"
 import FrameImageViewer from "@/components/jav-library/FrameImageViewer.vue"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { getCuratedCaptureKeyCode } from "@/lib/curated-frames/settings-storage"
 import {
   getProgress,
   parseResumeSecondsFromQuery,
@@ -78,19 +77,10 @@ import {
   shouldResetVideoElementBeforeModeAttach,
 } from "@/lib/player-media-source"
 import type { PlaybackDescriptorDTO } from "@/api/types"
-import {
-  shouldBlurPlaybackSliderAfterCommit,
-  shouldIgnoreGlobalPlaybackHotkeysForTarget,
-} from "@/lib/player-shortcuts"
 import { createPlaybackFrameStepper } from "@/lib/player-frame-step"
 import { canDirectPlaySource, createHlsRecoveryPolicy } from "@/lib/player-hls-recovery"
 import { resolvePlaybackCapabilities } from "@/lib/playback-capabilities"
-import {
-  clearOptimisticSeekTargetIfSettled,
-  hasAuthoritativeClockMoved,
-  shouldEnterSeekWaitingState,
-  shouldReconcileDisplayedPlaybackTime,
-} from "@/lib/player-playback-clock"
+import { shouldEnterSeekWaitingState } from "@/lib/player-playback-clock"
 import {
   hlsStartupBufferOptions,
   waitForPlaybackBuffer,
@@ -105,13 +95,13 @@ import {
   formatPlaybackClock as formatClock,
   getAbsolutePlaybackTimeSec,
   getPlaybackTimelineOffsetSec,
-  normalizeProgressTargetSec as normalizePlaybackProgressTargetSec,
-  resolvePlaybackTotalDurationSec,
 } from "@/lib/player-playback-timeline"
 import { usePlayerStatsDiagnostics } from "@/composables/use-player-stats-diagnostics"
 import { usePlayerCuratedCapture } from "@/composables/use-player-curated-capture"
 import { usePlayerVolume } from "@/composables/use-player-volume"
 import { usePlayerNativeLaunch } from "@/composables/use-player-native-launch"
+import { usePlayerProgressClock } from "@/composables/use-player-progress-clock"
+import { usePlayerHotkeys } from "@/composables/use-player-hotkeys"
 import { getBrowseSourceMode } from "@/lib/library-query"
 import {
   buildPlayerRouteFromActorIntent,
@@ -302,12 +292,43 @@ const isPlaybackWaiting = ref(false)
 const isPlaying = ref(false)
 const currentTime = ref(0)
 const playerSubtitles = usePlayerSubtitles(computed(() => props.movie.id), selectedFileId, currentTime)
-const duration = ref(0)
-const bufferedUntilSec = ref(0)
-const progressSliderValue = ref([0])
-const isScrubbingProgress = ref(false)
-const scrubPreviewTimeSec = ref<number | null>(null)
-const optimisticSeekTargetSec = ref<number | null>(null)
+const {
+  duration,
+  bufferedUntilSec,
+  progressSliderValue,
+  isScrubbingProgress,
+  scrubPreviewTimeSec,
+  optimisticSeekTargetSec,
+  progressHoverRatio,
+  totalDurationSec,
+  displayedCurrentTimeSec,
+  progressPercent,
+  playedTrackPercent,
+  bufferedTrackPercent,
+  bufferedAheadStyle,
+  resolveTotalDurationSec,
+  stopPlaybackClockSyncLoop,
+  resetPlaybackClockSyncSample,
+  syncBufferedRangeFromVideo,
+  clearOptimisticSeekIfSettled,
+  markPlaybackReady,
+  startOptimisticSeek,
+  onProgressHoverMove,
+  onProgressHoverLeave,
+  onProgressSliderInput,
+  onProgressSliderCommit,
+  cleanupProgressClock,
+} = usePlayerProgressClock({
+  videoRef,
+  progressSliderRootRef,
+  playbackSrc,
+  playbackDescriptor,
+  isPlaying,
+  isPlaybackWaiting,
+  currentTime,
+  clampAbsolutePlaybackTarget: (targetSec) => clampAbsolutePlaybackTarget(targetSec),
+  seekToAbsolutePlaybackTime: (targetSec, options) => seekToAbsolutePlaybackTime(targetSec, options),
+})
 const playbackRate = ref(1)
 const {
   playbackMuted,
@@ -471,11 +492,6 @@ const {
   togglePlayPause: () => togglePlayPause(),
 })
 
-const PLAYBACK_CLOCK_SYNC_INTERVAL_MS = 250
-let playbackClockSyncIntervalId: number | null = null
-let lastAuthoritativePlaybackTimeSec: number | null = null
-let progressSliderFocusRestoreTimer: number | null = null
-
 const {
   curatedShutterActive,
   curatedCaptureError,
@@ -574,83 +590,6 @@ watch(isPlaying, (playing) => {
     scheduleChromeIdleHide()
   }
 })
-
-function stopPlaybackClockSyncLoop() {
-  if (playbackClockSyncIntervalId !== null) {
-    clearInterval(playbackClockSyncIntervalId)
-    playbackClockSyncIntervalId = null
-  }
-}
-
-function resetPlaybackClockSyncSample() {
-  lastAuthoritativePlaybackTimeSec = null
-}
-
-function shouldRunPlaybackClockSyncLoop(): boolean {
-  return Boolean(
-    playbackSrc.value && (isPlaying.value || optimisticSeekTargetSec.value != null || isPlaybackWaiting.value),
-  )
-}
-
-function readAuthoritativePlaybackClockSample():
-  | { absoluteTimeSec: number; advanced: boolean }
-  | null {
-  const v = videoRef.value
-  if (!v || !playbackSrc.value) return null
-  const absoluteTimeSec = clampAbsolutePlaybackTarget(getAbsolutePlaybackTime(v.currentTime))
-  const previous = lastAuthoritativePlaybackTimeSec
-  const advanced = hasAuthoritativeClockMoved(previous, absoluteTimeSec)
-  lastAuthoritativePlaybackTimeSec = absoluteTimeSec
-  return {
-    absoluteTimeSec,
-    advanced,
-  }
-}
-
-function reconcileDisplayedPlaybackClock() {
-  const v = videoRef.value
-  const sample = readAuthoritativePlaybackClockSample()
-  if (!v || !sample) return
-
-  const canClearStaleOptimisticSeek = sample.advanced || !isPlaybackWaiting.value
-  clearOptimisticSeekState(sample.absoluteTimeSec, {
-    allowStaleDriftClear: canClearStaleOptimisticSeek,
-  })
-
-  if (
-    shouldReconcileDisplayedPlaybackTime({
-      displayedTimeSec: currentTime.value,
-      authoritativeTimeSec: sample.absoluteTimeSec,
-      optimisticSeekTargetSec: optimisticSeekTargetSec.value,
-      isScrubbingProgress: isScrubbingProgress.value,
-      isPlaybackWaiting: isPlaybackWaiting.value,
-      authoritativeClockAdvanced: sample.advanced,
-    })
-  ) {
-    currentTime.value = sample.absoluteTimeSec
-  }
-
-  if (sample.advanced && v.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
-    isPlaybackWaiting.value = false
-  }
-}
-
-function syncPlaybackClockLoopState() {
-  stopPlaybackClockSyncLoop()
-  if (!shouldRunPlaybackClockSyncLoop()) {
-    if (!playbackSrc.value) {
-      resetPlaybackClockSyncSample()
-    }
-    return
-  }
-  playbackClockSyncIntervalId = window.setInterval(() => {
-    reconcileDisplayedPlaybackClock()
-  }, PLAYBACK_CLOCK_SYNC_INTERVAL_MS)
-}
-
-watch([isPlaying, playbackSrc, optimisticSeekTargetSec, isPlaybackWaiting], () => {
-  syncPlaybackClockLoopState()
-}, { immediate: true })
 
 const {
   detailedStatsVisible,
@@ -1224,10 +1163,9 @@ onUnmounted(() => {
   document.removeEventListener("visibilitychange", onVisibilityChange)
   window.removeEventListener("beforeunload", onWindowBeforeUnload)
   window.removeEventListener("blur", cancelCuratedPress)
-  stopPlaybackClockSyncLoop()
   stopSessionDiagnosticsPoll()
   cleanupCuratedCapture()
-  resetPlaybackClockSyncSample()
+  cleanupProgressClock()
   clearIdleHideTimer()
   immersiveChrome.dispose()
   cleanupTouchGestures()
@@ -1235,19 +1173,9 @@ onUnmounted(() => {
     videoRef.value.removeEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
     videoRef.value.removeEventListener("webkitendfullscreen", onWebKitEndFullscreen)
   }
-  if (progressSliderFocusRestoreTimer) clearTimeout(progressSliderFocusRestoreTimer)
   stopFpsTracking()
   closePlayerContextMenu()
 })
-
-function resolveTotalDurationSec(
-  descriptor: PlaybackDescriptorDTO | null = playbackDescriptor.value,
-  mediaDurationSec: number = duration.value,
-): number {
-  return resolvePlaybackTotalDurationSec(descriptor, mediaDurationSec)
-}
-
-const totalDurationSec = computed(() => resolveTotalDurationSec())
 
 usePlayerMediaSession({
   active: computed(() => Boolean(props.foreground && playbackSrc.value)),
@@ -1275,40 +1203,6 @@ usePlayerMediaSession({
   },
   onPrevious: () => openPlaylistPrevious(),
   onNext: () => openPlaylistNext(),
-})
-
-const displayedCurrentTimeSec = computed(() =>
-  isScrubbingProgress.value && scrubPreviewTimeSec.value != null
-    ? scrubPreviewTimeSec.value
-    : currentTime.value,
-)
-
-const progressPercent = computed(() => {
-  const total = totalDurationSec.value
-  if (!total) return 0
-  return Math.max(0, Math.min(100, (currentTime.value / total) * 100))
-})
-
-const playedTrackPercent = computed(() => {
-  const total = totalDurationSec.value
-  if (!total) return 0
-  const playedSec = normalizeProgressTargetSec(progressSliderValue.value[0] ?? currentTime.value)
-  return Math.max(0, Math.min(100, (playedSec / total) * 100))
-})
-
-const bufferedTrackPercent = computed(() => {
-  const total = totalDurationSec.value
-  if (!total) return 0
-  return Math.max(playedTrackPercent.value, Math.min(100, (bufferedUntilSec.value / total) * 100))
-})
-
-const bufferedAheadStyle = computed(() => {
-  const left = playedTrackPercent.value
-  const width = Math.max(0, bufferedTrackPercent.value - left)
-  return {
-    left: `${left}%`,
-    width: `${width}%`,
-  }
 })
 
 function onTimeUpdate() {
@@ -1397,145 +1291,6 @@ function onLoadedMetadata() {
   stripTFromRoute()
   void tryStartPlaybackIfRequested()
 }
-
-function normalizeProgressTargetSec(rawValue: number): number {
-  return normalizePlaybackProgressTargetSec(rawValue, totalDurationSec.value)
-}
-
-function syncBufferedRangeFromVideo() {
-  const v = videoRef.value
-  const descriptor = playbackDescriptor.value
-  const total = totalDurationSec.value
-  if (!v || !descriptor || !playbackSrc.value || total <= 0) {
-    bufferedUntilSec.value = 0
-    return
-  }
-
-  const ranges = v.buffered
-  if (!ranges || ranges.length <= 0) {
-    bufferedUntilSec.value = 0
-    return
-  }
-
-  const absoluteCurrent = getAbsolutePlaybackTime(v.currentTime, descriptor)
-  let matchedEndSec = 0
-  let nearestAheadStartSec = Number.POSITIVE_INFINITY
-  let nearestAheadEndSec = 0
-
-  for (let index = 0; index < ranges.length; index += 1) {
-    const absoluteStart = getAbsolutePlaybackTime(ranges.start(index), descriptor)
-    const absoluteEnd = getAbsolutePlaybackTime(ranges.end(index), descriptor)
-    if (absoluteCurrent >= absoluteStart - 0.35 && absoluteCurrent <= absoluteEnd + 0.35) {
-      matchedEndSec = Math.max(matchedEndSec, absoluteEnd)
-      continue
-    }
-    if (absoluteStart > absoluteCurrent && absoluteStart < nearestAheadStartSec) {
-      nearestAheadStartSec = absoluteStart
-      nearestAheadEndSec = absoluteEnd
-    }
-  }
-
-  const nextBufferedEnd = matchedEndSec || nearestAheadEndSec || 0
-  bufferedUntilSec.value = Math.min(total, Math.max(0, nextBufferedEnd))
-}
-
-function syncProgressSliderFromPlayback() {
-  if (isScrubbingProgress.value) return
-  progressSliderValue.value = [normalizeProgressTargetSec(currentTime.value)]
-}
-
-function clearOptimisticSeekState(
-  absoluteTimeSec: number = currentTime.value,
-  options: { allowStaleDriftClear?: boolean } = {},
-) {
-  const target = optimisticSeekTargetSec.value
-  if (target == null) return
-  if (!options.allowStaleDriftClear) {
-    if (Math.abs(absoluteTimeSec - target) <= 1) {
-      optimisticSeekTargetSec.value = null
-    }
-    return
-  }
-  optimisticSeekTargetSec.value = clearOptimisticSeekTargetIfSettled(target, absoluteTimeSec)
-}
-
-function clearOptimisticSeekIfSettled(absoluteTimeSec: number = currentTime.value) {
-  clearOptimisticSeekState(absoluteTimeSec)
-}
-
-function markPlaybackReady() {
-  isPlaybackWaiting.value = false
-  clearOptimisticSeekIfSettled()
-}
-
-function startOptimisticSeek(
-  targetSec: number,
-  options: { enterWaitingState?: boolean } = {},
-) {
-  const clamped = clampAbsolutePlaybackTarget(targetSec)
-  optimisticSeekTargetSec.value = clamped
-  currentTime.value = clamped
-  progressSliderValue.value = [clamped]
-  isPlaybackWaiting.value = options.enterWaitingState === true
-}
-
-/** 悬停进度条时的指针位置（0–1），驱动轨道上下的一对主题色三角指示 */
-const progressHoverRatio = ref<number | null>(null)
-
-function onProgressHoverMove(event: MouseEvent) {
-  const root = progressSliderRootRef.value
-  if (!root || !(totalDurationSec.value > 0)) return
-  const rect = root.getBoundingClientRect()
-  if (!(rect.width > 0)) return
-  const ratio = (event.clientX - rect.left) / rect.width
-  if (!Number.isFinite(ratio)) return
-  progressHoverRatio.value = Math.min(1, Math.max(0, ratio))
-}
-
-function onProgressHoverLeave() {
-  progressHoverRatio.value = null
-}
-
-function onProgressSliderInput(values?: number[]) {
-  const next = normalizeProgressTargetSec(values?.[0] ?? 0)
-  isScrubbingProgress.value = true
-  scrubPreviewTimeSec.value = next
-  progressSliderValue.value = [next]
-}
-
-function onProgressSliderCommit(values?: number[]) {
-  const next = normalizeProgressTargetSec(values?.[0] ?? 0)
-  const previous = currentTime.value
-  const descriptor = playbackDescriptor.value
-  progressSliderValue.value = [next]
-  isScrubbingProgress.value = false
-  scrubPreviewTimeSec.value = null
-  startOptimisticSeek(next, {
-    enterWaitingState: shouldEnterSeekWaitingState(descriptor?.mode),
-  })
-  void seekToAbsolutePlaybackTime(next, { previousDisplayedTimeSec: previous })
-  restoreGlobalPlaybackHotkeysAfterProgressCommit()
-}
-
-function restoreGlobalPlaybackHotkeysAfterProgressCommit() {
-  blurFocusedProgressSliderElement()
-  if (progressSliderFocusRestoreTimer) clearTimeout(progressSliderFocusRestoreTimer)
-  progressSliderFocusRestoreTimer = window.setTimeout(() => {
-    progressSliderFocusRestoreTimer = null
-    blurFocusedProgressSliderElement()
-  }, 0)
-}
-
-function blurFocusedProgressSliderElement() {
-  const activeElement = document.activeElement
-  if (!shouldBlurPlaybackSliderAfterCommit(activeElement, progressSliderRootRef.value)) return
-  if (!(activeElement instanceof HTMLElement)) return
-  activeElement.blur()
-}
-
-watch([currentTime, totalDurationSec, isScrubbingProgress], () => {
-  syncProgressSliderFromPlayback()
-}, { immediate: true })
 
 function stripAutoplayFromRoute() {
   if (!props.foreground) return
@@ -1892,89 +1647,29 @@ async function switchPlaybackMode(nextMode: SessionPlaybackMode) {
   }
 }
 
-/** 仅前台播放面处理快捷键，后台小窗不接管其它页面的输入。 */
-function onPlaybackKeydown(e: KeyboardEvent) {
-  if (!props.foreground) return
-  if (playerContextMenu.value && e.key === "Escape") {
-    e.preventDefault()
-    closePlayerContextMenu()
-    return
-  }
-  if (playlistPanelOpen.value && e.key === "Escape") {
-    e.preventDefault()
-    closePlaylistPanel()
-    return
-  }
-  if (!playbackSrc.value) return
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (shouldIgnoreGlobalPlaybackHotkeysForTarget(e.target)) return
-
-  switch (e.code) {
-    case "Space":
-    case "KeyK":
-      e.preventDefault()
-      void togglePlayPause()
-      break
-    case "ArrowLeft":
-    case "KeyJ":
-      e.preventDefault()
-      seekDelta(-playbackSeekBackwardStep.value)
-      break
-    case "ArrowRight":
-    case "KeyL":
-      e.preventDefault()
-      seekDelta(playbackSeekForwardStep.value)
-      break
-    case "KeyD":
-      e.preventDefault()
-      stepFrame(-1)
-      break
-    case "KeyF":
-      e.preventDefault()
-      stepFrame(1)
-      break
-    case "KeyP":
-      if (pipSupported.value && !e.repeat) {
-        e.preventDefault()
-        void togglePictureInPicture()
-      }
-      break
-    case "KeyM":
-      e.preventDefault()
-      toggleMute()
-      break
-    case "ArrowUp":
-      e.preventDefault()
-      adjustVolume(5)
-      break
-    case "ArrowDown":
-      e.preventDefault()
-      adjustVolume(-5)
-      break
-    case "Escape":
-      if (document.fullscreenElement && surfaceRef.value && document.fullscreenElement === surfaceRef.value) {
-        e.preventDefault()
-        void document.exitFullscreen()
-      }
-      break
-    default:
-      if (e.code === getCuratedCaptureKeyCode()) {
-        e.preventDefault()
-        if (!e.repeat) beginCuratedPress()
-      }
-      break
-  }
-}
-
-/** 前台按键抬起完成萃取操作，后台不消费当前页面事件。 */
-function onPlaybackKeyup(e: KeyboardEvent) {
-  if (!props.foreground) return
-  if (e.code !== getCuratedCaptureKeyCode()) return
-  if (!playbackSrc.value || e.ctrlKey || e.metaKey || e.altKey) return
-  if (shouldIgnoreGlobalPlaybackHotkeysForTarget(e.target)) return
-  e.preventDefault()
-  finishCuratedKeyup()
-}
+const {
+  onPlaybackKeydown,
+  onPlaybackKeyup,
+} = usePlayerHotkeys({
+  foreground: computed(() => props.foreground),
+  playbackSrc,
+  surfaceRef,
+  pipSupported,
+  seekBackwardStep: playbackSeekBackwardStep,
+  seekForwardStep: playbackSeekForwardStep,
+  hasContextMenu: () => Boolean(playerContextMenu.value),
+  closeContextMenu: closePlayerContextMenu,
+  hasPlaylistPanel: () => playlistPanelOpen.value,
+  closePlaylistPanel,
+  togglePlayPause,
+  seekDelta,
+  stepFrame,
+  togglePictureInPicture,
+  toggleMute,
+  adjustVolume,
+  beginCuratedPress,
+  finishCuratedKeyup,
+})
 
 async function toggleFullscreen() {
   const el = surfaceRef.value
