@@ -157,9 +157,11 @@ vi.mock("@/components/jav-library/settings/SettingsCuratedSection.vue", () => ({
   default: { name: "SettingsCuratedSection", template: "<section />" },
 }))
 vi.mock("@/components/jav-library/settings/SettingsComicLibrarySection.vue", () => ({
+  __esModule: true,
   default: { name: "SettingsComicLibrarySection", template: "<section data-comic-settings />" },
 }))
 vi.mock("@/components/jav-library/settings/SettingsPhotoLibrarySection.vue", () => ({
+  __esModule: true,
   default: { name: "SettingsPhotoLibrarySection", template: "<section data-photo-settings />" },
 }))
 vi.mock("@/components/jav-library/settings/SettingsGeneralSection.vue", () => ({
@@ -340,18 +342,13 @@ describe("SettingsPage movie CSV export", () => {
     wrapper.unmount()
   })
 
-  it("places comic settings in the library navigation", async () => {
+  it("uses a single storage entry for every media type", async () => {
     const wrapper = await mountSettingsPage()
-
-    expect(wrapper.text()).toContain("settings.navComics")
+    expect(wrapper.text()).toContain("settings.navStorage")
     expect(wrapper.text()).toContain("settings.navGroupLibrary")
-    expect(wrapper.text()).not.toContain("settings.navExperimental")
-  })
-
-  it("places photo settings in the library navigation", async () => {
-    const wrapper = await mountSettingsPage()
-
-    expect(wrapper.text()).toContain("settings.navPhotos")
+    for (const key of ["navAnime", "navSeries", "navComics", "navPhotos"]) {
+      expect(wrapper.text()).not.toContain("settings." + key)
+    }
   })
 
   it("downloads a CSV and shows a success toast when the storage section requests export", async () => {

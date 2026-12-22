@@ -1,3 +1,4 @@
+import type { DirectoryMediaType } from "@/lib/media-directories"
 import { computed, shallowRef } from "vue"
 import { httpClient } from "@/api/http-client"
 
@@ -6,6 +7,7 @@ export interface ViewSource {
   title: string
   path: string
   owner?: string
+  mediaType?: DirectoryMediaType
 }
 export interface LibraryView {
   id: string

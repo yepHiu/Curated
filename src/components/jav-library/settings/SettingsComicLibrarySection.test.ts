@@ -3,6 +3,7 @@ import { computed } from "vue"
 import { mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ComicLibraryService } from "@/services/contracts/comic-library-service"
+import SettingsImagePaths from "./SettingsImagePaths.vue"
 import SettingsComicLibrarySection from "./SettingsComicLibrarySection.vue"
 
 type MockFunction = ReturnType<typeof vi.fn>
@@ -228,7 +229,7 @@ describe("SettingsComicLibrarySection", () => {
     expect(mockState.comicService?.setComicLibraryEnabled).toHaveBeenCalledWith(true)
   })
 
-  it("renders path, reader, and cache sections when enabled", () => {
+  it("keeps reading and cache preferences separate from the shared directory list", () => {
     mockState.comicService = createComicServiceMock({
       comicLibraryEnabled: computed(() => true),
       autoComicLibraryWatch: computed(() => true),
@@ -244,11 +245,10 @@ describe("SettingsComicLibrarySection", () => {
 
     const wrapper = mount(SettingsComicLibrarySection)
 
-    expect(wrapper.find("[data-comic-paths]").exists()).toBe(true)
+    expect(wrapper.find("[data-comic-paths]").exists()).toBe(false)
     expect(wrapper.find("[data-comic-auto-watch]").exists()).toBe(true)
     expect(wrapper.find("[data-comic-reader]").exists()).toBe(true)
     expect(wrapper.find("[data-comic-cache]").exists()).toBe(true)
-    expect(wrapper.text()).toContain("settings.defaultImportPathLabel")
   })
 
   it("toggles automatic comic library watching independently", async () => {
@@ -322,7 +322,7 @@ describe("SettingsComicLibrarySection", () => {
         },
       ]),
     })
-    const wrapper = mount(SettingsComicLibrarySection)
+    const wrapper = mount(SettingsImagePaths, { props: { kind: "comic" } })
 
     await wrapper.get("[data-scan-comic-path='comic-path-1']").trigger("click")
 

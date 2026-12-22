@@ -68,7 +68,7 @@ describe("SettingsLibraryPathAddDialog", () => {
 
     expect(wrapper.text()).toContain("settings.addPath")
     expect(wrapper.text()).toContain("settings.addPathDialogTitle")
-    expect(wrapper.text()).toContain("settings.addPathDialogDesc")
+    expect(wrapper.text()).toContain("settings.mediaDirectoryHint")
     expect(wrapper.text()).toContain("selected folder")
 
     await inputs[0]!.setValue("E:/Movies")
@@ -89,8 +89,34 @@ describe("SettingsLibraryPathAddDialog", () => {
     wrapper.getComponent({ name: "Dialog" }).vm.$emit("update:open", false)
 
     expect(wrapper.emitted("browse")).toHaveLength(1)
-    expect(wrapper.emitted("submit")).toHaveLength(1)
+    expect(wrapper.emitted("submit")).toEqual([[{ mediaType: "video", policy: undefined }]])
     expect(wrapper.emitted("update:open")).toEqual([[false]])
+  })
+
+  it.each(["comic", "photo"])("submits %s without a video scan policy", async (mediaType) => {
+    const wrapper = mount(SettingsLibraryPathAddDialog, { props: baseProps })
+    await wrapper.get("select").setValue(mediaType)
+    await wrapper.get("[data-add-path-submit]").trigger("click")
+    expect(wrapper.emitted("submit")).toEqual([[{ mediaType, policy: undefined }]])
+    await wrapper.setProps({ open: false })
+    expect(wrapper.get("select").element.value).toBe("video")
+  })
+
+  it("initializes an offline scan policy for episode directories", async () => {
+    vi.stubEnv("VITE_USE_WEB_API", "true")
+    try {
+      const wrapper = mount(SettingsLibraryPathAddDialog, {
+        props: baseProps, global: { stubs: { SettingsLocalScanPolicy: true } },
+      })
+      await wrapper.get("select").setValue("anime")
+      await wrapper.get("[data-add-path-submit]").trigger("click")
+      expect(wrapper.emitted("submit")).toEqual([[{
+        mediaType: "anime",
+        policy: { profile: "filename", readNfo: false, readSidecars: false, autoScan: false, allowWikidata: false },
+      }]])
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it("renders invalid path and save disabled states", () => {

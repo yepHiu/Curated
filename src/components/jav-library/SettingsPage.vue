@@ -10,8 +10,11 @@ import {
   watch,
   type Ref,
 } from "vue"
-import { Tv } from "lucide-vue-next"
-import SettingsLibraryCard from "./settings/SettingsLibraryCard.vue"
+import { localLibraryRevision, useLocalLibraryService } from "@/services/local-library-service"
+import { useComicLibraryService } from "@/services/comic-library-service"
+import { usePhotoLibraryService } from "@/services/photo-library-service"
+import type { DirectoryOptions } from "@/lib/media-directories"
+import SettingsImagePaths from "./settings/SettingsImagePaths.vue"
 import { watchDebounced } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
@@ -113,7 +116,7 @@ import {
  * DialogTrigger as-child 根节点为 dialog-trigger，需一并约束。
  */
 const SETTINGS_CONTROL_H32_CLASS =
-  "[&_[data-slot=button]:not([data-settings-comfortable-control])]:!h-8 [&_[data-slot=button]:not([data-settings-comfortable-control])]:!min-h-8 [&_[data-slot=button]:not([data-settings-comfortable-control])]:!max-h-8 [&_[data-slot=button][data-size=icon]]:!size-8 [&_[data-slot=button][data-size=icon-sm]]:!size-8 [&_[data-slot=button][data-size=icon-lg]]:!size-8 [&_[data-slot=dialog-trigger]]:!h-8 [&_[data-slot=dialog-trigger]]:!min-h-8 [&_[data-slot=dialog-trigger]]:!max-h-8 [&_[data-slot=dialog-trigger][data-size=icon]]:!size-8 [&_[data-slot=dialog-trigger][data-size=icon-sm]]:!size-8 [&_[data-slot=dialog-trigger][data-size=icon-lg]]:!size-8 [&_[data-slot=select-trigger]]:!h-8 [&_[data-slot=select-trigger]]:!min-h-8 [&_[data-slot=select-trigger]]:!max-h-8 [&_[data-slot=select-trigger]]:!py-0 [&_[data-slot=tabs-trigger]]:!h-8 [&_[data-slot=tabs-trigger]]:!min-h-8 [&_[data-slot=tabs-trigger]]:!max-h-8 [&_[data-slot=tabs-trigger]]:!py-0"
+  "[&_[data-slot=button]:not([data-settings-comfortable-control])]:!h-8 [&_[data-slot=button]:not([data-settings-comfortable-control])]:!min-h-8 [&_[data-slot=button]:not([data-settings-comfortable-control])]:!max-h-8 [&_[data-slot=button][data-size=icon]]:!size-8 [&_[data-slot=button][data-size=icon-sm]]:!size-8 [&_[data-slot=button][data-size=icon-lg]]:!size-8 [&_[data-slot=dialog-trigger]:not([data-settings-comfortable-control])]:!h-8 [&_[data-slot=dialog-trigger]:not([data-settings-comfortable-control])]:!min-h-8 [&_[data-slot=dialog-trigger]:not([data-settings-comfortable-control])]:!max-h-8 [&_[data-slot=dialog-trigger][data-size=icon]]:!size-8 [&_[data-slot=dialog-trigger][data-size=icon-sm]]:!size-8 [&_[data-slot=dialog-trigger][data-size=icon-lg]]:!size-8 [&_[data-slot=select-trigger]]:!h-8 [&_[data-slot=select-trigger]]:!min-h-8 [&_[data-slot=select-trigger]]:!max-h-8 [&_[data-slot=select-trigger]]:!py-0 [&_[data-slot=tabs-trigger]]:!h-8 [&_[data-slot=tabs-trigger]]:!min-h-8 [&_[data-slot=tabs-trigger]]:!max-h-8 [&_[data-slot=tabs-trigger]]:!py-0"
 /** 资料库路径行：铅笔 / 扫描 / 移除 三枚图标按钮，统一 36×36 圆角矩形（覆盖上方全局 icon size-8） */
 /** 资料库路径行：除「更多 ⋮」外，其它图标按钮 36×36（更多菜单为 ghost 竖三点，不强制放大，见 `data-overflow-menu-trigger`） */
 const SETTINGS_LIBRARY_PATH_ACTION_ICONS_CLASS =
@@ -136,7 +139,6 @@ const settingsScrollElRef = inject<Ref<HTMLElement | null>>(SETTINGS_SCROLL_EL_K
 const { isServerLocal, isAccessReady } = useServerLocalAccess()
 const isDesktop = !!window.javLibrary
 const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
-const seriesCategories = ["anime", "series"] as const
 const sectionAvailable = (slug: SettingsSectionSlug) => isSettingsSectionAvailable(slug, isServerLocal.value, isDesktop, useWebApi)
 const settingsNavGroups = computed(() => SETTINGS_NAV_GROUPS
   .map((group) => ({ ...group, items: group.items.filter((item) => sectionAvailable(item.slug)) }))
@@ -1401,7 +1403,8 @@ async function browseForDirectory() {
   }
 }
 
-async function submitAddPath() {
+async function submitAddPath({ mediaType, policy }: DirectoryOptions) {
+  if (addBusy.value || !isServerLocal.value) return
   pathAddError.value = ""
   const trimmed = newPath.value.trim()
   if (!isAbsoluteLibraryPath(trimmed)) {
@@ -1412,13 +1415,22 @@ async function submitAddPath() {
     await withPreservedScroll(async () => {
       addBusy.value = true
       try {
-        const scanTask = await libraryService.addLibraryPath(
-          newPath.value,
-          newPathTitle.value || undefined,
-        )
-        if (scanTask?.taskId) {
-          scanTaskTracker.start(scanTask.taskId)
+        const title = newPathTitle.value.trim() || undefined
+        if (mediaType === "comic") {
+          await useComicLibraryService().addComicLibraryPath(trimmed, title)
+        } else if (mediaType === "photo") {
+          await usePhotoLibraryService().addPhotoLibraryPath(trimmed, title)
+        } else if (policy && useWebApi) {
+          const name = title ?? (trimmed.split(/[\\/]/).filter(Boolean).pop() || trimmed)
+          await useLocalLibraryService().save("", { name, category: mediaType, roots: [trimmed], ...policy })
+        } else if (mediaType === "video") {
+          const scanTask = await libraryService.addLibraryPath(trimmed, title)
+          if (scanTask?.taskId) scanTaskTracker.start(scanTask.taskId)
+        } else {
+          pathAddError.value = t("localLibrary.failed")
+          return
         }
+        localLibraryRevision.value++
         newPath.value = ""
         newPathTitle.value = ""
         addPathDialogOpen.value = false
@@ -1427,10 +1439,9 @@ async function submitAddPath() {
       }
     })
   } catch (err) {
-    console.error("[settings] add library path failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      pathAddError.value = err.apiError.message
-    }
+    pathAddError.value = err instanceof HttpClientError && err.status === 409
+      ? t("settings.mediaDirectoryConflict")
+      : (err instanceof HttpClientError && err.apiError?.message) || t("localLibrary.failed")
   }
 }
 
@@ -1454,6 +1465,7 @@ async function confirmRemoveLibraryPath() {
   removePathBusy.value = true
   try {
     await withPreservedScroll(() => libraryService.removeLibraryPath(pending.id))
+    localLibraryRevision.value++
     if (editingLibraryPathId.value === pending.id) {
       editingLibraryPathId.value = null
     }
@@ -2057,7 +2069,7 @@ async function runFullScan() {
     </TabsContent>
 
     <TabsContent v-if="shouldRenderSettingsSection('libraries')" value="libraries" class="mt-0 min-w-0 flex-1 outline-none">
-      <section id="settings-section-libraries" :aria-label="t('libraryView.manage')">
+      <section id="settings-section-libraries" :aria-label="t('settings.navLibraries')">
         <SettingsLibraryViews />
       </section>
     </TabsContent>
@@ -2070,9 +2082,9 @@ async function runFullScan() {
     <section
       id="settings-section-library"
       class="space-y-6"
-      :aria-label="t('settings.navLibrary')"
+      :aria-label="t('settings.navStorage')"
     >
-    <h2 class="sr-only">{{ t("settings.navLibrary") }}</h2>
+    <h2 class="sr-only">{{ t("settings.navStorage") }}</h2>
       <SettingsLibraryPathsSection
         v-model:remove-path-dialog-open="removePathDialogOpen"
         v-model:edit-library-title-draft="editLibraryTitleDraft"
@@ -2102,7 +2114,7 @@ async function runFullScan() {
         :path-add-error="pathAddError"
         :add-busy="addBusy"
         :can-save-new-path="canSaveNewPath"
-        :dialog-content-class="cn('rounded-3xl border-border/50 sm:max-w-md', SETTINGS_CONTROL_H32_CLASS)"
+        dialog-content-class="max-h-[90dvh] overflow-y-auto rounded-3xl border-border/50 sm:max-w-md max-sm:[&_button]:min-h-11"
         @confirm-remove="confirmRemoveLibraryPath"
         @save-title="saveLibraryPathTitle"
         @cancel-edit="cancelEditLibraryTitle"
@@ -2119,8 +2131,12 @@ async function runFullScan() {
         @submit="submitAddPath"
       >
         <SettingsLocalLibraries v-if="isServerLocal && useWebApi" />
+        <SettingsImagePaths kind="comic" />
+        <SettingsImagePaths kind="photo" />
       </SettingsLibraryPathsSection>
 
+      <SettingsComicLibrarySection />
+      <SettingsPhotoLibrarySection />
       <SettingsOrganizeSection
         v-if="isServerLocal"
         :organize-library="organizeLibrary"
@@ -2132,16 +2148,6 @@ async function runFullScan() {
     </TabsContent>
 
 
-
-    <template v-for="category in seriesCategories" :key="category">
-      <TabsContent v-if="shouldRenderSettingsSection(category)" :value="category" class="mt-0 min-w-0 flex-1 outline-none">
-        <section :id="'settings-section-' + category" :aria-label="t(category === 'anime' ? 'settings.navAnime' : 'settings.navSeries')">
-          <SettingsLibraryCard :icon="Tv" :title="t('settings.storageCardTitle')">
-            <SettingsLocalLibraries :category="category" />
-          </SettingsLibraryCard>
-        </section>
-      </TabsContent>
-    </template>
 
     <TabsContent
       v-if="shouldRenderSettingsSection('metadata')"
@@ -2333,28 +2339,6 @@ async function runFullScan() {
         <h2 class="sr-only">{{ t('aiSettings.title') }}</h2>
         <SettingsAISection v-if="isServerLocal" :use-web-api="useWebApi" />
         <SettingsMCPSection v-else-if="isAccessReady" connection-only />
-      </section>
-    </TabsContent>
-
-    <TabsContent
-      v-if="shouldRenderSettingsSection('comics')"
-      value="comics"
-      class="mt-0 min-w-0 flex-1 outline-none"
-    >
-      <section id="settings-section-comics" :aria-label="t('settings.navComics')">
-        <h2 class="sr-only">{{ t("settings.navComics") }}</h2>
-        <SettingsComicLibrarySection />
-      </section>
-    </TabsContent>
-
-    <TabsContent
-      v-if="shouldRenderSettingsSection('photos')"
-      value="photos"
-      class="mt-0 min-w-0 flex-1 outline-none"
-    >
-      <section id="settings-section-photos" :aria-label="t('settings.navPhotos')">
-        <h2 class="sr-only">{{ t("settings.navPhotos") }}</h2>
-        <SettingsPhotoLibrarySection />
       </section>
     </TabsContent>
 

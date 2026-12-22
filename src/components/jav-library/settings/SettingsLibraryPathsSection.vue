@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DirectoryOptions } from "@/lib/media-directories"
 import SettingsLibraryCard from "./SettingsLibraryCard.vue"
 import { useLibraryPathAccess } from "@/composables/use-library-path-access"
 import { useI18n } from "vue-i18n"
@@ -60,7 +61,7 @@ const emit = defineEmits<{
   changeDefaultImportLibraryPath: [id: string]
   clearError: []
   browse: []
-  submit: []
+  submit: [options: DirectoryOptions]
 }>()
 
 const { t } = useI18n()
@@ -78,8 +79,27 @@ const { canManagePaths } = useLibraryPathAccess()
       {{ scanFeedbackError }}
     </p>
 
-    <div class="break-inside-avoid">
+    <div class="break-inside-avoid [&:has([data-library-path])_[data-directory-empty]]:hidden">
       <SettingsLibraryCard :icon="Database" :title="t('settings.storageCardTitle')">
+          <template v-if="canManagePaths" #action>
+            <SettingsLibraryPathAddDialog
+              :open="addPathDialogOpen"
+              :new-path="newPath"
+              :new-path-title="newPathTitle"
+              :pick-directory-busy="pickDirectoryBusy"
+              :directory-hint-display="directoryHintDisplay"
+              :path-add-error="pathAddError"
+              :add-busy="addBusy"
+              :can-save-new-path="canSaveNewPath"
+              :content-class="dialogContentClass"
+              @update:open="emit('update:addPathDialogOpen', $event)"
+              @update:new-path="emit('update:newPath', $event)"
+              @update:new-path-title="emit('update:newPathTitle', $event)"
+              @clear-error="emit('clearError')"
+              @browse="emit('browse')"
+              @submit="emit('submit', $event)"
+            />
+          </template>
           <p v-if="canManagePaths && defaultImportPathError" class="text-sm text-destructive" role="alert">
             {{ defaultImportPathError }}
           </p>
@@ -125,32 +145,17 @@ const { canManagePaths } = useLibraryPathAccess()
             @remove="emit('remove', $event)"
           />
 
-          <p v-if="!canManagePaths && paths.length === 0" class="text-sm text-muted-foreground">
+          <slot />
+          <p v-if="!canManagePaths && paths.length === 0" class="text-sm text-muted-foreground" data-directory-empty>
             {{ t('settings.libraryPathsReadOnlyEmpty') }}
           </p>
 
           <div v-if="canManagePaths" class="flex flex-wrap justify-end gap-2 pt-1">
-            <SettingsLibraryPathAddDialog
-              :open="addPathDialogOpen"
-              :new-path="newPath"
-              :new-path-title="newPathTitle"
-              :pick-directory-busy="pickDirectoryBusy"
-              :directory-hint-display="directoryHintDisplay"
-              :path-add-error="pathAddError"
-              :add-busy="addBusy"
-              :can-save-new-path="canSaveNewPath"
-              :content-class="dialogContentClass"
-              @update:open="emit('update:addPathDialogOpen', $event)"
-              @update:new-path="emit('update:newPath', $event)"
-              @update:new-path-title="emit('update:newPathTitle', $event)"
-              @clear-error="emit('clearError')"
-              @browse="emit('browse')"
-              @submit="emit('submit')"
-            />
             <Button
               type="button"
               variant="outline"
-              class="h-8 min-w-28 rounded-2xl px-3"
+              data-settings-comfortable-control
+              class="h-8 min-w-28 rounded-2xl px-3 max-sm:min-h-11"
               :disabled="movieCsvExportBusy"
               data-export-movie-csv
               @click="emit('exportMoviesCsv')"
@@ -165,7 +170,8 @@ const { canManagePaths } = useLibraryPathAccess()
             <Button
               type="button"
               variant="outline"
-              class="h-8 min-w-28 rounded-2xl px-3"
+              data-settings-comfortable-control
+              class="h-8 min-w-28 rounded-2xl px-3 max-sm:min-h-11"
               :disabled="storageStatusBusy"
               data-check-storage-status
               @click="emit('checkStorage')"
@@ -182,7 +188,6 @@ const { canManagePaths } = useLibraryPathAccess()
               }}
             </Button>
           </div>
-          <slot />
       </SettingsLibraryCard>
     </div>
   </div>

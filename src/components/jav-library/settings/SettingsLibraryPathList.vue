@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SettingsDirectoryRow from "./SettingsDirectoryRow.vue"
 import SettingsHint from "./SettingsHint.vue"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
@@ -84,12 +85,12 @@ function canRebindStorage(status?: LibraryPathStorageStatusDTO): boolean {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2" :aria-busy="defaultImportPathSaving">
+  <div v-if="paths.length" class="flex flex-col gap-3" :aria-busy="defaultImportPathSaving">
     <div
       v-for="path in paths"
       :key="path.id"
       :class="cn(
-        'min-w-0 rounded-lg border bg-muted/5 px-3 py-1.5',
+        'min-w-0 rounded-2xl border bg-muted/5 px-4 py-3',
         path.id === defaultImportLibraryPathId ? 'border-success/70' : 'border-border/50',
         !readOnly && editingLibraryPathId === path.id && 'py-3',
       )"
@@ -145,20 +146,18 @@ function canRebindStorage(status?: LibraryPathStorageStatusDTO): boolean {
         </div>
       </template>
       <template v-else>
-        <div class="flex min-w-0 items-center gap-2">
-          <div class="flex min-w-0 flex-1 items-center gap-3" :title="path.path">
-            <p v-if="path.title && path.title !== path.path" class="max-w-[35%] truncate text-sm font-medium" :title="path.title">{{ path.title }}</p>
-            <p class="min-w-0 flex-1 truncate text-sm text-muted-foreground">{{ path.path }}</p>
-          </div>
+        <SettingsDirectoryRow :path="path.path" :title="path.title" kind="video">
           <span v-if="path.id === defaultImportLibraryPathId" class="sr-only">{{ t('settings.defaultImportPathLabel') }}</span>
-          <Badge
-            v-if="storageStatusFor(path)"
-            :variant="storageStatusFor(path)!.status === 'online' ? 'success' : storageStatusFor(path)!.status === 'unknown' ? 'secondary' : 'warning'"
-            :title="t(`settings.storageStatusMessages.${storageStatusFor(path)!.status}`)"
-            :aria-label="t(`settings.storageStatusMessages.${storageStatusFor(path)!.status}`)"
-          >
-            {{ t(storageStatusLabelKey(storageStatusFor(path)!.status)) }}
-          </Badge>
+          <template #status>
+            <Badge
+              v-if="storageStatusFor(path)"
+              :variant="storageStatusFor(path)!.status === 'online' ? 'success' : storageStatusFor(path)!.status === 'unknown' ? 'secondary' : 'warning'"
+              :title="t(`settings.storageStatusMessages.${storageStatusFor(path)!.status}`)"
+              :aria-label="t(`settings.storageStatusMessages.${storageStatusFor(path)!.status}`)"
+            >
+              {{ t(storageStatusLabelKey(storageStatusFor(path)!.status)) }}
+            </Badge>
+          </template>
           <div v-if="!readOnly" class="library-path-toolbar shrink-0">
             <SettingsLibraryPathActions
               :path="path"
@@ -177,7 +176,7 @@ function canRebindStorage(status?: LibraryPathStorageStatusDTO): boolean {
               @remove="emit('remove', $event)"
             />
           </div>
-        </div>
+        </SettingsDirectoryRow>
       </template>
     </div>
   </div>

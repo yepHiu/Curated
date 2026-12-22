@@ -35,13 +35,14 @@ const { t } = useI18n()
         data-comic-path-actions-trigger
         variant="ghost"
         size="icon"
+        data-settings-comfortable-control
         :aria-label="t('settings.moreActions')"
-        class="shrink-0 border-0 bg-transparent text-muted-foreground shadow-none ring-0 transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45 data-[state=open]:bg-muted/55 data-[state=open]:text-foreground"
+        class="shrink-0 border-0 bg-transparent text-muted-foreground max-sm:min-h-11 max-sm:min-w-11 shadow-none ring-0 transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45 data-[state=open]:bg-muted/55 data-[state=open]:text-foreground"
       >
         <MoreVertical aria-hidden="true" />
       </Button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" class="min-w-[10rem]">
+    <DropdownMenuContent align="end" class="max-sm:[&_[role=menuitem]]:min-h-11 min-w-[10rem]">
       <DropdownMenuGroup>
         <DropdownMenuItem
           :disabled="props.isDefault || props.defaultImportPathSaving"

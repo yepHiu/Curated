@@ -3,6 +3,7 @@ import { computed } from "vue"
 import { mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { PhotoLibraryService } from "@/services/contracts/photo-library-service"
+import SettingsImagePaths from "./SettingsImagePaths.vue"
 import SettingsPhotoLibrarySection from "./SettingsPhotoLibrarySection.vue"
 
 type MockFunction = ReturnType<typeof vi.fn>
@@ -239,7 +240,7 @@ describe("SettingsPhotoLibrarySection", () => {
       ]),
       defaultPhotoImportLibraryPathId: computed(() => "photo-path-1"),
     })
-    const wrapper = mount(SettingsPhotoLibrarySection)
+    const wrapper = mount(SettingsImagePaths, { props: { kind: "photo" } })
 
     expect(wrapper.text()).toContain("settings.defaultImportPathLabel")
     await wrapper.get("[data-remove-photo-path='photo-path-1']").trigger("click")
@@ -260,7 +261,7 @@ describe("SettingsPhotoLibrarySection", () => {
       ]),
       defaultPhotoImportLibraryPathId: computed(() => "photo-path-1"),
     })
-    const wrapper = mount(SettingsPhotoLibrarySection)
+    const wrapper = mount(SettingsImagePaths, { props: { kind: "photo" } })
 
     await wrapper.get("[data-scan-photo-path='photo-path-1']").trigger("click")
 

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref, watch } from "vue"
+import { defaultScanPolicy, mediaTypeLabels, type DirectoryMediaType, type DirectoryOptions } from "@/lib/media-directories"
+import SettingsLocalScanPolicy from "./SettingsLocalScanPolicy.vue"
 import { useI18n } from "vue-i18n"
 import { FolderOpen, FolderPlus } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
@@ -26,16 +28,6 @@ const props = defineProps<{
   addBusy: boolean
   canSaveNewPath: boolean
   contentClass: string
-  triggerLabel?: string
-  dialogTitle?: string
-  dialogDescription?: string
-  pathLabel?: string
-  pathPlaceholder?: string
-  pathInputId?: string
-  titleLabel?: string
-  titlePlaceholder?: string
-  titleInputId?: string
-  examplePaths?: readonly string[]
 }>()
 
 const emit = defineEmits<{
@@ -44,16 +36,27 @@ const emit = defineEmits<{
   "update:newPathTitle": [title: string]
   clearError: []
   browse: []
-  submit: []
+  submit: [options: DirectoryOptions]
 }>()
 
 const { t } = useI18n()
 
-const pathInputId = computed(() => props.pathInputId ?? "new-lib-path")
-const titleInputId = computed(() => props.titleInputId ?? "new-lib-title")
-const displayedExamplePaths = computed(() =>
-  props.examplePaths?.length ? props.examplePaths : ["D:\\Media\\JAV", "/home/user/Videos"],
-)
+const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
+const mediaType = ref<DirectoryMediaType>("video")
+const localVideo = ref(false)
+const policy = ref(defaultScanPolicy())
+const local = computed(() => mediaType.value === "anime" || mediaType.value === "series" ||
+  (mediaType.value === "video" && localVideo.value))
+watch(() => props.open, open => {
+  if (!open) {
+    mediaType.value = "video"
+    localVideo.value = false
+    policy.value = defaultScanPolicy()
+  }
+})
+function submit() {
+  emit("submit", { mediaType: mediaType.value, policy: local.value ? { ...policy.value } : undefined })
+}
 
 function updateNewPath(value: unknown) {
   emit("update:newPath", typeof value === "string" ? value : String(value ?? ""))
@@ -67,41 +70,37 @@ function updateNewPathTitle(value: unknown) {
 <template>
   <Dialog
     :open="open"
-    @update:open="emit('update:open', $event)"
+    @update:open="!addBusy && emit('update:open', $event)"
   >
     <DialogTrigger as-child>
-      <Button type="button" class="h-8 min-w-28 rounded-2xl px-3">
+      <Button type="button" data-settings-comfortable-control class="h-8 min-w-28 rounded-2xl px-3 max-sm:min-h-11">
         <FolderPlus data-icon="inline-start" />
-        {{ triggerLabel ?? t("settings.addPath") }}
+        {{ t("settings.addPath") }}
       </Button>
     </DialogTrigger>
 
     <DialogContent :class="contentClass">
       <DialogHeader>
-        <DialogTitle>{{ dialogTitle ?? t("settings.addPathDialogTitle") }}</DialogTitle>
-        <DialogDescription>
-          {{ dialogDescription ?? t("settings.addPathDialogDesc") }}
-          <template
-            v-for="(example, index) in displayedExamplePaths"
-            :key="example"
-          >
-            <span class="font-mono text-xs">{{ example }}</span>
-            <span v-if="index < displayedExamplePaths.length - 1"> / </span>
-          </template>
-        </DialogDescription>
+        <DialogTitle>{{ t("settings.addPathDialogTitle") }}</DialogTitle>
+        <DialogDescription>{{ t("settings.mediaDirectoryHint") }}</DialogDescription>
       </DialogHeader>
 
-      <div class="flex flex-col gap-3">
+      <div class="flex min-w-0 flex-col gap-3">
+        <label class="grid gap-2 text-sm font-medium">{{ t('settings.mediaType') }}
+          <select v-model="mediaType" data-media-type-select class="h-9 rounded-xl border border-border bg-background px-3 max-sm:min-h-11" :disabled="addBusy" @change="emit('clearError')">
+            <option v-for="(label, kind) in mediaTypeLabels" :key="kind" :value="kind" :disabled="!useWebApi && (kind === 'anime' || kind === 'series')">{{ t(label) }}</option>
+          </select>
+        </label>
         <div class="flex flex-col gap-3">
-          <label class="text-sm font-medium" :for="pathInputId">
-            {{ pathLabel ?? t("settings.absolutePath") }}
+          <label class="text-sm font-medium" for="new-lib-path">
+            {{ t("settings.absolutePath") }}
           </label>
           <div class="flex flex-col gap-3 sm:flex-row sm:items-stretch">
             <Input
-              :id="pathInputId"
+              id="new-lib-path"
               :model-value="newPath"
               class="rounded-xl sm:min-w-0 sm:flex-1"
-              :placeholder="pathPlaceholder ?? 'D:\\Media\\JAV\\Library'"
+              :placeholder="mediaType === 'video' ? '/Media/Movies' : '/Media/'"
               autocomplete="off"
               @update:model-value="updateNewPath"
               @input="emit('clearError')"
@@ -135,18 +134,29 @@ function updateNewPathTitle(value: unknown) {
           </p>
         </div>
         <div class="flex flex-col gap-3">
-          <label class="text-sm font-medium" :for="titleInputId">
-            {{ titleLabel ?? t("settings.optionalPathTitle") }}
+          <label class="text-sm font-medium" for="new-lib-title">
+            {{ t("settings.optionalPathTitle") }}
           </label>
           <Input
-            :id="titleInputId"
+            id="new-lib-title"
             :model-value="newPathTitle"
             class="rounded-xl"
-            :placeholder="titlePlaceholder ?? t('settings.displayName')"
+            :placeholder="t('settings.displayName')"
             autocomplete="off"
             @update:model-value="updateNewPathTitle"
           />
         </div>
+        <label v-if="mediaType === 'video' && useWebApi" class="flex min-h-9 items-center gap-2 text-sm">
+          <input v-model="localVideo" type="checkbox" data-local-video class="size-4 accent-primary" @change="emit('clearError')" />
+          {{ t('settings.localVideoMode') }}
+        </label>
+        <p v-if="mediaType === 'anime' || mediaType === 'series'" class="text-xs text-muted-foreground">{{ t('localLibrary.seriesHint') }}</p>
+        <p v-if="mediaType === 'comic' || mediaType === 'photo'" class="text-xs text-muted-foreground">{{ t('settings.imageDirectoryHint') }}</p>
+        <p v-if="local" class="text-xs text-muted-foreground">{{ t('settings.localFirstScan') }}</p>
+        <details v-if="local" class="space-y-3 rounded-2xl border border-border/50 p-3">
+          <summary class="cursor-pointer text-sm font-medium">{{ t('settings.scanPolicy') }}</summary>
+          <SettingsLocalScanPolicy v-model="policy" />
+        </details>
       </div>
 
       <DialogFooter>
@@ -161,7 +171,7 @@ function updateNewPathTitle(value: unknown) {
           :disabled="addBusy || !canSaveNewPath"
           :title="addBusy || canSaveNewPath ? undefined : t('settings.savePathDisabledTitle')"
           data-add-path-submit
-          @click="emit('submit')"
+          @click="submit"
         >
           {{ addBusy ? t("common.saving") : t("settings.savePath") }}
         </Button>

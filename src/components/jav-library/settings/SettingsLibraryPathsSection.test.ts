@@ -229,7 +229,7 @@ describe("SettingsLibraryPathsSection", () => {
     expect(wrapper.emitted("submit")).toHaveLength(1)
   })
 
-  it("places the storage check action next to the add path action", () => {
+  it("places the single add action in the storage header", () => {
     const wrapper = mount(SettingsLibraryPathsSection, {
       props: baseProps,
     })
@@ -237,7 +237,8 @@ describe("SettingsLibraryPathsSection", () => {
     const addActionParent = wrapper.get("[data-add-dialog]").element.parentElement
     const checkActionParent = wrapper.get("[data-check-storage-status]").element.parentElement
 
-    expect(checkActionParent).toBe(addActionParent)
+    expect(checkActionParent).not.toBe(addActionParent)
+    expect(wrapper.findAll("header [data-add-dialog]")).toHaveLength(1)
   })
 
   it("places the movie CSV export action next to the storage actions", () => {
@@ -245,10 +246,10 @@ describe("SettingsLibraryPathsSection", () => {
       props: baseProps,
     })
 
-    const addActionParent = wrapper.get("[data-add-dialog]").element.parentElement
+    const checkActionParent = wrapper.get("[data-check-storage-status]").element.parentElement
     const exportActionParent = wrapper.get("[data-export-movie-csv]").element.parentElement
 
-    expect(exportActionParent).toBe(addActionParent)
+    expect(exportActionParent).toBe(checkActionParent)
   })
 
   it("uses the standard storage action button size for the storage check action", () => {

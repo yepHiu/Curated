@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { mediaTypeLabels } from "@/lib/media-directories"
 import { useLocalLibraries } from "@/composables/use-local-libraries"
 import { useLibraryViews } from "@/composables/use-library-views"
 import { activeLibraryView, libraryViews, type LibraryView } from "@/services/library-views"
@@ -25,16 +26,10 @@ const busy = ref(false)
 const error = ref(false)
 const groups = computed(() => {
   const categories = new Map(libraries.value.map(lib => [lib.id, lib.category]))
-  const labels = {
-    video: "settings.navLibrary",
-    anime: "settings.navAnime",
-    series: "settings.navSeries",
-    comic: "settings.navComics",
-    photo: "settings.navPhotos",
-  }
-  return Object.entries(labels).map(([kind, label]) => ({
+  return Object.entries(mediaTypeLabels).map(([kind, label]) => ({
     label,
     paths: catalog.value.paths.filter(path => {
+      if (path.mediaType) return path.mediaType === kind
       if (path.owner) return (categories.get(path.owner) ?? "video") === kind
       return path.key.startsWith(kind === "video" ? "movie:" : kind + ":")
     }),
@@ -79,7 +74,7 @@ function addPaths() {
 </script>
 
 <template>
-  <SettingsLibraryCard :icon="LibraryBig" :title="t('libraryView.manage')">
+  <SettingsLibraryCard :icon="LibraryBig" :title="t('settings.navLibraries')">
     <template #action>
       <Button variant="outline" data-settings-comfortable-control class="h-8 rounded-2xl max-sm:min-h-11" :disabled="failed || loading || busy" @click="open('create')">
         <Plus data-icon="inline-start" />{{ t('libraryView.create') }}

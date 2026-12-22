@@ -5,6 +5,7 @@ import type { TaskDTO } from "@/api/types"
 export type LocalSourceCategory = "video" | "anime" | "series"
 export interface LocalLibraryInput {
   category: LocalSourceCategory
+  rootCategories?: Record<string, LocalSourceCategory>
   name: string
   roots: string[]
   profile: "filename" | "title-year"

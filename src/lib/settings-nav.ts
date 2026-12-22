@@ -5,15 +5,11 @@ export type SettingsSectionSlug =
   | "security"
   | "libraries"
   | "library"
-  | "anime"
-  | "series"
   | "metadata"
   | "network"
   | "curated"
   | "playback"
   | "maintenance"
-  | "comics"
-  | "photos"
   | "ai"
   | "about"
 
@@ -35,19 +31,15 @@ export const SETTINGS_NAV_GROUPS: { labelKey: string; items: SettingsNavItem[] }
       { slug: "general", labelKey: "settings.navGeneral" },
       { slug: "playback", labelKey: "settings.navPlayback" },
       { slug: "curated", labelKey: "settings.navCurated" },
+      { slug: "metadata", labelKey: "settings.navMetadata" },
       { slug: "ai", labelKey: "settings.navAI" },
     ],
   },
   {
     labelKey: "settings.navGroupLibrary",
     items: [
-      { slug: "libraries", labelKey: "libraryView.manage" },
-      { slug: "library", labelKey: "settings.navLibrary" },
-      { slug: "anime", labelKey: "settings.navAnime" },
-      { slug: "series", labelKey: "settings.navSeries" },
-      { slug: "comics", labelKey: "settings.navComics", beta: true },
-      { slug: "photos", labelKey: "settings.navPhotos", beta: true },
-      { slug: "metadata", labelKey: "settings.navMetadata" },
+      { slug: "library", labelKey: "settings.navStorage" },
+      { slug: "libraries", labelKey: "settings.navLibraries" },
     ],
   },
   {
@@ -72,8 +64,7 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
 ]
 
 export function resolveSettingsSectionSlug(value: string): SettingsSectionSlug | null {
-  if (value === "experimental") return "comics"
-  if (value === "libraryBehavior") return "library"
+  if (["experimental", "libraryBehavior", "comics", "photos", "anime", "series"].includes(value)) return "library"
   if (value === "logging") return "maintenance"
   return isSettingsSectionSlug(value) ? value : null
 }
@@ -84,7 +75,7 @@ export function isSettingsSectionSlug(s: string): s is SettingsSectionSlug {
 
 /** Remote clients keep personal preferences and read-only library information. */
 export function isSettingsSectionAvailable(slug: SettingsSectionSlug, serverLocal: boolean, desktop: boolean, webApi = true): boolean {
-  if (slug === "libraries" || slug === "anime" || slug === "series") return serverLocal && webApi
+  if (slug === "libraries") return serverLocal && webApi
   if (serverLocal) return true
   if (slug === "network") return desktop
   return !(["metadata", "maintenance"] as SettingsSectionSlug[]).includes(slug)
