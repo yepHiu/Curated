@@ -19,6 +19,8 @@ describe("settings navigation", () => {
   it("groups content libraries and preserves legacy deep links", () => {
     expect(SETTINGS_NAV_GROUPS.find((group) => group.labelKey === "settings.navGroupLibrary")?.items)
       .toEqual(expect.arrayContaining([
+        { slug: "anime", labelKey: "settings.navAnime" },
+        { slug: "series", labelKey: "settings.navSeries" },
         { slug: "comics", labelKey: "settings.navComics", beta: true },
         { slug: "photos", labelKey: "settings.navPhotos", beta: true },
       ]))
@@ -33,6 +35,11 @@ it("keeps Desktop server switching available on remote connections", () => {
   expect(isSettingsSectionAvailable("network", false, true)).toBe(true)
   expect(isSettingsSectionAvailable("network", false, false)).toBe(false)
   expect(isSettingsSectionAvailable("ai", false, false)).toBe(true)
+  for (const slug of ["anime", "series"] as const) {
+    expect(isSettingsSectionAvailable(slug, true, false, false)).toBe(false)
+    expect(isSettingsSectionAvailable(slug, false, true, true)).toBe(false)
+    expect(isSettingsSectionAvailable(slug, true, false, true)).toBe(true)
+  }
   for (const slug of ["metadata", "maintenance"] as const) {
     expect(isSettingsSectionAvailable(slug, true, false)).toBe(true)
     expect(isSettingsSectionAvailable(slug, false, true)).toBe(false)

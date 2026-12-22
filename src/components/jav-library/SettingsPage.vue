@@ -10,6 +10,8 @@ import {
   watch,
   type Ref,
 } from "vue"
+import { Tv } from "lucide-vue-next"
+import SettingsLibraryCard from "./settings/SettingsLibraryCard.vue"
 import { watchDebounced } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
@@ -133,7 +135,9 @@ const router = useRouter()
 const settingsScrollElRef = inject<Ref<HTMLElement | null>>(SETTINGS_SCROLL_EL_KEY, ref(null))
 const { isServerLocal, isAccessReady } = useServerLocalAccess()
 const isDesktop = !!window.javLibrary
-const sectionAvailable = (slug: SettingsSectionSlug) => isSettingsSectionAvailable(slug, isServerLocal.value, isDesktop)
+const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
+const seriesCategories = ["anime", "series"] as const
+const sectionAvailable = (slug: SettingsSectionSlug) => isSettingsSectionAvailable(slug, isServerLocal.value, isDesktop, useWebApi)
 const settingsNavGroups = computed(() => SETTINGS_NAV_GROUPS
   .map((group) => ({ ...group, items: group.items.filter((item) => sectionAvailable(item.slug)) }))
   .filter((group) => group.items.length > 0))
@@ -877,7 +881,6 @@ const metadataMovieChainSaving = ref(false)
 const metadataMovieChainError = ref("")
 
 const SettingsLocalLibraries = defineAsyncComponent(() => import("./settings/SettingsLocalLibraries.vue"))
-const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
 const viteMode = import.meta.env.MODE
 const isViteDev = import.meta.env.DEV
 const launchAtLoginDisabled = computed(
@@ -2122,6 +2125,16 @@ async function runFullScan() {
     </TabsContent>
 
 
+
+    <template v-for="category in seriesCategories" :key="category">
+      <TabsContent v-if="shouldRenderSettingsSection(category)" :value="category" class="mt-0 min-w-0 flex-1 outline-none">
+        <section :id="'settings-section-' + category" :aria-label="t(category === 'anime' ? 'settings.navAnime' : 'settings.navSeries')">
+          <SettingsLibraryCard :icon="Tv" :title="t('settings.storageCardTitle')">
+            <SettingsLocalLibraries :category="category" />
+          </SettingsLibraryCard>
+        </section>
+      </TabsContent>
+    </template>
 
     <TabsContent
       v-if="shouldRenderSettingsSection('metadata')"

@@ -4,6 +4,8 @@ export type SettingsSectionSlug =
   | "general"
   | "security"
   | "library"
+  | "anime"
+  | "series"
   | "metadata"
   | "network"
   | "curated"
@@ -39,9 +41,11 @@ export const SETTINGS_NAV_GROUPS: { labelKey: string; items: SettingsNavItem[] }
     labelKey: "settings.navGroupLibrary",
     items: [
       { slug: "library", labelKey: "settings.navLibrary" },
-      { slug: "metadata", labelKey: "settings.navMetadata" },
+      { slug: "anime", labelKey: "settings.navAnime" },
+      { slug: "series", labelKey: "settings.navSeries" },
       { slug: "comics", labelKey: "settings.navComics", beta: true },
       { slug: "photos", labelKey: "settings.navPhotos", beta: true },
+      { slug: "metadata", labelKey: "settings.navMetadata" },
     ],
   },
   {
@@ -77,7 +81,8 @@ export function isSettingsSectionSlug(s: string): s is SettingsSectionSlug {
 }
 
 /** Remote clients keep personal preferences and read-only library information. */
-export function isSettingsSectionAvailable(slug: SettingsSectionSlug, serverLocal: boolean, desktop: boolean): boolean {
+export function isSettingsSectionAvailable(slug: SettingsSectionSlug, serverLocal: boolean, desktop: boolean, webApi = true): boolean {
+  if (slug === "anime" || slug === "series") return serverLocal && webApi
   if (serverLocal) return true
   if (slug === "network") return desktop
   return !(["metadata", "maintenance"] as SettingsSectionSlug[]).includes(slug)

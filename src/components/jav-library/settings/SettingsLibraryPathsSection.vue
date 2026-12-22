@@ -1,15 +1,9 @@
 <script setup lang="ts">
-import SettingsScopeBadge from "./SettingsScopeBadge.vue"
+import SettingsLibraryCard from "./SettingsLibraryCard.vue"
 import { useLibraryPathAccess } from "@/composables/use-library-path-access"
 import { useI18n } from "vue-i18n"
 import { Database, Download, RefreshCw } from "lucide-vue-next"
 import type { LibraryPathDTO, LibraryPathStorageStatusDTO } from "@/api/types"
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import SettingsLibraryPathAddDialog from "@/components/jav-library/settings/SettingsLibraryPathAddDialog.vue"
 import SettingsLibraryPathList from "@/components/jav-library/settings/SettingsLibraryPathList.vue"
@@ -85,20 +79,7 @@ const { canManagePaths } = useLibraryPathAccess()
     </p>
 
     <div class="break-inside-avoid">
-      <Card class="gap-2">
-        <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 pb-0">
-          <span
-            class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary"
-            aria-hidden="true"
-          >
-            <Database class="size-[1.15rem]" />
-          </span>
-          <CardTitle class="flex flex-wrap items-center gap-2 min-w-0 text-lg tracking-tight">
-            <span>{{ t("settings.storageCardTitle") }}</span>
-            <SettingsScopeBadge scope="server" />
-          </CardTitle>
-        </CardHeader>
-        <CardContent class="flex flex-col gap-3 pt-0">
+      <SettingsLibraryCard :icon="Database" :title="t('settings.storageCardTitle')">
           <p v-if="canManagePaths && defaultImportPathError" class="text-sm text-destructive" role="alert">
             {{ defaultImportPathError }}
           </p>
@@ -202,8 +183,7 @@ const { canManagePaths } = useLibraryPathAccess()
             </Button>
           </div>
           <slot />
-        </CardContent>
-      </Card>
+      </SettingsLibraryCard>
     </div>
   </div>
 </template>

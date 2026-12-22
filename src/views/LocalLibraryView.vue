@@ -30,7 +30,7 @@ const scope = computed(() => id.value ? libraries.value.find(lib => lib.id === i
         <header class="flex flex-wrap items-center justify-between gap-2">
           <h1 class="min-w-0 break-words text-2xl font-semibold tracking-tight">{{ scope?.name ?? activeLibraryView?.name ?? t('localLibrary.aggregate') }}</h1>
           <Button as-child variant="outline" class="max-sm:min-h-11">
-            <RouterLink :to="{ name: 'settings', query: { section: 'library' } }">{{ t('localLibrary.manage') }}</RouterLink>
+            <RouterLink :to="{ name: 'settings', query: { section: scope?.category === 'anime' || scope?.category === 'series' ? scope.category : 'library' } }">{{ t('localLibrary.manage') }}</RouterLink>
           </Button>
         </header>
         <LocalLibraryBrowser :initial-movie="String(route.query.movie || '')" :view-id="activeLibraryView?.id" :key="id" :library-id="scope?.id ?? null" :libraries="libraries" />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from "vue"
+import { computed, onMounted, onBeforeUnmount, ref } from "vue"
 import { useI18n } from "vue-i18n"
 import { Plus } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
@@ -7,19 +7,22 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { HttpClientError } from "@/api/http-client"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
-import { localLibraryRevision, useLocalLibraryService, type LocalLibrary, type LocalLibraryInput } from "@/services/local-library-service"
+import { localLibraryRevision, useLocalLibraryService, type LocalLibrary, type LocalLibraryInput, type LocalSourceCategory } from "@/services/local-library-service"
 import SettingsHint from "./SettingsHint.vue"
 import LocalRootRelocate from "./LocalRootRelocate.vue"
 import LocalLibraryBrowser from "./LocalLibraryBrowser.vue"
 
+const props = withDefaults(defineProps<{ category?: LocalSourceCategory }>(), { category: "video" })
+const categoryLabels = { video: "settings.navLibrary", anime: "settings.navAnime", series: "settings.navSeries" }
 const sourceActionClass = "h-auto min-h-11 whitespace-normal rounded-2xl py-1 sm:h-8 sm:min-h-8"
 const { t } = useI18n()
 const service = useLocalLibraryService()
 const libraries = ref<LocalLibrary[]>([])
+const visibleLibraries = computed(() => libraries.value.filter(lib => (lib.category ?? "video") === props.category))
 const editing = ref<string | null>(null)
 const moving = ref<LocalLibrary | null>(null)
 const current = ref<LocalLibrary | null>(null)
-const draft = ref<LocalLibraryInput>({ name: "", profile: "filename", roots: [""], autoScan: false, readNfo: false, readSidecars: false, allowWikidata: false })
+const draft = ref<LocalLibraryInput>({ category: props.category, name: "", profile: "filename", roots: [""], autoScan: false, readNfo: false, readSidecars: false, allowWikidata: false })
 const busy = ref(false)
 const partial = ref(false)
 const scanning = ref("")
@@ -29,7 +32,7 @@ onBeforeUnmount(() => { disposed = true })
 
 function edit(lib?: LocalLibrary) {
   editing.value = lib?.id ?? ""
-  draft.value = { name: lib?.name ?? "", roots: lib ? [...lib.roots] : [""], profile: lib?.profile ?? "filename", autoScan: !!lib?.autoScan, readNfo: !!lib?.readNfo, readSidecars: !!lib?.readSidecars, allowWikidata: !!lib?.allowWikidata }
+  draft.value = { category: props.category, name: lib?.name ?? "", roots: lib ? [...lib.roots] : [""], profile: lib?.profile ?? "filename", autoScan: !!lib?.autoScan, readNfo: !!lib?.readNfo, readSidecars: !!lib?.readSidecars, allowWikidata: !!lib?.allowWikidata }
   error.value = ""
 }
 async function refresh(action?: () => Promise<unknown>) {
@@ -71,13 +74,13 @@ onMounted(() => { void refresh() })
 <template>
   <section
     data-local-libraries
-    aria-labelledby="local-source-title"
+    :aria-labelledby="'local-source-title-' + category"
     :aria-busy="busy"
     class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/50 bg-muted/5 p-4 text-sm shadow-sm shadow-black/5"
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <SettingsHint :text="t('localLibrary.sourceHint')">
-        <h3 id="local-source-title" class="text-sm font-semibold text-foreground">{{ t('localLibrary.title') }}</h3>
+      <SettingsHint :text="t(category === 'video' ? 'localLibrary.sourceHint' : 'localLibrary.seriesHint')">
+        <h3 :id="'local-source-title-' + category" class="text-sm font-semibold text-foreground">{{ t(category === 'video' ? 'localLibrary.videoSources' : categoryLabels[category]) }}</h3>
       </SettingsHint>
       <Button
         v-if="editing === null" type="button" variant="outline" data-settings-comfortable-control
@@ -90,6 +93,11 @@ onMounted(() => { void refresh() })
     <p v-if="partial" role="status" class="text-muted-foreground">{{ t('localLibrary.partial') }}</p>
     <form v-if="editing !== null" class="min-w-0 space-y-3 border-t border-border/50 pt-3" @submit.prevent="save">
       <label class="grid gap-1.5">{{ t('localLibrary.name') }}<Input v-model="draft.name" required maxlength="80" /></label>
+      <label v-if="editing" class="grid gap-1.5">{{ t('localLibrary.category') }}
+        <select v-model="draft.category" class="h-8 rounded-2xl border border-border bg-background px-3 text-sm max-sm:min-h-11">
+          <option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ t(label) }}</option>
+        </select>
+      </label>
       <div v-for="(_, i) in draft.roots" :key="i" class="flex items-end gap-2">
         <label class="grid min-w-0 flex-1 gap-1.5">{{ t('localLibrary.path') }} {{ i+1 }}<Input v-model="draft.roots[i]" required /></label>
         <Button v-if="draft.roots.length > 1" type="button" variant="ghost" @click="draft.roots.splice(i, 1)">{{ t('localLibrary.remove') }}</Button>
@@ -116,7 +124,7 @@ onMounted(() => { void refresh() })
         <Button type="submit" data-settings-comfortable-control class="h-8 rounded-2xl max-sm:min-h-11" :disabled="busy || !draft.name.trim() || draft.roots.some(p => !p.trim())">{{ t('localLibrary.save') }}</Button>
       </div>
     </form>
-    <div v-for="lib in libraries" :key="lib.id" class="flex min-w-0 flex-wrap items-center gap-2 border-t border-border/50 pt-3">
+    <div v-for="lib in visibleLibraries" :key="lib.id" class="flex min-w-0 flex-wrap items-center gap-2 border-t border-border/50 pt-3">
       <div class="min-w-0 flex-1 basis-44">
         <p class="truncate font-medium" :title="lib.name">{{ lib.name }}</p>
         <p v-for="path in lib.roots" :key="path" class="truncate text-sm text-muted-foreground" :title="path">{{ path }}</p>

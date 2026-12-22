@@ -16,7 +16,7 @@ export function useLocalLibraries() {
 function createLocalLibraries() {
   const { isServerLocal, isAccessReady } = useServerLocalAccess()
   const allowed = computed(() => import.meta.env.VITE_USE_WEB_API === "true" && isServerLocal.value)
-  const libraries = ref<Pick<LocalLibrary, "id" | "name">[]>([])
+  const libraries = ref<Pick<LocalLibrary, "id" | "name" | "category">[]>([])
   const failed = ref(false)
   const loading = ref(false)
   const retry = ref(0)
@@ -32,7 +32,7 @@ function createLocalLibraries() {
     }
     try {
       const { items } = await service.list()
-      if (!stale) libraries.value = items.map(({ id, name }) => ({ id, name }))
+      if (!stale) libraries.value = items.map(({ id, name, category }) => ({ id, name, category }))
     } catch {
       if (!stale) {
         failed.value = true
