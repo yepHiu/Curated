@@ -157,6 +157,7 @@ export interface AppUpdateInstallBody {
 
 export interface MovieListItemDTO {
   libraryId?: string
+  sourcePathIds?: string[]
   fileCount?: number
   id: string
   title: string
@@ -333,6 +334,7 @@ export interface ComicBookListItemDTO {
   currentPageIndex: number
   coverUrl?: string
   sourceFileName: string
+  sourcePathId?: string
   location: string
   addedAt: string
   updatedAt: string
@@ -418,6 +420,7 @@ export interface PhotoBookListItemDTO {
   currentPageIndex: number
   coverUrl?: string
   sourceFileName: string
+  sourcePathId?: string
   location: string
   addedAt: string
   updatedAt: string

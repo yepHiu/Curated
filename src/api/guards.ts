@@ -441,6 +441,7 @@ export function isMovieListItemDTO(value: unknown): value is MovieListItemDTO {
     isOptionalNullableNumber(value.userRating) &&
     isBoolean(value.isFavorite) &&
     isString(value.addedAt) &&
+    isOptionalStringArray(value.sourcePathIds) &&
     isString(value.location) &&
     isString(value.resolution) &&
     isFiniteNumber(value.year) &&

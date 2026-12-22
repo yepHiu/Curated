@@ -45,6 +45,7 @@ export function mapMovieListItem(dto: MovieListItemDTO): Movie {
     userRating: dto.userRating === undefined ? undefined : dto.userRating,
     isFavorite: dto.isFavorite,
     addedAt: dto.addedAt,
+    sourcePathIds: dto.sourcePathIds,
     location: dto.location,
     resolution: dto.resolution,
     year: dto.year,

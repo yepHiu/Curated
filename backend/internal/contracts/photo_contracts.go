@@ -38,6 +38,7 @@ type PhotoBookListItemDTO struct {
 	CurrentPageIndex int          `json:"currentPageIndex"`
 	CoverURL         string       `json:"coverUrl,omitempty"`
 	SourceFileName   string       `json:"sourceFileName"`
+	SourcePathID     string       `json:"sourcePathId,omitempty"`
 	Location         string       `json:"location"`
 	AddedAt          string       `json:"addedAt"`
 	UpdatedAt        string       `json:"updatedAt"`

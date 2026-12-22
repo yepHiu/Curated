@@ -110,9 +110,24 @@ func (s *SQLiteStore) ListMovies(ctx context.Context, request contracts.ListMovi
 		return contracts.MoviesPageDTO{}, err
 	}
 
+	roots, err := s.ListLibraryPaths(ctx)
+	if err != nil {
+		return contracts.MoviesPageDTO{}, err
+	}
+	var multipart []string
+	for _, row := range records {
+		if row.FileCount > 1 {
+			multipart = append(multipart, row.ID)
+		}
+	}
+	parts, err := s.lookupStringRelations(ctx, multipart, `SELECT movie_id,location FROM movie_files WHERE movie_id IN (%s)`)
+	if err != nil {
+		return contracts.MoviesPageDTO{}, err
+	}
 	items := make([]contracts.MovieListItemDTO, 0, len(records))
 	for _, row := range records {
 		item := contracts.MovieListItemDTO{
+			SourcePathIDs:  movieSourcePathIDs(roots, row.Location, parts[row.ID]),
 			LibraryID:      row.LibraryID,
 			FileCount:      row.FileCount,
 			ID:             row.ID,
@@ -210,6 +225,15 @@ func (s *SQLiteStore) GetMovieDetail(ctx context.Context, movieID string) (contr
 	if err != nil {
 		return contracts.MovieDetailDTO{}, err
 	}
+	roots, err := s.ListLibraryPaths(ctx)
+	if err != nil {
+		return contracts.MovieDetailDTO{}, err
+	}
+	locations := make([]string, 0, len(files))
+	for _, file := range files {
+		locations = append(locations, file.Location)
+	}
+	listDTO.SourcePathIDs = movieSourcePathIDs(roots, row.Location, locations)
 	return contracts.MovieDetailDTO{
 		Files:            files,
 		MovieListItemDTO: listDTO,

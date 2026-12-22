@@ -91,7 +91,7 @@ func (s *SQLiteStore) GetComicBookDetail(ctx context.Context, id string) (contra
 	var favoriteInt int
 	var rating sql.NullFloat64
 	err := s.db.QueryRowContext(ctx,
-		`SELECT cb.title, cb.metadata_json, cb.id, `+comicDisplayTitleSQL+`, cb.source_file_name, cb.location, cb.page_count, cb.is_favorite,
+		`SELECT cb.title, cb.metadata_json, cb.id, `+comicDisplayTitleSQL+`, cb.source_file_name, cb.location, coalesce(cb.library_path_id,''), cb.page_count, cb.is_favorite,
 		        cb.user_rating, cb.read_status, cb.added_at, cb.updated_at, cb.last_read_at, cb.completed_at,
 		        COALESCE(crp.current_page_index, 0)
 		   FROM comic_books cb
@@ -104,7 +104,7 @@ func (s *SQLiteStore) GetComicBookDetail(ctx context.Context, id string) (contra
 		&item.ID,
 		&item.Title,
 		&item.SourceFileName,
-		&item.Location,
+		&item.Location, &item.SourcePathID,
 		&item.PageCount,
 		&favoriteInt,
 		&rating,
@@ -172,7 +172,7 @@ func (s *SQLiteStore) ListComicBooks(ctx context.Context, req contracts.ListComi
 	listArgs := append([]any{}, args...)
 	listArgs = append(listArgs, limit, offset)
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT cb.title, cb.metadata_json, cb.id, `+comicDisplayTitleSQL+`, cb.source_file_name, cb.location, cb.page_count, cb.is_favorite,
+		`SELECT cb.title, cb.metadata_json, cb.id, `+comicDisplayTitleSQL+`, cb.source_file_name, cb.location, coalesce(cb.library_path_id,''), cb.page_count, cb.is_favorite,
 		        cb.user_rating, cb.read_status, cb.added_at, cb.updated_at, cb.last_read_at, cb.completed_at,
 		        COALESCE(crp.current_page_index, 0)
 		   FROM comic_books cb
@@ -198,7 +198,7 @@ func (s *SQLiteStore) ListComicBooks(ctx context.Context, req contracts.ListComi
 			&item.ID,
 			&item.Title,
 			&item.SourceFileName,
-			&item.Location,
+			&item.Location, &item.SourcePathID,
 			&item.PageCount,
 			&favoriteInt,
 			&rating,

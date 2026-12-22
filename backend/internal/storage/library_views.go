@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -106,4 +107,25 @@ func (s *SQLiteStore) DeleteLibraryView(ctx context.Context, id string) error {
 		return sql.ErrNoRows
 	}
 	return err
+}
+
+// A title spanning several drives belongs to every matching source, once.
+func movieSourcePathIDs(roots []contracts.LibraryPathDTO, primary string, parts []string) []string {
+	if len(parts) == 0 {
+		parts = []string{primary}
+	}
+	var ids []string
+	for _, root := range roots {
+		for _, location := range parts {
+			if location == "" || root.Path == "" {
+				continue
+			}
+			rel, err := filepath.Rel(root.Path, location)
+			if err == nil && filepath.IsLocal(rel) {
+				ids = append(ids, root.ID)
+				break
+			}
+		}
+	}
+	return ids
 }

@@ -28,6 +28,7 @@ export interface PhotoBook {
   currentPageIndex: number
   coverUrl?: string
   sourceFileName: string
+  sourcePathId?: string
   location: string
   addedAt: string
   updatedAt: string

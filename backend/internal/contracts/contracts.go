@@ -548,6 +548,7 @@ type ScanSummaryDTO struct {
 
 // MovieListItemDTO is a compact movie row for library list views.
 type MovieListItemDTO struct {
+	SourcePathIDs  []string          `json:"sourcePathIds,omitempty"`
 	LibraryID      string            `json:"libraryId,omitempty"`
 	CoverVariants  []ImageVariantDTO `json:"coverVariants,omitempty"`
 	ThumbVariants  []ImageVariantDTO `json:"thumbVariants,omitempty"`

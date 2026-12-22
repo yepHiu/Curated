@@ -37,6 +37,7 @@ export interface ComicBook {
   currentPageIndex: number
   coverUrl?: string
   sourceFileName: string
+  sourcePathId?: string
   location: string
   addedAt: string
   updatedAt: string

@@ -63,6 +63,7 @@ function mapPhotoListItem(dto: PhotoBookListItemDTO): PhotoBook {
     originalTitle: dto.originalTitle,
     metadata: dto.metadata,
     sourceFileName: dto.sourceFileName,
+    sourcePathId: dto.sourcePathId,
     location: dto.location,
     addedAt: dto.addedAt,
     updatedAt: dto.updatedAt,

@@ -113,3 +113,14 @@ func TestLibraryViewUpgradeAndReuse(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+func TestMovieSourcePathsAcrossVolumes(t *testing.T) {
+	roots := []contracts.LibraryPathDTO{{ID: "A", Path: "Movies"}, {ID: "B", Path: "Movies2"}, {ID: "C", Path: "Movie"}}
+	ids := movieSourcePathIDs(roots, "Movies/1.mp4", []string{"Movies/1.mp4", "Movies/2.mp4", "Movies2/3.mp4"})
+	if !slices.Equal(ids, []string{"A", "B"}) {
+		t.Fatal(ids)
+	}
+	if ids := movieSourcePathIDs(roots, "Movies2/1.mp4", nil); !slices.Equal(ids, []string{"B"}) {
+		t.Fatal(ids)
+	}
+}

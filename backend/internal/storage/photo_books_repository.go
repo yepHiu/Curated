@@ -91,7 +91,7 @@ func (s *SQLiteStore) GetPhotoBookDetail(ctx context.Context, id string) (contra
 	var favoriteInt int
 	var rating sql.NullFloat64
 	err := s.db.QueryRowContext(ctx,
-		`SELECT pb.title, pb.metadata_json, pb.id, `+photoDisplayTitleSQL+`, pb.source_file_name, pb.location, pb.page_count, pb.is_favorite,
+		`SELECT pb.title, pb.metadata_json, pb.id, `+photoDisplayTitleSQL+`, pb.source_file_name, pb.location, coalesce(pb.library_path_id,''), pb.page_count, pb.is_favorite,
 		        pb.user_rating, pb.added_at, pb.updated_at, pb.last_viewed_at, pb.completed_at,
 		        COALESCE(pvp.current_page_index, 0)
 		   FROM photo_books pb
@@ -104,7 +104,7 @@ func (s *SQLiteStore) GetPhotoBookDetail(ctx context.Context, id string) (contra
 		&item.ID,
 		&item.Title,
 		&item.SourceFileName,
-		&item.Location,
+		&item.Location, &item.SourcePathID,
 		&item.PageCount,
 		&favoriteInt,
 		&rating,
@@ -171,7 +171,7 @@ func (s *SQLiteStore) ListPhotoBooks(ctx context.Context, req contracts.ListPhot
 	listArgs := append([]any{}, args...)
 	listArgs = append(listArgs, limit, offset)
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT pb.title, pb.metadata_json, pb.id, `+photoDisplayTitleSQL+`, pb.source_file_name, pb.location, pb.page_count, pb.is_favorite,
+		`SELECT pb.title, pb.metadata_json, pb.id, `+photoDisplayTitleSQL+`, pb.source_file_name, pb.location, coalesce(pb.library_path_id,''), pb.page_count, pb.is_favorite,
 		        pb.user_rating, pb.added_at, pb.updated_at, pb.last_viewed_at, pb.completed_at,
 		        COALESCE(pvp.current_page_index, 0)
 		   FROM photo_books pb
@@ -197,7 +197,7 @@ func (s *SQLiteStore) ListPhotoBooks(ctx context.Context, req contracts.ListPhot
 			&item.ID,
 			&item.Title,
 			&item.SourceFileName,
-			&item.Location,
+			&item.Location, &item.SourcePathID,
 			&item.PageCount,
 			&favoriteInt,
 			&rating,
