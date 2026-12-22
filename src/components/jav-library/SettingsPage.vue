@@ -2107,9 +2107,9 @@ async function runFullScan() {
         @clear-error="clearPathAddError"
         @browse="browseForDirectory"
         @submit="submitAddPath"
-      />
-
-      <SettingsLocalLibraries v-if="isServerLocal && useWebApi" />
+      >
+        <SettingsLocalLibraries v-if="isServerLocal && useWebApi" />
+      </SettingsLibraryPathsSection>
 
       <SettingsOrganizeSection
         v-if="isServerLocal"

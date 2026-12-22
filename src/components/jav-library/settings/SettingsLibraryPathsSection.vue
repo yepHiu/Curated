@@ -201,6 +201,7 @@ const { canManagePaths } = useLibraryPathAccess()
               }}
             </Button>
           </div>
+          <slot />
         </CardContent>
       </Card>
     </div>

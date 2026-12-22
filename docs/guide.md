@@ -469,12 +469,12 @@ These selections control browsing. Anyone able to browse the original sources ca
 
 <a id="local-movie-libraries"></a>
 
-### Local movie libraries on the Server host
+### Local movie and series sources on the Server host
 
-1. Connect directly on the Server computer. Open **Settings → Video library → Local movie libraries** and choose **New library**. This development feature requires Web API mode and a local connection.
-2. Enter a name and one or more absolute directory paths. Choose **Keep filename** for home videos or **Title (Year)** for names like `Holiday (2020).webm`. New directories must exist and cannot overlap other libraries. Directory watching is optional.
-3. Optionally enable **Read matching NFO files** or **Read matching posters and subtitles** for this library. Save, then choose **Scan**. Scan again after changing the identification rule, changing only a companion file or reconnecting storage.
-4. Open the library in the sidebar or choose **Browse** in Settings. With two or more local libraries, **All local libraries** shows the source of each movie and excludes the original movie library. Search by title or external ID, filter by **Favorites** or **Continue watching**, and edit a title or rating in the player. Changes live in SQLite. Files remain untouched.
+1. Connect directly on the Server computer. Open **Settings → Video library → Storage directories → Local movies and series** and choose **Add source**. This development feature requires Web API mode and a local connection.
+2. Enter a name and one or more absolute directory paths. Choose **Keep filename** for home videos or **Title (Year)** for names like `Holiday (2020).webm`. New directories must exist and cannot overlap other registered scan folders. Use the sidebar to reuse registered folders in multiple libraries. Directory watching is optional.
+3. Optionally enable **Read matching NFO files** or **Read matching posters and subtitles** for this source. Save, then choose **Scan**. Scan again after changing the identification rule, changing only a companion file or reconnecting storage.
+4. Open the source in the sidebar or choose **Browse** in Settings. With two or more local sources, **All local videos** shows the source of each movie and excludes the original movie library. Search by title or external ID, filter by **Favorites** or **Continue watching**, and edit a title or rating in the player. Changes live in SQLite. Files remain untouched.
 
 **NFO files.** For `Holiday (2020).webm`, place `Holiday (2020).nfo` in the same folder. Curated reads regular files up to 1 MiB with a `movie` XML root. It uses `title`, `year` and the first valid `uniqueid` with type `imdb`, `tmdb` or `tvdb`. It ignores linked files and does not fetch URLs. A title you edit takes precedence. Turning the option off and saving immediately removes imported fields from the current library, even if storage is offline and the configured paths stay the same. Your edits and watch history remain.
 

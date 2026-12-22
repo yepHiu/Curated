@@ -24,8 +24,12 @@ try {
     await expect(metadata.locator('[data-provider-ping-all]')).toBeVisible()
   }
   await page.goto(`${url}/#/settings?section=library`)
-  await button(card, '新建库').click()
-  await card.getByLabel('库名称').fill('Family')
+  // Source controls belong to the existing storage card, even before any scan.
+  const storage = page.locator('#settings-section-library [data-slot=card]').filter({ has: page.locator('[data-check-storage-status]') })
+  await expect(storage.locator('[data-local-libraries]')).toHaveCount(1)
+  await expect(card.locator('[data-slot=card]')).toHaveCount(0)
+  await button(card, '添加来源').click()
+  await card.getByLabel('来源名称').fill('Family')
   await card.getByLabel('绝对目录路径 1').fill(root)
   await card.getByLabel('片名 (年份)').check()
   await button(card, '保存').click()
@@ -55,8 +59,8 @@ try {
     await expect(dialog.locator('[data-local-native]')).toContainText('已请求打开播放器')
   }
   await page.keyboard.press('Escape')
-  await button(card, '新建库').click()
-  await card.getByLabel('库名称').fill('Cinema')
+  await button(card, '添加来源').click()
+  await card.getByLabel('来源名称').fill('Cinema')
   await card.getByLabel('绝对目录路径 1').fill(cinema)
   const grant = card.getByRole('switch', { name: '读取同名 NFO 文件' })
   await expect(grant).toHaveAttribute('aria-checked', 'false')
@@ -75,7 +79,7 @@ try {
   await expect(cinemaRow).toContainText('1 部影片')
   const browse = page.locator('[data-local-browser]')
   const navigate = name => page.getByRole('link', { name, exact: true }).click()
-  await navigate('全部本地库')
+  await navigate('全部本地影视')
   await expect(browse.locator('li')).toHaveCount(2)
   await expect(browse.locator('ul')).toContainText('Family')
   await expect(browse.locator('ul')).toContainText('Cinema')
@@ -119,7 +123,7 @@ try {
     await page.setViewportSize({ width, height: 812 })
     await expect.poll(() => browse.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
-  await navigate('管理资料库')
+  await navigate('管理来源')
   await button(cinemaRow, '编辑').click()
   await expect(online).toHaveAttribute('aria-checked', 'true')
   await online.click()
@@ -144,7 +148,7 @@ try {
   await rename(original, `${original}.offline`)
   await copyFile(`${original}.offline`, copy)
   const relink = async (path) => {
-    await navigate('管理资料库')
+    await navigate('管理来源')
     const row = card.getByText('Family', { exact: true }).locator('../..')
     await button(row, '扫描').click()
     await expect(row).toContainText('2 部影片')
@@ -163,7 +167,7 @@ try {
   await unlink(copy)
   await rename(`${original}.offline`, original)
   await relink(original)
-  await navigate('管理资料库')
+  await navigate('管理来源')
   const familyRow = card.getByText('Family', { exact: true }).locator('../..')
   const move = async path => {
     await button(familyRow, '迁移目录').click()
