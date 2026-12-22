@@ -14,13 +14,7 @@ import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
 import { ensureLocaleMessages } from "@/i18n"
 import type { SupportedLocale } from "@/lib/locale-storage"
-import type { CuratedFrameSaveMode } from "@/domain/curated-frame/types"
 import { HttpClientError } from "@/api/http-client"
-import type {
-  CuratedFrameExportFormat,
-  CuratedFrameExportMode,
-  HealthDTO,
-} from "@/api/types"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
 import { useScanTaskTracker } from "@/composables/use-scan-task-tracker"
 import { useConnectedClients } from "@/composables/use-connected-clients"
@@ -28,24 +22,9 @@ import { useSettingsScrollPreserve, SETTINGS_SCROLL_EL_KEY, SETTINGS_SCROLL_ROOT
 import { useSettingsProxy } from "@/composables/use-settings-proxy"
 import { useSettingsMetadata } from "@/composables/use-settings-metadata"
 import { useSettingsLibraryPaths } from "@/composables/use-settings-library-paths"
+import { useSettingsCuratedAndOverview } from "@/composables/use-settings-curated-and-overview"
 import { useTheme } from "@/composables/use-theme"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  getStoredDirectoryHandle,
-  setStoredDirectoryHandle,
-  supportsFileSystemAccess,
-} from "@/lib/curated-frames/db"
-import {
-  formatAboutBackendVersion,
-} from "@/lib/about-version"
-import {
-  getCuratedCaptureKeyCode,
-  getCuratedCaptureFeedbackSoundEnabled,
-  getCuratedFrameSaveMode,
-  setCuratedCaptureFeedbackSoundEnabled,
-  setCuratedFrameSaveMode,
-} from "@/lib/curated-frames/settings-storage"
-import { formatCuratedCaptureKeyLabel } from "@/lib/player-shortcuts"
 const SettingsAboutSection = defineAsyncComponent(
   () => import("@/components/jav-library/settings/SettingsAboutSection.vue"),
 )
@@ -83,14 +62,6 @@ import {
   resolveSettingsSectionSlug,
 } from "@/lib/settings-nav"
 import { cn } from "@/lib/utils"
-import {
-  listDailyWatchTime,
-  watchTimeRevision,
-} from "@/lib/playback-watch-time-storage"
-import {
-  createEmptyDailyWatchTimeSummary,
-  type DailyWatchTimeSummary,
-} from "@/lib/watch-time-heatmap"
 
 /** 设置页内常规按钮、选择器触发器、侧栏 Tab 统一高度 32px（h-8）；
  * 需要移动端舒适触控的主动作可用 data-settings-comfortable-control 显式退出该密度约束。
@@ -264,9 +235,6 @@ const {
   t,
   withPreservedScroll,
 })
-const curatedCaptureShortcutLabel = computed(() =>
-  formatCuratedCaptureKeyLabel(getCuratedCaptureKeyCode()),
-)
 /** 后台保存中：仅作轻提示，不禁用开关以免打断动画、体感卡顿 */
 const organizeLibrarySaving = ref(false)
 const organizeLibraryError = ref("")
@@ -280,8 +248,6 @@ const launchAtLoginSaving = ref(false)
 const launchAtLoginError = ref("")
 const defaultImportPathSaving = ref(false)
 const defaultImportPathError = ref("")
-const curatedExportFormatSaving = ref(false)
-const curatedExportFormatError = ref("")
 
 const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
 
@@ -320,16 +286,43 @@ const autoActorProfileScrape = computed(() => libraryService.autoActorProfileScr
 const autoDownloadUpdates = computed(() => libraryService.autoDownloadUpdates.value)
 const launchAtLogin = computed(() => libraryService.launchAtLogin.value)
 const launchAtLoginSupported = computed(() => libraryService.launchAtLoginSupported.value)
-const curatedFrameExportFormat = computed(() => libraryService.curatedFrameExportFormat.value)
-const curatedFrameExportMode = computed(() => libraryService.curatedFrameExportMode.value)
-const curatedExportFormatOptions = computed(
-  (): { value: CuratedFrameExportFormat; label: string }[] => [
-    { value: "jpg", label: "JPG" },
-    { value: "webp", label: "WebP" },
-    { value: "png", label: "PNG" },
-  ],
-)
-const curatedDirectorySupported = computed(() => supportsFileSystemAccess())
+
+const {
+  curatedCaptureShortcutLabel,
+  curatedFrameExportFormat,
+  curatedFrameExportMode,
+  curatedExportFormatOptions,
+  curatedDirectorySupported,
+  curatedExportFormatSaving,
+  curatedExportFormatError,
+  curatedSaveMode,
+  curatedCaptureFeedbackSoundEnabled,
+  curatedExportDirLabel,
+  curatedExportPickBusy,
+  curatedExportError,
+  initCuratedLocalPreferences,
+  pickCuratedExportDirectory,
+  clearCuratedExportDirectory,
+  onCuratedExportFormatSelect,
+  onCuratedExportModeSelect,
+  aboutHealth,
+  aboutHealthLoading,
+  aboutHealthError,
+  aboutBackendVersionDisplay,
+  aboutBackendVersionStatus,
+  ensureAboutHealthLoaded,
+  dashboardStats,
+  watchTimeSummary,
+  watchTimeLoading,
+  watchTimeError,
+  loadWatchTimeSummary,
+} = useSettingsCuratedAndOverview({
+  libraryService,
+  activeSlug,
+  useWebApi,
+  t,
+  withPreservedScroll,
+})
 
 const {
   metadataMovieSaving,
@@ -384,66 +377,6 @@ const isViteDev = import.meta.env.DEV
 const launchAtLoginDisabled = computed(
   () => !useWebApi || (!launchAtLoginSupported.value && !launchAtLogin.value),
 )
-const aboutHealth = ref<HealthDTO | null>(null)
-const aboutHealthLoading = ref(false)
-const aboutHealthError = ref("")
-const aboutHealthLoaded = ref(false)
-
-const aboutBackendVersionDisplay = computed(() => {
-  if (!useWebApi) {
-    return t("settings.aboutVersionMock")
-  }
-  if (aboutHealthLoading.value) {
-    return t("settings.aboutVersionLoading")
-  }
-  if (aboutHealthError.value) {
-    return aboutHealthError.value
-  }
-  if (aboutHealth.value) {
-    return formatAboutBackendVersion(aboutHealth.value)
-  }
-  return "—"
-})
-
-const aboutBackendVersionStatus = computed<"default" | "loading" | "error">(() => {
-  if (aboutHealthError.value) {
-    return "error"
-  }
-  if (aboutHealthLoading.value) {
-    return "loading"
-  }
-  return "default"
-})
-
-async function loadAboutHealth() {
-  if (!useWebApi) return
-  aboutHealthLoading.value = true
-  aboutHealthError.value = ""
-  try {
-    aboutHealth.value = await libraryService.health()
-  } catch (err) {
-    aboutHealth.value = null
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      aboutHealthError.value = err.apiError.message
-    } else if (err instanceof Error && err.message) {
-      aboutHealthError.value = err.message
-    } else {
-      aboutHealthError.value = t("settings.aboutVersionFetchFailed")
-    }
-  } finally {
-    aboutHealthLoading.value = false
-  }
-}
-
-async function ensureAboutHealthLoaded() {
-  if (!useWebApi || aboutHealthLoaded.value || aboutHealthLoading.value) {
-    return
-  }
-  aboutHealthLoaded.value = true
-  await loadAboutHealth()
-}
-
-const dashboardStats = computed(() => libraryService.libraryStats.value)
 const connectedClients = connectedClientsState.clients
 const connectedClientsTotal = connectedClientsState.total
 const connectedClientsLocalCount = connectedClientsState.localCount
@@ -452,88 +385,6 @@ const connectedClientsLoading = connectedClientsState.loading
 const connectedClientsError = connectedClientsState.error
 const connectedClientsSampledAt = connectedClientsState.sampledAt
 const refreshConnectedClients = connectedClientsState.refresh
-const watchTimeSummary = ref<DailyWatchTimeSummary>(createEmptyDailyWatchTimeSummary())
-const watchTimeLoading = ref(false)
-const watchTimeError = ref("")
-let watchTimeLoadSeq = 0
-
-async function loadWatchTimeSummary() {
-  const seq = ++watchTimeLoadSeq
-  watchTimeLoading.value = true
-  watchTimeError.value = ""
-  try {
-    const summary = await listDailyWatchTime()
-    if (seq !== watchTimeLoadSeq) return
-    watchTimeSummary.value = summary
-  } catch (err) {
-    console.error("[settings] load watch time summary failed", err)
-    if (seq !== watchTimeLoadSeq) return
-    watchTimeError.value = t("settings.watchTimeError")
-  } finally {
-    if (seq === watchTimeLoadSeq) {
-      watchTimeLoading.value = false
-    }
-  }
-}
-
-watch(watchTimeRevision, () => {
-  if (activeSlug.value === "overview") {
-    void loadWatchTimeSummary()
-  }
-})
-
-/** 萃取帧：保存策略 */
-const curatedSaveMode = ref<CuratedFrameSaveMode>("app")
-const curatedCaptureFeedbackSoundEnabled = ref(true)
-const curatedExportDirLabel = ref("")
-const curatedExportPickBusy = ref(false)
-const curatedExportError = ref("")
-
-async function refreshCuratedExportDirLabel() {
-  try {
-    const h = await getStoredDirectoryHandle()
-    curatedExportDirLabel.value = h?.name ?? ""
-  } catch {
-    curatedExportDirLabel.value = ""
-  }
-}
-
-async function pickCuratedExportDirectory() {
-  curatedExportError.value = ""
-  if (!supportsFileSystemAccess()) {
-    curatedExportError.value = t("settings.curatedExportNoApi")
-    return
-  }
-  curatedExportPickBusy.value = true
-  try {
-    const handle = await window.showDirectoryPicker!({ mode: "readwrite" })
-    await setStoredDirectoryHandle(handle)
-    curatedExportDirLabel.value = handle.name
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      return
-    }
-    console.error("[settings] curated export directory pick failed", err)
-    curatedExportError.value =
-      err instanceof DOMException && err.name === "NotAllowedError"
-        ? t("settings.curatedExportDenied")
-        : t("settings.curatedExportFail")
-  } finally {
-    curatedExportPickBusy.value = false
-  }
-}
-
-async function clearCuratedExportDirectory() {
-  curatedExportError.value = ""
-  try {
-    await setStoredDirectoryHandle(null)
-    curatedExportDirLabel.value = ""
-  } catch (err) {
-    console.error("[settings] clear curated export directory failed", err)
-    curatedExportError.value = t("settings.curatedExportClearFail")
-  }
-}
-
 
 onMounted(async () => {
   activeSlug.value = resolveSettingsSlugFromRoute()
@@ -551,24 +402,9 @@ onMounted(async () => {
   initProviderChainDraft()
   syncProxyDraftFromService()
   void loadWatchTimeSummary()
-  let mode = getCuratedFrameSaveMode()
-  if (mode === "directory" && !supportsFileSystemAccess()) {
-    mode = "app"
-    setCuratedFrameSaveMode(mode)
-  }
-  curatedSaveMode.value = mode
-  curatedCaptureFeedbackSoundEnabled.value = getCuratedCaptureFeedbackSoundEnabled()
-  void refreshCuratedExportDirLabel()
+  initCuratedLocalPreferences()
   await nextTick()
   settingsAutoSaveReady.value = true
-})
-
-watch(curatedSaveMode, (mode) => {
-  setCuratedFrameSaveMode(mode)
-})
-
-watch(curatedCaptureFeedbackSoundEnabled, (enabled) => {
-  setCuratedCaptureFeedbackSoundEnabled(enabled)
 })
 
 async function setLocaleFromSelect(value: string) {
@@ -702,60 +538,6 @@ async function onLaunchAtLoginChange(next: boolean) {
       launchAtLoginError.value = t("settings.errSaveTitle")
     }
   }
-}
-
-async function onCuratedExportFormatChange(next: CuratedFrameExportFormat) {
-  if (next === curatedFrameExportFormat.value) return
-  curatedExportFormatError.value = ""
-  try {
-    await withPreservedScroll(async () => {
-      curatedExportFormatSaving.value = true
-      try {
-        await libraryService.setCuratedFrameExportFormat(next)
-      } finally {
-        curatedExportFormatSaving.value = false
-      }
-    })
-  } catch (err) {
-    console.error("[settings] curated export format change failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      curatedExportFormatError.value = err.apiError.message
-    } else {
-      curatedExportFormatError.value = t("settings.errSaveTitle")
-    }
-  }
-}
-
-function onCuratedExportFormatSelect(next: unknown) {
-  if (next !== "jpg" && next !== "webp" && next !== "png") return
-  void onCuratedExportFormatChange(next)
-}
-
-async function onCuratedExportModeChange(next: CuratedFrameExportMode) {
-  if (next === curatedFrameExportMode.value) return
-  curatedExportFormatError.value = ""
-  try {
-    await withPreservedScroll(async () => {
-      curatedExportFormatSaving.value = true
-      try {
-        await libraryService.setCuratedFrameExportMode(next)
-      } finally {
-        curatedExportFormatSaving.value = false
-      }
-    })
-  } catch (err) {
-    console.error("[settings] curated export mode change failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      curatedExportFormatError.value = err.apiError.message
-    } else {
-      curatedExportFormatError.value = t("settings.errSaveTitle")
-    }
-  }
-}
-
-function onCuratedExportModeSelect(next: unknown) {
-  if (next !== "raw" && next !== "watermarked") return
-  void onCuratedExportModeChange(next)
 }
 
 </script>
