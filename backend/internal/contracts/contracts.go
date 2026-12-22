@@ -240,10 +240,13 @@ type ListMoviesRequest struct {
 	Actor string `json:"actor,omitempty"`
 	// Studio is comma-separated effective studio names (OR).
 	Studio     string   `json:"studio,omitempty"`
-	PlayState  string   `json:"playState,omitempty"`
-	UserRating *float64 `json:"userRating,omitempty"`
-	Unrated    bool     `json:"unrated,omitempty"`
-	Resolution string   `json:"resolution,omitempty"`
+	PlayState     string   `json:"playState,omitempty"`
+	UserRating    *float64 `json:"userRating,omitempty"`
+	MaxUserRating *float64 `json:"maxUserRating,omitempty"`
+	Unrated       bool     `json:"unrated,omitempty"`
+	ExcludeTags   []string `json:"excludeTags,omitempty"`
+	Sort          string   `json:"sort,omitempty"`
+	Resolution    string   `json:"resolution,omitempty"`
 	AddedAfter string   `json:"addedAfter,omitempty"`
 	Year       string   `json:"year,omitempty"`
 	Runtime    string   `json:"runtime,omitempty"`
