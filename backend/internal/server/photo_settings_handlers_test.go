@@ -107,8 +107,8 @@ func TestHandleGetSettings_PhotoFieldsFromController(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&dto); err != nil {
 		t.Fatal(err)
 	}
-	if !dto.PhotoLibraryEnabled {
-		t.Fatal("expected photoLibraryEnabled from controller")
+	if dto.PhotoLibraryEnabled {
+		t.Fatal("legacy flag without directories must not enable photos")
 	}
 	if dto.AutoPhotoLibraryWatch {
 		t.Fatal("expected autoPhotoLibraryWatch false from controller")
@@ -169,8 +169,8 @@ func TestHandlePatchSettings_PhotoSettings(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&dto); err != nil {
 		t.Fatal(err)
 	}
-	if !ctl.enabled || !dto.PhotoLibraryEnabled {
-		t.Fatalf("photoLibraryEnabled not saved: ctl=%v dto=%v", ctl.enabled, dto.PhotoLibraryEnabled)
+	if ctl.enabled || !dto.PhotoLibraryEnabled {
+		t.Fatalf("unexpected directory availability: ctl=%v dto=%v", ctl.enabled, dto.PhotoLibraryEnabled)
 	}
 	if ctl.autoWatch || dto.AutoPhotoLibraryWatch {
 		t.Fatalf("autoPhotoLibraryWatch not saved: ctl=%v dto=%v", ctl.autoWatch, dto.AutoPhotoLibraryWatch)
@@ -186,8 +186,8 @@ func TestHandlePatchSettings_PhotoSettings(t *testing.T) {
 	}
 }
 
-// TestHandlePatchSettings_PhotoBetaCanEnableBeforeAddingPath covers the enable-first Beta flow.
-func TestHandlePatchSettings_PhotoBetaCanEnableBeforeAddingPath(t *testing.T) {
+// TestHandlePatchSettings_PhotoLegacySwitchCannotCreatePaths checks backwards compatibility.
+func TestHandlePatchSettings_PhotoLegacySwitchCannotCreatePaths(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -216,7 +216,11 @@ func TestHandlePatchSettings_PhotoBetaCanEnableBeforeAddingPath(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		t.Fatalf("status = %d body=%s", resp.StatusCode, string(b))
 	}
-	if !ctl.enabled {
-		t.Fatal("photo beta should enable before configuring paths")
+	var dto contracts.SettingsDTO
+	if err := json.NewDecoder(resp.Body).Decode(&dto); err != nil {
+		t.Fatal(err)
+	}
+	if ctl.enabled || dto.PhotoLibraryEnabled {
+		t.Fatal("legacy flag should be ignored")
 	}
 }

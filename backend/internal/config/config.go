@@ -56,7 +56,7 @@ type Config struct {
 	DefaultImportLibraryPathID string `json:"defaultImportLibraryPathId,omitempty"`
 	// BackupDirectory is the remembered destination directory for timestamped backup packages. Persisted in library-config.cfg.
 	BackupDirectory string `json:"backupDirectory,omitempty"`
-	// ComicLibraryEnabled gates the optional, independent comic library domain.
+	// ComicLibraryEnabled is retained only for compatibility with old configuration files.
 	ComicLibraryEnabled bool `json:"comicLibraryEnabled,omitempty"`
 	// AutoComicLibraryWatch: when true (default), fsnotify on comic library roots may queue debounced comic scans. Persisted in library-config.cfg.
 	AutoComicLibraryWatch bool `json:"autoComicLibraryWatch,omitempty"`
@@ -66,7 +66,7 @@ type Config struct {
 	ComicReader ComicReaderConfig `json:"comicReader,omitempty"`
 	// ComicCache stores comic thumbnail/page cache limits.
 	ComicCache ComicCacheConfig `json:"comicCache,omitempty"`
-	// PhotoLibraryEnabled gates the optional, independent photo book library domain.
+	// PhotoLibraryEnabled is retained only for compatibility with old configuration files.
 	PhotoLibraryEnabled bool `json:"photoLibraryEnabled,omitempty"`
 	// AutoPhotoLibraryWatch: when true (default), fsnotify on photo library roots may queue debounced photo scans. Persisted in library-config.cfg.
 	AutoPhotoLibraryWatch bool `json:"autoPhotoLibraryWatch,omitempty"`

@@ -75,7 +75,7 @@ func (h *Handler) handleAddPhotoLibraryPath(w http.ResponseWriter, r *http.Reque
 
 	h.reloadPhotoLibraryWatchIfAny(r.Context())
 	resp := contracts.AddPhotoLibraryPathResponse{PhotoLibraryPathDTO: dto}
-	if h.photoScanStarter != nil && h.photoLibraryEnabled() {
+	if h.photoScanStarter != nil {
 		if task, err := h.photoScanStarter.StartPhotoScan(r.Context(), []contracts.PhotoLibraryPathDTO{dto}); err != nil {
 			if errors.Is(err, contracts.ErrScanAlreadyRunning) {
 				if h.logger != nil {

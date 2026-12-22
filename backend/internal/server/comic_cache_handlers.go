@@ -15,7 +15,7 @@ func (h *Handler) handleGetComicCacheStatus(w http.ResponseWriter, r *http.Reque
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	status, err := h.comicCacheService().Status(r.Context())
@@ -31,7 +31,7 @@ func (h *Handler) handleCleanupComicCache(w http.ResponseWriter, r *http.Request
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	status, err := h.comicCacheService().Cleanup(r.Context())

@@ -81,14 +81,14 @@ func TestPhotoCommentHandlersPersistAndRejectInvalid(t *testing.T) {
 		t.Fatalf("missing status = %d", w.Code)
 	}
 
-	disabled := NewHandler(Deps{
+	legacy := NewHandler(Deps{
 		Cfg:    config.Config{},
 		Store:  store,
 		Logger: zap.NewNop(),
 		Tasks:  tasks.NewManager(),
 	})
-	disabledResp := request(disabled.Routes(), http.MethodGet, url, "")
-	if disabledResp.Code != http.StatusBadRequest || !bytes.Contains(disabledResp.Body.Bytes(), []byte("PHOTO_LIBRARY_DISABLED")) {
-		t.Fatalf("disabled = %d %s", disabledResp.Code, disabledResp.Body.String())
+	legacyResp := request(legacy.Routes(), http.MethodGet, url, "")
+	if legacyResp.Code != http.StatusOK || !bytes.Contains(legacyResp.Body.Bytes(), []byte("photo note")) {
+		t.Fatalf("legacy = %d %s", legacyResp.Code, legacyResp.Body.String())
 	}
 }

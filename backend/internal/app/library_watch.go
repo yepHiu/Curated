@@ -109,7 +109,7 @@ func (a *App) tryDrainWatchScanQueue() {
 
 // EnqueueComicLibraryWatchScanRoots queues comic roots for a debounced fsnotify-driven scan.
 func (a *App) EnqueueComicLibraryWatchScanRoots(roots []string) {
-	if !a.ComicLibraryEnabled() || !a.AutoComicLibraryWatch() {
+	if !a.AutoComicLibraryWatch() {
 		return
 	}
 	if len(roots) == 0 {
@@ -147,7 +147,7 @@ func (a *App) tryDrainComicWatchScanQueue() {
 	a.comicWatchScanPending = make(map[string]struct{})
 	a.comicWatchScanMu.Unlock()
 
-	if !a.ComicLibraryEnabled() || !a.AutoComicLibraryWatch() {
+	if !a.AutoComicLibraryWatch() {
 		return
 	}
 	if a.store == nil {
@@ -218,7 +218,7 @@ func (a *App) requeueComicWatchScanRoots(roots []string) {
 
 // EnqueuePhotoLibraryWatchScanRoots queues photo roots for a debounced fsnotify-driven scan.
 func (a *App) EnqueuePhotoLibraryWatchScanRoots(roots []string) {
-	if !a.PhotoLibraryEnabled() || !a.AutoPhotoLibraryWatch() {
+	if !a.AutoPhotoLibraryWatch() {
 		return
 	}
 	if len(roots) == 0 {
@@ -256,7 +256,7 @@ func (a *App) tryDrainPhotoWatchScanQueue() {
 	a.photoWatchScanPending = make(map[string]struct{})
 	a.photoWatchScanMu.Unlock()
 
-	if !a.PhotoLibraryEnabled() || !a.AutoPhotoLibraryWatch() {
+	if !a.AutoPhotoLibraryWatch() {
 		return
 	}
 	if a.store == nil {
@@ -392,7 +392,7 @@ func (a *App) EnsureComicLibraryWatchRunning() error {
 	if !a.cfg.LibraryWatchOn() {
 		return nil
 	}
-	if !a.ComicLibraryEnabled() || !a.AutoComicLibraryWatch() {
+	if !a.AutoComicLibraryWatch() {
 		return nil
 	}
 	if a.store == nil {
@@ -461,7 +461,7 @@ func (a *App) EnsurePhotoLibraryWatchRunning() error {
 	if !a.cfg.LibraryWatchOn() {
 		return nil
 	}
-	if !a.PhotoLibraryEnabled() || !a.AutoPhotoLibraryWatch() {
+	if !a.AutoPhotoLibraryWatch() {
 		return nil
 	}
 	if a.store == nil {

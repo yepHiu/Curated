@@ -23,10 +23,6 @@ func (h *Handler) handleStartPhotoScan(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "photo scan runtime not available")
 		return
 	}
-	if !h.photoLibraryEnabled() {
-		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodePhotoLibraryDisabled, "photo library is disabled")
-		return
-	}
 
 	var request contracts.StartScanRequest
 	if r.Body != nil {
@@ -124,13 +120,6 @@ func (h *Handler) startPhotoScan(ctx context.Context, paths []contracts.PhotoLib
 	go h.runPhotoScan(task.TaskID, scanPaths)
 
 	return task, nil
-}
-
-func (h *Handler) photoLibraryEnabled() bool {
-	if h.photoSettingsCtl != nil {
-		return h.photoSettingsCtl.PhotoLibraryEnabled()
-	}
-	return h.cfg.PhotoLibraryEnabled
 }
 
 func (h *Handler) runPhotoScan(taskID string, paths []contracts.PhotoLibraryPathDTO) {

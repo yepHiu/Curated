@@ -58,7 +58,7 @@ func TestCancelledAIChatPersistsPartialReplyAndEvidence(t *testing.T) {
 
 func TestChatFollowUpReadsSecondDisplayedBook(t *testing.T) {
 	a := governanceTestApp(t)
-	a.comicLibraryEnabled = true
+	registerImageTestPaths(t, a.store)
 	ctx := context.Background()
 	session, err := a.store.CreateAIChatSession(ctx, "books")
 	if err != nil {

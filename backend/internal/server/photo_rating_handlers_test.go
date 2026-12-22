@@ -75,8 +75,8 @@ func TestPhotoRatingHandlersPersistAndRejectInvalid(t *testing.T) {
 	if w := request(h.Routes(), http.MethodPatch, "/api/library/photos/missing", `{"ratingSet":true,"rating":4}`); w.Code != http.StatusNotFound {
 		t.Fatalf("missing: %d", w.Code)
 	}
-	disabled := NewHandler(Deps{Cfg: config.Config{}, Store: store, Logger: zap.NewNop(), Tasks: tasks.NewManager()})
-	if w := request(disabled.Routes(), http.MethodPatch, url, `{"ratingSet":true,"rating":4}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "PHOTO_LIBRARY_DISABLED") {
+	legacy := NewHandler(Deps{Cfg: config.Config{}, Store: store, Logger: zap.NewNop(), Tasks: tasks.NewManager()})
+	if w := request(legacy.Routes(), http.MethodPatch, url, `{"ratingSet":true,"rating":4}`); w.Code != http.StatusOK {
 		t.Fatal(w.Code, w.Body.String())
 	}
 
@@ -108,9 +108,6 @@ func TestPhotoRatingHandlersPersistAndRejectInvalid(t *testing.T) {
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &detail); err != nil || detail.IsFavorite {
 		t.Fatalf("unfavorite detail: %#v, %v", detail, err)
-	}
-	if w := request(disabled.Routes(), http.MethodDelete, url, ""); w.Code != http.StatusBadRequest {
-		t.Fatalf("disabled delete: %d %s", w.Code, w.Body.String())
 	}
 	if w := request(h.Routes(), http.MethodDelete, url, ""); w.Code != http.StatusNoContent {
 		t.Fatalf("delete photo: %d %s", w.Code, w.Body.String())

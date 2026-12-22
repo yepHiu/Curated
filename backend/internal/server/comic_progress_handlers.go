@@ -144,7 +144,7 @@ func (h *Handler) handlePutComicPreferences(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *Handler) loadComicDetailWithGate(w http.ResponseWriter, r *http.Request) (contracts.ComicBookDetailDTO, bool) {
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return contracts.ComicBookDetailDTO{}, false
 	}
 	return h.loadComicDetailForRequest(w, r)

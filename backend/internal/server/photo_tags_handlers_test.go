@@ -17,7 +17,7 @@ import (
 	"go.uber.org/zap"
 )
 
-func TestPhotoTagsPersistValidateAndRespectBeta(t *testing.T) {
+func TestPhotoTagsPersistWithoutFeatureFlag(t *testing.T) {
 	root := t.TempDir()
 	store := newImportTestStore(t, root)
 	book, err := store.UpsertPhotoBook(context.Background(), storage.PhotoBookUpsert{Location: filepath.Join(root, "photo.cbz"), Title: "Photo"})
@@ -62,15 +62,8 @@ func TestPhotoTagsPersistValidateAndRespectBeta(t *testing.T) {
 	if w := request(h.Routes(), http.MethodPatch, "http://127.0.0.1/api/library/photos/books/missing/tags", `{"tags":[]}`); w.Code != http.StatusNotFound {
 		t.Fatal(w.Code)
 	}
-	disabled := NewHandler(Deps{Cfg: config.Config{}, Store: store, Logger: zap.NewNop(), Tasks: tasks.NewManager()})
-	if w := request(disabled.Routes(), http.MethodPatch, strings.Replace(url, "/photos/", "/photos/books/", 1)+"/tags", `{"tags":[]}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "PHOTO_LIBRARY_DISABLED") {
-		t.Fatal(w.Code, w.Body.String())
-	}
-	stored, _ = store.GetPhotoBookDetail(context.Background(), book.ID)
-	if !reflect.DeepEqual(stored.Tags, detail.Tags) {
-		t.Fatal("disabled request changed tags")
-	}
-	if w := request(h.Routes(), http.MethodPatch, strings.Replace(url, "/photos/", "/photos/books/", 1)+"/tags", `{"tags":[]}`); w.Code != http.StatusOK {
+	legacy := NewHandler(Deps{Cfg: config.Config{}, Store: store, Logger: zap.NewNop(), Tasks: tasks.NewManager()})
+	if w := request(legacy.Routes(), http.MethodPatch, strings.Replace(url, "/photos/", "/photos/books/", 1)+"/tags", `{"tags":[]}`); w.Code != http.StatusOK {
 		t.Fatal(w.Code)
 	}
 	stored, _ = store.GetPhotoBookDetail(context.Background(), book.ID)

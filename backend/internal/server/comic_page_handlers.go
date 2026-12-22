@@ -21,7 +21,7 @@ func (h *Handler) handleListComicPages(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	detail, ok := h.loadComicDetailForRequest(w, r)
@@ -39,7 +39,7 @@ func (h *Handler) handleGetComicPageImage(w http.ResponseWriter, r *http.Request
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	detail, page, ok := h.loadComicPageForRequest(w, r)
@@ -71,7 +71,7 @@ func (h *Handler) handleGetComicPageThumbnail(w http.ResponseWriter, r *http.Req
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	detail, page, ok := h.loadComicPageForRequest(w, r)

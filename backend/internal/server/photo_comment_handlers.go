@@ -17,7 +17,7 @@ func (h *Handler) handleGetPhotoComment(w http.ResponseWriter, r *http.Request) 
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	detail, ok := h.loadPhotoDetailForRequest(w, r)
@@ -41,7 +41,7 @@ func (h *Handler) handlePutPhotoComment(w http.ResponseWriter, r *http.Request) 
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	detail, ok := h.loadPhotoDetailForRequest(w, r)

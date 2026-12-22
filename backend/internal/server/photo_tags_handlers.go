@@ -12,7 +12,7 @@ import (
 )
 
 func (h *Handler) handleReplacePhotoTags(w http.ResponseWriter, r *http.Request) {
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	var body contracts.ReplacePhotoTagsRequest

@@ -32,9 +32,6 @@ func TestComicSettingsPersistToLibraryConfig(t *testing.T) {
 		librarySettingsPath: path,
 	}
 
-	if err := a.SetComicLibraryEnabled(true); err != nil {
-		t.Fatal(err)
-	}
 	if err := a.SetAutoComicLibraryWatch(false); err != nil {
 		t.Fatal(err)
 	}
@@ -52,9 +49,6 @@ func TestComicSettingsPersistToLibraryConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !a.ComicLibraryEnabled() {
-		t.Fatal("expected comic library enabled")
-	}
 	if a.AutoComicLibraryWatch() {
 		t.Fatal("expected comic auto watch disabled")
 	}
@@ -79,8 +73,8 @@ func TestComicSettingsPersistToLibraryConfig(t *testing.T) {
 	if persisted["unknownKey"] != "preserve" {
 		t.Fatalf("unknownKey was not preserved: %#v", persisted)
 	}
-	if persisted["comicLibraryEnabled"] != true {
-		t.Fatalf("comicLibraryEnabled not persisted: %#v", persisted["comicLibraryEnabled"])
+	if _, exists := persisted["comicLibraryEnabled"]; exists {
+		t.Fatal("obsolete flag persisted")
 	}
 	if persisted["autoComicLibraryWatch"] != false {
 		t.Fatalf("autoComicLibraryWatch not persisted: %#v", persisted["autoComicLibraryWatch"])
@@ -194,7 +188,6 @@ func TestEnqueueComicLibraryWatchScanRootsStartsFsnotifyScan(t *testing.T) {
 		store:                 store,
 		tasks:                 tasks.NewManager(),
 		appCtx:                context.Background(),
-		comicLibraryEnabled:   true,
 		autoComicLibraryWatch: true,
 		comicWatchScanPending: make(map[string]struct{}),
 	}
@@ -251,21 +244,16 @@ func TestSetAutoComicLibraryWatchControlsWatcherLoop(t *testing.T) {
 	}
 }
 
-func TestSetComicLibraryEnabledControlsWatcherLoop(t *testing.T) {
-	t.Parallel()
-
+func TestComicDirectoriesWorkWithLegacySwitchOff(t *testing.T) {
 	a := newComicWatchSettingsTestApp(t, true, false)
-	if err := a.SetComicLibraryEnabled(true); err != nil {
+	if !a.ComicLibraryEnabled() {
+		t.Fatal("configured directory unavailable")
+	}
+	if err := a.EnsureComicLibraryWatchRunning(); err != nil {
 		t.Fatal(err)
 	}
 	if !a.comicWatchLoopRunningForTest() {
-		t.Fatal("expected comic watcher loop to run after enabling comic library")
-	}
-	if err := a.SetComicLibraryEnabled(false); err != nil {
-		t.Fatal(err)
-	}
-	if a.comicWatchLoopRunningForTest() {
-		t.Fatal("expected comic watcher loop to stop after disabling comic library")
+		t.Fatal("expected configured watcher to run")
 	}
 }
 
@@ -324,7 +312,6 @@ func newComicWatchSettingsTestApp(t *testing.T, autoWatch bool, enabled bool) *A
 		store:                 store,
 		librarySettingsPath:   settingsPath,
 		appCtx:                context.Background(),
-		comicLibraryEnabled:   enabled,
 		autoComicLibraryWatch: autoWatch,
 		comicWatchScanPending: make(map[string]struct{}),
 	}
@@ -336,4 +323,14 @@ func (a *App) comicWatchLoopRunningForTest() bool {
 	a.comicWatchMu.Lock()
 	defer a.comicWatchMu.Unlock()
 	return a.comicWatchLoopCancel != nil
+}
+
+func registerImageTestPaths(t *testing.T, store *storage.SQLiteStore) {
+	t.Helper()
+	if _, err := store.AddComicLibraryPath(context.Background(), t.TempDir(), "Comics"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddPhotoLibraryPath(context.Background(), t.TempDir(), "Photos"); err != nil {
+		t.Fatal(err)
+	}
 }

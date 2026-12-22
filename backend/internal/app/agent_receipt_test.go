@@ -43,7 +43,8 @@ func TestAIReceiptSurvivesRestartAndDoesNotRepeatWrite(t *testing.T) {
 				args = bookArgs
 			}
 			encoded, _ := json.Marshal(args)
-			a := &App{store: store, cfg: enabledAITestConfig(), comicLibraryEnabled: true, photoLibraryEnabled: true}
+			registerImageTestPaths(t, store)
+			a := &App{store: store, cfg: enabledAITestConfig()}
 			session, err := store.CreateAIChatSession(ctx, "receipt test")
 			if err != nil {
 				t.Fatal(err)
@@ -110,7 +111,7 @@ func TestAIReceiptSurvivesRestartAndDoesNotRepeatWrite(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			restarted := &App{store: store, cfg: enabledAITestConfig(), comicLibraryEnabled: true, photoLibraryEnabled: true}
+			restarted := &App{store: store, cfg: enabledAITestConfig()}
 			replay, err := restarted.ApplyAITool(ctx, req)
 			if err != nil {
 				t.Fatal(err)

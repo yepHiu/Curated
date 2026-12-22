@@ -139,7 +139,7 @@ func TestComicLibraryHandlers_ListDetailPatchDeleteAndReveal(t *testing.T) {
 	}
 }
 
-func TestComicLibraryHandlers_DisabledLibraryRejectsList(t *testing.T) {
+func TestComicLibraryHandlers_LegacyFlagDoesNotBlockList(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -158,15 +158,8 @@ func TestComicLibraryHandlers_DisabledLibraryRejectsList(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", resp.StatusCode)
-	}
-	var appErr contracts.AppError
-	if err := json.NewDecoder(resp.Body).Decode(&appErr); err != nil {
-		t.Fatal(err)
-	}
-	if appErr.Code != contracts.ErrorCodeComicLibraryDisabled {
-		t.Fatalf("error code = %q", appErr.Code)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("legacy flag blocked list: %d", resp.StatusCode)
 	}
 }
 

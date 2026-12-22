@@ -26,10 +26,6 @@ func (h *Handler) handleImportPhotos(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "photo import runtime not available")
 		return
 	}
-	if !h.photoLibraryEnabled() {
-		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodePhotoLibraryDisabled, "photo library is disabled")
-		return
-	}
 
 	targetID := h.defaultPhotoImportLibraryPathID()
 	if targetID == "" {

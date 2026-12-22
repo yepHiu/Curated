@@ -209,8 +209,6 @@ type BackupDirectoryController interface {
 
 // ComicSettingsController exposes and updates optional comic library settings.
 type ComicSettingsController interface {
-	ComicLibraryEnabled() bool
-	SetComicLibraryEnabled(v bool) error
 	AutoComicLibraryWatch() bool
 	SetAutoComicLibraryWatch(v bool) error
 	DefaultComicImportLibraryPathID() string
@@ -223,8 +221,6 @@ type ComicSettingsController interface {
 
 // PhotoSettingsController exposes and updates optional photo book library settings.
 type PhotoSettingsController interface {
-	PhotoLibraryEnabled() bool
-	SetPhotoLibraryEnabled(v bool) error
 	AutoPhotoLibraryWatch() bool
 	SetAutoPhotoLibraryWatch(v bool) error
 	DefaultPhotoImportLibraryPathID() string
@@ -2122,25 +2118,23 @@ func (h *Handler) buildSettingsDTO(ctx context.Context) (contracts.SettingsDTO, 
 	if backupDirectory == "" {
 		backupDirectory = config.DefaultBackupDirectory()
 	}
-	comicLibraryEnabled := h.cfg.ComicLibraryEnabled
+	comicLibraryEnabled := len(comicLibraryPaths) > 0
 	autoComicLibraryWatch := h.cfg.AutoComicLibraryWatch
 	defaultComicImportLibraryPathID := strings.TrimSpace(h.cfg.DefaultComicImportLibraryPathID)
 	comicReader := comicReaderSettingsDTOFromConfig(h.cfg.ComicReader)
 	comicCache := comicCacheSettingsDTOFromConfig(h.cfg.ComicCache)
 	if h.comicSettingsCtl != nil {
-		comicLibraryEnabled = h.comicSettingsCtl.ComicLibraryEnabled()
 		autoComicLibraryWatch = h.comicSettingsCtl.AutoComicLibraryWatch()
 		defaultComicImportLibraryPathID = strings.TrimSpace(h.comicSettingsCtl.DefaultComicImportLibraryPathID())
 		comicReader = normalizeComicReaderSettingsDTO(h.comicSettingsCtl.ComicReaderSettings())
 		comicCache = normalizeComicCacheSettingsDTO(h.comicSettingsCtl.ComicCacheSettings())
 	}
-	photoLibraryEnabled := h.cfg.PhotoLibraryEnabled
+	photoLibraryEnabled := len(photoLibraryPaths) > 0
 	autoPhotoLibraryWatch := h.cfg.AutoPhotoLibraryWatch
 	defaultPhotoImportLibraryPathID := strings.TrimSpace(h.cfg.DefaultPhotoImportLibraryPathID)
 	photoViewer := photoViewerSettingsDTOFromConfig(h.cfg.PhotoViewer)
 	photoCache := photoCacheSettingsDTOFromConfig(h.cfg.PhotoCache)
 	if h.photoSettingsCtl != nil {
-		photoLibraryEnabled = h.photoSettingsCtl.PhotoLibraryEnabled()
 		autoPhotoLibraryWatch = h.photoSettingsCtl.AutoPhotoLibraryWatch()
 		defaultPhotoImportLibraryPathID = strings.TrimSpace(h.photoSettingsCtl.DefaultPhotoImportLibraryPathID())
 		photoViewer = normalizePhotoViewerSettingsDTO(h.photoSettingsCtl.PhotoViewerSettings())
@@ -2679,27 +2673,6 @@ func (h *Handler) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	if body.ComicLibraryEnabled != nil {
-		if h.comicSettingsCtl == nil {
-			writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "comic library settings not available")
-			return
-		}
-		prev := h.comicSettingsCtl.ComicLibraryEnabled()
-		target := *body.ComicLibraryEnabled
-		// 开启 Beta 后再配置路径，扫描入口仍要求有效路径。
-
-		ops = append(ops, settingsPatchOperation{
-			name:     "comicLibraryEnabled",
-			apply:    func() error { return h.comicSettingsCtl.SetComicLibraryEnabled(target) },
-			rollback: func() error { return h.comicSettingsCtl.SetComicLibraryEnabled(prev) },
-			failure: settingsPatchFailure{
-				status:  http.StatusInternalServerError,
-				code:    contracts.ErrorCodeInternal,
-				message: fixedSettingsPatchMessage("failed to save comic library settings"),
-			},
-		})
-	}
-
 	if body.AutoComicLibraryWatch != nil {
 		if h.comicSettingsCtl == nil {
 			writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "comic library settings not available")
@@ -2785,27 +2758,6 @@ func (h *Handler) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 				status:  http.StatusBadRequest,
 				code:    contracts.ErrorCodeBadRequest,
 				message: func(err error) string { return err.Error() },
-			},
-		})
-	}
-
-	if body.PhotoLibraryEnabled != nil {
-		if h.photoSettingsCtl == nil {
-			writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "photo library settings not available")
-			return
-		}
-		prev := h.photoSettingsCtl.PhotoLibraryEnabled()
-		target := *body.PhotoLibraryEnabled
-		// 开启 Beta 后再配置路径，扫描入口仍要求有效路径。
-
-		ops = append(ops, settingsPatchOperation{
-			name:     "photoLibraryEnabled",
-			apply:    func() error { return h.photoSettingsCtl.SetPhotoLibraryEnabled(target) },
-			rollback: func() error { return h.photoSettingsCtl.SetPhotoLibraryEnabled(prev) },
-			failure: settingsPatchFailure{
-				status:  http.StatusInternalServerError,
-				code:    contracts.ErrorCodeInternal,
-				message: fixedSettingsPatchMessage("failed to save photo library settings"),
 			},
 		})
 	}

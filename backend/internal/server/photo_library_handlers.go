@@ -25,7 +25,7 @@ func (h *Handler) handleListPhotos(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	req := contracts.ListPhotoBooksRequest{
@@ -65,7 +65,7 @@ func (h *Handler) handleGetPhoto(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	detail, ok := h.loadPhotoDetailForRequest(w, r)
@@ -82,7 +82,7 @@ func (h *Handler) handlePatchPhoto(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	photoID := strings.TrimSpace(r.PathValue("photoId"))
@@ -108,7 +108,7 @@ func (h *Handler) handlePatchPhoto(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleDeletePhoto(w http.ResponseWriter, r *http.Request) {
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	photoID := strings.TrimSpace(r.PathValue("photoId"))
@@ -128,7 +128,7 @@ func (h *Handler) handleListPhotoPages(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	detail, ok := h.loadPhotoDetailForRequest(w, r)
@@ -146,7 +146,7 @@ func (h *Handler) handleGetPhotoPageImage(w http.ResponseWriter, r *http.Request
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	detail, page, ok := h.loadPhotoPageForRequest(w, r)
@@ -175,7 +175,7 @@ func (h *Handler) handleGetPhotoPageImage(w http.ResponseWriter, r *http.Request
 var photoThumbnails = photothumb.New()
 
 func (h *Handler) handleGetPhotoPageThumbnail(w http.ResponseWriter, r *http.Request) {
-	if !h.requirePhotoLibraryEnabled(w) {
+	if !h.requirePhotoStore(w) {
 		return
 	}
 	detail, page, ok := h.loadPhotoPageForRequest(w, r)
@@ -193,13 +193,9 @@ func (h *Handler) handleGetPhotoPageThumbnail(w http.ResponseWriter, r *http.Req
 	http.ServeContent(w, r, "preview.jpg", time.Time{}, bytes.NewReader(body))
 }
 
-func (h *Handler) requirePhotoLibraryEnabled(w http.ResponseWriter) bool {
+func (h *Handler) requirePhotoStore(w http.ResponseWriter) bool {
 	if h.store == nil {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "photo library runtime not available")
-		return false
-	}
-	if !h.photoLibraryEnabled() {
-		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodePhotoLibraryDisabled, "photo library is disabled")
 		return false
 	}
 	return true

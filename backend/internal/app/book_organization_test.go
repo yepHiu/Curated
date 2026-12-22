@@ -30,7 +30,8 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 			if err = store.Migrate(ctx); err != nil {
 				t.Fatal(err)
 			}
-			a := &App{store: store, cfg: enabledAITestConfig(), comicLibraryEnabled: true, photoLibraryEnabled: true}
+			registerImageTestPaths(t, store)
+			a := &App{store: store, cfg: enabledAITestConfig()}
 			ids := []string{}
 			for _, name := range []string{"夏の記録", "冬の記録"} {
 				var id string
@@ -113,7 +114,7 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a = &App{store: store, cfg: enabledAITestConfig(), comicLibraryEnabled: true, photoLibraryEnabled: true}
+			a = &App{store: store, cfg: enabledAITestConfig()}
 			task, err := store.TaskCenterTask(ctx, "book-organize:job")
 			if err != nil || task.State != "needs_confirmation" || task.Unit != "books" || task.BookOrganization == nil {
 				t.Fatalf("task %+v %v", task, err)

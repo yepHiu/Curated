@@ -20,7 +20,7 @@ import (
 	"curated-backend/internal/tasks"
 )
 
-func TestHandleStartComicScan_DisabledLibrary(t *testing.T) {
+func TestHandleStartComicScan_RequiresDirectory(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -48,8 +48,8 @@ func TestHandleStartComicScan_DisabledLibrary(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&appErr); err != nil {
 		t.Fatal(err)
 	}
-	if appErr.Code != contracts.ErrorCodeComicLibraryDisabled {
-		t.Fatalf("error code = %q, want %q", appErr.Code, contracts.ErrorCodeComicLibraryDisabled)
+	if appErr.Code != contracts.ErrorCodeComicPathNotConfigured {
+		t.Fatalf("error code = %q, want %q", appErr.Code, contracts.ErrorCodeComicPathNotConfigured)
 	}
 }
 

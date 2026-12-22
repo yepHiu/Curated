@@ -979,13 +979,13 @@ type SettingsDTO struct {
 	BackupDirectory                 string                 `json:"backupDirectory"`
 	Player                          PlayerSettingsDTO      `json:"player"`
 	OrganizeLibrary                 bool                   `json:"organizeLibrary"`
-	ComicLibraryEnabled             bool                   `json:"comicLibraryEnabled"`
+	ComicLibraryEnabled             bool                   `json:"comicLibraryEnabled"` // Legacy clients: true when a directory is configured.
 	AutoComicLibraryWatch           bool                   `json:"autoComicLibraryWatch"`
 	ComicLibraryPaths               []ComicLibraryPathDTO  `json:"comicLibraryPaths"`
 	DefaultComicImportLibraryPathID string                 `json:"defaultComicImportLibraryPathId,omitempty"`
 	ComicReader                     ComicReaderSettingsDTO `json:"comicReader"`
 	ComicCache                      ComicCacheSettingsDTO  `json:"comicCache"`
-	PhotoLibraryEnabled             bool                   `json:"photoLibraryEnabled"`
+	PhotoLibraryEnabled             bool                   `json:"photoLibraryEnabled"` // Legacy clients: true when a directory is configured.
 	AutoPhotoLibraryWatch           bool                   `json:"autoPhotoLibraryWatch"`
 	PhotoLibraryPaths               []PhotoLibraryPathDTO  `json:"photoLibraryPaths"`
 	DefaultPhotoImportLibraryPathID string                 `json:"defaultPhotoImportLibraryPathId,omitempty"`
@@ -1375,12 +1375,12 @@ type PatchSettingsRequest struct {
 	BackupDirectory                 *string                 `json:"backupDirectory,omitempty"`
 	Player                          *PatchPlayerSettingsDTO `json:"player,omitempty"`
 	MetadataMovieProvider           *string                 `json:"metadataMovieProvider,omitempty"`
-	ComicLibraryEnabled             *bool                   `json:"comicLibraryEnabled,omitempty"`
+	ComicLibraryEnabled             *bool                   `json:"comicLibraryEnabled,omitempty"` // Deprecated. Accepted and ignored.
 	AutoComicLibraryWatch           *bool                   `json:"autoComicLibraryWatch,omitempty"`
 	DefaultComicImportLibraryPathID *string                 `json:"defaultComicImportLibraryPathId,omitempty"`
 	ComicReader                     *ComicReaderSettingsDTO `json:"comicReader,omitempty"`
 	ComicCache                      *ComicCacheSettingsDTO  `json:"comicCache,omitempty"`
-	PhotoLibraryEnabled             *bool                   `json:"photoLibraryEnabled,omitempty"`
+	PhotoLibraryEnabled             *bool                   `json:"photoLibraryEnabled,omitempty"` // Deprecated. Accepted and ignored.
 	AutoPhotoLibraryWatch           *bool                   `json:"autoPhotoLibraryWatch,omitempty"`
 	DefaultPhotoImportLibraryPathID *string                 `json:"defaultPhotoImportLibraryPathId,omitempty"`
 	PhotoViewer                     *PhotoViewerSettingsDTO `json:"photoViewer,omitempty"`

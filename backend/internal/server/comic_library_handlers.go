@@ -19,7 +19,7 @@ func (h *Handler) handleListComics(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	req := contracts.ListComicBooksRequest{
@@ -60,7 +60,7 @@ func (h *Handler) handleGetComic(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	detail, ok := h.loadComicDetailForRequest(w, r)
@@ -76,7 +76,7 @@ func (h *Handler) handlePatchComic(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	comicID := strings.TrimSpace(r.PathValue("comicId"))
@@ -106,7 +106,7 @@ func (h *Handler) handleDeleteComic(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	comicID := strings.TrimSpace(r.PathValue("comicId"))
@@ -129,7 +129,7 @@ func (h *Handler) handleRevealComicSource(w http.ResponseWriter, r *http.Request
 		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
 		return
 	}
-	if !h.requireComicLibraryEnabled(w) {
+	if !h.requireComicStore(w) {
 		return
 	}
 	detail, ok := h.loadComicDetailForRequest(w, r)
@@ -151,13 +151,9 @@ func (h *Handler) handleRevealComicSource(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *Handler) requireComicLibraryEnabled(w http.ResponseWriter) bool {
+func (h *Handler) requireComicStore(w http.ResponseWriter) bool {
 	if h.store == nil {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "comic library runtime not available")
-		return false
-	}
-	if !h.comicLibraryEnabled() {
-		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeComicLibraryDisabled, "comic library is disabled")
 		return false
 	}
 	return true

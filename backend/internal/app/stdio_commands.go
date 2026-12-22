@@ -111,19 +111,27 @@ func (a *App) handleCommand(ctx context.Context, output io.Writer, command contr
 			return a.respondError(output, command.ID, internalError("failed to list library paths", map[string]any{"cause": err.Error()}))
 		}
 
+		comicPaths, err := a.store.ListComicLibraryPaths(ctx)
+		if err != nil {
+			return a.respondError(output, command.ID, internalError("failed to list comic paths", map[string]any{"cause": err.Error()}))
+		}
+		photoPaths, err := a.store.ListPhotoLibraryPaths(ctx)
+		if err != nil {
+			return a.respondError(output, command.ID, internalError("failed to list photo paths", map[string]any{"cause": err.Error()}))
+		}
 		p := a.Proxy()
 		settings := contracts.SettingsDTO{
 			LibraryPaths:                    libraryPaths,
 			DefaultImportLibraryPathID:      a.DefaultImportLibraryPathID(),
-			ComicLibraryEnabled:             a.ComicLibraryEnabled(),
+			ComicLibraryEnabled:             len(comicPaths) > 0,
 			AutoComicLibraryWatch:           a.AutoComicLibraryWatch(),
-			ComicLibraryPaths:               []contracts.ComicLibraryPathDTO{},
+			ComicLibraryPaths:               comicPaths,
 			DefaultComicImportLibraryPathID: a.DefaultComicImportLibraryPathID(),
 			ComicReader:                     a.ComicReaderSettings(),
 			ComicCache:                      a.ComicCacheSettings(),
-			PhotoLibraryEnabled:             a.PhotoLibraryEnabled(),
+			PhotoLibraryEnabled:             len(photoPaths) > 0,
 			AutoPhotoLibraryWatch:           a.AutoPhotoLibraryWatch(),
-			PhotoLibraryPaths:               []contracts.PhotoLibraryPathDTO{},
+			PhotoLibraryPaths:               photoPaths,
 			DefaultPhotoImportLibraryPathID: a.DefaultPhotoImportLibraryPathID(),
 			PhotoViewer:                     a.PhotoViewerSettings(),
 			PhotoCache:                      a.PhotoCacheSettings(),

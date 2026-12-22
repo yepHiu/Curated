@@ -123,14 +123,7 @@ func TestComicCommentHandlersPersistAndRejectInvalid(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer disabledResp.Body.Close()
-	if disabledResp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("disabled status = %d", disabledResp.StatusCode)
-	}
-	var appErr contracts.AppError
-	if err := json.NewDecoder(disabledResp.Body).Decode(&appErr); err != nil {
-		t.Fatal(err)
-	}
-	if appErr.Code != contracts.ErrorCodeComicLibraryDisabled {
-		t.Fatalf("disabled code = %q", appErr.Code)
+	if disabledResp.StatusCode != http.StatusOK {
+		t.Fatalf("legacy flag blocked comments: %d", disabledResp.StatusCode)
 	}
 }

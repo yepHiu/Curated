@@ -391,7 +391,7 @@ func TestPhotoImportPublicationPreservesConcurrentDestination(t *testing.T) {
 	}
 }
 
-func TestHandlePhotoImportDisabledDoesNotCopy(t *testing.T) {
+func TestHandlePhotoImportMissingTargetDoesNotCopy(t *testing.T) {
 	root := t.TempDir()
 	store := newImportTestStore(t, root)
 	h := NewHandler(Deps{Cfg: config.Default(), Logger: zap.NewNop(), Store: store, Tasks: tasks.NewManager(), PhotoSettingsCtl: &stubPhotoSettingsCtl{enabled: false}})
@@ -400,7 +400,7 @@ func TestHandlePhotoImportDisabledDoesNotCopy(t *testing.T) {
 	req.Header.Set("Content-Type", contentType)
 	w := httptest.NewRecorder()
 	h.Routes().ServeHTTP(w, req)
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), contracts.ErrorCodePhotoLibraryDisabled) {
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), contracts.ErrorCodePhotoImportTargetMissing) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

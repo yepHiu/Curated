@@ -273,8 +273,8 @@ func TestHandleDeleteComicLibraryPath_ReloadsComicWatcher(t *testing.T) {
 	}
 }
 
-// TestHandlePatchSettings_ComicBetaCanEnableBeforeAddingPath covers the enable-first Beta flow.
-func TestHandlePatchSettings_ComicBetaCanEnableBeforeAddingPath(t *testing.T) {
+// TestHandlePatchSettings_ComicLegacySwitchCannotCreatePaths checks backwards compatibility.
+func TestHandlePatchSettings_ComicLegacySwitchCannotCreatePaths(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -303,8 +303,12 @@ func TestHandlePatchSettings_ComicBetaCanEnableBeforeAddingPath(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		t.Fatalf("status = %d body=%s", resp.StatusCode, string(b))
 	}
-	if !ctl.enabled {
-		t.Fatal("comic beta should enable before configuring paths")
+	var dto contracts.SettingsDTO
+	if err := json.NewDecoder(resp.Body).Decode(&dto); err != nil {
+		t.Fatal(err)
+	}
+	if ctl.enabled || dto.ComicLibraryEnabled {
+		t.Fatal("legacy flag should be ignored")
 	}
 }
 
@@ -350,8 +354,8 @@ func TestHandlePatchSettings_ComicSettings(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&dto); err != nil {
 		t.Fatal(err)
 	}
-	if !ctl.enabled || !dto.ComicLibraryEnabled {
-		t.Fatalf("comicLibraryEnabled not saved: ctl=%v dto=%v", ctl.enabled, dto.ComicLibraryEnabled)
+	if ctl.enabled || !dto.ComicLibraryEnabled {
+		t.Fatalf("unexpected directory availability: ctl=%v dto=%v", ctl.enabled, dto.ComicLibraryEnabled)
 	}
 	if ctl.autoWatch || dto.AutoComicLibraryWatch {
 		t.Fatalf("autoComicLibraryWatch not saved: ctl=%v dto=%v", ctl.autoWatch, dto.AutoComicLibraryWatch)

@@ -32,9 +32,6 @@ func TestPhotoSettingsPersistToLibraryConfig(t *testing.T) {
 		librarySettingsPath: path,
 	}
 
-	if err := a.SetPhotoLibraryEnabled(true); err != nil {
-		t.Fatal(err)
-	}
 	if err := a.SetAutoPhotoLibraryWatch(false); err != nil {
 		t.Fatal(err)
 	}
@@ -52,9 +49,6 @@ func TestPhotoSettingsPersistToLibraryConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !a.PhotoLibraryEnabled() {
-		t.Fatal("expected photo library enabled")
-	}
 	if a.AutoPhotoLibraryWatch() {
 		t.Fatal("expected photo auto watch disabled")
 	}
@@ -79,8 +73,8 @@ func TestPhotoSettingsPersistToLibraryConfig(t *testing.T) {
 	if persisted["unknownKey"] != "preserve" {
 		t.Fatalf("unknownKey was not preserved: %#v", persisted)
 	}
-	if persisted["photoLibraryEnabled"] != true {
-		t.Fatalf("photoLibraryEnabled not persisted: %#v", persisted["photoLibraryEnabled"])
+	if _, exists := persisted["photoLibraryEnabled"]; exists {
+		t.Fatal("obsolete flag persisted")
 	}
 	if persisted["autoPhotoLibraryWatch"] != false {
 		t.Fatalf("autoPhotoLibraryWatch not persisted: %#v", persisted["autoPhotoLibraryWatch"])
@@ -194,7 +188,6 @@ func TestEnqueuePhotoLibraryWatchScanRootsStartsFsnotifyScan(t *testing.T) {
 		store:                 store,
 		tasks:                 tasks.NewManager(),
 		appCtx:                context.Background(),
-		photoLibraryEnabled:   true,
 		autoPhotoLibraryWatch: true,
 		photoWatchScanPending: make(map[string]struct{}),
 	}
@@ -251,21 +244,16 @@ func TestSetAutoPhotoLibraryWatchControlsWatcherLoop(t *testing.T) {
 	}
 }
 
-func TestSetPhotoLibraryEnabledControlsWatcherLoop(t *testing.T) {
-	t.Parallel()
-
+func TestPhotoDirectoriesWorkWithLegacySwitchOff(t *testing.T) {
 	a := newPhotoWatchSettingsTestApp(t, true, false)
-	if err := a.SetPhotoLibraryEnabled(true); err != nil {
+	if !a.PhotoLibraryEnabled() {
+		t.Fatal("configured directory unavailable")
+	}
+	if err := a.EnsurePhotoLibraryWatchRunning(); err != nil {
 		t.Fatal(err)
 	}
 	if !a.photoWatchLoopRunningForTest() {
-		t.Fatal("expected photo watcher loop to run after enabling photo library")
-	}
-	if err := a.SetPhotoLibraryEnabled(false); err != nil {
-		t.Fatal(err)
-	}
-	if a.photoWatchLoopRunningForTest() {
-		t.Fatal("expected photo watcher loop to stop after disabling photo library")
+		t.Fatal("expected configured watcher to run")
 	}
 }
 
@@ -324,7 +312,6 @@ func newPhotoWatchSettingsTestApp(t *testing.T, autoWatch bool, enabled bool) *A
 		store:                 store,
 		librarySettingsPath:   settingsPath,
 		appCtx:                context.Background(),
-		photoLibraryEnabled:   enabled,
 		autoPhotoLibraryWatch: autoWatch,
 		photoWatchScanPending: make(map[string]struct{}),
 	}

@@ -86,9 +86,6 @@ type App struct {
 	// backupDirectory is the remembered destination for timestamped backup packages.
 	backupDirectory   string
 	backupDirectoryMu sync.RWMutex
-	// comicLibraryEnabled gates the optional, independent comic library domain.
-	comicLibraryEnabled   bool
-	comicLibraryEnabledMu sync.RWMutex
 	// autoComicLibraryWatch gates fsnotify-driven comic scan enqueue; persisted to library-config.cfg.
 	autoComicLibraryWatch   bool
 	autoComicLibraryWatchMu sync.RWMutex
@@ -97,9 +94,6 @@ type App struct {
 	defaultComicImportLibraryPathIDMu sync.RWMutex
 	// comicSettingsMu protects cfg.ComicReader and cfg.ComicCache.
 	comicSettingsMu sync.RWMutex
-	// photoLibraryEnabled gates the optional, independent photo book library domain.
-	photoLibraryEnabled   bool
-	photoLibraryEnabledMu sync.RWMutex
 	// autoPhotoLibraryWatch gates future fsnotify-driven photo scan enqueue; persisted to library-config.cfg.
 	autoPhotoLibraryWatch   bool
 	autoPhotoLibraryWatchMu sync.RWMutex
@@ -239,10 +233,8 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 		autoActorProfileScrapePending:   make(map[string]struct{}),
 		autoActorProfileScrapeAttempted: make(map[string]time.Time),
 		scrapeMovieInflight:             make(map[string]string),
-		comicLibraryEnabled:             cfg.ComicLibraryEnabled,
 		autoComicLibraryWatch:           cfg.AutoComicLibraryWatch,
 		defaultComicImportLibraryPathID: strings.TrimSpace(cfg.DefaultComicImportLibraryPathID),
-		photoLibraryEnabled:             cfg.PhotoLibraryEnabled,
 		autoPhotoLibraryWatch:           cfg.AutoPhotoLibraryWatch,
 		defaultPhotoImportLibraryPathID: strings.TrimSpace(cfg.DefaultPhotoImportLibraryPathID),
 		metadataMovieProviderChain:      cfg.MetadataMovieProviderChain,

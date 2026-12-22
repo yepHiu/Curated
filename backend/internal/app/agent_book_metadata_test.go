@@ -33,7 +33,8 @@ func TestBookMetadataPreviewApplyConflictAndReceipt(t *testing.T) {
 			if err = store.Migrate(ctx); err != nil {
 				t.Fatal(err)
 			}
-			a := &App{store: store, cfg: enabledAITestConfig(), comicLibraryEnabled: true, photoLibraryEnabled: true}
+			registerImageTestPaths(t, store)
+			a := &App{store: store, cfg: enabledAITestConfig()}
 			source := "作者:山田 花子 夏の記録 02"
 			metadata := contracts.BookMetadata{CleanTitle: "夏の記録 02", TranslatedTitle: "夏日记录 02", Authors: []contracts.BookCredit{{Name: "山田 花子", Evidence: "作者:山田 花子"}}}
 			if kind == "photo" {
@@ -117,7 +118,7 @@ func TestBookMetadataPreviewApplyConflictAndReceipt(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a = &App{store: store, cfg: enabledAITestConfig(), comicLibraryEnabled: true, photoLibraryEnabled: true}
+			a = &App{store: store, cfg: enabledAITestConfig()}
 			replayed, err := a.ApplyAITool(ctx, apply)
 			if err != nil || !replayed.Replayed {
 				t.Fatalf("replay: %+v %v", replayed, err)
@@ -184,7 +185,8 @@ func TestBookMetadataCorrectsInvalidOutputOnce(t *testing.T) {
 			if err = store.Migrate(ctx); err != nil {
 				t.Fatal(err)
 			}
-			a := &App{store: store, cfg: enabledAITestConfig(), photoLibraryEnabled: true}
+			registerImageTestPaths(t, store)
+			a := &App{store: store, cfg: enabledAITestConfig()}
 			book, err := store.UpsertPhotoBook(ctx, storage.PhotoBookUpsert{Title: "モデル:花子 夏の記録", SourceFileName: "sample.zip", Location: filepath.Join(t.TempDir(), "sample.zip"), PageCount: 1})
 			if err != nil {
 				t.Fatal(err)

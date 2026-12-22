@@ -25,10 +25,6 @@ func (h *Handler) handleImportComics(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "comic import runtime not available")
 		return
 	}
-	if !h.comicLibraryEnabled() {
-		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeComicLibraryDisabled, "comic library is disabled")
-		return
-	}
 
 	targetID := h.defaultComicImportLibraryPathID()
 	if targetID == "" {

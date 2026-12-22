@@ -23,10 +23,6 @@ func (h *Handler) handleStartComicScan(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "comic scan runtime not available")
 		return
 	}
-	if !h.comicLibraryEnabled() {
-		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeComicLibraryDisabled, "comic library is disabled")
-		return
-	}
 
 	var request contracts.StartScanRequest
 	if r.Body != nil {
@@ -120,13 +116,6 @@ func (h *Handler) startComicScan(ctx context.Context, paths []contracts.ComicLib
 	go h.runComicScan(task.TaskID, scanPaths)
 
 	return task, nil
-}
-
-func (h *Handler) comicLibraryEnabled() bool {
-	if h.comicSettingsCtl != nil {
-		return h.comicSettingsCtl.ComicLibraryEnabled()
-	}
-	return h.cfg.ComicLibraryEnabled
 }
 
 func (h *Handler) runComicScan(taskID string, paths []contracts.ComicLibraryPathDTO) {

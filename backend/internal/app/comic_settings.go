@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -8,11 +9,13 @@ import (
 	"curated-backend/internal/contracts"
 )
 
-// ComicLibraryEnabled reports whether the optional comic library domain is enabled.
+// ComicLibraryEnabled reports directory availability to agent and MCP clients.
 func (a *App) ComicLibraryEnabled() bool {
-	a.comicLibraryEnabledMu.RLock()
-	defer a.comicLibraryEnabledMu.RUnlock()
-	return a.comicLibraryEnabled
+	if a.store == nil {
+		return false
+	}
+	paths, err := a.store.ListComicLibraryPaths(context.Background())
+	return err == nil && len(paths) > 0
 }
 
 // AutoComicLibraryWatch reports whether directory watching may queue comic scans for new archives under comic roots.
@@ -43,29 +46,6 @@ func (a *App) ComicCacheSettings() contracts.ComicCacheSettingsDTO {
 	return comicCacheSettingsDTOFromConfig(a.cfg.ComicCache)
 }
 
-// SetComicLibraryEnabled persists the optional comic library gate.
-func (a *App) SetComicLibraryEnabled(v bool) error {
-	path := a.librarySettingsPath
-	if path == "" {
-		return fmt.Errorf("library settings path not configured")
-	}
-	if err := config.WriteLibrarySettingsMerge(path, func(m map[string]any) error {
-		m["comicLibraryEnabled"] = v
-		return nil
-	}); err != nil {
-		return err
-	}
-	a.comicLibraryEnabledMu.Lock()
-	a.comicLibraryEnabled = v
-	a.cfg.ComicLibraryEnabled = v
-	a.comicLibraryEnabledMu.Unlock()
-	if v && a.cfg.LibraryWatchOn() && a.AutoComicLibraryWatch() {
-		return a.EnsureComicLibraryWatchRunning()
-	}
-	a.StopComicLibraryWatchLoop()
-	return nil
-}
-
 // SetAutoComicLibraryWatch persists the comic fsnotify auto scan gate.
 func (a *App) SetAutoComicLibraryWatch(v bool) error {
 	path := a.librarySettingsPath
@@ -82,7 +62,7 @@ func (a *App) SetAutoComicLibraryWatch(v bool) error {
 	a.autoComicLibraryWatch = v
 	a.cfg.AutoComicLibraryWatch = v
 	a.autoComicLibraryWatchMu.Unlock()
-	if v && a.cfg.LibraryWatchOn() && a.ComicLibraryEnabled() {
+	if v && a.cfg.LibraryWatchOn() {
 		return a.EnsureComicLibraryWatchRunning()
 	}
 	a.StopComicLibraryWatchLoop()

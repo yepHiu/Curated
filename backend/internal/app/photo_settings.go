@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -8,11 +9,13 @@ import (
 	"curated-backend/internal/contracts"
 )
 
-// PhotoLibraryEnabled reports whether the optional photo book library domain is enabled.
+// PhotoLibraryEnabled reports directory availability to agent and MCP clients.
 func (a *App) PhotoLibraryEnabled() bool {
-	a.photoLibraryEnabledMu.RLock()
-	defer a.photoLibraryEnabledMu.RUnlock()
-	return a.photoLibraryEnabled
+	if a.store == nil {
+		return false
+	}
+	paths, err := a.store.ListPhotoLibraryPaths(context.Background())
+	return err == nil && len(paths) > 0
 }
 
 // AutoPhotoLibraryWatch reports whether future directory watching may queue photo scans.
@@ -43,29 +46,6 @@ func (a *App) PhotoCacheSettings() contracts.PhotoCacheSettingsDTO {
 	return photoCacheSettingsDTOFromConfig(a.cfg.PhotoCache)
 }
 
-// SetPhotoLibraryEnabled persists the optional photo book library gate.
-func (a *App) SetPhotoLibraryEnabled(v bool) error {
-	path := a.librarySettingsPath
-	if path == "" {
-		return fmt.Errorf("library settings path not configured")
-	}
-	if err := config.WriteLibrarySettingsMerge(path, func(m map[string]any) error {
-		m["photoLibraryEnabled"] = v
-		return nil
-	}); err != nil {
-		return err
-	}
-	a.photoLibraryEnabledMu.Lock()
-	a.photoLibraryEnabled = v
-	a.cfg.PhotoLibraryEnabled = v
-	a.photoLibraryEnabledMu.Unlock()
-	if v && a.cfg.LibraryWatchOn() && a.AutoPhotoLibraryWatch() {
-		return a.EnsurePhotoLibraryWatchRunning()
-	}
-	a.StopPhotoLibraryWatchLoop()
-	return nil
-}
-
 // SetAutoPhotoLibraryWatch persists the photo fsnotify auto scan gate.
 func (a *App) SetAutoPhotoLibraryWatch(v bool) error {
 	path := a.librarySettingsPath
@@ -82,7 +62,7 @@ func (a *App) SetAutoPhotoLibraryWatch(v bool) error {
 	a.autoPhotoLibraryWatch = v
 	a.cfg.AutoPhotoLibraryWatch = v
 	a.autoPhotoLibraryWatchMu.Unlock()
-	if v && a.cfg.LibraryWatchOn() && a.PhotoLibraryEnabled() {
+	if v && a.cfg.LibraryWatchOn() {
 		return a.EnsurePhotoLibraryWatchRunning()
 	}
 	a.StopPhotoLibraryWatchLoop()

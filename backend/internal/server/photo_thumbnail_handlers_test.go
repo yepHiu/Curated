@@ -59,10 +59,10 @@ func TestPhotoThumbnailIsDerivedRevalidatedAndGated(t *testing.T) {
 	if !bytes.Equal(original.Body.Bytes(), source.Bytes()) {
 		t.Fatal("original modified")
 	}
-	disabled := NewHandler(Deps{Cfg: config.Config{PhotoLibraryEnabled: false}, Store: store, Logger: zap.NewNop(), Tasks: tasks.NewManager()})
-	denied := httptest.NewRecorder()
-	disabled.Routes().ServeHTTP(denied, request)
-	if denied.Code == http.StatusOK || denied.Code == http.StatusNotModified {
-		t.Fatal("disabled library exposed cached preview")
+	legacy := NewHandler(Deps{Cfg: config.Config{PhotoLibraryEnabled: false}, Store: store, Logger: zap.NewNop(), Tasks: tasks.NewManager()})
+	revalidated := httptest.NewRecorder()
+	legacy.Routes().ServeHTTP(revalidated, request)
+	if revalidated.Code != http.StatusNotModified {
+		t.Fatal("legacy flag blocked cached preview")
 	}
 }
