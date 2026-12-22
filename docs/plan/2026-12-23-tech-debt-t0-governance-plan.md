@@ -20,8 +20,8 @@
 
 | 编号 | 目标文件 | 基线体量 | 核心病灶 | 状态 | 目标体量 / 产出 |
 |------|----------|----------|----------|------|-----------------|
-| T0-1 | `src/components/jav-library/PlayerPage.vue` | 3,927 行（`<script setup>` 3,359 行，51 `ref`、54 `computed`、15 `watch`、51 顶层 `let`、130 函数） | God Component：播放会话/HLS 恢复、时钟对账、萃取与剪辑轮询、FPS/诊断统计、快捷键、移动端触控手势、原生拉起全堆在一个文件 | in-progress | ~800–950 行 + 8 个专注 composable（见 [PlayerPage 拆分方案](2026-12-23-player-page-refactor-plan.md)） |
-| T0-2 | `backend/internal/server/server.go` | 4,280 行（`Handler` 64 字段、`handlePatchSettings` 750 行、`handleImportMovies` 288 行、`Routes()` 219 行、`buildSettingsDTO` 187 行） | HTTP 路由与设置 PATCH 单体爆炸，碎片化单方法 Settings Controller 过多 | pending | 待 T0-1 审查后设计具体拆分方案 |
+| T0-1 | `src/components/jav-library/PlayerPage.vue` | 3,927 行（`<script setup>` 3,359 行，51 `ref`、54 `computed`、15 `watch`、51 顶层 `let`、130 函数） | God Component：播放会话/HLS 恢复、时钟对账、萃取与剪辑轮询、FPS/诊断统计、快捷键、移动端触控手势、原生拉起全堆在一个文件 | done | **1,470 行**（-2,457 行 / -62.6%）+ 8 个专注 composable（见 [PlayerPage 拆分方案](2026-12-23-player-page-refactor-plan.md)） |
+| T0-2 | `backend/internal/server/server.go` | 4,280 行（`Handler` 64 字段、`handlePatchSettings` 750 行、`handleImportMovies` 288 行、`Routes()` 219 行、`buildSettingsDTO` 187 行） | HTTP 路由与设置 PATCH 单体爆炸，碎片化单方法 Settings Controller 过多 | in-progress | 按域拆分到 `ports.go` + `*_handlers.go`，`server.go` 降至 ~530–620 行，并拆解 `handlePatchSettings` |
 | T0-3 | `src/components/jav-library/SettingsPage.vue` | 2,373 行（`<script setup>` 1,924 行、120 `ref`/`computed`、78 函数） | 假拆分：状态与请求仍全部集中父组件再 prop drilling 到 18 个 `Settings*Section.vue` | pending | 待 T0-2 审查后设计 |
 | T0-4 | `src/services/contracts/library-service.ts` + `src/services/adapters/web/web-library-service.ts` + `src/services/adapters/mock/mock-library-service.ts` | 合计 4,288 行（347 + 1,614 + 2,327，单接口 110 方法） | 全领域服务方法塞在同一接口与两个巨型实现类，前端改动高频冲突点 | pending | 待 T0-3 审查后设计 |
 

@@ -107,3 +107,25 @@ pnpm vitest run src/components/jav-library/PlayerPage.frame-markers.test.ts src/
 ```
 
 全部 Phase 完成后再补跑 `vue-tsc` 类型检查和相关 player 单测。
+
+---
+
+## 六、执行结果（2026-12-23 已完成）
+
+`PlayerPage.vue` 从 **3,927 行** 降至 **1,470 行**（净减 **2,457 行 / -62.6%**；`<template>` 与 `<style scoped>` 保持不变，全部 8 个新 composable 均为零行为变更纯重构）：
+
+| 文件 | 行数 | 提交 |
+|------|------|------|
+| `src/composables/use-player-touch-gestures.ts` | 222 | `7397a8e9` |
+| `src/composables/use-player-stats-diagnostics.ts` | 549 | `65d0295a` |
+| `src/composables/use-player-curated-capture.ts` | 502 | `3675d34b` |
+| `src/composables/use-player-volume.ts` | 84 | `286873a1` |
+| `src/composables/use-player-native-launch.ts` | 130 | `286873a1` |
+| `src/composables/use-player-progress-clock.ts` | 350 | `6325962f` |
+| `src/composables/use-player-hotkeys.ts` | 119 | `6325962f` |
+| `src/composables/use-player-playback-session.ts` | 1,377 | `8d8d752c` |
+
+**验证结果**：
+- 11 套 Vitest 播放器相关测试 **64 / 64 通过**（含 `PlayerPage.{frame-markers,i18n,loading,progress-hover}.test.ts`、`PlayerPlaybackSettingsMenu.test.ts`、`PlayerView.test.ts`、`use-player-{clip-capture,media-session,subtitles}.test.ts`、`player-touch-gestures.test.ts`、`hls-player.test.ts`）。
+- `pnpm typecheck`（`vue-tsc -b`）：0 错误。
+- `pnpm exec eslint src/components/jav-library/PlayerPage.vue src/composables/use-player-*.ts`：0 错误、0 警告。
