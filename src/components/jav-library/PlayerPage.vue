@@ -3,8 +3,6 @@ import { provide, computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, r
 import { useI18n } from "vue-i18n"
 import { useElementSize, useMediaQuery } from "@vueuse/core"
 import PlaybackInfoPanel from "@/components/jav-library/PlaybackInfoPanel.vue"
-import { nativePlaybackInfoMessages } from "@/lib/native-playback-info"
-import { webPlaybackInfoGroups, playbackInfoText } from "@/lib/web-playback-info"
 import PlayerGlassHeader from "./PlayerGlassHeader.vue"
 import PlayerControlPanel from "./PlayerControlPanel.vue"
 import { useRoute, useRouter } from "vue-router"
@@ -55,7 +53,6 @@ import {
   preloadHlsLibrary,
   startHlsLoadingAtSessionOrigin,
   type HlsInstance,
-  type HlsLevel,
 } from "@/lib/hls-player"
 import { recordMoviePlayed } from "@/lib/played-movies-storage"
 import { useCuratedCaptureQueue, type CaptureJob } from "@/composables/use-curated-capture-queue"
@@ -114,20 +111,6 @@ import {
   shouldReconcileDisplayedPlaybackTime,
 } from "@/lib/player-playback-clock"
 import {
-  formatBitrateLabel,
-  formatCountLabel,
-  formatFpsLabel,
-  formatPercentLabel,
-  formatReasonLabel,
-  formatResolutionLabel,
-  formatSessionKindLabel,
-  formatSourceFormatLabel,
-  formatTimecodeLabel,
-  formatTranscodeProfileLabel,
-  formatEncoderSpeedLabel,
-  formatSeekKindLabel,
-} from "@/lib/player-playback-stats-format"
-import {
   hlsStartupBufferOptions,
   waitForPlaybackBuffer,
   getMediaWrittenEndSec,
@@ -144,18 +127,9 @@ import {
   normalizeProgressTargetSec as normalizePlaybackProgressTargetSec,
   resolvePlaybackTotalDurationSec,
 } from "@/lib/player-playback-timeline"
-import {
-  applyHlsBandwidthEstimateToPlaybackStats,
-  getHlsLevelFrameRate,
-  applyHlsFragmentToPlaybackStats,
-  applyHlsLevelToPlaybackStats,
-  applyVideoDimensionsToPlaybackStats,
-  createEmptyPlaybackStats,
-  toFiniteNumber,
-  type PlaybackStatsSnapshot,
-} from "@/lib/player-playback-stats"
 import type { FrameMarkerInput } from "@/lib/player-frame-markers"
 import { usePlayerClipCapture } from "@/composables/use-player-clip-capture"
+import { usePlayerStatsDiagnostics } from "@/composables/use-player-stats-diagnostics"
 import { getBrowseSourceMode } from "@/lib/library-query"
 import {
   buildPlayerRouteFromActorIntent,
@@ -281,49 +255,18 @@ const surfaceRef = ref<HTMLElement | null>(null)
 provide("playerTooltipPortal", surfaceRef)
 const progressSliderRootRef = ref<HTMLElement | null>(null)
 let hlsInstance: HlsInstance | null = null
-let detachHlsStatsListeners: (() => void) | null = null
 
 type PlayerContextMenuState = {
   x: number
   y: number
 }
 
-type PlaybackStatsState = PlaybackStatsSnapshot
-
 type SessionPlaybackMode = "direct" | "hls"
 
 const playerContextMenu = ref<PlayerContextMenuState | null>(null)
-const detailedStatsVisible = ref(false)
-const statsExportBusy = ref(false)
-const statsExportFeedback = ref("")
 const playbackFooterRef = ref<HTMLElement>()
 const { height: playbackFooterHeight } = useElementSize(playbackFooterRef, { width: 0, height: 0 }, { box: "border-box" })
 const feedbackBottom = computed(() => `${playbackFooterHeight.value + 12}px`)
-const statsLabels = computed(() => nativePlaybackInfoMessages[locale.value === "ja" ? "ja" : locale.value === "en" ? "en" : "zh-CN"])
-
-const playbackStats = ref<PlaybackStatsState>({
-  audioBitrateKbps: null,
-  videoBitrateKbps: null,
-  currentBitrateKbps: null,
-  bandwidthEstimateKbps: null,
-  width: null,
-  height: null,
-  fps: null,
-})
-const sessionDiagnostics = ref({
-  encoderSpeed: "",
-  writtenDurationSec: null as number | null,
-  lastSeekKind: "",
-})
-const SESSION_DIAGNOSTICS_POLL_MS = 1000
-let sessionDiagnosticsPollId: number | null = null
-let sessionDiagnosticsPollGen = 0
-let frameCallbackId: number | null = null
-let fallbackFpsTimer: number | null = null
-let fpsSampleWindowStartAt = 0
-let fpsSampleFrameCount = 0
-let fallbackLastDecodedFrames = 0
-let fallbackLastDecodedAt = 0
 const frameStepper = createPlaybackFrameStepper()
 
 /** 每条片源只尝试一次入口自动播放，避免 canplay 重复触发 */
@@ -957,62 +900,60 @@ watch([isPlaying, playbackSrc, optimisticSeekTargetSec, isPlaybackWaiting], () =
   syncPlaybackClockLoopState()
 }, { immediate: true })
 
-function stopSessionDiagnosticsPoll() {
-  if (sessionDiagnosticsPollId !== null) {
-    window.clearInterval(sessionDiagnosticsPollId)
-    sessionDiagnosticsPollId = null
-  }
-}
-
-function markHlsSeekKind(kind: "reuse" | "swap") {
-  sessionDiagnostics.value = {
-    ...sessionDiagnostics.value,
-    lastSeekKind: kind,
-  }
-}
-
-async function refreshSessionDiagnostics(sessionId: string, gen: number) {
-  const status = await libraryService.getPlaybackSession(sessionId)
-  if (gen !== sessionDiagnosticsPollGen) return
-  if (!status) return
-  sessionUnavailable = ["expired", "failed", "stopped", "closed", "replaced"].includes(status.state ?? "")
-  if (sessionUnavailable && isPlaying.value && !hlsRecoveryInFlight) void recoverHlsPlayback("session")
-  const localKind = sessionDiagnostics.value.lastSeekKind
-  const written = status.writtenDurationSec
-  sessionDiagnostics.value = {
-    encoderSpeed: status.encoderSpeed?.trim() || sessionDiagnostics.value.encoderSpeed,
-    writtenDurationSec:
-      written != null && Number.isFinite(written) ? written : sessionDiagnostics.value.writtenDurationSec,
-    lastSeekKind: localKind === "reuse" ? "reuse" : status.lastSeekKind?.trim() || localKind,
-  }
-}
-
-function syncSessionDiagnosticsPoll() {
-  stopSessionDiagnosticsPoll()
-  const sessionId = playbackDescriptor.value?.sessionId?.trim() || ""
-  if (!sessionId || playbackDescriptor.value?.mode !== "hls") {
-    sessionDiagnosticsPollGen += 1
-    sessionDiagnostics.value = {
-      encoderSpeed: "",
-      writtenDurationSec: null,
-      lastSeekKind: "",
+const {
+  detailedStatsVisible,
+  statsExportBusy,
+  statsExportFeedback,
+  statsLabels,
+  sessionDiagnostics,
+  playbackStatsGroups,
+  toggleDetailedStats,
+  closeDetailedStats,
+  exportPlaybackInfo,
+  stopSessionDiagnosticsPoll,
+  invalidateSessionDiagnosticsPoll,
+  markHlsSeekKind,
+  resetPlaybackStats,
+  refreshPlaybackStatsFromVideo,
+  detachHlsStats,
+  bindHlsStats,
+  stopFpsTracking,
+  startFpsTracking,
+} = usePlayerStatsDiagnostics({
+  libraryService,
+  locale,
+  videoRef,
+  surfaceRef,
+  playbackSrc,
+  playbackDescriptor,
+  playbackError,
+  isPlaying,
+  currentTime,
+  displayedCurrentTimeSec: computed(() => displayedCurrentTimeSec.value),
+  totalDurationSec: computed(() => totalDurationSec.value),
+  progressPercent: computed(() => progressPercent.value),
+  fileBasename: computed(() => fileBasename.value),
+  pipSupported,
+  isPipActive,
+  volumePercent: computed(() => volumePercent.value),
+  playbackMuted,
+  getHlsInstance: () => hlsInstance,
+  isPlaybackDisposed: () => playbackDisposed,
+  onSessionUnavailable: (unavailable) => {
+    sessionUnavailable = unavailable
+    if (sessionUnavailable && isPlaying.value && !hlsRecoveryInFlight) {
+      void recoverHlsPlayback("session")
     }
-    return
-  }
-  const gen = ++sessionDiagnosticsPollGen
-  void refreshSessionDiagnostics(sessionId, gen)
-  sessionDiagnosticsPollId = window.setInterval(() => {
-    void refreshSessionDiagnostics(sessionId, gen)
-  }, SESSION_DIAGNOSTICS_POLL_MS)
-}
-
-watch(
-  () => playbackDescriptor.value?.sessionId,
-  () => {
-    syncSessionDiagnosticsPoll()
   },
-  { immediate: true },
-)
+  onFatalHlsError: (type) => {
+    void recoverHlsPlayback(type)
+  },
+  onRestorePreviousPlayback: () => restorePreviousPlayback(),
+  closePlayerContextMenu: () => closePlayerContextMenu(),
+  onHlsLevelFrameRate: (fps) => frameStepper.setFrameRate(fps),
+  onFrameStepObserve: (metadata, isActive) => frameStepper.observe(metadata, isActive),
+  onFrameStepInterrupt: () => frameStepper.interrupt(),
+})
 
 watch(
   playbackSrc,
@@ -1053,8 +994,7 @@ watch(
 )
 
 async function destroyHlsInstance() {
-  detachHlsStatsListeners?.()
-  detachHlsStatsListeners = null
+  detachHlsStats()
   if (hlsInstance) {
     hlsInstance.destroy()
     hlsInstance = null
@@ -1521,7 +1461,7 @@ onBeforeUnmount(() => {
   playbackLoadSeq += 1
   sourceAttachSeq += 1
   playbackRequest?.abort()
-  sessionDiagnosticsPollGen += 1
+  invalidateSessionDiagnosticsPoll()
   hlsWindowWaitGeneration += 1
   flushPlaybackProgress()
   stopCurrentVideoPlaybackPipeline()
@@ -2070,46 +2010,6 @@ function onPlayerContextMenu(event: MouseEvent) {
   }
 }
 
-function toggleDetailedStats() {
-  if (!playbackSrc.value) return
-  detailedStatsVisible.value = !detailedStatsVisible.value
-  statsExportFeedback.value = ""
-  closePlayerContextMenu()
-}
-
-function closeDetailedStats() {
-  detailedStatsVisible.value = false
-  void nextTick(() => surfaceRef.value?.querySelector<HTMLButtonElement>("[data-web-info-trigger]")?.focus({ preventScroll: true }))
-}
-
-async function exportPlaybackInfo(action: "copy" | "save") {
-  if (statsExportBusy.value) return
-  statsExportBusy.value = true
-  statsExportFeedback.value = ""
-  const text = playbackInfoText(statsLabels.value.title, playbackStatsGroups.value)
-  try {
-    if (action === "copy") {
-      await navigator.clipboard.writeText(text)
-      statsExportFeedback.value = statsLabels.value.copied
-    } else {
-      const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }))
-      const link = document.createElement("a")
-      link.href = url
-      link.download = "curated-playback-info.txt"
-      document.body.append(link)
-      try { link.click() } finally {
-        link.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      }
-      statsExportFeedback.value = statsLabels.value.saved
-    }
-  } catch {
-    statsExportFeedback.value = statsLabels.value.failed
-  } finally {
-    statsExportBusy.value = false
-  }
-}
-
 function seekDelta(deltaSec: number) {
   if (!chromeVisible.value) {
     immersiveChrome.showSeekFeedback(deltaSec)
@@ -2627,205 +2527,6 @@ async function releasePlaybackSession(sessionId?: string) {
   }
 }
 
-function resetPlaybackStats() {
-  playbackStats.value = createEmptyPlaybackStats()
-  stopFpsTracking()
-}
-
-function refreshPlaybackStatsFromVideo() {
-  const v = videoRef.value
-  if (!v) return
-  playbackStats.value = applyVideoDimensionsToPlaybackStats(
-    playbackStats.value,
-    v.videoWidth,
-    v.videoHeight,
-  )
-}
-
-function updatePlaybackStatsFromHlsLevel(level?: HlsLevel | null) {
-  frameStepper.setFrameRate(getHlsLevelFrameRate(level))
-  playbackStats.value = applyHlsLevelToPlaybackStats(playbackStats.value, level)
-}
-
-function updatePlaybackStatsFromHlsBandwidthEstimate(value: unknown) {
-  playbackStats.value = applyHlsBandwidthEstimateToPlaybackStats(playbackStats.value, value)
-}
-
-function updatePlaybackStatsFromHlsFragment(data?: unknown) {
-  playbackStats.value = applyHlsFragmentToPlaybackStats(playbackStats.value, data)
-}
-
-function bindHlsStats(
-  player: HlsInstance,
-  events?: Record<string, string>,
-  options: { onManifestParsed?: () => void } = {},
-) {
-  detachHlsStatsListeners?.()
-  detachHlsStatsListeners = null
-  const on = player.on
-  if (!on || !events) return
-
-  const extractLevelIndex = (data?: unknown): number | null => {
-    if (typeof data !== "object" || data === null) {
-      return null
-    }
-    const explicitLevel =
-      "level" in data ? toFiniteNumber((data as { level?: unknown }).level) : null
-    if (explicitLevel !== null && explicitLevel >= 0) {
-      return explicitLevel
-    }
-    if ("frag" in data && typeof (data as { frag?: unknown }).frag === "object") {
-      const fragLevel = toFiniteNumber(
-        ((data as { frag?: Record<string, unknown> }).frag ?? null)?.level,
-      )
-      if (fragLevel !== null && fragLevel >= 0) {
-        return fragLevel
-      }
-    }
-    return null
-  }
-
-  const updateCurrentLevelStats = (data?: unknown) => {
-    const levels = player.levels
-    if (!Array.isArray(levels) || levels.length === 0) return
-
-    const levelCandidates = [
-      extractLevelIndex(data),
-      toFiniteNumber(player.currentLevel),
-      toFiniteNumber(player.loadLevel),
-      toFiniteNumber(player.nextLoadLevel),
-      toFiniteNumber(player.nextLevel),
-    ]
-    const resolvedLevelIndex = levelCandidates.find(
-      (levelIndex) => levelIndex !== null && levelIndex >= 0 && levelIndex < levels.length,
-    )
-
-    if (resolvedLevelIndex != null) {
-      updatePlaybackStatsFromHlsLevel(levels[resolvedLevelIndex] ?? null)
-    }
-    updatePlaybackStatsFromHlsBandwidthEstimate(player.bandwidthEstimate)
-  }
-
-  const listeners: Array<{ event: string; handler: (event: string, data?: unknown) => void }> = []
-  const register = (eventName: string | undefined, handler: (event: string, data?: unknown) => void) => {
-    if (!eventName) return
-    on.call(player, eventName, handler)
-    listeners.push({ event: eventName, handler })
-  }
-
-  register(events.MANIFEST_PARSED, () => {
-    updateCurrentLevelStats()
-    options.onManifestParsed?.()
-  })
-  register(events.LEVEL_SWITCHED, (_event, data) => {
-    updateCurrentLevelStats(data)
-  })
-  register(events.FRAG_CHANGED, (_event, data) => {
-    updateCurrentLevelStats(data)
-    refreshPlaybackStatsFromVideo()
-  })
-  register(events.FRAG_LOADED, (_event, data) => {
-    updatePlaybackStatsFromHlsFragment(data)
-    updateCurrentLevelStats(data)
-  })
-  register(events.FRAG_BUFFERED, (_event, data) => {
-    updatePlaybackStatsFromHlsFragment(data)
-    updateCurrentLevelStats(data)
-  })
-  register(events.ERROR, (_event, data) => {
-    const fatal =
-      typeof data === "object" &&
-      data !== null &&
-      "fatal" in data &&
-      (data as { fatal?: unknown }).fatal === true
-    if (!fatal) return
-    if (hlsInstance !== player || playbackDisposed) return
-    if (restorePreviousPlayback()) return
-    const type = (data as { type?: unknown }).type
-    void recoverHlsPlayback(typeof type === "string" ? type : "session")
-  })
-
-  detachHlsStatsListeners = () => {
-    if (!player.off) return
-    for (const listener of listeners) {
-      player.off(listener.event, listener.handler)
-    }
-  }
-}
-
-function stopFpsTracking() {
-  frameStepper.interrupt()
-  const v = videoRef.value
-  if (frameCallbackId !== null && v && typeof v.cancelVideoFrameCallback === "function") {
-    v.cancelVideoFrameCallback(frameCallbackId)
-  }
-  frameCallbackId = null
-  if (fallbackFpsTimer !== null) {
-    clearInterval(fallbackFpsTimer)
-    fallbackFpsTimer = null
-  }
-  fpsSampleWindowStartAt = 0
-  fpsSampleFrameCount = 0
-  fallbackLastDecodedFrames = 0
-  fallbackLastDecodedAt = 0
-}
-
-function startFpsTracking() {
-  stopFpsTracking()
-  const v = videoRef.value
-  if (!v || !playbackSrc.value) return
-
-  if (typeof v.requestVideoFrameCallback === "function") {
-    const onFrame: VideoFrameRequestCallback = (now, metadata) => {
-      const currentVideo = videoRef.value
-      if (!currentVideo || currentVideo !== v || !playbackSrc.value) return
-      frameStepper.observe(metadata, !currentVideo.paused && !currentVideo.seeking)
-      if (fpsSampleWindowStartAt === 0) {
-        fpsSampleWindowStartAt = now
-      }
-      fpsSampleFrameCount += 1
-      const elapsed = now - fpsSampleWindowStartAt
-      if (elapsed >= 1000) {
-        playbackStats.value = {
-          ...playbackStats.value,
-          fps: Number((fpsSampleFrameCount / (elapsed / 1000)).toFixed(2)),
-        }
-        fpsSampleWindowStartAt = now
-        fpsSampleFrameCount = 0
-      }
-      frameCallbackId = currentVideo.requestVideoFrameCallback(onFrame)
-    }
-    frameCallbackId = v.requestVideoFrameCallback(onFrame)
-    return
-  }
-
-  if (typeof v.getVideoPlaybackQuality !== "function") return
-
-  fallbackFpsTimer = window.setInterval(() => {
-    const currentVideo = videoRef.value
-    if (!currentVideo || currentVideo !== v || !playbackSrc.value) return
-    const quality = currentVideo.getVideoPlaybackQuality()
-    const now = performance.now()
-    const decodedFrames = quality.totalVideoFrames
-    frameStepper.observe(
-      { mediaTime: currentVideo.currentTime, presentedFrames: decodedFrames },
-      !currentVideo.paused && !currentVideo.seeking,
-    )
-    if (fallbackLastDecodedAt > 0) {
-      const elapsed = now - fallbackLastDecodedAt
-      const frameDelta = decodedFrames - fallbackLastDecodedFrames
-      if (elapsed >= 500 && frameDelta >= 0) {
-        playbackStats.value = {
-          ...playbackStats.value,
-          fps: Number((frameDelta / (elapsed / 1000)).toFixed(2)),
-        }
-      }
-    }
-    fallbackLastDecodedFrames = decodedFrames
-    fallbackLastDecodedAt = now
-  }, 1000)
-}
-
 function playbackTimelineOffsetSec(descriptor: PlaybackDescriptorDTO | null = playbackDescriptor.value): number {
   return getPlaybackTimelineOffsetSec(descriptor)
 }
@@ -2988,207 +2689,6 @@ async function seekToAbsolutePlaybackTime(
     }
   }
 }
-
-const playbackStateLabel = computed(() => {
-  if (playbackError.value) return "Error"
-  if (!playbackSrc.value) return "Idle"
-  if (totalDurationSec.value > 0 && currentTime.value >= Math.max(0, totalDurationSec.value - 0.15)) return "Ended"
-  return isPlaying.value ? "Playing" : "Paused"
-})
-
-const pipStatusLabel = computed(() => {
-  if (!pipSupported.value) return "Unsupported"
-  return isPipActive.value ? "On" : "Off"
-})
-
-const volumeStatusLabel = computed(() => {
-  if (playbackMuted.value) return "Muted"
-  return `${Math.round(volumePercent.value)}%`
-})
-const currentPlaybackBitrateLabel = computed(() =>
-  formatBitrateLabel(
-    playbackDescriptor.value?.mode === "hls"
-      ? playbackStats.value.currentBitrateKbps ??
-          playbackStats.value.bandwidthEstimateKbps ??
-          playbackStats.value.videoBitrateKbps
-      : playbackStats.value.videoBitrateKbps,
-  ),
-)
-
-const bandwidthEstimateLabel = computed(() =>
-  formatBitrateLabel(playbackStats.value.bandwidthEstimateKbps),
-)
-
-const currentTimeRangeLabel = computed(() => {
-  return `${formatTimecodeLabel(displayedCurrentTimeSec.value)} / ${formatTimecodeLabel(totalDurationSec.value)}`
-})
-
-const resumePositionLabel = computed(() =>
-  formatTimecodeLabel(playbackDescriptor.value?.resumePositionSec),
-)
-
-const playbackStatsRows = computed(() => {
-  const descriptor = playbackDescriptor.value
-  const rows = [
-    {
-      key: "state",
-      label: "State",
-      value: playbackStateLabel.value,
-    },
-    {
-      key: "mode",
-      label: "Mode",
-      value: detailedStatsModeLabel.value,
-    },
-    {
-      key: "session-kind",
-      label: "Session",
-      value: formatSessionKindLabel(descriptor?.sessionKind),
-    },
-    {
-      key: "file",
-      label: "File",
-      value: fileBasename.value || "N/A",
-    },
-    {
-      key: "mime",
-      label: "MIME Type",
-      value: descriptor?.mimeType?.trim() || "N/A",
-    },
-    {
-      key: "transcode-profile",
-      label: "Transcoder",
-      value: formatTranscodeProfileLabel(descriptor?.transcodeProfile),
-    },
-    {
-      key: "encoder-speed",
-      label: "Encoder Speed",
-      value: formatEncoderSpeedLabel(sessionDiagnostics.value.encoderSpeed),
-    },
-    {
-      key: "written-window",
-      label: "Written Window",
-      value: formatTimecodeLabel(sessionDiagnostics.value.writtenDurationSec),
-    },
-    {
-      key: "last-seek",
-      label: "Last Seek",
-      value: formatSeekKindLabel(sessionDiagnostics.value.lastSeekKind),
-    },
-    {
-      key: "reason-code",
-      label: "Reason Code",
-      value: formatReasonLabel(descriptor?.reasonCode),
-    },
-    {
-      key: "reason",
-      label: "Reason",
-      value: formatReasonLabel(descriptor?.reasonMessage ?? descriptor?.reason),
-    },
-    {
-      key: "source-format",
-      label: "Source Format",
-      value: formatSourceFormatLabel(descriptor),
-    },
-    {
-      key: "current",
-      label: "Current / Total",
-      value: currentTimeRangeLabel.value,
-    },
-    {
-      key: "progress",
-      label: "Progress",
-      value: formatPercentLabel(progressPercent.value),
-    },
-    {
-      key: "resume",
-      label: "Resume At",
-      value: resumePositionLabel.value,
-    },
-    {
-      key: "volume",
-      label: "Volume",
-      value: volumeStatusLabel.value,
-    },
-    {
-      key: "pip",
-      label: "Picture-in-Picture",
-      value: pipStatusLabel.value,
-    },
-    {
-      key: "direct-play",
-      label: "Direct Play",
-      value: descriptor?.canDirectPlay ? "Yes" : "No",
-    },
-    {
-      key: "audio-tracks",
-      label: "Audio Tracks",
-      value: formatCountLabel(descriptor?.audioTracks?.length),
-    },
-    {
-      key: "subtitle-tracks",
-      label: "Subtitle Tracks",
-      value: formatCountLabel(descriptor?.subtitleTracks?.length),
-    },
-    {
-      key: "audio",
-      label: "Audio Bitrate",
-      value: formatBitrateLabel(playbackStats.value.audioBitrateKbps),
-    },
-    {
-      key: "video-current",
-      label: descriptor?.mode === "hls" ? "Current Bitrate" : "Video Bitrate",
-      value: currentPlaybackBitrateLabel.value,
-    },
-    {
-      key: "resolution",
-      label: "Resolution",
-      value: formatResolutionLabel(playbackStats.value.width, playbackStats.value.height),
-    },
-    {
-      key: "fps",
-      label: "Frame Rate",
-      value: formatFpsLabel(playbackStats.value.fps),
-    },
-  ]
-
-  if (descriptor?.mode === "hls") {
-    rows.splice(
-      rows.length - 2,
-      0,
-      {
-        key: "video-variant",
-        label: "Variant Target",
-        value: formatBitrateLabel(playbackStats.value.videoBitrateKbps),
-      },
-      {
-        key: "bandwidth",
-        label: "Bandwidth Estimate",
-        value: bandwidthEstimateLabel.value,
-      },
-    )
-  }
-
-  return rows
-})
-
-const playbackStatsGroups = computed(() => webPlaybackInfoGroups(
-  playbackStatsRows.value,
-  locale.value === "ja" ? "ja" : locale.value === "en" ? "en" : "zh-CN",
-))
-
-const detailedStatsModeLabel = computed(() => {
-  const descriptor = playbackDescriptor.value
-  const mode = descriptor?.mode
-  if (mode === "hls") {
-    if (descriptor?.sessionKind === "remux-hls") return "HLS (Remux)"
-    if (descriptor?.sessionKind === "transcode-hls") return "HLS (Transcode)"
-    return "HLS"
-  }
-  if (mode === "native") return "Native"
-  if (mode === "direct") return "Direct"
-  return "N/A"
-})
 
 /** 宿主停止入口先提交媒体时间，再暂停；最终资源由卸载钩子释放。 */
 function stopHostedPlayback() {
