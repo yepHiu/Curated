@@ -455,6 +455,18 @@ When an existing database needs migration, Server estimates snapshot space on th
 
 If a preflight fails, check the selected data root, available space and version history. Stop Server before any recovery, preserve the original database and its WAL files as a set, and retry after resolving the failure. Do not overwrite a newer database with the retained snapshot. This would discard edits made after the upgrade. Restore preflight blocks an older or divergent schema over an existing database. Use a separate empty database and isolated configuration root to inspect old backups. Same-schema manual restores still replace data and retain rollback files. A missing explicit configuration, invalid Server identity or missing database with existing identity or journal files blocks startup. Reconnect the original volume and verify paths before retrying. Recovery after application startup failure still requires separate validation.
 
+<a id="library-views"></a>
+
+### All library and custom libraries (development branch)
+
+On the Server computer, open the Web API interface. **All library** at the top of the sidebar shows all available sources, including folders added later. A new window or refresh starts here. On a phone, open the navigation drawer first.
+
+1. Configure storage in Settings. Original movie folders, local movie and series folders, comics and photos can be combined. Enable comics or photos in Settings to browse those collections.
+2. Open **All library → New library**, enter a name, select existing folders, then choose **Save and open**. The same folder can appear in any number of libraries. Use **Manage libraries** to edit or remove a selection. Files, scans, favorites, ratings and progress remain shared. Relocating a local folder through Settings preserves its selections.
+3. Switch libraries from the sidebar. Home shows a preview of each available media type. Movie search, watch history and book lists follow the current selection. Use the local movie page for series, local search and per-file resume. A movie with parts in two folders appears in either selection as one title.
+
+These selections control browsing. Anyone able to browse the original sources can still see them in All library. Global settings, direct media links and background tasks retain their existing access rules. Global actor, trash, wishlist, capture and insights navigation remains in All library. Remote and Mock clients retain their original navigation. The active selection is local to the window. The saved definitions live in SQLite and survive a restart. [API](../API.md#library-views)
+
 <a id="local-movie-libraries"></a>
 
 ### Local movie libraries on the Server host

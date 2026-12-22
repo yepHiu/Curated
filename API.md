@@ -1848,6 +1848,23 @@ Body 示例：
 
 分支兼容字段 `libraryId` 表示影片逻辑库归属，当前 SQLite 返回 `legacy-movies`。`GET /api/settings` 中的 `libraryPaths[]`、影片目录创建及改名结果、影片列表与详情、`scan.library` 运行时任务 metadata 均可包含该字段。旧服务端可能省略。目录 `id`、影片 `id` 和分片 `fileId` 沿用旧语义。旧接口始终指向兼容库。导入任务也标记该 ID。下面的本机独立库不接受旧 API 的 `libraryId` 参数切换。
 
+<a id="library-views"></a>
+
+#### 组合展示（开发分支，0080）
+
+以下接口沿用会话认证与 Server 本机直连检查，远程和转发请求返回 403。All library 是客户端的默认范围，覆盖当前能访问的来源，无需显式创建或保存。组合仅用于展示，不改变文件读写权限。
+
+| 请求 | 返回与行为 |
+| --- | --- |
+| `GET /api/library-views` | `paths[]` 含 `key`、`title`、`path` 及本机来源的 `owner`。`items[]` 含 `id`、`name`、`sources`。使用响应中的完整 key 关联已有路径 |
+| `POST /api/library-views` | 请求示例 `{"name":"周末","sources":["movie:example","comic:example"]}`。201 返回 `{id}` |
+| `PUT /api/library-views/{id}` | 同上，全量替换名称与所选路径，200 返回 `{id}` |
+| `DELETE /api/library-views/{id}` | 204，仅删除组合及其关联 |
+
+名称去首尾空白后为 1–80 字符，保留 All library。至少选择一条有效路径。重复引用、未知路径或无效名称返回 400，组合不存在返回 404，名称冲突返回 409。来源删除后保留组合，空选择显示为空。
+
+影片列表及详情增加可选 `sourcePathIds[]`，包含各分片对应的路径 ID。漫画和写真返回可选 `sourcePathId`。Web 将其与 `movie:`、`comic:`、`photo:` 前缀组合筛选已有缓存。本机来源的 `local:` 键通过独立的根目录标识维持重绑关系。`GET /api/local-libraries/movies` 和 `GET /api/local-libraries/{libraryId}/movies` 支持可选 `viewId`，在分页及剧集分组前筛选。缺省沿用原范围，传入没有匹配记录的 ID 返回空结果。
+
 <a id="local-library-api"></a>
 
 #### 本机影片库（开发分支）

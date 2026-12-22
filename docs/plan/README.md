@@ -32,7 +32,7 @@
 
 ## 通用影视库与合规化（2026-12-13）
 
-[单服务多库重构计划](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#architecture-plan) · [架构图](2026-12-13-library-architecture.svg) · [P0 无损迁移](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#legacy-migration-p0)。REQ-0068 / REQ-0069 为 `in_progress`。分支已支持兼容库、本机多库、同路径替换保护、整库离线目录迁移、按库授权、分片、跨季剧集、多轨字幕及本机外部播放。`no_scraper` 与 `external_metadata` 为可选开发构建，后者支持显式安装独立适配器。完整升级验收、独立发行和远端 CI 尚未完成，禁止合并。
+[All library 与共享路径实施进度](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#library-views-rollout) · [单服务多库重构计划](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#architecture-plan) · [架构图](2026-12-13-library-architecture.svg) · [P0 无损迁移](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#legacy-migration-p0)。REQ-0068 / REQ-0069 为 `in_progress`。分支已支持兼容库、本机多库、同路径替换保护、整库离线目录迁移、按库授权、分片、跨季剧集、多轨字幕及本机外部播放。`no_scraper` 与 `external_metadata` 为可选开发构建，后者支持显式安装独立适配器。完整升级验收、独立发行和远端 CI 尚未完成，禁止合并。
 
 ## 多分片影片与 FC2 独立展示（2026-10-04）
 

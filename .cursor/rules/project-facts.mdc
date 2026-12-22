@@ -5,6 +5,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-22 组合展示（开发分支）
+
+0080 增加 `library_views`、`library_view_paths` 和 `local_root_ids`。All library 动态覆盖当前可用的来源。侧栏新建的组合可重复引用同一存储路径，原有目录互斥仅用于物理登记。直接本机 Web API 使用 `GET/POST /api/library-views`、`PUT/DELETE /api/library-views/{id}`。影片与书籍按来源 ID 过滤已有缓存，本机电影及剧集列表按 `viewId` 在分页前过滤。展示选择在窗口内生效，刷新回到 All library。见 `docs/guide.md#library-views`、`API.md#library-views`。无新增 library-config 字段。
+
 ## 2026-12-13 多资料库（分支，未合并）
 
 Server 持锁启动时在有待执行迁移的历史库旁保留 SQLite 快照，在快照中预演并回滚，再用单一事务执行正式迁移、回填和外键检查。0074 建立兼容影片库 `legacy-movies` 与目录、作品归属表，旧写入由触发器补充归属。影片列表、详情、目录和扫描任务提供可选 `libraryId`，Web 保留该字段。0075 在同库新增 local_movie_libraries、local_movie_roots 和 local_movies 作为独立索引。仅本机直连可通过 `/api/local-libraries` 管理、扫描、监听、搜索、收藏评分和续播。Web API 设置页与侧栏共享当前窗口的库列表，Mock 和远程连接不进入。旧任务、上传、AI 与 MCP 继续使用兼容库。新库扫描与监听离线，不写回媒体。缺失根目录保留索引，在线根仍可扫描。
