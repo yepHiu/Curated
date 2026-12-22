@@ -99,7 +99,7 @@ func TestLocalSeriesFolders(t *testing.T) {
 	if err := s.scan(lib); err != nil {
 		t.Fatal(err)
 	}
-	rows, n, err := s.Series(ctx, lib.ID, "TRIP", 10, 0)
+	rows, n, err := s.Series(ctx, lib.ID, "TRIP", "", 10, 0)
 	if err != nil || n != 3 {
 		t.Fatal(rows, n, err)
 	}
@@ -119,7 +119,7 @@ func TestLocalSeriesFolders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows, n, err = s.Series(ctx, "", "", 10, 0)
+	rows, n, err = s.Series(ctx, "", "", "", 10, 0)
 	if err != nil || n != 4 {
 		t.Fatal(rows, err)
 	}

@@ -203,17 +203,22 @@ func readLocalMovie(row interface{ Scan(...any) error }) (contracts.LocalMovie, 
 }
 
 func (s *SQLiteStore) LocalMovies(ctx context.Context, id, query string, limit, offset int) ([]contracts.LocalMovie, int, error) {
-	return s.BrowseLocalMovies(ctx, &id, query, "", limit, offset)
+	return s.BrowseLocalMovies(ctx, &id, query, "", "", limit, offset)
 }
 
 // Only the host collection endpoint passes nil. An unknown library never
 // broadens the selection, and legacy rows are outside this catalog entirely.
-func (s *SQLiteStore) BrowseLocalMovies(ctx context.Context, library *string, query, view string, limit, offset int) ([]contracts.LocalMovie, int, error) {
+func (s *SQLiteStore) BrowseLocalMovies(ctx context.Context, library *string, query, view, viewID string, limit, offset int) ([]contracts.LocalMovie, int, error) {
 	if limit < 1 || limit > 200 || offset < 0 {
 		return nil, 0, ErrLibraryInvalid
 	}
 	filter := ` FROM local_movie_catalog WHERE (instr(lower(title),lower(?))>0 OR instr(lower(external_id),lower(?))>0 OR instr(lower(wikidata_id),lower(?))>0 OR instr(lower(wikidata_title),lower(?))>0)`
 	args := []any{query, query, query, query}
+	if viewID != "" {
+		filter += ` AND id IN (SELECT m.id FROM local_movies m JOIN local_root_ids r ON r.path=m.root
+          JOIN library_view_paths p ON p.source_key='local:' || r.id WHERE p.view_id=?)`
+		args = append(args, viewID)
+	}
 	switch view {
 	case "", "all":
 	case "favorites":
@@ -310,7 +315,7 @@ type LocalSequenceFile struct {
 }
 
 // Stream candidates to the grouping code without exposing absolute paths in JSON.
-func (s *SQLiteStore) VisitLocalSequence(ctx context.Context, library, root, prefix string, episodes bool, visit func(LocalSequenceFile)) error {
+func (s *SQLiteStore) VisitLocalSequence(ctx context.Context, library, root, prefix, viewID string, episodes bool, visit func(LocalSequenceFile)) error {
 	filter := " WHERE 1=1"
 	args := []any{}
 	if library != "" {
@@ -324,6 +329,10 @@ func (s *SQLiteStore) VisitLocalSequence(ctx context.Context, library, root, pre
 	if root != "" {
 		filter += " AND m.root=? AND m.relative_path>=? AND m.relative_path<?"
 		args = append(args, root, prefix, prefix+"\U0010ffff")
+	}
+	if viewID != "" {
+		filter += ` AND m.root IN (SELECT r.path FROM local_root_ids r JOIN library_view_paths p ON p.source_key='local:' || r.id WHERE p.view_id=?)`
+		args = append(args, viewID)
 	}
 	if episodes {
 		filter += ` AND m.relative_path GLOB '*[Ss][0-9]*[Ee][0-9]*'`

@@ -82,7 +82,7 @@ func (s *Service) Sequence(ctx context.Context, library, movie string) ([]contra
 	}
 	var items []contracts.LocalSequenceItem
 	found := false
-	err = s.store.VisitLocalSequence(ctx, library, root, prefix, key.episodes, func(file storage.LocalSequenceFile) {
+	err = s.store.VisitLocalSequence(ctx, library, root, prefix, "", key.episodes, func(file storage.LocalSequenceFile) {
 		k, item := parseSequence(file.Relative)
 		if k != key || len(items) > 2000 {
 			return
@@ -107,7 +107,7 @@ func (s *Service) Sequence(ctx context.Context, library, movie string) ([]contra
 
 // Series are derived from the current index. The first episode is a handle
 // for opening the sequence, never a replacement for individual movie IDs.
-func (s *Service) Series(ctx context.Context, library, query string, limit, offset int) ([]contracts.LocalSeries, int, error) {
+func (s *Service) Series(ctx context.Context, library, query, viewID string, limit, offset int) ([]contracts.LocalSeries, int, error) {
 	if limit < 1 || limit > 200 || offset < 0 {
 		return nil, 0, storage.ErrLibraryInvalid
 	}
@@ -117,7 +117,7 @@ func (s *Service) Series(ctx context.Context, library, query string, limit, offs
 	}
 	groups := map[group][]contracts.LocalSequenceItem{}
 	query = strings.ToLower(strings.TrimSpace(query))
-	err := s.store.VisitLocalSequence(ctx, library, "", "", true, func(file storage.LocalSequenceFile) {
+	err := s.store.VisitLocalSequence(ctx, library, "", "", viewID, true, func(file storage.LocalSequenceFile) {
 		k, item := parseSequence(file.Relative)
 		if !k.episodes || !strings.Contains(strings.ToLower(k.title), query) {
 			return

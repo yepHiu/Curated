@@ -128,7 +128,7 @@ func (h *Handler) listLocalMovies(w http.ResponseWriter, r *http.Request) {
 		scope = &id
 	}
 	if q.Get("view") == "series" {
-		items, count, err := h.localMedia.Series(r.Context(), r.PathValue("libraryId"), q.Get("q"), limit, offset)
+		items, count, err := h.localMedia.Series(r.Context(), r.PathValue("libraryId"), q.Get("q"), q.Get("viewId"), limit, offset)
 		if err != nil {
 			localFailure(w, err)
 			return
@@ -136,7 +136,7 @@ func (h *Handler) listLocalMovies(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"total": count, "items": items})
 		return
 	}
-	items, count, err := h.store.BrowseLocalMovies(r.Context(), scope, q.Get("q"), q.Get("view"), limit, offset)
+	items, count, err := h.store.BrowseLocalMovies(r.Context(), scope, q.Get("q"), q.Get("view"), q.Get("viewId"), limit, offset)
 	if err != nil {
 		localFailure(w, err)
 		return

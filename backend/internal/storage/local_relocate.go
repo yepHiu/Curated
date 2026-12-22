@@ -108,6 +108,13 @@ func (s *SQLiteStore) RelocateLocalRoots(ctx context.Context, id string, moves m
 		if _, err = tx.ExecContext(ctx, `UPDATE local_movies SET root=? WHERE library_id=? AND root=?`, to, id, from); err != nil {
 			return err
 		}
+		// Carry the stable ID to the target before removing the old root.
+		if _, err = tx.ExecContext(ctx, `DELETE FROM local_root_ids WHERE path=?`, to); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE local_root_ids SET path=? WHERE path=?`, to, from); err != nil {
+			return err
+		}
 		if _, err = tx.ExecContext(ctx, `DELETE FROM local_movie_roots WHERE library_id=? AND path=?`, id, from); err != nil {
 			return err
 		}

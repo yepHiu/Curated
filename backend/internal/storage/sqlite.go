@@ -306,7 +306,7 @@ func migrateTransactionWithReport(ctx context.Context, tx *sql.Tx, verifyFKOnNoo
 	for _, name := range applied {
 		appliedSet[name] = true
 	}
-	const lastLibraryMigration = "0079_local_wikidata.sql"
+	const lastLibraryMigration = "0080_library_views.sql"
 	var original catalogDigests
 	level := zap.InfoLevel
 	if len(applied) == 0 {

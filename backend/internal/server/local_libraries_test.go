@@ -138,6 +138,35 @@ func TestLocalLibrariesEndToEnd(t *testing.T) {
 	if x.ID == y.ID || x.Year != 2021 || x.Title != "Same" || y.Title != "Same (2021)" || y.Year != 0 {
 		t.Fatal(x, y)
 	}
+	request("GET", "library-views", nil, 403)
+	var catalog contracts.LibraryViewCatalog
+	if err := json.Unmarshal(request("GET", "library-views", nil, 200), &catalog); err != nil {
+		t.Fatal(err)
+	}
+	var input contracts.LibraryViewInput
+	input.Name = "Weekend"
+	for _, p := range catalog.Paths {
+		if p.Owner == b {
+			input.Sources = []string{p.Key}
+		}
+	}
+	request("POST", "library-views", input, 403)
+	var saved struct{ ID string }
+	if err := json.Unmarshal(request("POST", "library-views", input, 201), &saved); err != nil {
+		t.Fatal(err)
+	}
+	request("POST", "library-views", input, 409)
+	var scoped struct {
+		Total int
+		Items []contracts.LocalMovie
+	}
+	if err := json.Unmarshal(request("GET", base+"/movies?limit=1&viewId="+saved.ID, nil, 200), &scoped); err != nil || scoped.Total != 1 || len(scoped.Items) != 1 || scoped.Items[0].ID != y.ID {
+		t.Fatal(scoped, err)
+	}
+	input.Name = "Renamed"
+	request("PUT", "library-views/"+saved.ID, input, 200)
+	request("DELETE", "library-views/"+saved.ID, nil, 204)
+	request("DELETE", "library-views/all", nil, 404)
 	path := base + "/" + a + "/movies/" + x.ID
 	other := base + "/" + b + "/movies/" + x.ID
 	relink := contracts.LocalRelinkRequest{Path: filepath.Join(rootA, film)}
