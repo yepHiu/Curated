@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import source from "./PlayerPage.vue?raw"
+import curatedCaptureSource from "@/composables/use-player-curated-capture.ts?raw"
 
 describe("PlayerPage i18n", () => {
   it("uses locale keys for the detailed stats context menu labels", () => {
@@ -16,6 +17,6 @@ describe("PlayerPage i18n", () => {
   })
 
   it("requests the balanced 640px GIF export width", () => {
-    expect(source).toMatch(/fps:\s*10,\s*\n\s*width:\s*640,/)
+    expect(curatedCaptureSource).toMatch(/fps:\s*10,\s*\n\s*width:\s*640,/)
   })
 })

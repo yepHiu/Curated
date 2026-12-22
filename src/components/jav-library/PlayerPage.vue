@@ -55,19 +55,10 @@ import {
   type HlsInstance,
 } from "@/lib/hls-player"
 import { recordMoviePlayed } from "@/lib/played-movies-storage"
-import { useCuratedCaptureQueue, type CaptureJob } from "@/composables/use-curated-capture-queue"
 import CaptureReceipt from "@/components/jav-library/CaptureReceipt.vue"
 import FrameImageViewer from "@/components/jav-library/FrameImageViewer.vue"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { listCuratedFramesPage } from "@/lib/curated-frames/db"
-import {
-  getCuratedCaptureFeedbackSoundEnabled,
-  getCuratedCaptureKeyCode,
-} from "@/lib/curated-frames/settings-storage"
-import {
-  disposeCuratedCaptureFeedbackAudio,
-  playCuratedCaptureTriggerCue,
-} from "@/lib/curated-frames/capture-feedback-sound"
+import { getCuratedCaptureKeyCode } from "@/lib/curated-frames/settings-storage"
 import {
   getProgress,
   parseResumeSecondsFromQuery,
@@ -127,9 +118,8 @@ import {
   normalizeProgressTargetSec as normalizePlaybackProgressTargetSec,
   resolvePlaybackTotalDurationSec,
 } from "@/lib/player-playback-timeline"
-import type { FrameMarkerInput } from "@/lib/player-frame-markers"
-import { usePlayerClipCapture } from "@/composables/use-player-clip-capture"
 import { usePlayerStatsDiagnostics } from "@/composables/use-player-stats-diagnostics"
+import { usePlayerCuratedCapture } from "@/composables/use-player-curated-capture"
 import { getBrowseSourceMode } from "@/lib/library-query"
 import {
   buildPlayerRouteFromActorIntent,
@@ -306,7 +296,6 @@ const playbackSrc = ref<string | null>(null)
 const playbackDescriptor = ref<PlaybackDescriptorDTO | null>(null)
 /** descriptor 返回实际选中分片；未解析前使用路由明确指定的分片。 */
 const selectedFileId = computed(/* 限定当前分片，防止上一播放文件的数据影响当前目标。 */ () => playbackDescriptor.value?.fileId ?? (typeof route.query.fileId === "string" ? route.query.fileId : undefined))
-const captureMovie = computed(/* 限定当前分片，防止上一播放文件的数据影响当前目标。 */ () => ({ ...props.movie, playbackFileId: selectedFileId.value }))
 
 /** 切换同番号文件，清除旧时间参数，让新文件恢复自己的进度。 */
 async function openMoviePart(fileId: string) {
@@ -480,294 +469,55 @@ const {
   togglePlayPause: () => togglePlayPause(),
 })
 
-const curatedShutterActive = ref(false)
-const curatedCaptureError = ref("")
-const curatedCaptureAnnouncement = ref("")
-const curatedCaptureFeedbackSoundEnabled = ref(getCuratedCaptureFeedbackSoundEnabled())
-const clipExportTask = ref<import("@/api/types").TaskDTO | null>(null)
-const clipExportUrl = ref("")
-const clipExportError = ref("")
-const clipFormat = ref<'gif' | 'mp4' | 'webm'>('gif')
-let clipPollTimer: number | null = null
-let clipPollGeneration = 0
-let clipPollFailures = 0
-let clipFeedbackDismissTimer: number | null = null
-let clipProcessingTimer: number | null = null
-const CLIP_PROCESSING_TIMEOUT_MS = 150_000
-const CLIP_STATUS_MAX_FAILURES = 5
-let curatedShutterTimer: number | null = null
 const PLAYBACK_CLOCK_SYNC_INTERVAL_MS = 250
 let playbackClockSyncIntervalId: number | null = null
 let lastAuthoritativePlaybackTimeSec: number | null = null
 let progressSliderFocusRestoreTimer: number | null = null
 
-const clipCapture = usePlayerClipCapture({
-  mediaTime: () => videoRef.value ? getAbsolutePlaybackTime(videoRef.value.currentTime) : currentTime.value,
-  // HTMLVideoElement.currentTime is not reactive. Feed the state machine the
-  // reactive playback clock instead, refreshing it from the live video element
-  // when a press starts so consecutive clips never reuse a cached timestamp.
+const {
+  curatedShutterActive,
+  curatedCaptureError,
+  clipExportError,
+  clipFormat,
+  clipCapture,
+  clipCapturePhase,
+  clipCaptureIsRecording,
+  clipCaptureElapsedSec,
+  clipCaptureProgress,
+  captureQueue,
+  receiptJob,
+  capturePreviewOpen,
+  capturePreviewUrl,
+  captureLiveAnnouncement,
+  frameMarkers,
+  viewCapture,
+  cancelCuratedPress,
+  retryCapture,
+  loadCuratedFrameMarkers,
+  onFrameMarkerSeek,
+  beginCuratedPress,
+  extractSourceFrame,
+  cancelClipExport,
+  captureSingleFrame,
+  toggleClipRecording,
+  finishCuratedKeyup,
+  finishClipRecordingIfActive,
+  revokePreviewUrl,
+  resetForSourceChange,
+  cleanupCuratedCapture,
+} = usePlayerCuratedCapture({
+  libraryService,
+  t,
+  movie: computed(() => props.movie),
+  selectedFileId,
+  videoRef,
   currentTime,
-  duration: computed(() => totalDurationSec.value),
-  minDurationSec: 0.4,
-  maxDurationSec: 6,
-  longPressMs: 400,
-  onClipReady: submitClipExport,
+  totalDurationSec: computed(() => totalDurationSec.value),
+  getAbsolutePlaybackTime: (localTimeSec) => getAbsolutePlaybackTime(localTimeSec),
+  getPlaybackLoadSeq: () => playbackLoadSeq,
+  isPlaybackDisposed: () => playbackDisposed,
+  seekToAbsolutePlaybackTime: (targetSec) => seekToAbsolutePlaybackTime(targetSec),
 })
-const clipCapturePhase = clipCapture.phase
-const clipCaptureIsRecording = clipCapture.isRecording
-const clipCaptureElapsedSec = clipCapture.elapsedSec
-const clipCaptureProgress = clipCapture.progress
-const captureQueue = useCuratedCaptureQueue()
-let pendingCaptureJob: CaptureJob | undefined
-const receiptJob = computed(/* 限定当前分片，防止上一播放文件的数据影响当前目标。 */ () => {
-  const jobs = captureQueue.jobs.value.filter(/* 限定当前分片，防止上一播放文件的数据影响当前目标。 */ job => job.movie.id === props.movie.id && job.movie.playbackFileId === selectedFileId.value && job.phase !== 'ready')
-  return jobs.find(job => job.phase === 'error' || job.phase === 'export-error') ?? jobs[jobs.length - 1]
-})
-const capturePreviewOpen = ref(false)
-const captureLiveAnnouncement = computed(() => {
-  const phase = clipCapturePhase.value
-  if (phase === 'recording') return t('player.clipRecording')
-  if (phase === 'processing') return clipExportError.value || t('player.clipProcessing')
-  if (phase === 'success') return t('player.clipSavedToLibrary')
-  if (phase === 'error') return clipExportError.value || t('player.clipExportFailed')
-  const job = receiptJob.value
-  if (job?.error) return job.error
-  if (job?.committed) return t('curated.captureBatchSaved', { n: captureQueue.savedCount.value })
-  return curatedCaptureError.value || curatedCaptureAnnouncement.value
-})
-const capturePreviewUrl = ref("")
-function viewCapture(job: CaptureJob) {
-  if (!job.candidate) return
-  if (capturePreviewUrl.value) URL.revokeObjectURL(capturePreviewUrl.value)
-  capturePreviewUrl.value = URL.createObjectURL(job.candidate.blob)
-  capturePreviewOpen.value = true
-}
-watch(capturePreviewOpen, (open) => {
-  if (open) return
-  if (capturePreviewUrl.value) URL.revokeObjectURL(capturePreviewUrl.value)
-  capturePreviewUrl.value = ""
-})
-function cancelCuratedPress() {
-  clipCapture.cancelPress()
-  if (pendingCaptureJob) captureQueue.dismiss(pendingCaptureJob)
-  pendingCaptureJob = undefined
-}
-/** 重试保存当前分片采集，只把同来源结果加入时间轴。 */
-async function retryCapture(job: CaptureJob) {
-  const result = await captureQueue.submit(job)
-  if (result.ok && props.movie.id === job.movie.id && job.movie.playbackFileId === selectedFileId.value) appendCuratedFrameMarker(result)
-}
-
-/** 进度条萃取帧标记：进入播放器按片加载；播放中新萃取实时追加 */
-const frameMarkers = ref<FrameMarkerInput[]>([])
-watch(() => captureQueue.jobs.value.filter(job => job.committed).map(job => job.key).join(','), /* 限定当前分片，防止上一播放文件的数据影响当前目标。 */ () => {
-  for (const job of captureQueue.jobs.value) if (job.committed && job.candidate && job.movie.id === props.movie.id && job.movie.playbackFileId === selectedFileId.value) appendCuratedFrameMarker(job.candidate)
-})
-const FRAME_MARKERS_PAGE_SIZE = 200
-
-/** 播放源确定后按分片加载标记，丢弃切片或换片期间的迟到分页结果。 */
-async function loadCuratedFrameMarkers() {
-  const movieId = props.movie.id
-  const fileId = selectedFileId.value
-  const loadSeq = playbackLoadSeq
-  const singleFile = (props.movie.fileCount ?? 1) <= 1
-  try {
-    const collected: FrameMarkerInput[] = []
-    for (let offset = 0; ; offset += FRAME_MARKERS_PAGE_SIZE) {
-      const page = await listCuratedFramesPage({
-        movieId,
-        limit: FRAME_MARKERS_PAGE_SIZE,
-        offset,
-      })
-      collected.push(...page.items.filter((row) => {
-        // 旧单文件标记兼容空 fileId，多文件标记须精确匹配来源。
-        return row.fileId === fileId || (!row.fileId && singleFile)
-      }).map((row) => {
-        // 时间轴只接收帧标识与片内秒数。
-        return { id: row.id, positionSec: row.positionSec }
-      }))
-      if (page.items.length === 0 || offset + page.items.length >= page.total) break
-    }
-    if (movieId === props.movie.id && fileId === selectedFileId.value && loadSeq === playbackLoadSeq) {
-      frameMarkers.value = [...new Map([...collected, ...frameMarkers.value].map((marker) => {
-        // 保留加载期间刚保存的标记，同时按 ID 去重。
-        return [marker.id, marker] as const
-      })).values()]
-    }
-  } catch {
-    // 标记是增强展示，加载失败时静默降级为无标记
-  }
-}
-
-function appendCuratedFrameMarker(saved: { id: string; positionSec: number }) {
-  if (frameMarkers.value.some((marker) => marker.id === saved.id)) return
-  frameMarkers.value = [...frameMarkers.value, { id: saved.id, positionSec: saved.positionSec }]
-}
-
-function onFrameMarkerSeek(sec: number) {
-  void seekToAbsolutePlaybackTime(sec)
-}
-
-/** 锁定当前分片和时间准备截图或短片段采集。 */
-function beginCuratedPress() {
-  if (clipCapture.phase.value !== "idle") return
-  const video = videoRef.value
-  if (!video || video.seeking || video.readyState < 2) return
-  currentTime.value = getAbsolutePlaybackTime(video.currentTime)
-  pendingCaptureJob = captureQueue.prepare(video, captureMovie.value, currentTime.value)
-  if (!pendingCaptureJob) {
-    curatedCaptureError.value = t('curated.captureQueueFull')
-    curatedCaptureAnnouncement.value = curatedCaptureError.value
-    return
-  }
-  void playCuratedCaptureTriggerCue(curatedCaptureFeedbackSoundEnabled.value)
-  curatedShutterActive.value = true
-  if (curatedShutterTimer) clearTimeout(curatedShutterTimer)
-  curatedShutterTimer = window.setTimeout(() => { curatedShutterActive.value = false }, 220)
-  clipCapture.startPress()
-}
-
-async function savePendingCuratedFrame() {
-  const job = pendingCaptureJob
-  pendingCaptureJob = undefined
-  if (!job) return { ok: false as const, reason: t('player.captureNoVideo') }
-  return captureQueue.submit(job)
-}
-
-/** 冻结采集文件后发起片段导出并跟踪任务。 */
-async function submitClipExport(input: { startSec: number; endSec: number }) {
-  const generation = ++clipPollGeneration
-  clipPollFailures = 0
-  if (clipFeedbackDismissTimer !== null) window.clearTimeout(clipFeedbackDismissTimer)
-  if (clipProcessingTimer !== null) window.clearTimeout(clipProcessingTimer)
-  clipProcessingTimer = window.setTimeout(() => {
-    if (generation !== clipPollGeneration || playbackDisposed || clipCapture.phase.value !== "processing") return
-    clipPollGeneration++
-    failClipExport(t("player.clipExportTimedOut"))
-  }, CLIP_PROCESSING_TIMEOUT_MS)
-  const movieId = pendingCaptureJob?.movie.id ?? props.movie.id
-  const clipFileId = pendingCaptureJob?.movie.playbackFileId ?? selectedFileId.value
-  clipExportError.value = ""
-  clipExportUrl.value = ""
-  clipExportTask.value = null
-  try {
-    const video = videoRef.value
-    if (!video) {
-      throw new Error(t("player.captureNoVideo"))
-    }
-    const frameResult = await savePendingCuratedFrame()
-    if (!frameResult.ok) {
-      throw new Error(frameResult.reason)
-    }
-    if (generation !== clipPollGeneration || playbackDisposed) return
-    if (movieId === props.movie.id) appendCuratedFrameMarker(frameResult)
-    const task = await libraryService.createMovieClip(movieId, {
-      fileId: clipFileId,
-      format: clipFormat.value,
-      startSec: input.startSec,
-      endSec: input.endSec,
-      fps: 10,
-      width: 640,
-      curatedFrameId: frameResult.id,
-    })
-    if (generation !== clipPollGeneration || playbackDisposed) return
-    if (!task?.taskId) throw new Error(t("player.clipExportFailed"))
-    clipExportTask.value = task
-    clipCapture.taskId.value = task.taskId
-    await pollClipExportTask(task.taskId, generation)
-  } catch (err) {
-    if (generation !== clipPollGeneration || playbackDisposed) return
-    failClipExport(err instanceof Error ? err.message : t("player.clipExportUnavailable"))
-  }
-}
-
-async function pollClipExportTask(taskId: string, generation = clipPollGeneration) {
-  if (generation !== clipPollGeneration || playbackDisposed) return
-  if (clipPollTimer !== null) window.clearTimeout(clipPollTimer)
-  let task: import("@/api/types").TaskDTO
-  try {
-    task = await libraryService.getTaskStatus(taskId)
-    if (generation !== clipPollGeneration || playbackDisposed) return
-    clipPollFailures = 0
-    clipExportError.value = ""
-  } catch (err) {
-    if (generation !== clipPollGeneration || playbackDisposed) return
-    clipPollFailures++
-    if ((err instanceof HttpClientError && !err.retryable) || clipPollFailures >= CLIP_STATUS_MAX_FAILURES) {
-      failClipExport(t("player.clipStatusUnavailable"))
-      return
-    }
-    clipExportError.value = t('curated.clipStatusRetrying')
-    clipPollTimer = window.setTimeout(() => void pollClipExportTask(taskId, generation), Math.min(30_000, 1000 * 2 ** Math.min(clipPollFailures, 5)))
-    return
-  }
-  clipExportTask.value = task
-  if (task.status === "completed") {
-    clearClipProcessingTimer()
-    const artifactUrl = typeof task.metadata?.artifactUrl === "string" ? task.metadata.artifactUrl : ""
-    clipExportUrl.value = artifactUrl
-    clipCapture.phase.value = artifactUrl ? "success" : "error"
-    if (artifactUrl) {
-      scheduleClipFeedbackDismiss(1600)
-    } else {
-      clipExportError.value = t("player.clipExportMissingArtifact")
-      scheduleClipFeedbackDismiss(3600)
-    }
-    return
-  }
-  if (["failed", "partial_failed", "cancelled"].includes(task.status)) {
-    failClipExport(task.errorMessage || task.message || t("player.clipExportFailed"))
-    return
-  }
-  clipPollTimer = window.setTimeout(() => void pollClipExportTask(taskId, generation), document.visibilityState === "hidden" ? 5000 : 1000)
-}
-
-function clearClipProcessingTimer() {
-  if (clipProcessingTimer !== null) window.clearTimeout(clipProcessingTimer)
-  clipProcessingTimer = null
-}
-
-function failClipExport(message: string) {
-  if (clipPollTimer !== null) window.clearTimeout(clipPollTimer)
-  clipPollTimer = null
-  clearClipProcessingTimer()
-  clipExportError.value = message
-  clipCapture.phase.value = "error"
-  scheduleClipFeedbackDismiss(3600)
-}
-
-function scheduleClipFeedbackDismiss(delayMs: number) {
-  if (clipFeedbackDismissTimer !== null) window.clearTimeout(clipFeedbackDismissTimer)
-  clipFeedbackDismissTimer = window.setTimeout(() => {
-    clipCapture.reset()
-    clipExportTask.value = null
-    clipExportUrl.value = ""
-    clipExportError.value = ""
-    clipFeedbackDismissTimer = null
-  }, delayMs)
-}
-/** 捕获文件身份和时间，异步提取该来源的高清帧。 */
-async function extractSourceFrame() {
-  const movie = { ...captureMovie.value, actors: [...props.movie.actors] }
-  const position = getAbsolutePlaybackTime(videoRef.value?.currentTime ?? currentTime.value)
-  const job = captureQueue.prepareSource(movie, position, /* 限定当前分片，防止上一播放文件的数据影响当前目标。 */ () => libraryService.extractMovieFrame(movie.id, position, movie.playbackFileId))
-  if (!job) { curatedCaptureError.value = t('curated.captureQueueFull'); return }
-  const result = await captureQueue.submit(job)
-  if (result.ok && props.movie.id === movie.id) appendCuratedFrameMarker(result)
-}
-
-async function cancelClipExport() {
-  const taskId = clipCapture.taskId.value
-  if (!taskId) return
-  try {
-    await libraryService.cancelMovieClip(taskId)
-    clipPollGeneration++
-    if (clipPollTimer !== null) clearTimeout(clipPollTimer)
-    clearClipProcessingTimer()
-    clipCapture.reset()
-    clipExportError.value = ''
-  } catch { clipExportError.value = t('curated.clipCancelFailed') }
-}
 
 /** 播放中整页鼠标静止一段时间后隐藏控件与指针；只有再次移动鼠标才恢复 */
 const IDLE_HIDE_MS = 5000
@@ -1406,13 +1156,7 @@ function stripTFromRoute() {
 watch(
   () => props.movie.id,
   async () => {
-    cancelCuratedPress()
-    capturePreviewOpen.value = false
-    clipPollGeneration++
-    clipCapture.reset()
-    if (clipPollTimer !== null) clearTimeout(clipPollTimer)
-    if (clipFeedbackDismissTimer !== null) clearTimeout(clipFeedbackDismissTimer)
-    clearClipProcessingTimer()
+    resetForSourceChange()
     const mediaTimeSec = videoRef.value ? getAbsolutePlaybackTime(videoRef.value.currentTime) : currentTime.value
     void watchTimeTracker.reset(props.movie.id, mediaTimeSec).catch(() => {})
     autoplayConsumedForMovieId.value = null
@@ -1420,7 +1164,6 @@ watch(
     lastProgressSaveAt = 0
     moviePlaybackStartedAtMs = 0
     restartedFromNearEnd = false
-    frameMarkers.value = []
     syncSrc()
     await nextTick()
     await syncVideoSource()
@@ -1455,7 +1198,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (capturePreviewUrl.value) URL.revokeObjectURL(capturePreviewUrl.value)
+  revokePreviewUrl()
   clearTimeout(hlsRecoveryTimer)
   playbackDisposed = true
   playbackLoadSeq += 1
@@ -1481,10 +1224,7 @@ onUnmounted(() => {
   window.removeEventListener("blur", cancelCuratedPress)
   stopPlaybackClockSyncLoop()
   stopSessionDiagnosticsPoll()
-  if (clipPollTimer !== null) clearTimeout(clipPollTimer)
-  if (clipFeedbackDismissTimer !== null) clearTimeout(clipFeedbackDismissTimer)
-  clearClipProcessingTimer()
-  disposeCuratedCaptureFeedbackAudio()
+  cleanupCuratedCapture()
   resetPlaybackClockSyncSample()
   clearIdleHideTimer()
   immersiveChrome.dispose()
@@ -1493,7 +1233,6 @@ onUnmounted(() => {
     videoRef.value.removeEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
     videoRef.value.removeEventListener("webkitendfullscreen", onWebKitEndFullscreen)
   }
-  if (curatedShutterTimer) clearTimeout(curatedShutterTimer)
   if (progressSliderFocusRestoreTimer) clearTimeout(progressSliderFocusRestoreTimer)
   stopFpsTracking()
   closePlayerContextMenu()
@@ -1844,10 +1583,7 @@ function onPlay() {
 }
 
 function onPause() {
-  if (clipCapture.isRecording.value) {
-    const result = clipCapture.finishPress()
-    if (!result.wasLongPress) void runCuratedCapture()
-  }
+  finishClipRecordingIfActive()
   frameStepper.interrupt()
   watchTimeTracker.onPause(getAbsolutePlaybackTime())
   isPlaying.value = false
@@ -2297,41 +2033,7 @@ function onPlaybackKeyup(e: KeyboardEvent) {
   if (!playbackSrc.value || e.ctrlKey || e.metaKey || e.altKey) return
   if (shouldIgnoreGlobalPlaybackHotkeysForTarget(e.target)) return
   e.preventDefault()
-  const result = clipCapture.finishPress()
-  if (result.wasLongPress) return
-  // When the recorder reaches its six-second cap it finishes automatically
-  // before the keyup event arrives. Consume the click suppression marker so
-  // releasing the key does not create an extra static frame.
-  if (clipCapture.consumeClick()) return
-  void runCuratedCapture()
-}
-
-async function runCuratedCapture() {
-  const job = pendingCaptureJob
-  if (!job) return
-  curatedCaptureError.value = ""
-  const result = await savePendingCuratedFrame()
-  if (playbackDisposed || props.movie.id !== job.movie.id) return
-  if (!result.ok) {
-    curatedCaptureAnnouncement.value = t('player.captureFeedbackError', { reason: result.reason })
-    return
-  }
-  appendCuratedFrameMarker(result)
-  curatedCaptureAnnouncement.value = t('player.captureFeedbackSuccess', { time: formatClock(result.positionSec) })
-}
-
-/** 为当前分片生成可重试的截图任务。 */
-function captureSingleFrame() {
-  const video = videoRef.value
-  if (!video || video.seeking || video.readyState < 2) return
-  const job = captureQueue.prepare(video, captureMovie.value, getAbsolutePlaybackTime(video.currentTime))
-  if (!job) { curatedCaptureError.value = t('curated.captureQueueFull'); return }
-  void playCuratedCaptureTriggerCue(curatedCaptureFeedbackSoundEnabled.value)
-  void retryCapture(job)
-}
-function toggleClipRecording() {
-  if (clipCapture.phase.value === 'recording' || clipCapture.phase.value === 'armed') clipCapture.finishPress()
-  else beginCuratedPress()
+  finishCuratedKeyup()
 }
 
 async function toggleFullscreen() {
