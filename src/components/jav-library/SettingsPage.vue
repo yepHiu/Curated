@@ -14,7 +14,6 @@ import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
 import { ensureLocaleMessages } from "@/i18n"
 import type { SupportedLocale } from "@/lib/locale-storage"
-import { HttpClientError } from "@/api/http-client"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
 import { useScanTaskTracker } from "@/composables/use-scan-task-tracker"
 import { useConnectedClients } from "@/composables/use-connected-clients"
@@ -23,6 +22,7 @@ import { useSettingsProxy } from "@/composables/use-settings-proxy"
 import { useSettingsMetadata } from "@/composables/use-settings-metadata"
 import { useSettingsLibraryPaths } from "@/composables/use-settings-library-paths"
 import { useSettingsCuratedAndOverview } from "@/composables/use-settings-curated-and-overview"
+import { useSettingsGeneralToggles } from "@/composables/use-settings-general-toggles"
 import { useTheme } from "@/composables/use-theme"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 const SettingsAboutSection = defineAsyncComponent(
@@ -235,21 +235,40 @@ const {
   t,
   withPreservedScroll,
 })
-/** 后台保存中：仅作轻提示，不禁用开关以免打断动画、体感卡顿 */
-const organizeLibrarySaving = ref(false)
-const organizeLibraryError = ref("")
-const autoLibraryWatchSaving = ref(false)
-const autoLibraryWatchError = ref("")
-const autoActorProfileScrapeSaving = ref(false)
-const autoActorProfileScrapeError = ref("")
-const autoDownloadUpdatesSaving = ref(false)
-const autoDownloadUpdatesError = ref("")
-const launchAtLoginSaving = ref(false)
-const launchAtLoginError = ref("")
-const defaultImportPathSaving = ref(false)
-const defaultImportPathError = ref("")
-
 const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
+
+const {
+  organizeLibrary,
+  organizeLibrarySaving,
+  organizeLibraryError,
+  onOrganizeLibraryChange,
+  autoLibraryWatch,
+  autoLibraryWatchSaving,
+  autoLibraryWatchError,
+  onAutoLibraryWatchChange,
+  autoActorProfileScrape,
+  autoActorProfileScrapeSaving,
+  autoActorProfileScrapeError,
+  onAutoActorProfileScrapeChange,
+  autoDownloadUpdates,
+  autoDownloadUpdatesSaving,
+  autoDownloadUpdatesError,
+  onAutoDownloadUpdatesChange,
+  launchAtLogin,
+  launchAtLoginDisabled,
+  launchAtLoginSaving,
+  launchAtLoginError,
+  onLaunchAtLoginChange,
+  defaultImportPathSaving,
+  defaultImportPathError,
+  onDefaultImportLibraryPathChange,
+} = useSettingsGeneralToggles({
+  libraryService,
+  defaultImportLibraryPathId,
+  useWebApi,
+  t,
+  withPreservedScroll,
+})
 
 const {
   proxyModeDraft,
@@ -279,13 +298,6 @@ const {
 })
 
 const settingsAutoSaveReady = ref(false)
-
-const organizeLibrary = computed(() => libraryService.organizeLibrary.value)
-const autoLibraryWatch = computed(() => libraryService.autoLibraryWatch.value)
-const autoActorProfileScrape = computed(() => libraryService.autoActorProfileScrape.value)
-const autoDownloadUpdates = computed(() => libraryService.autoDownloadUpdates.value)
-const launchAtLogin = computed(() => libraryService.launchAtLogin.value)
-const launchAtLoginSupported = computed(() => libraryService.launchAtLoginSupported.value)
 
 const {
   curatedCaptureShortcutLabel,
@@ -374,9 +386,6 @@ const {
 
 const viteMode = import.meta.env.MODE
 const isViteDev = import.meta.env.DEV
-const launchAtLoginDisabled = computed(
-  () => !useWebApi || (!launchAtLoginSupported.value && !launchAtLogin.value),
-)
 const connectedClients = connectedClientsState.clients
 const connectedClientsTotal = connectedClientsState.total
 const connectedClientsLocalCount = connectedClientsState.localCount
@@ -411,133 +420,6 @@ async function setLocaleFromSelect(value: string) {
   if (value !== "zh-CN" && value !== "en" && value !== "ja") return
   await ensureLocaleMessages(value as SupportedLocale)
   locale.value = value
-}
-
-async function onOrganizeLibraryChange(next: boolean) {
-  organizeLibraryError.value = ""
-  try {
-    await withPreservedScroll(async () => {
-      organizeLibrarySaving.value = true
-      try {
-        await libraryService.setOrganizeLibrary(next)
-      } finally {
-        organizeLibrarySaving.value = false
-      }
-    })
-  } catch (err) {
-    console.error("[settings] organize library toggle failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      organizeLibraryError.value = err.apiError.message
-    } else {
-      organizeLibraryError.value = t("settings.errSaveTitle")
-    }
-  }
-}
-
-async function onDefaultImportLibraryPathChange(next: string) {
-  if (defaultImportPathSaving.value || !next || next === defaultImportLibraryPathId.value) return
-  defaultImportPathError.value = ""
-  try {
-    await withPreservedScroll(async () => {
-      defaultImportPathSaving.value = true
-      try {
-        await libraryService.setDefaultImportLibraryPathId(next)
-      } finally {
-        defaultImportPathSaving.value = false
-      }
-    })
-  } catch (err) {
-    console.error("[settings] default import library path change failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      defaultImportPathError.value = err.apiError.message
-    } else {
-      defaultImportPathError.value = t("settings.defaultImportPathSaveError")
-    }
-  }
-}
-
-async function onAutoLibraryWatchChange(next: boolean) {
-  autoLibraryWatchError.value = ""
-  try {
-    await withPreservedScroll(async () => {
-      autoLibraryWatchSaving.value = true
-      try {
-        await libraryService.setAutoLibraryWatch(next)
-      } finally {
-        autoLibraryWatchSaving.value = false
-      }
-    })
-  } catch (err) {
-    console.error("[settings] auto library watch toggle failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      autoLibraryWatchError.value = err.apiError.message
-    } else {
-      autoLibraryWatchError.value = t("settings.errSaveTitle")
-    }
-  }
-}
-
-async function onAutoActorProfileScrapeChange(next: boolean) {
-  autoActorProfileScrapeError.value = ""
-  try {
-    await withPreservedScroll(async () => {
-      autoActorProfileScrapeSaving.value = true
-      try {
-        await libraryService.setAutoActorProfileScrape(next)
-      } finally {
-        autoActorProfileScrapeSaving.value = false
-      }
-    })
-  } catch (err) {
-    console.error("[settings] auto actor profile scrape toggle failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      autoActorProfileScrapeError.value = err.apiError.message
-    } else {
-      autoActorProfileScrapeError.value = t("settings.errSaveTitle")
-    }
-  }
-}
-
-async function onAutoDownloadUpdatesChange(next: boolean) {
-  autoDownloadUpdatesError.value = ""
-  try {
-    await withPreservedScroll(async () => {
-      autoDownloadUpdatesSaving.value = true
-      try {
-        await libraryService.setAutoDownloadUpdates(next)
-      } finally {
-        autoDownloadUpdatesSaving.value = false
-      }
-    })
-  } catch (err) {
-    console.error("[settings] auto download updates toggle failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      autoDownloadUpdatesError.value = err.apiError.message
-    } else {
-      autoDownloadUpdatesError.value = t("settings.errSaveTitle")
-    }
-  }
-}
-
-async function onLaunchAtLoginChange(next: boolean) {
-  launchAtLoginError.value = ""
-  try {
-    await withPreservedScroll(async () => {
-      launchAtLoginSaving.value = true
-      try {
-        await libraryService.setLaunchAtLogin(next)
-      } finally {
-        launchAtLoginSaving.value = false
-      }
-    })
-  } catch (err) {
-    console.error("[settings] launch-at-login toggle failed", err)
-    if (err instanceof HttpClientError && err.apiError?.message) {
-      launchAtLoginError.value = err.apiError.message
-    } else {
-      launchAtLoginError.value = t("settings.errSaveTitle")
-    }
-  }
 }
 
 </script>
