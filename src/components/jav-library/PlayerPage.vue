@@ -166,15 +166,8 @@ import { getPlayerPlaylistActorName, resolvePlayerPlaylistSource } from "@/lib/p
 import { usePictureInPicture } from "@/composables/use-picture-in-picture"
 import { usePlayerMediaSession } from "@/composables/use-player-media-session"
 import { usePlayerPlaylist } from "@/composables/use-player-playlist"
+import { usePlayerTouchGestures } from "@/composables/use-player-touch-gestures"
 import { readMobileNativeControlsPref, writeMobileNativeControlsPref } from "@/lib/mobile-playback-prefs"
-import {
-  computeDragSeekTargetSec,
-  MOBILE_DOUBLE_TAP_SEEK_SEC,
-  MOBILE_LONG_PRESS_MS,
-  MOBILE_LONG_PRESS_RATE,
-  resolveDoubleTapZone,
-} from "@/lib/player-touch-gestures"
-import { isInEdgeBackZone } from "@/lib/touch-gestures"
 import { useLibraryService } from "@/services/library-service"
 
 type WebKitHTMLVideoElement = HTMLVideoElement & {
@@ -512,167 +505,37 @@ function onDocumentFullscreenChange() {
   syncSurfaceFullscreenFromDocument()
 }
 
-const isTouchScrubbing = ref(false)
-const touchScrubTargetSec = ref(0)
-const touchScrubDeltaSec = ref(0)
-const isTouchBoosting = ref(false)
-const touchTapSeekLabel = ref("")
-let touchStartX = 0
-let touchStartY = 0
-let touchStartTimeSec = 0
-let touchGestureActive = false
-let touchMovedBeyondTap = false
-let touchLongPressTimer: ReturnType<typeof setTimeout> | null = null
-let touchSingleTapTimer: ReturnType<typeof setTimeout> | null = null
-let touchTapHudTimer: ReturnType<typeof setTimeout> | null = null
-let touchLastTapAt = 0
-let touchLastTapX = 0
-let touchLastTapY = 0
-let touchLastHandledAt = 0
-let touchRateBeforeBoost = 1
-
-function isInteractiveTouchTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  return Boolean(target.closest('button, a, input, [role="slider"], [role="menu"], [data-slot="dropdown-menu-content"]'))
-}
-
-function clearTouchLongPressTimer() {
-  if (touchLongPressTimer !== null) {
-    clearTimeout(touchLongPressTimer)
-    touchLongPressTimer = null
-  }
-}
-
-function showTouchTapSeekHud(deltaSec: number) {
-  touchTapSeekLabel.value = deltaSec < 0 ? `${deltaSec}s` : `+${deltaSec}s`
-  if (touchTapHudTimer !== null) clearTimeout(touchTapHudTimer)
-  touchTapHudTimer = setTimeout(() => {
-    touchTapSeekLabel.value = ""
-    touchTapHudTimer = null
-  }, 650)
-}
-
-function onVideoStageTouchStart(event: TouchEvent) {
-  if (useNativeBrowserControls.value || !playbackSrc.value) return
-  if (event.touches.length !== 1) {
-    clearTouchLongPressTimer()
-    touchGestureActive = false
-    return
-  }
-  if (isInteractiveTouchTarget(event.target)) return
-  const touch = event.touches[0]!
-  if (isInEdgeBackZone(touch.clientX)) return
-
-  touchGestureActive = true
-  touchMovedBeyondTap = false
-  touchStartX = touch.clientX
-  touchStartY = touch.clientY
-  touchStartTimeSec = currentTime.value
-  isTouchScrubbing.value = false
-  touchScrubDeltaSec.value = 0
-
-  clearTouchLongPressTimer()
-  touchLongPressTimer = setTimeout(() => {
-    touchLongPressTimer = null
-    if (!touchGestureActive || touchMovedBeyondTap) return
-    touchRateBeforeBoost = playbackRate.value
-    isTouchBoosting.value = true
-    playbackRate.value = Math.max(MOBILE_LONG_PRESS_RATE, touchRateBeforeBoost)
-    touchLastHandledAt = Date.now()
-  }, MOBILE_LONG_PRESS_MS)
-}
-
-function onVideoStageTouchMove(event: TouchEvent) {
-  if (!touchGestureActive || event.touches.length !== 1) return
-  const touch = event.touches[0]!
-  const dx = touch.clientX - touchStartX
-  const dy = touch.clientY - touchStartY
-  if (Math.hypot(dx, dy) > 10) {
-    touchMovedBeyondTap = true
-    clearTouchLongPressTimer()
-  }
-  if (isTouchBoosting.value) return
-  if (isTouchScrubbing.value || (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2)) {
-    const surfaceWidth = surfaceRef.value?.getBoundingClientRect().width || window.innerWidth
-    const next = computeDragSeekTargetSec(touchStartTimeSec, dx, surfaceWidth, totalDurationSec.value)
-    isTouchScrubbing.value = true
-    touchScrubTargetSec.value = next.targetSec
-    touchScrubDeltaSec.value = next.deltaSec
-    event.preventDefault()
-  }
-}
-
-function onVideoStageTouchEnd(event: TouchEvent) {
-  clearTouchLongPressTimer()
-  if (!touchGestureActive) return
-  touchGestureActive = false
-  touchLastHandledAt = Date.now()
-
-  if (isTouchBoosting.value) {
-    isTouchBoosting.value = false
-    playbackRate.value = touchRateBeforeBoost
-    return
-  }
-
-  if (isTouchScrubbing.value) {
-    const targetSec = touchScrubTargetSec.value
-    isTouchScrubbing.value = false
-    touchScrubDeltaSec.value = 0
-    void seekToAbsolutePlaybackTime(targetSec, { previousDisplayedTimeSec: touchStartTimeSec })
-    return
-  }
-
-  if (touchMovedBeyondTap) return
-  const touch = event.changedTouches[0]
-  if (!touch) return
-  const now = Date.now()
-  if (
-    touchLastTapAt > 0 &&
-    now - touchLastTapAt <= 260 &&
-    Math.hypot(touch.clientX - touchLastTapX, touch.clientY - touchLastTapY) <= 32
-  ) {
-    touchLastTapAt = 0
-    if (touchSingleTapTimer !== null) {
-      clearTimeout(touchSingleTapTimer)
-      touchSingleTapTimer = null
-    }
-    const rect = surfaceRef.value?.getBoundingClientRect()
-    const zone = resolveDoubleTapZone(touch.clientX, rect?.left ?? 0, rect?.width ?? window.innerWidth)
-    if (zone === "left") {
-      seekDelta(-MOBILE_DOUBLE_TAP_SEEK_SEC)
-      showTouchTapSeekHud(-MOBILE_DOUBLE_TAP_SEEK_SEC)
-    } else if (zone === "right") {
-      seekDelta(MOBILE_DOUBLE_TAP_SEEK_SEC)
-      showTouchTapSeekHud(MOBILE_DOUBLE_TAP_SEEK_SEC)
-    } else {
-      void togglePlayPause()
-    }
-    return
-  }
-
-  touchLastTapAt = now
-  touchLastTapX = touch.clientX
-  touchLastTapY = touch.clientY
-  if (touchSingleTapTimer !== null) clearTimeout(touchSingleTapTimer)
-  touchSingleTapTimer = setTimeout(() => {
-    touchSingleTapTimer = null
-    chromeVisible.value = !chromeVisible.value
-    if (chromeVisible.value && isPlaying.value) {
-      scheduleChromeIdleHide()
-    }
-  }, 260)
-}
-
-function onVideoStageTouchCancel() {
-  clearTouchLongPressTimer()
-  touchGestureActive = false
-  if (isTouchBoosting.value) {
-    isTouchBoosting.value = false
-    playbackRate.value = touchRateBeforeBoost
-  }
-  isTouchScrubbing.value = false
-  touchScrubDeltaSec.value = 0
-}
+const {
+  isTouchScrubbing,
+  touchScrubTargetSec,
+  touchScrubDeltaSec,
+  isTouchBoosting,
+  touchTapSeekLabel,
+  onVideoStageTouchStart,
+  onVideoStageTouchMove,
+  onVideoStageTouchEnd,
+  onVideoStageTouchCancel,
+  wasRecentlyHandledByTouch,
+  cleanupTouchGestures,
+} = usePlayerTouchGestures({
+  surfaceRef,
+  useNativeBrowserControls,
+  playbackSrc,
+  currentTime,
+  totalDurationSec: computed(() => totalDurationSec.value),
+  playbackRate,
+  isPlaying,
+  chromeVisible: computed({
+    get: () => chromeVisible.value,
+    set: (value: boolean) => {
+      chromeVisible.value = value
+    },
+  }),
+  scheduleChromeIdleHide: () => scheduleChromeIdleHide(),
+  seekToAbsolutePlaybackTime: (targetSec, options) => seekToAbsolutePlaybackTime(targetSec, options),
+  seekDelta: (deltaSec) => seekDelta(deltaSec),
+  togglePlayPause: () => togglePlayPause(),
+})
 
 const curatedShutterActive = ref(false)
 const curatedCaptureError = ref("")
@@ -1685,9 +1548,7 @@ onUnmounted(() => {
   resetPlaybackClockSyncSample()
   clearIdleHideTimer()
   immersiveChrome.dispose()
-  clearTouchLongPressTimer()
-  if (touchSingleTapTimer !== null) clearTimeout(touchSingleTapTimer)
-  if (touchTapHudTimer !== null) clearTimeout(touchTapHudTimer)
+  cleanupTouchGestures()
   if (videoRef.value) {
     videoRef.value.removeEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
     videoRef.value.removeEventListener("webkitendfullscreen", onWebKitEndFullscreen)
@@ -2192,7 +2053,7 @@ async function togglePlayPause() {
 function onVideoSurfaceClick() {
   closePlayerContextMenu()
   if (!playbackSrc.value || useNativeBrowserControls.value) return
-  if (Date.now() - touchLastHandledAt < 450) return
+  if (wasRecentlyHandledByTouch()) return
   void togglePlayPause()
 }
 
