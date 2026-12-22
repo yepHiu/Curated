@@ -165,7 +165,7 @@ func (g *Gateway) invoke(ctx context.Context, call Call) (Result, string, string
 	}
 	raw.Data = Project(raw.Data, call.Sanitize)
 	kind := ResultOK
-	if apply || def.Permission == PermissionSnapshotWrite {
+	if apply || def.Permission == PermissionSnapshotWrite || def.Permission == PermissionAction {
 		kind = ResultConfirmed
 	} else if def.Permission == PermissionWritePreview {
 		kind = ResultPreviewed

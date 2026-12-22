@@ -28,7 +28,7 @@ func (r *Registry) Register(def ToolDefinition) error {
 		return fmt.Errorf("tool %q is missing a handler", name)
 	}
 	switch def.Permission {
-	case PermissionRead, PermissionWritePreview, PermissionWriteApply, PermissionSnapshotWrite, PermissionUserTagTask:
+	case PermissionRead, PermissionWritePreview, PermissionWriteApply, PermissionSnapshotWrite, PermissionAction, PermissionUserTagTask:
 	default:
 		return fmt.Errorf("tool %q has invalid permission %q", name, def.Permission)
 	}
@@ -39,6 +39,16 @@ func (r *Registry) Register(def ToolDefinition) error {
 	}
 	if def.Version == "" {
 		def.Version = ToolsetVersion
+	}
+	if def.Tier == "" {
+		switch def.Permission {
+		case PermissionRead:
+			def.Tier = TierRead
+		case PermissionSnapshotWrite:
+			def.Tier = TierSnapshotWrite
+		case PermissionAction:
+			def.Tier = TierAction
+		}
 	}
 	r.tools[name] = def
 	return nil
