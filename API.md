@@ -1856,10 +1856,12 @@ Body 示例：
 
 | 请求 | 返回与行为 |
 | --- | --- |
-| `GET /api/library-views` | `paths[]` 含 `key`、`title`、`path` 及本机来源的 `owner`。`items[]` 含 `id`、`name`、`sources`。使用响应中的完整 key 关联已有路径 |
+| `GET /api/library-views` | `paths[]` 含 `key`、`title`、`path`、`mediaType`（`video`、`anime`、`series`、`comic` 或 `photo`）及本机来源的 `owner`。`items[]` 含 `id`、`name`、`sources`。使用响应中的完整 key 关联已有路径 |
 | `POST /api/library-views` | 请求示例 `{"name":"周末","sources":["movie:example","comic:example"]}`。201 返回 `{id}` |
 | `PUT /api/library-views/{id}` | 同上，全量替换名称与所选路径，200 返回 `{id}` |
 | `DELETE /api/library-views/{id}` | 204，仅删除组合及其关联 |
+
+新增视频、漫画或写真目录时会核对其他类型的目录，重复或嵌套返回 409。本机只读目录沿用已有排重检查。已登记的目录可由多个组合重复选择。
 
 名称去首尾空白后为 1–80 字符，保留 All library。至少选择一条有效路径。重复引用、未知路径或无效名称返回 400，组合不存在返回 404，名称冲突返回 409。来源删除后保留组合，空选择显示为空。
 
@@ -1873,8 +1875,8 @@ Body 示例：
 
 | 方法与相对路径 | 约定 |
 | --- | --- |
-| `GET` 根路径 | `{items}`，每库含 `id,name,category,roots,profile,autoScan,readNfo,readSidecars,allowWikidata,revision,total`。只返回本地库 |
-| `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,category,roots,profile,autoScan,readNfo,readSidecars,allowWikidata}`。`category` 可选 `video`、`anime` 或 `series`。创建时省略默认为 `video`，更新时省略保留原分类。分类对整个来源生效，修改后保留路径标识和组合关联。`roots` 为 1–64 个绝对目录，新增目录必须在线，`profile` 为 `filename` 或 `title-year`。`autoScan` 控制目录监听，`readNfo` 授权同名 NFO，`readSidecars` 授权同名海报与字幕，`allowWikidata` 授权手动查询。四项默认 false，PUT 省略授权字段会撤销相应授权。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
+| `GET` 根路径 | `{items}`，每库含 `id,name,category,rootCategories?,roots,profile,autoScan,readNfo,readSidecars,allowWikidata,revision,total`。只返回本地库 |
+| `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,category,rootCategories?,roots,profile,autoScan,readNfo,readSidecars,allowWikidata}`。`category` 可选 `video`、`anime` 或 `series`。创建时省略默认为 `video`，更新时省略保留原分类。`category` 是来源默认分类。可选 `rootCategories` 用绝对目录路径映射到单独的分类，如 `{"/Media/Animation":"anime"}`。键必须属于该来源的 `roots`，值限上述三类。省略保留已设覆盖项，传入与默认分类相同的值可清除覆盖。修改后保留路径标识和组合关联。`roots` 为 1–64 个绝对目录，新增目录必须在线，`profile` 为 `filename` 或 `title-year`。`autoScan` 控制目录监听，`readNfo` 授权同名 NFO，`readSidecars` 授权同名海报与字幕，`allowWikidata` 授权手动查询。四项默认 false，PUT 省略授权字段会撤销相应授权。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
 | `DELETE /{libraryId}` | 仅删除空库，成功 204，无媒体文件操作 |
 | `POST /{libraryId}/scan` | 202 和 `TaskDTO`，类型 `scan.local`。同库运行中返回同一个任务。`metadata.libraryId` 标记归属。部分根目录不存在，或原路径的文件身份变化且已有个人记录时，保留其索引，提交其余扫描结果并报告 `partial_failed`。无个人记录的被替换文件可重新分配 ID。全部不存在时失败 |
 | `GET /{libraryId}/tasks/{taskId}` | 仅本次运行的独立任务。完成前轮询，重启后可重扫 |
