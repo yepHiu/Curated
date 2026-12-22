@@ -68,11 +68,11 @@ export const localLibraryService = {
   remove: (id: string) => httpClient.delete(library(id)),
   scan: (id: string) => httpClient.post<TaskDTO>(`${library(id)}/scan`),
   task: (id: string, task: string) => httpClient.get<TaskDTO>(`${library(id)}/tasks/${encodeURIComponent(task)}`),
-  series: (id: string | null, q: string, offset: number) => httpClient.get<{ items: LocalSeries[], total: number }>(
-    `${id === null ? base : library(id)}/movies`, { q, offset, limit: 20, view: "series" },
+  series: (id: string | null, q: string, offset: number, viewId?: string) => httpClient.get<{ items: LocalSeries[], total: number }>(
+    `${id === null ? base : library(id)}/movies`, { q, offset, limit: 20, viewId, view: "series" },
   ),
-  movies: (id: string | null, q: string, offset: number, view: LocalView) => httpClient.get<{ items: LocalMovie[], total: number }>(
-    `${id === null ? base : library(id)}/movies`, { q, offset, limit: 20, view },
+  movies: (id: string | null, q: string, offset: number, view: LocalView, viewId?: string) => httpClient.get<{ items: LocalMovie[], total: number }>(
+    `${id === null ? base : library(id)}/movies`, { q, offset, limit: 20, viewId, view },
   ),
   edit: (movie: LocalMovie, changes: Partial<Pick<LocalMovie, "title" | "isFavorite" | "userRating" | "positionSec" | "durationSec">>) =>
     httpClient.patch<LocalMovie>(item(movie), changes),

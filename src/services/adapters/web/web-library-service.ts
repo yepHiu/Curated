@@ -1,3 +1,4 @@
+import { visibleMovies } from "@/services/library-views"
 import { webTopicLibrary } from "./web-topic-service"
 import { webWishlistService } from "./web-wishlist-service"
 import { computed, ref, watch, type Ref } from "vue"
@@ -405,10 +406,10 @@ function createWebLibraryService(): LibraryService {
     ...webTopicLibrary,
     wishlist: webWishlistService,
     supportsSourceFrame: true,
-    movies: computed(() => moviesState.value),
+    movies: computed(() => visibleMovies(moviesState.value)),
     moviesLoaded: computed(() => moviesLoadedState.value),
     loadError: computed(() => loadErrorState.value ?? detailErrorState.value),
-    trashedMovies: computed(() => trashedMoviesState.value),
+    trashedMovies: computed(() => visibleMovies(trashedMoviesState.value)),
     libraryStats: computed(() => {
       const loc = i18n.global.locale.value as string
       return buildSettingsDashboardStats(moviesState.value, curatedFramesCountState.value, loc)
@@ -1320,7 +1321,7 @@ function createWebLibraryService(): LibraryService {
         source.actors.map((actor) => actor.trim().toLocaleLowerCase()).filter(Boolean),
       )
       if (actors.size === 0) return []
-      return moviesState.value
+      return impl.movies.value
         .filter(
           /* 适配文件身份及当前浏览类别的共享资料。 */ (movie) =>
             movie.id !== id &&

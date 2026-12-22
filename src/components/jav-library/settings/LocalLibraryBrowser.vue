@@ -12,7 +12,7 @@ import LocalSequenceSelect from "./LocalSequenceSelect.vue"
 import LocalSubtitleTrack from "./LocalSubtitleTrack.vue"
 import LocalMovieRelink from "./LocalMovieRelink.vue"
 
-const props = defineProps<{ libraryId: string | null, libraries: Pick<LocalLibrary, "id" | "name">[] }>()
+const props = defineProps<{ initialMovie?: string, viewId?: string, libraryId: string | null, libraries: Pick<LocalLibrary, "id" | "name">[] }>()
 const emit = defineEmits<{ relinked: [] }>()
 const service = useLocalLibraryService()
 const { playerSettings } = useLibraryService()
@@ -43,12 +43,12 @@ async function search(start = 0, nextView = view.value) {
   try {
     await changes
     if (nextView === "series") {
-      const result = await service.series(props.libraryId, query.value.trim(), start)
+      const result = await service.series(props.libraryId, query.value.trim(), start, props.viewId)
       series.value = result.items
       movies.value = []
       total.value = result.total
     } else {
-      const result = await service.movies(props.libraryId, query.value.trim(), start, nextView)
+      const result = await service.movies(props.libraryId, query.value.trim(), start, nextView, props.viewId)
       movies.value = result.items
       series.value = []
       total.value = result.total
@@ -61,7 +61,11 @@ async function search(start = 0, nextView = view.value) {
     busy.value = false
   }
 }
-onMounted(() => { void search() })
+onMounted(async () => {
+  await search()
+  const initial = movies.value.find(movie => movie.id === props.initialMovie)
+  if (initial) select(initial)
+})
 
 // Serialize progress updates so a slow earlier write cannot undo a final pause.
 let changes = Promise.resolve()

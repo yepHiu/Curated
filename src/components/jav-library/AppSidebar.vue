@@ -20,6 +20,9 @@ import { RouterLink, useRoute } from "vue-router"
 import type { AppPage, LibraryMode } from "@/domain/library/types"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import LibrarySwitcher from "@/components/jav-library/LibrarySwitcher.vue"
+import { activeLibraryView, includesSource } from "@/services/library-views"
+import { useLibraryViews } from "@/composables/use-library-views"
 import SidebarPlaybackEntry from "@/components/jav-library/SidebarPlaybackEntry.vue"
 import SidebarTaskEntry from "@/components/jav-library/SidebarTaskEntry.vue"
 import { useLocalLibraries } from "@/composables/use-local-libraries"
@@ -32,6 +35,7 @@ import { usePhotoLibraryService } from "@/services/photo-library-service"
 const props = withDefaults(
   defineProps<{
     compact?: boolean
+    libraryPortal?: string
   }>(),
   {
     compact: false,
@@ -58,7 +62,9 @@ interface SidebarNavSection {
 
 const { t, locale } = useI18n()
 const route = useRoute()
-const { libraries: localLibraries } = useLocalLibraries()
+const { libraries } = useLocalLibraries()
+const { localOwners } = useLibraryViews()
+const localLibraries = computed(() => libraries.value.filter(lib => !localOwners.value || localOwners.value.has(lib.id)))
 const comicService = useComicLibraryService()
 const photoService = usePhotoLibraryService()
 const {
@@ -142,17 +148,23 @@ const sidebarNavGroups = computed(/* 使用同一导航结构展示影片和 FC2
   void locale.value
   const browse: NavigationItem[] = [
     { label: t("nav.home"), page: "home", icon: House },
+  ]
+  if (includesSource("movie")) browse.push(
     { label: t("nav.library"), page: "library", icon: Film },
     { label: t("nav.fc2"), page: "fc2", icon: Film },
-  ]
+  )
 
-  if (comicLibraryEnabled.value) {
+  if (includesSource("comic") && comicLibraryEnabled.value) {
     browse.push({ label: t("nav.comics"), page: "comics", icon: Images })
   }
-  if (photoLibraryEnabled.value) {
+  if (includesSource("photo") && photoLibraryEnabled.value) {
     browse.push({ label: t("nav.photos"), page: "photos", icon: Images })
   }
 
+  if (activeLibraryView.value) {
+    // Global actor, frame and insights endpoints currently cover the entire Server.
+    return { browse, yours: includesSource("movie") ? [{ label: t("nav.history"), page: "history", icon: History }] : [] }
+  }
   browse.push(
     { label: t("nav.actors"), page: "actors", icon: Users },
     { label: t("nav.trash"), page: "trash", icon: Trash2 },
@@ -176,10 +188,10 @@ const sidebarSections = computed((): SidebarNavSection[] => {
     const items: NavigationItem[] = localLibraries.value.map(lib => ({
       label: lib.name, page: "local-libraries", libraryId: lib.id, icon: Film,
     }))
-    if (items.length > 1) items.unshift({ label: t("localLibrary.aggregate"), page: "local-libraries", icon: Library })
+    if (items.length > 1) items.unshift({ label: activeLibraryView.value?.name ?? t("localLibrary.aggregate"), page: "local-libraries", icon: Library })
     sections.push({ key: "local", title: t("localLibrary.title"), items })
   }
-  sections.push({ key: "yours", title: t("nav.yours"), items: groups.yours })
+  if (groups.yours.length) sections.push({ key: "yours", title: t("nav.yours"), items: groups.yours })
   return sections
 })
 
@@ -251,6 +263,8 @@ const getNavigationTarget = ({ page, libraryId }: NavigationItem) => {
         {{ brandName }}
       </RouterLink>
     </div>
+
+    <LibrarySwitcher :compact="props.compact" :portal="props.libraryPortal" />
 
     <!-- Give the focus ring room inside the scrollport without moving the links. -->
     <div class="app-sidebar-scroll -mx-1 min-h-0 min-w-0 flex-1 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain px-1">

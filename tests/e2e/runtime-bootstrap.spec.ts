@@ -534,6 +534,10 @@ test("maintenance backup flow creates verifies and preflights without online res
       await route.fulfill({ json: { supported: false, status: "unsupported" } })
       return
     }
+    if (path === "/api/library-views" && request.method() === "GET") {
+      await route.fulfill({ json: { items: [], paths: [] } })
+      return
+    }
     if (path === "/api/local-libraries" && request.method() === "GET") {
       libraryReads++
       await route.fulfill({ json: { items: [{ id: "family", name: "Family" }] } })

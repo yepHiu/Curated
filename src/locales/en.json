@@ -1,4 +1,27 @@
 {
+  "libraryView": {
+    "switch": "Switch library, currently {name}",
+    "create": "New library",
+    "manage": "Manage libraries",
+    "edit": "Edit library",
+    "remove": "Delete library",
+    "all": "All available folders",
+    "name": "Library name",
+    "hint": "Choose folders to display. A folder can appear in multiple libraries.",
+    "confirm": "Delete “{name}”? Media, folders and watch history will be kept.",
+    "empty": "No folders are available yet.",
+    "settings": "Open folder settings",
+    "count": "Selected folders · {n}",
+    "cancel": "Cancel",
+    "save": "Save and open",
+    "retry": "Could not load. Retry",
+    "failed": "Could not save changes. Reopen and check the name and folders.",
+    "duplicate": "This name is already in use.",
+    "movie": "Movies",
+    "local": "Local movies and series",
+    "comic": "Comics",
+    "photo": "Photos"
+  },
   "localLibrary": {
     "native": "External player",
     "nativeHint": "Opens the original on the Server computer. The player can read nearby files and keep its own history. Playback progress will not sync back to Curated.",

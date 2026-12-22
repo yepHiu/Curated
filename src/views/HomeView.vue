@@ -6,6 +6,11 @@ import { useHomepageDailyRecommendations } from "@/composables/use-homepage-dail
 import { armHomeDetailReturnRestore } from "@/composables/use-home-scroll-preserve"
 import { useRouter } from "vue-router"
 import HomepageEmptyState from "@/components/jav-library/HomepageEmptyState.vue"
+import HomeLibrarySources from "@/components/jav-library/HomeLibrarySources.vue"
+import { useLocalLibraries } from "@/composables/use-local-libraries"
+import { activeLibraryView, includesSource } from "@/services/library-views"
+import { useComicLibraryService } from "@/services/comic-library-service"
+import { usePhotoLibraryService } from "@/services/photo-library-service"
 import HomepagePortal from "@/components/jav-library/HomepagePortal.vue"
 import HomepagePortalSkeleton from "@/components/jav-library/HomepagePortalSkeleton.vue"
 import { buildHomepagePortalModel } from "@/lib/homepage-portal"
@@ -19,6 +24,11 @@ import { pushAppToast } from "@/composables/use-app-toast"
 
 const libraryService = useLibraryService()
 const router = useRouter()
+const { libraries } = useLocalLibraries()
+const comics = useComicLibraryService()
+const photos = usePhotoLibraryService()
+const otherMedia = computed(() => import.meta.env.VITE_USE_WEB_API === "true" && ((includesSource("local") && libraries.value.length > 0) ||
+  (includesSource("comic") && comics.comicLibraryEnabled.value) || (includesSource("photo") && photos.photoLibraryEnabled.value)))
 const openLibraryFromHome = inject(openLibraryFromHomeKey, () => {
   void router.push({ name: "library" })
 })
@@ -142,6 +152,10 @@ async function deleteRecommendationFeedback(feedbackId: string) {
 <template>
   <div class="h-full min-h-0 overflow-hidden">
     <HomepagePortalSkeleton v-if="showHomepageSkeleton" />
+    <div v-else-if="showHomepageEmptyState && otherMedia" class="shell-scroll page-scroll mx-auto flex h-full max-w-[1680px] flex-col gap-8 overflow-y-auto px-4 py-6 lg:px-6 lg:py-8">
+      <h1 class="break-all text-2xl font-semibold">{{ activeLibraryView?.name ?? 'All library' }}</h1>
+      <HomeLibrarySources />
+    </div>
     <HomepageEmptyState v-else-if="showHomepageEmptyState" />
     <HomepagePortal
       v-else
@@ -155,6 +169,8 @@ async function deleteRecommendationFeedback(feedbackId: string) {
       @refresh-recommendations="refreshRecommendations"
       @submit-recommendation-feedback="submitRecommendationFeedback"
       @delete-recommendation-feedback="deleteRecommendationFeedback"
-    />
+    >
+      <HomeLibrarySources v-if="otherMedia" />
+    </HomepagePortal>
   </div>
 </template>

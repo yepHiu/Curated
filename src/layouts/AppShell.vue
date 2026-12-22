@@ -4,6 +4,8 @@ import { useI18n } from "vue-i18n"
 import { onKeyStroke, useFullscreen, useMediaQuery } from "@vueuse/core"
 import { MessagesSquare, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-vue-next"
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
+import { includesSource } from "@/services/library-views"
+import { provideLibraryViews } from "@/composables/use-library-views"
 import { provideLocalLibraries } from "@/composables/use-local-libraries"
 import LibrarySpotlight from "@/components/jav-library/LibrarySpotlight.vue"
 import AppSidebar from "@/components/jav-library/AppSidebar.vue"
@@ -80,11 +82,13 @@ const isMacWindow = window.javLibrary?.windowChrome === "macos"
 const debugOpen = ref(false)
 
 provideLocalLibraries()
+const { viewKey } = provideLibraryViews()
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
 const isLgUp = useMediaQuery("(min-width: 1024px)")
 const desktopSidebarCollapsed = useDesktopSidebarCollapsed()
 const mobileSidebarOpen = ref(false)
+watch(viewKey, () => { mobileSidebarOpen.value = false })
 
 watch(isLgUp, () => {
   mobileSidebarOpen.value = false
@@ -156,7 +160,7 @@ const isBookLibraryRoute = computed(() => isComicsRoute.value || isPhotosRoute.v
 const hasLibraryTools = computed(() => isLibraryRoute.value || isHistoryRoute.value || isBookLibraryRoute.value)
 const showPageActions = computed(/* 有页面工具时允许窄屏按组换行。 */ () => hasLibraryTools.value || isActorsRoute.value || isFramesRoute.value)
 const pageSearch = computed(() => getPageSearch(route))
-const showSpotlight = computed(() => isHomeRoute.value || (isLibraryRoute.value && !isTrashRoute.value) || !!pageSearch.value)
+const showSpotlight = computed(() => (isHomeRoute.value && includesSource("movie")) || (isLibraryRoute.value && !isTrashRoute.value) || !!pageSearch.value)
 const isPrimaryBrowseRoute = computed(
   () =>
     isHomeRoute.value ||
@@ -288,7 +292,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
               >
                 <Menu class="size-5" />
               </Button>
-              <LibrarySpotlight v-if="showSpotlight" :page="pageSearch" />
+              <LibrarySpotlight :key="viewKey" v-if="showSpotlight" :page="pageSearch" />
               <Button v-if="showHeaderBack" as-child variant="secondary" class="rounded-full">
                 <RouterLink :to="headerBackTarget" :title="headerBackLabel" :aria-label="headerBackLabel" data-header-back>
                   <LayoutDashboard data-icon="inline-start" />
@@ -386,7 +390,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                   :duration="homeLibraryDrawerTransition ? (prefersReducedMotion ? 0 : 560) : undefined"
                   @after-enter="homeLibraryDrawerTransition = undefined"
                 >
-                  <component :is="Component" />
+                  <component :is="Component" :key="viewKey" />
                 </Transition>
               </RouterView>
               <ActivePlaybackHost v-if="playbackHost.target.value" :host="playbackHost" />
@@ -417,6 +421,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
           :aria-label="t('shell.closeMenu')"
           @click="mobileSidebarOpen = false"
         />
+        <div id="mobile-library-portal" />
         <aside
           data-shell-mobile-drawer
           class="absolute top-0 bottom-0 left-0 flex w-[var(--app-sidebar-mobile-width)] max-w-full flex-col rounded-r-3xl border-r border-border/60 glass-panel transition-transform duration-200 ease-out"
@@ -426,7 +431,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
           :aria-label="t('shell.navDialog')"
         >
           <div class="min-h-0 flex-1 overflow-hidden p-3 pt-4">
-            <AppSidebar />
+            <AppSidebar library-portal="#mobile-library-portal" />
           </div>
         </aside>
       </div>

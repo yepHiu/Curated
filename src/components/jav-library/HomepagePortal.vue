@@ -13,6 +13,7 @@ import {
 import type { HomepagePortalModel } from "@/lib/homepage-portal"
 import HomeContinueRow from "@/components/jav-library/HomeContinueRow.vue"
 import HomeHeroCarousel from "@/components/jav-library/HomeHeroCarousel.vue"
+import { activeLibraryView } from "@/services/library-views"
 import HomeTopicSection from "@/components/jav-library/HomeTopicSection.vue"
 import HomeSectionRow from "@/components/jav-library/HomeSectionRow.vue"
 import HomeRecommendationCard from "@/components/jav-library/HomeRecommendationCard.vue"
@@ -85,6 +86,7 @@ function feedbackActionLabel(item: RecommendationFeedbackDTO) {
     <div
       class="mx-auto flex w-full max-w-[1680px] flex-col gap-8 px-4 py-6 sm:px-5 lg:gap-10 lg:px-6 lg:py-8 xl:px-8"
     >
+      <slot />
       <HomeSectionRow
         :title="t('home.sectionRecentTitle')"
         :movies="model.recentMovies"
@@ -171,7 +173,7 @@ function feedbackActionLabel(item: RecommendationFeedbackDTO) {
         @open-player="emit('openPlayer', $event)"
       />
 
-      <HomeTopicSection
+      <HomeTopicSection v-if="!activeLibraryView"
         @open-details="emit('openDetails', $event)"
         @open-player="emit('openPlayer', $event)"
       />

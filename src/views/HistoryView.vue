@@ -32,6 +32,7 @@ import {
   playbackProgressRevision,
   removeProgress,
 } from "@/lib/playback-progress-storage"
+import { activeLibraryView } from "@/services/library-views"
 import { useLibraryService } from "@/services/library-service"
 
 const { t, locale } = useI18n()
@@ -55,9 +56,10 @@ const batchSelectedIds = shallowRef<Set<string>>(new Set())
 const historyRows = computed(/* 普通影片与 FC2 共用按时间排序的观看历史。 */ (): HistoryRow[] => {
   void playbackProgressRevision.value
   const sorted = listSortedByUpdatedDesc()
+  const visible = activeLibraryView.value ? new Map(libraryService.movies.value.map(movie => [movie.id, movie])) : null
   const out: HistoryRow[] = []
   for (const entry of sorted) {
-    const movie = libraryService.getMovieById(entry.movieId)
+    const movie = visible ? visible.get(entry.movieId) : libraryService.getMovieById(entry.movieId)
     if (!movie) continue
     out.push({ entry, movie, updatedAt: entry.updatedAt })
   }

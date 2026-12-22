@@ -1,3 +1,4 @@
+import { visibleBooks } from "@/services/library-views"
 import { computed, ref, shallowRef, type Ref } from "vue"
 import { photoApi } from "@/api/photo-endpoints"
 import type {
@@ -183,7 +184,7 @@ function createWebPhotoLibraryService(): PhotoLibraryService {
       if (!photoLibraryEnabledState.value) throw new Error("Photo library is disabled")
       return photoApi.importPhotos(files, options)
     },
-    photos: computed(() => photosState.value),
+    photos: computed(() => visibleBooks("photo", photosState.value)),
     photosLoaded: computed(() => photosLoadedState.value),
     loadError: computed(() => loadErrorState.value),
     photoLibraryEnabled: computed(() => photoLibraryEnabledState.value),

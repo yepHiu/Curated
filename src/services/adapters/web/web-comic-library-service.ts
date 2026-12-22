@@ -1,3 +1,4 @@
+import { visibleBooks } from "@/services/library-views"
 import { computed, ref, shallowRef, type Ref } from "vue"
 import { comicApi } from "@/api/comic-endpoints"
 import type {
@@ -225,7 +226,7 @@ function createWebComicLibraryService(): ComicLibraryService {
   }
 
   const impl: ComicLibraryService = {
-    comics: computed(() => comicsState.value),
+    comics: computed(() => visibleBooks("comic", comicsState.value)),
     comicsLoaded: computed(() => comicsLoadedState.value),
     loadError: computed(() => loadErrorState.value),
     comicLibraryEnabled: computed(() => comicLibraryEnabledState.value),

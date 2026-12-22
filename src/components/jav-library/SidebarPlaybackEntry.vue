@@ -5,6 +5,8 @@ import { useI18n } from "vue-i18n"
 import { Pause, PictureInPicture2, Play, Square, X } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
+import { useLibraryService } from "@/services/library-service"
+import { activeLibraryView } from "@/services/library-views"
 import { usePlaybackHost } from "@/composables/use-playback-host"
 import { useActivePlaybackSession } from "@/composables/use-active-playback-session"
 
@@ -14,12 +16,16 @@ const route = useRoute()
 const router = useRouter()
 const { activePlaybackSession: resumeSession, playbackSessionSnapshot, dismissActivePlaybackSession } = useActivePlaybackSession()
 const playbackHost = usePlaybackHost()
+const library = useLibraryService()
 const nativePlayback = computed(() => playbackHost?.nativeActive?.value === true)
 const livePlayback = computed(() => nativePlayback.value || Boolean(playbackHost?.target.value && playbackHost.pipActive.value && !playbackHost.visible.value))
 const playing = computed(() => nativePlayback.value ? playbackHost?.nativeSession.value?.state.status === "playing" : playbackHost?.playing.value ?? false)
 // 原有续播规则会隐藏起播、近结尾、结束或手动隐藏的快照，活动小窗仍须保留操作入口。
 const activePlaybackSession = computed(() => {
-  if (!livePlayback.value) return resumeSession.value
+  if (!livePlayback.value) {
+    if (activeLibraryView.value && !library.movies.value.some(movie => movie.id === resumeSession.value?.movieId)) return null
+    return resumeSession.value
+  }
   const movie = nativePlayback.value ? playbackHost?.nativeSession.value?.movie : playbackHost?.target.value?.movie
   if (!movie) return null
   const snapshot = playbackSessionSnapshot.value

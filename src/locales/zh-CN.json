@@ -1,4 +1,27 @@
 {
+  "libraryView": {
+    "switch": "切换 Library，当前为 {name}",
+    "create": "新建 Library",
+    "manage": "管理 Library",
+    "edit": "编辑 Library",
+    "remove": "删除 Library",
+    "all": "自动包含所有可见路径",
+    "name": "Library 名称",
+    "hint": "选择要展示的存储路径。同一路径可以用于多个 Library。",
+    "confirm": "确定删除「{name}」吗？媒体文件、存储路径和观看记录都会保留。",
+    "empty": "还没有可选的存储路径。",
+    "settings": "前往存储路径设置",
+    "count": "已选 {n} 个路径",
+    "cancel": "取消",
+    "save": "保存并进入",
+    "retry": "加载失败，重试",
+    "failed": "操作失败，请重新打开并检查名称和路径。",
+    "duplicate": "名称已使用，请换一个名称。",
+    "movie": "影片",
+    "local": "本地电影与剧集",
+    "comic": "漫画",
+    "photo": "写真"
+  },
   "localLibrary": {
     "native": "外部播放器",
     "nativeHint": "将在服务器本机打开原文件。外部播放器可自行读取同目录文件并保存历史，播放进度不会同步回 Curated。",
