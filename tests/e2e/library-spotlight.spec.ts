@@ -81,10 +81,11 @@ test("spotlight opens actor and tag filters, with a plain search fallback", asyn
 test("actor and studio filters stay in the header without pushing down the first poster", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   const first = page.locator('[data-movie-scroll-region] [data-index="0"] [data-movie-card-id]:visible').first()
-  const actor = page.locator('[data-shell-header] [data-library-filter-chip^="actor:"]')
-  const studio = page.locator('[data-shell-header] [data-library-filter-chip^="studio:"]')
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 })
+    const container = width < 768 ? "[data-shell-mobile-chips]" : "[data-shell-header]"
+    const actor = page.locator(`${container} [data-library-filter-chip^="actor:"]`)
+    const studio = page.locator(`${container} [data-library-filter-chip^="studio:"]`)
     await page.goto(`${base}/library`)
     await expect(first).toBeInViewport()
     const top = (await first.boundingBox())!.y
@@ -92,11 +93,17 @@ test("actor and studio filters stay in the header without pushing down the first
     await expect(actor).toContainText("Mina Kaze")
     await expect(studio).toContainText("Velvet North")
     await expect(first).toBeInViewport()
-    await expect.poll(async () => (await first.boundingBox())?.y).toBe(top)
+    if (width >= 768) {
+      await expect.poll(async () => (await first.boundingBox())?.y).toBe(top)
+    } else {
+      expect((await page.locator("[data-shell-header]").boundingBox())!.height).toBeLessThanOrEqual(64)
+    }
     await studio.click()
     await expect(studio).toHaveCount(0)
     await expect(actor).toBeVisible()
-    await expect.poll(async () => (await first.boundingBox())?.y).toBe(top)
+    if (width >= 768) {
+      await expect.poll(async () => (await first.boundingBox())?.y).toBe(top)
+    }
     await actor.click()
     await expect(page).toHaveURL(`${base}/library`)
   }
@@ -142,13 +149,16 @@ test("the separate import capsule and grouped tools fit with specialist AI enabl
   await expect(actions.locator("[data-library-sort-toggle] + [data-library-batch-toggle] + [data-library-saved-views-toggle]")).toHaveCount(1)
   await expect(actions.locator("[data-agent-entry]")).toHaveCount(0)
   await expect(actions.locator("[data-shell-global-actions] [data-notification-trigger] + [data-theme-toggle]")).toHaveCount(1)
-  for (const width of [1280, 375, 360, 320]) {
+  for (const width of [1280, 768]) {
     await page.setViewportSize({ width, height: 800 })
     await expectRightAlignedMovieTools(page)
   }
-  await actions.locator("[data-library-batch-toggle]").click()
+  await page.setViewportSize({ width: 375, height: 800 })
+  await expect(actions.locator("[data-shell-mobile-more-trigger]")).toBeInViewport({ ratio: 1 })
+  await actions.locator("[data-shell-mobile-more-trigger]").click()
+  await page.locator('[data-mobile-more-item="library-batch-manage"]').click()
   await expect(actions.locator('[data-slot="separator"]')).toHaveCount(0)
-  await expect(actions.locator("[data-theme-toggle]")).toBeInViewport()
+  await expect(actions.locator("[data-shell-mobile-more-trigger]")).toBeInViewport()
 })
 
 test("batch controls match the adjacent header buttons and capsules", async ({ page }) => {
@@ -157,7 +167,7 @@ test("batch controls match the adjacent header buttons and capsules", async ({ p
   const header = page.locator("[data-shell-header]")
   const toggle = header.locator("[data-library-batch-toggle]")
   const buttons = header.locator("[data-library-batch-actions] button")
-  for (const width of [1440, 1024, 375]) {
+  for (const width of [1440, 1024, 768]) {
     await page.setViewportSize({ width, height: 800 })
     const height = (await header.locator("[data-theme-toggle]").boundingBox())!.height
     await expect(toggle).toHaveCSS("height", `${height}px`)
@@ -191,9 +201,13 @@ test("only movie lists own the four header tools across route and viewport chang
   for (const path of ["library?tag=Drama&year=2025", "fc2", "favorites"]) {
     await page.goto(`${base}/${path}`, { waitUntil: "domcontentloaded" })
     await expect(page).toHaveURL(`${base}/${path}`)
-    for (const width of [1440, 1280, 1024, 768, 640, 375, 320]) {
+    for (const width of [1440, 1280, 1024, 768]) {
       await page.setViewportSize({ width, height: 800 })
       await expectRightAlignedMovieTools(page)
+    }
+    for (const width of [375, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(header.locator("[data-shell-mobile-more-trigger]")).toBeInViewport({ ratio: 1 })
     }
   }
   await page.goto(`${base}/trash`, { waitUntil: "domcontentloaded" })
@@ -262,7 +276,11 @@ test("actor sort and layout share the header and retain the current search", asy
   for (const width of [320, 375, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 })
     await expect(tools).toBeInViewport({ ratio: 1 })
-    await expect(page.locator("[data-theme-toggle]")).toBeInViewport({ ratio: 1 })
+    if (width >= 768) {
+      await expect(page.locator("[data-theme-toggle]")).toBeInViewport({ ratio: 1 })
+    } else {
+      await expect(page.locator("[data-shell-mobile-more-trigger]")).toBeInViewport({ ratio: 1 })
+    }
     await expect.poll(async () => {
       const header = await page.locator("[data-shell-header]").boundingBox()
       const first = await grid.boundingBox()

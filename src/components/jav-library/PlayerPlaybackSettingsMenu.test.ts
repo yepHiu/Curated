@@ -148,4 +148,15 @@ describe("PlayerPlaybackSettingsMenu", () => {
     expect(hlsButton.classes()).toContain("data-[state=checked]:focus:bg-primary/22")
     expect(hlsButton.classes()).not.toContain("data-[state=checked]:ring-1")
   })
+
+  it("renders and emits the optional mobile native browser controls toggle", async () => {
+    const wrapper = await mountComponent({
+      showNativeBrowserControls: true,
+      preferNativeBrowserControls: false,
+    })
+    const toggle = wrapper.get("[data-mobile-native-controls-toggle]")
+    expect(toggle.attributes("aria-checked")).toBe("false")
+    await toggle.trigger("click")
+    expect(wrapper.emitted("update:preferNativeBrowserControls")).toEqual([[true]])
+  })
 })

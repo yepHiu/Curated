@@ -117,7 +117,12 @@ test("back to top stays in the list corner independently of the batch toolbar", 
     await page.mouse.wheel(0, 1200)
     await expect(back).toBeVisible()
     const corner = (await back.boundingBox())!
-    await page.locator("[data-library-batch-toggle]").click()
+    if (width < 768) {
+      await page.locator("[data-shell-mobile-more-trigger]").click()
+      await page.locator('[data-mobile-more-item="library-batch-manage"]').click()
+    } else {
+      await page.locator("[data-library-batch-toggle]").click()
+    }
     await expect(bar).toBeVisible()
     const bounds = (await bar.boundingBox())!
     expect(812 - bounds.y - bounds.height).toBe(width >= 1024 ? 36 : 44)
@@ -232,7 +237,8 @@ test("the floating movie toolbar keeps selection controls in the header and clea
   const list = page.locator("[data-movie-scroll-region]")
   const toolbar = page.getByRole("toolbar")
   const header = page.locator("[data-library-batch-actions] button")
-  await page.locator("[data-library-batch-toggle]").click()
+  await page.locator("[data-shell-mobile-more-trigger]").click()
+  await page.locator('[data-mobile-more-item="library-batch-manage"]').click()
   await expect(header).toHaveCount(2)
   await expect(toolbar.locator("[data-batch-clear]")).toBeDisabled()
   await header.first().click()
@@ -331,12 +337,12 @@ test("curated frame header supports keyboard grouping and multi-tag filters in m
   const buttons = header.locator("[data-library-batch-actions] button")
   await expect(buttons).toHaveCount(2)
   await expect(header).toHaveCSS("height", "54px")
-  for (const width of [375, 320]) {
+  for (const width of [1024, 768]) {
     await page.setViewportSize({ width, height: 812 })
     await expect.poll(() => header.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
     for (const button of [...await tabs.all(), toggle, ...await buttons.all()]) {
       await expect(button).toBeInViewport({ ratio: 1 })
-      await expect(button).toHaveCSS("height", "44px")
+      await expect(button).toHaveCSS("height", width >= 1024 ? "36px" : "44px")
     }
   }
   await buttons.last().click()
@@ -393,26 +399,48 @@ test("curated frame rows stay in place when entering and leaving batch mode", as
   await page.evaluate(() => document.fonts.ready)
   for (const width of [1280, 640, 375]) {
     await page.setViewportSize({ width, height: 920 })
-    const tabs = page.locator("[data-shell-frame-tabs]").getByRole("tab")
-    await expect(tabs).toHaveCount(3)
-    for (const tab of await tabs.all()) {
-      await tab.click()
-      await expect(image).toBeVisible()
-      // Let the new group's IntersectionObserver mount or park virtual rows
-      // before measuring. The first visible image can belong to a reused row.
-      await page.evaluate(() => new Promise<void>(resolve => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      }))
-      const before = await layout()
-      await page.locator("[data-curated-batch-trigger]").click()
-      await expect(page.getByRole("toolbar")).toBeVisible()
-      expect(await layout()).toEqual(before)
-      await image.click()
-      await expect(gallery.locator("[data-frame-batch-toggle]").first()).toHaveAttribute("aria-pressed", "true")
-      expect(await layout()).toEqual(before)
-      await page.locator("[data-library-batch-actions] button").last().click()
-      await expect(page.getByRole("toolbar")).toBeHidden()
-      expect(await layout()).toEqual(before)
+    const isMobile = width < 768
+    const viewNames = ["timeline", "actors", "movies"] as const
+    if (!isMobile) {
+      const tabs = page.locator("[data-shell-frame-tabs]").getByRole("tab")
+      await expect(tabs).toHaveCount(3)
+      for (const tab of await tabs.all()) {
+        await tab.click()
+        await expect(image).toBeVisible()
+        await page.evaluate(() => new Promise<void>(resolve => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        }))
+        const before = await layout()
+        await page.locator("[data-curated-batch-trigger]").click()
+        await expect(page.getByRole("toolbar")).toBeVisible()
+        expect(await layout()).toEqual(before)
+        await image.click()
+        await expect(gallery.locator("[data-frame-batch-toggle]").first()).toHaveAttribute("aria-pressed", "true")
+        expect(await layout()).toEqual(before)
+        await page.locator("[data-library-batch-actions] button").last().click()
+        await expect(page.getByRole("toolbar")).toBeHidden()
+        expect(await layout()).toEqual(before)
+      }
+    } else {
+      for (const view of viewNames) {
+        await page.locator("[data-shell-mobile-more-trigger]").click()
+        await page.locator(`[data-mobile-more-item="frames-view-${view}"]`).click()
+        await expect(image).toBeVisible()
+        await page.evaluate(() => new Promise<void>(resolve => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        }))
+        const before = await layout()
+        await page.locator("[data-shell-mobile-more-trigger]").click()
+        await page.locator('[data-mobile-more-item="frames-batch-manage"]').click()
+        await expect(page.getByRole("toolbar")).toBeVisible()
+        expect(await layout()).toEqual(before)
+        await image.click()
+        await expect(gallery.locator("[data-frame-batch-toggle]").first()).toHaveAttribute("aria-pressed", "true")
+        expect(await layout()).toEqual(before)
+        await page.locator("[data-library-batch-actions] button").last().click()
+        await expect(page.getByRole("toolbar")).toBeHidden()
+        expect(await layout()).toEqual(before)
+      }
     }
   }
 })
@@ -511,28 +539,53 @@ test("curated frame groups and batch controls stay inside the gallery gutters", 
   for (const width of [2560, 1440, 375]) {
     await page.setViewportSize({ width, height: 812 })
     const outer = (await frame.boundingBox())!
-    const tabs = toolbar.getByRole("tab")
-    await expect(tabs).toHaveCount(3)
-    for (const tab of await tabs.all()) {
-      await tab.click()
-      await expect(gallery.locator("img").first()).toBeVisible()
-      // Changing groups exits batch mode.
-      await toolbar.locator("[data-curated-batch-trigger]").click()
-      await expect(bar).toBeVisible()
-      if (width === 375) await expect(gallery).toHaveCSS("padding-top", "0px")
-      else await expect.poll(() => gallery.evaluate(el => el.getBoundingClientRect().top)).toBe(0)
-      const bounds = (await bar.boundingBox())!
-      expect(bounds.x).toBeGreaterThan(outer.x)
-      expect(bounds.x + bounds.width).toBeLessThan(outer.x + outer.width)
-      expect(await gallery.boundingBox()).toMatchObject({ x: outer.x, width: outer.width })
-      const panel = (await gallery.getByRole("tabpanel").boundingBox())!
-      expect((await toolbar.locator("[data-header-back]").boundingBox())!.x).toBe(panel.x)
-      expect(panel.x).toBeGreaterThan(outer.x)
-      expect(panel.x + panel.width).toBeLessThan(outer.x + outer.width)
-      expect(Math.abs(bounds.x + bounds.width / 2 - outer.x - outer.width / 2)).toBeLessThan(1)
-      await expect.poll(() => gallery.evaluate(el => parseFloat(getComputedStyle(el).scrollPaddingBottom))).toBeGreaterThan(bounds.height)
-      for (const area of [frame.locator('[data-slot="tabs"]'), gallery, bar]) {
-        expect(await area.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    const isMobile = width < 768
+    const viewKeys = ["timeline", "actors", "movies"] as const
+    if (!isMobile) {
+      const tabs = toolbar.getByRole("tab")
+      await expect(tabs).toHaveCount(3)
+      for (const tab of await tabs.all()) {
+        await tab.click()
+        await expect(gallery.locator("img").first()).toBeVisible()
+        // Changing groups exits batch mode.
+        await toolbar.locator("[data-curated-batch-trigger]").click()
+        await expect(bar).toBeVisible()
+        await expect.poll(() => gallery.evaluate(el => el.getBoundingClientRect().top)).toBe(0)
+        const bounds = (await bar.boundingBox())!
+        expect(bounds.x).toBeGreaterThan(outer.x)
+        expect(bounds.x + bounds.width).toBeLessThan(outer.x + outer.width)
+        expect(await gallery.boundingBox()).toMatchObject({ x: outer.x, width: outer.width })
+        const panel = (await gallery.getByRole("tabpanel").boundingBox())!
+        expect((await toolbar.locator("[data-header-back]").boundingBox())!.x).toBe(panel.x)
+        expect(panel.x).toBeGreaterThan(outer.x)
+        expect(panel.x + panel.width).toBeLessThan(outer.x + outer.width)
+        expect(Math.abs(bounds.x + bounds.width / 2 - outer.x - outer.width / 2)).toBeLessThan(1)
+        await expect.poll(() => gallery.evaluate(el => parseFloat(getComputedStyle(el).scrollPaddingBottom))).toBeGreaterThan(bounds.height)
+        for (const area of [frame.locator('[data-slot="tabs"]'), gallery, bar]) {
+          expect(await area.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+        }
+      }
+    } else {
+      for (const view of viewKeys) {
+        await toolbar.locator("[data-shell-mobile-more-trigger]").click()
+        await page.locator(`[data-mobile-more-item="frames-view-${view}"]`).click()
+        await expect(gallery.locator("img").first()).toBeVisible()
+        await toolbar.locator("[data-shell-mobile-more-trigger]").click()
+        await page.locator('[data-mobile-more-item="frames-batch-manage"]').click()
+        await expect(bar).toBeVisible()
+        await expect.poll(() => gallery.evaluate(el => el.getBoundingClientRect().top)).toBe(0)
+        const bounds = (await bar.boundingBox())!
+        expect(bounds.x).toBeGreaterThan(outer.x)
+        expect(bounds.x + bounds.width).toBeLessThan(outer.x + outer.width)
+        expect(await gallery.boundingBox()).toMatchObject({ x: outer.x, width: outer.width })
+        const panel = (await gallery.getByRole("tabpanel").boundingBox())!
+        expect(panel.x).toBeGreaterThan(outer.x)
+        expect(panel.x + panel.width).toBeLessThan(outer.x + outer.width)
+        expect(Math.abs(bounds.x + bounds.width / 2 - outer.x - outer.width / 2)).toBeLessThan(1)
+        await expect.poll(() => gallery.evaluate(el => parseFloat(getComputedStyle(el).scrollPaddingBottom))).toBeGreaterThan(bounds.height)
+        for (const area of [frame.locator('[data-slot="tabs"]'), gallery, bar]) {
+          expect(await area.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+        }
       }
     }
   }

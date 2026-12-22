@@ -9,6 +9,10 @@ import MovieImportDialog from "./MovieImportDialog.vue"
 import { useComicLibraryService } from "@/services/comic-library-service"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
 
+const props = withDefaults(defineProps<{ hideTrigger?: boolean }>(), {
+  hideTrigger: false,
+})
+
 const ComicImportDialog = defineAsyncComponent(() => import("./ComicImportDialog.vue"))
 const PhotoImportPanel = defineAsyncComponent(() => import("./PhotoImportPanel.vue"))
 const { t } = useI18n()
@@ -34,12 +38,14 @@ watch([comicEnabled, photoEnabled, busy], () => {
 function updateOpen(value: boolean) { if (!busy.value) open.value = value }
 function selectMedia(value: string | number) { if (!busy.value) active.value = String(value) }
 function finishImport() { busy.value = false; open.value = false }
+function openDialog() { if (!busy.value) open.value = true }
+defineExpose({ openDialog })
 </script>
 
 <template>
-  <div data-import-menu>
+  <div v-show="!props.hideTrigger" data-import-menu>
     <Dialog :open="open" @update:open="updateOpen">
-      <DialogTrigger as-child>
+      <DialogTrigger v-if="!props.hideTrigger" as-child>
         <Button data-import-trigger type="button" variant="ghost" class="min-h-11 rounded-full lg:min-h-9" :aria-label="t('import.mediaTrigger')">
           <FilePlus2 data-icon="inline-start" /><span data-tool-label>{{ t("import.mediaTrigger") }}</span>
         </Button>

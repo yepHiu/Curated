@@ -833,6 +833,8 @@ defineExpose({
         :batch-mode="batchMode"
         :show-select-visible="batchShowSelectVisible"
         :select-visible-disabled="listWithUrls.length === 0"
+        :current-view="mainTab"
+        @select-view="mainTab = $event"
         @enter-batch-mode="batchMode = true"
         @select-visible="selectAllVisibleUpTo20"
         @exit-batch-mode="exitBatchMode"

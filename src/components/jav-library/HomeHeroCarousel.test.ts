@@ -189,4 +189,35 @@ describe("HomeHeroCarousel", () => {
     expect(wrapper.get("[data-home-hero-track]").attributes("style")).toContain("- 3 *")
     expect(wrapper.get('[data-hero-progress-item-active="true"]').attributes("aria-label")).toContain("2")
   })
+
+  it("supports horizontal touch swipe and ignores touches inside the left OS edge-back zone", async () => {
+    const wrapper = mount(HomeHeroCarousel, {
+      props: {
+        movies: [makeMovie("m1"), makeMovie("m2"), makeMovie("m3")],
+        autoplayMs: 60000,
+      },
+    })
+    const stage = wrapper.get("[data-home-hero-stage]")
+
+    // Touch inside left edge guard (clientX = 12) should be ignored
+    await stage.trigger("touchstart", { touches: [{ clientX: 12, clientY: 120 }] })
+    await stage.trigger("touchmove", { touches: [{ clientX: 160, clientY: 122 }] })
+    await stage.trigger("touchend", { touches: [], changedTouches: [{ clientX: 160, clientY: 122 }] })
+    await nextTick()
+    expect(wrapper.get('[data-hero-progress-item-active="true"]').attributes("aria-label")).toContain("1")
+
+    // Swipe left advances to slide 2
+    await stage.trigger("touchstart", { touches: [{ clientX: 280, clientY: 120 }] })
+    await stage.trigger("touchmove", { touches: [{ clientX: 120, clientY: 124 }] })
+    await stage.trigger("touchend", { touches: [], changedTouches: [{ clientX: 120, clientY: 124 }] })
+    await nextTick()
+    expect(wrapper.get('[data-hero-progress-item-active="true"]').attributes("aria-label")).toContain("2")
+
+    // Swipe right returns to slide 1
+    await stage.trigger("touchstart", { touches: [{ clientX: 120, clientY: 120 }] })
+    await stage.trigger("touchmove", { touches: [{ clientX: 280, clientY: 124 }] })
+    await stage.trigger("touchend", { touches: [], changedTouches: [{ clientX: 280, clientY: 124 }] })
+    await nextTick()
+    expect(wrapper.get('[data-hero-progress-item-active="true"]').attributes("aria-label")).toContain("1")
+  })
 })

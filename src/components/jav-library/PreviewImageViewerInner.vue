@@ -6,6 +6,13 @@ import emblaCarouselVue from "embla-carousel-vue"
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-vue-next"
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import {
+  clampPanOffset,
+  clampZoomScale,
+  getTouchDistance,
+  isInEdgeBackZone,
+  resolveSwipeDirection,
+} from "@/lib/touch-gestures"
 
 const props = defineProps<{
   images: readonly string[]
@@ -19,10 +26,31 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const selectedIndex = ref(0)
+const zoomScale = ref(1)
+const panX = ref(0)
+const panY = ref(0)
+const dismissOffsetY = ref(0)
+const isDraggingDismiss = ref(false)
+const stageRef = ref<HTMLElement | null>(null)
+
+let pinchStartDist = 0
+let pinchStartScale = 1
+let panStartX = 0
+let panStartY = 0
+let panOriginX = 0
+let panOriginY = 0
+let dismissStartX = 0
+let dismissStartY = 0
+let dismissStartTime = 0
+let lastTapTime = 0
+let lastTapX = 0
+let lastTapY = 0
+let singleTouchMoved = false
 
 const [mainViewportRef, mainApiRef] = emblaCarouselVue({
   loop: false,
   align: "center",
+  watchDrag: () => zoomScale.value <= 1.01 && !isDraggingDismiss.value,
 })
 
 const [thumbViewportRef, thumbApiRef] = emblaCarouselVue({
@@ -40,13 +68,174 @@ function getThumbApi() {
   return thumbApiRef.value
 }
 
+function resetImageTransform() {
+  zoomScale.value = 1
+  panX.value = 0
+  panY.value = 0
+  dismissOffsetY.value = 0
+  isDraggingDismiss.value = false
+}
+
 function applySelectedFromMain() {
   const api = getMainApi()
   if (!api) return
-  selectedIndex.value = api.selectedScrollSnap()
+  const nextIndex = api.selectedScrollSnap()
+  if (nextIndex !== selectedIndex.value) {
+    resetImageTransform()
+  }
+  selectedIndex.value = nextIndex
   const thumb = getThumbApi()
   thumb?.scrollTo(selectedIndex.value)
 }
+
+function onStageTouchStart(e: TouchEvent) {
+  if (e.touches.length === 2) {
+    const a = e.touches[0]!
+    const b = e.touches[1]!
+    pinchStartDist = getTouchDistance(a, b)
+    pinchStartScale = zoomScale.value
+    isDraggingDismiss.value = false
+    dismissOffsetY.value = 0
+    singleTouchMoved = true
+    return
+  }
+  if (e.touches.length !== 1) return
+  const touch = e.touches[0]!
+  singleTouchMoved = false
+  if (zoomScale.value > 1.01) {
+    panStartX = touch.clientX
+    panStartY = touch.clientY
+    panOriginX = panX.value
+    panOriginY = panY.value
+    return
+  }
+  if (isInEdgeBackZone(touch.clientX)) {
+    dismissStartTime = 0
+    return
+  }
+  dismissStartX = touch.clientX
+  dismissStartY = touch.clientY
+  dismissStartTime = Date.now()
+}
+
+function onStageTouchMove(e: TouchEvent) {
+  if (e.touches.length === 2 && pinchStartDist > 0) {
+    e.preventDefault()
+    const a = e.touches[0]!
+    const b = e.touches[1]!
+    const dist = getTouchDistance(a, b)
+    const nextScale = clampZoomScale(pinchStartScale * (dist / pinchStartDist), 1, 4)
+    zoomScale.value = nextScale
+    if (nextScale <= 1.01) {
+      panX.value = 0
+      panY.value = 0
+    } else {
+      const rect = stageRef.value?.getBoundingClientRect()
+      if (rect) {
+        panX.value = clampPanOffset(panX.value, nextScale, rect.width)
+        panY.value = clampPanOffset(panY.value, nextScale, rect.height)
+      }
+    }
+    singleTouchMoved = true
+    return
+  }
+  if (e.touches.length !== 1) return
+  const touch = e.touches[0]!
+  if (zoomScale.value > 1.01) {
+    e.preventDefault()
+    const dx = touch.clientX - panStartX
+    const dy = touch.clientY - panStartY
+    if (Math.hypot(dx, dy) > 6) singleTouchMoved = true
+    const rect = stageRef.value?.getBoundingClientRect()
+    panX.value = clampPanOffset(panOriginX + dx, zoomScale.value, rect?.width ?? window.innerWidth)
+    panY.value = clampPanOffset(panOriginY + dy, zoomScale.value, rect?.height ?? window.innerHeight)
+    return
+  }
+  if (!dismissStartTime) return
+  const dx = touch.clientX - dismissStartX
+  const dy = touch.clientY - dismissStartY
+  if (Math.hypot(dx, dy) > 8) singleTouchMoved = true
+  if (isDraggingDismiss.value || (dy > 12 && dy > Math.abs(dx) * 1.4)) {
+    isDraggingDismiss.value = true
+    dismissOffsetY.value = Math.max(0, dy)
+    e.preventDefault()
+  }
+}
+
+function onStageTouchEnd(e: TouchEvent) {
+  if (e.touches.length > 0) return
+  pinchStartDist = 0
+  if (isDraggingDismiss.value) {
+    const touch = e.changedTouches[0]
+    const elapsedMs = dismissStartTime ? Date.now() - dismissStartTime : 0
+    const endX = touch ? touch.clientX : dismissStartX
+    const endY = touch ? touch.clientY : dismissStartY + dismissOffsetY.value
+    const shouldClose =
+      dismissOffsetY.value >= 96 ||
+      resolveSwipeDirection({
+        startX: dismissStartX,
+        startY: dismissStartY,
+        endX,
+        endY,
+        elapsedMs,
+      }) === "down"
+    isDraggingDismiss.value = false
+    dismissStartTime = 0
+    if (shouldClose) {
+      dismissOffsetY.value = 0
+      emit("close")
+      return
+    }
+    dismissOffsetY.value = 0
+    return
+  }
+  dismissStartTime = 0
+
+  if (singleTouchMoved) return
+  const touch = e.changedTouches[0]
+  if (!touch) return
+  const now = Date.now()
+  if (
+    lastTapTime > 0 &&
+    now - lastTapTime <= 300 &&
+    Math.hypot(touch.clientX - lastTapX, touch.clientY - lastTapY) <= 28
+  ) {
+    lastTapTime = 0
+    if (zoomScale.value > 1.01) {
+      resetImageTransform()
+    } else {
+      zoomScale.value = 2.25
+      panX.value = 0
+      panY.value = 0
+    }
+    return
+  }
+  lastTapTime = now
+  lastTapX = touch.clientX
+  lastTapY = touch.clientY
+}
+
+function onStageTouchCancel() {
+  pinchStartDist = 0
+  dismissStartTime = 0
+  isDraggingDismiss.value = false
+  dismissOffsetY.value = 0
+}
+
+const activeImageStyle = computed(() => {
+  if (zoomScale.value <= 1.01 && panX.value === 0 && panY.value === 0) return undefined
+  return {
+    transform: `translate3d(${panX.value}px, ${panY.value}px, 0) scale(${zoomScale.value})`,
+  }
+})
+
+const viewerRootStyle = computed(() => {
+  if (dismissOffsetY.value <= 0) return undefined
+  return {
+    transform: `translateY(${dismissOffsetY.value}px)`,
+    opacity: String(Math.max(0.35, 1 - dismissOffsetY.value / 360)),
+  }
+})
 
 function scrollMainTo(i: number) {
   const api = getMainApi()
@@ -240,7 +429,11 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden select-none">
+  <div
+    class="flex h-full min-h-0 flex-1 flex-col overflow-hidden select-none"
+    :class="isDraggingDismiss ? 'transition-none' : 'transition-[transform,opacity] duration-200 ease-out'"
+    :style="viewerRootStyle"
+  >
     <DialogTitle class="sr-only">
       {{ previewTitle }} {{ selectedIndex + 1 }} / {{ total }}
     </DialogTitle>
@@ -249,7 +442,7 @@ defineExpose({
     </DialogDescription>
 
     <div
-      class="grid h-9 shrink-0 grid-cols-[4.5rem_1fr_4.5rem] items-center rounded-t-2xl bg-zinc-950/95 px-0.5 sm:h-10 sm:grid-cols-[5rem_1fr_5rem]"
+      class="grid min-h-11 h-auto shrink-0 grid-cols-[4.5rem_1fr_4.5rem] items-center bg-zinc-950/95 px-0.5 pt-[var(--safe-area-top)] sm:h-10 sm:min-h-0 sm:rounded-t-2xl sm:grid-cols-[5rem_1fr_5rem] sm:pt-0"
     >
       <span aria-hidden="true" class="h-9 w-full sm:h-10" />
       <p class="min-w-0 truncate text-center text-xs text-zinc-400 sm:text-sm">
@@ -296,7 +489,7 @@ defineExpose({
         type="button"
         variant="ghost"
         size="icon"
-        class="size-10 shrink-0 self-center rounded-xl border-0 bg-transparent text-zinc-200 shadow-none hover:bg-white/10 hover:text-white focus-visible:ring-offset-0 dark:hover:bg-white/10 disabled:opacity-25 sm:size-11"
+        class="hidden size-10 shrink-0 self-center rounded-xl border-0 bg-transparent text-zinc-200 shadow-none hover:bg-white/10 hover:text-white focus-visible:ring-offset-0 dark:hover:bg-white/10 disabled:opacity-25 sm:inline-flex sm:size-11"
         :disabled="!canPrev"
         :aria-label="t('preview.previous')"
         @click="scrollMainPrev"
@@ -305,7 +498,17 @@ defineExpose({
       </Button>
 
       <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden bg-zinc-950 py-1">
-        <div ref="mainViewportRef" class="min-h-0 min-w-0 w-full flex-1 overflow-hidden">
+        <div
+          ref="stageRef"
+          data-preview-stage
+          :data-zoom-scale="zoomScale.toFixed(2)"
+          class="min-h-0 min-w-0 w-full flex-1 overflow-hidden touch-pan-x"
+          @touchstart="onStageTouchStart"
+          @touchmove="onStageTouchMove"
+          @touchend="onStageTouchEnd"
+          @touchcancel="onStageTouchCancel"
+        >
+          <div ref="mainViewportRef" class="h-full min-h-0 min-w-0 w-full overflow-hidden">
           <div class="flex h-full min-h-0 w-full">
             <div
               v-for="(src, i) in images"
@@ -322,8 +525,9 @@ defineExpose({
                   :data-loaded="isMainImageLoaded(src) ? 'true' : 'false'"
                   :loading="mainImageLoading(i)"
                   :fetchpriority="mainImageFetchPriority(i)"
-                  class="relative z-10 max-h-full max-w-full object-contain transition-opacity duration-200 motion-reduce:transition-none"
+                  class="relative z-10 max-h-full max-w-full object-contain transition-opacity duration-200 motion-reduce:transition-none will-change-transform"
                   :class="isMainImageLoaded(src) ? 'opacity-100' : 'opacity-0'"
+                  :style="i === selectedIndex ? activeImageStyle : undefined"
                   decoding="async"
                   draggable="false"
                   @load="markMainImageLoaded(src)"
@@ -337,11 +541,12 @@ defineExpose({
             </div>
           </div>
         </div>
+        </div>
 
         <div
           v-if="images.length > 1"
           ref="thumbViewportRef"
-          class="max-h-[5.5rem] shrink-0 overflow-hidden px-0.5 pb-1"
+          class="max-h-[calc(5.5rem+var(--safe-area-bottom))] shrink-0 overflow-hidden px-0.5 pb-[max(0.25rem,var(--safe-area-bottom))]"
         >
           <div class="-ml-2 flex h-[5rem] items-stretch">
             <div
@@ -381,7 +586,7 @@ defineExpose({
         type="button"
         variant="ghost"
         size="icon"
-        class="size-10 shrink-0 self-center rounded-xl border-0 bg-transparent text-zinc-200 shadow-none hover:bg-white/10 hover:text-white focus-visible:ring-offset-0 dark:hover:bg-white/10 disabled:opacity-25 sm:size-11"
+        class="hidden size-10 shrink-0 self-center rounded-xl border-0 bg-transparent text-zinc-200 shadow-none hover:bg-white/10 hover:text-white focus-visible:ring-offset-0 dark:hover:bg-white/10 disabled:opacity-25 sm:inline-flex sm:size-11"
         :disabled="!canNext"
         :aria-label="t('preview.next')"
         @click="scrollMainNext"

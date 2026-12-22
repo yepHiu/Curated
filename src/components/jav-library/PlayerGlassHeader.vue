@@ -26,7 +26,10 @@ const details = computed(() => {
 <template>
   <header
     class="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-3 px-3 transition-opacity motion-reduce:transition-none sm:px-5"
-    :class="[visible ? 'opacity-100' : 'opacity-0 focus-within:opacity-100', macChrome ? 'pt-12' : 'pt-3 sm:pt-5']"
+    :class="[
+      visible ? 'opacity-100' : 'opacity-0 focus-within:opacity-100',
+      macChrome ? 'pt-12' : 'bg-gradient-to-b from-black/55 via-black/20 to-transparent pb-4 pt-[calc(var(--app-header-min-height)+0.25rem)] sm:bg-none sm:pb-0 sm:pt-5',
+    ]"
   >
     <div class="player-glass glass-media min-w-0 rounded-3xl border border-white/15 px-4 py-2 text-white" :class="{ invisible: diagnostics }">
       <p data-player-heading-title class="truncate font-medium" :title="heading">{{ heading }}</p>

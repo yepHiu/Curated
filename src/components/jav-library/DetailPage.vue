@@ -85,14 +85,34 @@ const commentReadonly = computed(() => Boolean(props.movie.trashedAt?.trim()))
 const previewImages = computed(() => props.movie.previewImages?.slice(0, 18) ?? [])
 const hasPreviews = computed(() => previewImages.value.length > 0)
 const previewAspectRatios = ref<Record<number, number>>({})
+const activePreviewIndex = ref(0)
 
 watch(
   previewImages,
   () => {
     previewAspectRatios.value = {}
+    activePreviewIndex.value = 0
   },
   { immediate: true },
 )
+
+function onPreviewStripScroll(event: Event) {
+  const strip = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  if (!strip || previewImages.value.length <= 1) return
+  const items = strip.querySelectorAll<HTMLElement>("[data-preview-gallery-item]")
+  if (!items.length) return
+  const targetLeft = strip.scrollLeft + 16
+  let nearest = 0
+  let minDist = Infinity
+  for (let i = 0; i < items.length; i++) {
+    const dist = Math.abs(items[i]!.offsetLeft - targetLeft)
+    if (dist < minDist) {
+      minDist = dist
+      nearest = i
+    }
+  }
+  activePreviewIndex.value = nearest
+}
 
 function clampPreviewAspectRatio(raw: number) {
   if (!Number.isFinite(raw) || raw <= 0) return PREVIEW_FALLBACK_ASPECT_RATIO
@@ -246,13 +266,22 @@ function openPosterInViewer() {
     <slot name="after-detail-panel" />
 
     <Card class="rounded-3xl border-border/70 bg-card/85">
-      <CardHeader>
+      <CardHeader class="flex flex-row items-center justify-between gap-2">
         <CardTitle>{{ t("detailPage.previewGalleryTitle") }}</CardTitle>
+        <span
+          v-if="previewImages.length > 1"
+          data-preview-gallery-counter
+          class="text-xs font-medium tabular-nums text-muted-foreground sm:hidden"
+        >
+          {{ activePreviewIndex + 1 }} / {{ previewImages.length }}
+        </span>
       </CardHeader>
 
       <CardContent
         v-if="hasPreviews"
-        class="flex w-full flex-wrap items-start gap-3"
+        data-preview-gallery-strip
+        class="flex w-full flex-nowrap items-start gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-4 overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:snap-none"
+        @scroll.passive="onPreviewStripScroll"
       >
         <button
           v-for="(url, index) in previewImages"
@@ -260,7 +289,7 @@ function openPosterInViewer() {
           :data-preview-gallery-item="String(index)"
           :data-aspect-ratio="String(previewAspectRatioFor(index))"
           type="button"
-          class="relative h-40 max-w-full min-w-[8rem] shrink-0 cursor-pointer overflow-hidden rounded-[1rem] border border-border/70 bg-muted/30 text-left outline-none ring-offset-background transition-[border-color,box-shadow] hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:h-44 xl:h-48"
+          class="relative h-40 max-w-[82vw] min-w-[8rem] shrink-0 snap-start cursor-pointer overflow-hidden rounded-[1rem] border border-border/70 bg-muted/30 text-left outline-none ring-offset-background transition-[border-color,box-shadow] hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:h-44 sm:max-w-full xl:h-48"
           :style="previewCardStyle(index)"
           @click="openPreviewViewer(index)"
         >

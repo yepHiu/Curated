@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from "vue
 import { useSubtitleService } from "@/services/subtitle-service"
 import { readSubtitlePreferences, saveSubtitlePreferences } from "@/lib/subtitle-preferences"
 import { activeSubtitleText, parseSRT, type SubtitleCue } from "../../electron/subtitle-format"
+import { formatWebVTT } from "@/lib/subtitle-vtt"
 import { resolveApiBaseUrl } from "@/api/http-client"
 export function usePlayerSubtitles(movieId: Ref<string>, fileId: Ref<string | undefined>, time: Ref<number>) {
   const service = useSubtitleService()
@@ -24,11 +25,34 @@ export function usePlayerSubtitles(movieId: Ref<string>, fileId: Ref<string | un
     } catch (e) { if (seq === revision) error.value = e instanceof Error ? e.message : String(e) }
   }, { immediate: true })
   watch(preferences, value => saveSubtitlePreferences(value, preferenceScope), { deep: true })
-  onBeforeUnmount(() => { revision++ })
+  const vttText = computed(() =>
+    formatWebVTT(zh.value, ja.value, preferences.value.mode, preferences.value.offset),
+  )
+  const vttUrl = ref("")
+  function revokeVttUrl() {
+    if (vttUrl.value && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(vttUrl.value)
+    }
+    vttUrl.value = ""
+  }
+  watch(
+    vttText,
+    (nextText) => {
+      revokeVttUrl()
+      if (nextText && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        vttUrl.value = URL.createObjectURL(new Blob([nextText], { type: "text/vtt;charset=utf-8" }))
+      }
+    },
+    { immediate: true },
+  )
+  onBeforeUnmount(() => {
+    revision++
+    revokeVttUrl()
+  })
   const text = computed(() => {
     const { mode, offset } = preferences.value
     const current = time.value - offset // Positive offset means the subtitle appears later.
     return [mode === "zh-CN" || mode === "bilingual" ? activeSubtitleText(zh.value, current) : "", mode === "ja" || mode === "bilingual" ? activeSubtitleText(ja.value, current) : ""].filter(Boolean).join("\n")
   })
-  return { preferences, available, text, error }
+  return { preferences, available, text, vttUrl, error }
 }

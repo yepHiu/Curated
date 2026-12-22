@@ -76,3 +76,45 @@ describe("loadHlsLibrary", () => {
     expect(document.querySelector('script[src*="cdn.jsdelivr.net"]')).toBeNull()
   })
 })
+
+describe("canPlayHlsNatively", () => {
+  const makeVideo = (result: CanPlayTypeResult = "maybe") =>
+    ({ canPlayType: vi.fn(() => result) }) as unknown as HTMLVideoElement
+
+  function stubNav(userAgent: string, vendor = "Apple Computer, Inc.", maxTouchPoints = 0) {
+    vi.stubGlobal("navigator", { userAgent, vendor, maxTouchPoints })
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("enables native HLS for iOS Safari, CriOS, FxiOS, and desktop-mode iPadOS", async () => {
+    const { canPlayHlsNatively } = await import("@/lib/hls-player")
+    stubNav("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", "Apple Computer, Inc.", 5)
+    expect(canPlayHlsNatively(makeVideo("probably"))).toBe(true)
+
+    stubNav("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/130.0.0.0 Mobile/15E148 Safari/604.1", "Apple Computer, Inc.", 5)
+    expect(canPlayHlsNatively(makeVideo("maybe"))).toBe(true)
+
+    stubNav("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 FxiOS/130.0 Mobile/15E148 Safari/605.1.15", "Apple Computer, Inc.", 5)
+    expect(canPlayHlsNatively(makeVideo("maybe"))).toBe(true)
+
+    stubNav("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", "Apple Computer, Inc.", 5)
+    expect(canPlayHlsNatively(makeVideo("maybe"))).toBe(true)
+
+    expect(canPlayHlsNatively(makeVideo(""))).toBe(false)
+  })
+
+  it("allows macOS Safari while rejecting desktop Chrome and Windows browsers", async () => {
+    const { canPlayHlsNatively } = await import("@/lib/hls-player")
+    stubNav("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", "Apple Computer, Inc.", 0)
+    expect(canPlayHlsNatively(makeVideo("maybe"))).toBe(true)
+
+    stubNav("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36", "Google Inc.", 0)
+    expect(canPlayHlsNatively(makeVideo("maybe"))).toBe(false)
+
+    stubNav("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36", "Google Inc.", 0)
+    expect(canPlayHlsNatively(makeVideo("probably"))).toBe(false)
+  })
+})

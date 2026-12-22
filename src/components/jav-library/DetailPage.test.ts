@@ -170,6 +170,10 @@ describe("DetailPage", () => {
     expect(stills[4]!.props("fetchPriority")).toBe("low")
     expect(stills[5]!.props("loading")).toBe("lazy")
     expect(stills[5]!.props("fetchPriority")).toBe("low")
+    expect(wrapper.get("[data-preview-gallery-strip]").classes()).toContain("overflow-x-auto")
+    expect(wrapper.get("[data-preview-gallery-strip]").classes()).toContain("snap-x")
+    expect(wrapper.get('[data-preview-gallery-item="0"]').classes()).toContain("max-w-[82vw]")
+    expect(wrapper.get("[data-preview-gallery-counter]").text()).toBe("1 / 6")
   })
 
   it("hides the related section when there are no shared-actor movies", () => {

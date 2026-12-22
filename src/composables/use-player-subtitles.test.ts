@@ -50,4 +50,22 @@ describe("file-bound subtitles on the absolute video timeline", () => {
     expect(readSubtitlePreferences("server-b:file:v1")).toMatchObject({ offset: 0, size: 36 })
     expect(readSubtitlePreferences("server-a:file:v2").offset).toBe(0)
   })
+  it("generates and revokes a WebVTT blob URL for native fullscreen tracks", async () => {
+    const createSpy = vi.spyOn(URL, "createObjectURL").mockReturnValueOnce("blob:vtt-1").mockReturnValueOnce("blob:vtt-2")
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    service.assets.mockResolvedValue([{ id: "v1", language: "zh-CN", format: "srt" }])
+    service.content.mockResolvedValue(subtitle)
+    let player!: ReturnType<typeof usePlayerSubtitles>
+    const wrapper = mount(defineComponent({ setup() { player = usePlayerSubtitles(ref("movie"), ref("part-1"), ref(600)); return () => null } }))
+    await flushPromises()
+    expect(player.vttUrl.value).toBe("blob:vtt-1")
+    player.preferences.value.offset = 1
+    await flushPromises()
+    expect(revokeSpy).toHaveBeenCalledWith("blob:vtt-1")
+    expect(player.vttUrl.value).toBe("blob:vtt-2")
+    wrapper.unmount()
+    expect(revokeSpy).toHaveBeenCalledWith("blob:vtt-2")
+    createSpy.mockRestore()
+    revokeSpy.mockRestore()
+  })
 })

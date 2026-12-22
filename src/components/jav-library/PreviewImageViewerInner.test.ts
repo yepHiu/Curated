@@ -120,4 +120,32 @@ describe("PreviewImageViewerInner", () => {
     expect(anchor?.rel).toBe("noopener")
     expect(clickSpy).toHaveBeenCalledTimes(1)
   })
+
+  it("toggles zoom on double-tap, resets zoom on slide change, and emits close on drag-down", async () => {
+    const wrapper = await mountViewer()
+    const stage = wrapper.get("[data-preview-stage]")
+    expect(stage.attributes("data-zoom-scale")).toBe("1.00")
+
+    // Double-tap zooms in
+    await stage.trigger("touchstart", { touches: [{ clientX: 180, clientY: 300 }] })
+    await stage.trigger("touchend", { touches: [], changedTouches: [{ clientX: 180, clientY: 300 }] })
+    await stage.trigger("touchstart", { touches: [{ clientX: 182, clientY: 301 }] })
+    await stage.trigger("touchend", { touches: [], changedTouches: [{ clientX: 182, clientY: 301 }] })
+    await nextTick()
+    expect(stage.attributes("data-zoom-scale")).toBe("2.25")
+
+    // Slide change resets zoom back to 1.00
+    carouselApi.selectedScrollSnap.mockReturnValue(1)
+    const selectHandler = carouselApi.on.mock.calls.find(([event]) => event === "select")?.[1] as (() => void)
+    selectHandler()
+    await nextTick()
+    expect(stage.attributes("data-zoom-scale")).toBe("1.00")
+
+    // Drag down past threshold emits close
+    await stage.trigger("touchstart", { touches: [{ clientX: 180, clientY: 200 }] })
+    await stage.trigger("touchmove", { touches: [{ clientX: 184, clientY: 340 }] })
+    await stage.trigger("touchend", { touches: [], changedTouches: [{ clientX: 184, clientY: 340 }] })
+    await nextTick()
+    expect(wrapper.emitted("close")).toEqual([[]])
+  })
 })

@@ -18,6 +18,7 @@ import { Separator } from "@/components/ui/separator"
 import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import ActorLibraryCard from "@/components/jav-library/ActorLibraryCard.vue"
 import { useLibraryScrollPreserve } from "@/composables/use-library-scroll-preserve"
+import { useMobileHeaderOverflow, useMobileHeaderOverflowItems } from "@/composables/use-mobile-header-overflow"
 import { getActorsSearchQuery } from "@/lib/actors-route-query"
 import { useLibraryService } from "@/services/library-service"
 
@@ -25,6 +26,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const libraryService = useLibraryService()
+const { isMobileHeader } = useMobileHeaderOverflow()
 
 const PAGE_SIZE = 48
 
@@ -49,6 +51,17 @@ const search = computed(() => getActorsSearchQuery(route.query).trim())
 function updateOptions(patch: { actorView?: "compact" | undefined; actorSort?: "name" | undefined }) {
   void router.replace({ query: { ...route.query, ...patch } })
 }
+
+useMobileHeaderOverflowItems("actors", () => {
+  if (!isMobileHeader.value) return []
+  return layouts.map((option) => ({
+    id: `actors-layout-${option.value}`,
+    label: t(option.label),
+    icon: option.icon,
+    active: layout.value === option.value,
+    onSelect: () => updateOptions({ actorView: option.value === "compact" ? "compact" : undefined }),
+  }))
+})
 
 useLibraryScrollPreserve({
   scrollElRef: scrollRoot,
@@ -199,7 +212,7 @@ onBeforeUnmount(() => {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <fieldset class="flex rounded-full bg-muted/60">
+        <fieldset v-if="!isMobileHeader" class="flex rounded-full bg-muted/60">
           <legend class="sr-only">{{ t("actors.layout") }}</legend>
           <label
             v-for="option in layouts"
@@ -222,7 +235,7 @@ onBeforeUnmount(() => {
           </label>
         </fieldset>
       </div>
-      <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+      <Separator v-if="!isMobileHeader" orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
     </Teleport>
 
     <div v-if="loadError || (!loading && actors.length === 0)" class="mx-auto w-full max-w-[88rem]">

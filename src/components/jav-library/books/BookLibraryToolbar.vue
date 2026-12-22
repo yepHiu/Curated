@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { ArrowUpDown, Check, Filter } from "lucide-vue-next"
+import { ArrowUpDown, Check, Filter, ListChecks } from "lucide-vue-next"
+import { useMobileHeaderOverflow, useMobileHeaderOverflowItems } from "@/composables/use-mobile-header-overflow"
 import type { ComicReadStatus } from "@/domain/comic/types"
 import type { BookLibrarySortValue } from "@/lib/book-library-query"
 import type { TagCountEntry } from "@/lib/library-stats"
@@ -93,16 +94,33 @@ const chips = computed<FilterChip[]>(() => {
 /** 角标只统计菜单里的筛选条件，关键词不计入。 */
 const filterCount = computed(() => chips.value.length - (props.searchQuery.trim() ? 1 : 0))
 
+const { isMobileHeader } = useMobileHeaderOverflow()
+
 /** 只接受漫画墙支持的阅读状态。 */
 function selectReadStatus(value: unknown) {
   if (value === "unread" || value === "reading" || value === "read" || value === "all") {
     emit("updateReadStatus", value)
   }
 }
+
+useMobileHeaderOverflowItems("book-library", () => {
+  if (!isMobileHeader.value || props.batchMode || !props.count) return []
+  return [
+    {
+      id: "book-batch-manage",
+      label: t("library.batchManage"),
+      icon: ListChecks,
+      onSelect: () => emit("enterBatchMode"),
+    },
+  ]
+})
 </script>
 
 <template>
   <h1 class="sr-only">{{ t(`nav.${kind}`) }}</h1>
+  <Teleport v-if="isMobileHeader && !batchMode && chips.length" defer to="[data-shell-mobile-chips]">
+    <LibraryFilterChips :chips="chips" />
+  </Teleport>
   <Teleport defer to="[data-shell-movie-tools]">
     <LibraryBatchActions
       v-if="batchMode"
@@ -110,7 +128,7 @@ function selectReadStatus(value: unknown) {
       @select-visible="emit('selectVisible')"
       @exit="emit('exitBatchMode')"
     />
-    <LibraryFilterChips v-else-if="chips.length" :chips="chips" />
+    <LibraryFilterChips v-else-if="!isMobileHeader && chips.length" :chips="chips" />
   </Teleport>
   <Teleport v-if="!batchMode && (count || chips.length)" defer to="[data-shell-movie-actions]">
     <div data-book-actions class="flex shrink-0 items-center gap-[inherit]">
@@ -222,8 +240,8 @@ function selectReadStatus(value: unknown) {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <LibraryBatchToggle v-if="count" @click="emit('enterBatchMode')" />
+      <LibraryBatchToggle v-if="count && !isMobileHeader" @click="emit('enterBatchMode')" />
     </div>
-    <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+    <Separator v-if="!isMobileHeader" orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
   </Teleport>
 </template>

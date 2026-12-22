@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { provide, computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { useElementSize } from "@vueuse/core"
+import { useElementSize, useMediaQuery } from "@vueuse/core"
 import PlaybackInfoPanel from "@/components/jav-library/PlaybackInfoPanel.vue"
 import { nativePlaybackInfoMessages } from "@/lib/native-playback-info"
 import { webPlaybackInfoGroups, playbackInfoText } from "@/lib/web-playback-info"
@@ -164,8 +164,25 @@ import {
 import { usePlayerImmersiveChrome } from "@/lib/player-immersive-chrome"
 import { getPlayerPlaylistActorName, resolvePlayerPlaylistSource } from "@/lib/player-playlist"
 import { usePictureInPicture } from "@/composables/use-picture-in-picture"
+import { usePlayerMediaSession } from "@/composables/use-player-media-session"
 import { usePlayerPlaylist } from "@/composables/use-player-playlist"
+import { readMobileNativeControlsPref, writeMobileNativeControlsPref } from "@/lib/mobile-playback-prefs"
+import {
+  computeDragSeekTargetSec,
+  MOBILE_DOUBLE_TAP_SEEK_SEC,
+  MOBILE_LONG_PRESS_MS,
+  MOBILE_LONG_PRESS_RATE,
+  resolveDoubleTapZone,
+} from "@/lib/player-touch-gestures"
+import { isInEdgeBackZone } from "@/lib/touch-gestures"
 import { useLibraryService } from "@/services/library-service"
+
+type WebKitHTMLVideoElement = HTMLVideoElement & {
+  webkitSupportsFullscreen?: boolean
+  webkitDisplayingFullscreen?: boolean
+  webkitEnterFullscreen?: () => void
+  webkitExitFullscreen?: () => void
+}
 
 const props = withDefaults(
   defineProps<{
@@ -450,13 +467,211 @@ function stopCurrentVideoPlaybackPipeline(): boolean {
   return true
 }
 
+const isNativeVideoFullscreen = ref(false)
+const isMobilePlaybackViewport = useMediaQuery("(max-width: 1023px)")
+const preferNativeBrowserControls = ref(readMobileNativeControlsPref())
+const useNativeBrowserControls = computed(
+  () => isMobilePlaybackViewport.value && preferNativeBrowserControls.value,
+)
+const useNativeTrackSubtitles = computed(
+  () => Boolean(playerSubtitles.vttUrl.value) && (isNativeVideoFullscreen.value || useNativeBrowserControls.value),
+)
+
+function setPreferNativeBrowserControls(next: boolean) {
+  preferNativeBrowserControls.value = next
+  writeMobileNativeControlsPref(next)
+}
+
 function syncSurfaceFullscreenFromDocument() {
   const el = surfaceRef.value
-  isSurfaceFullscreen.value = Boolean(el && document.fullscreenElement === el)
+  isSurfaceFullscreen.value = Boolean((el && document.fullscreenElement === el) || isNativeVideoFullscreen.value)
 }
+
+function onWebKitBeginFullscreen() {
+  isNativeVideoFullscreen.value = true
+  syncSurfaceFullscreenFromDocument()
+}
+
+function onWebKitEndFullscreen() {
+  isNativeVideoFullscreen.value = false
+  syncSurfaceFullscreenFromDocument()
+}
+
+watch(videoRef, (next, prev) => {
+  if (prev) {
+    prev.removeEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
+    prev.removeEventListener("webkitendfullscreen", onWebKitEndFullscreen)
+  }
+  if (next) {
+    next.addEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
+    next.addEventListener("webkitendfullscreen", onWebKitEndFullscreen)
+  }
+})
 
 function onDocumentFullscreenChange() {
   syncSurfaceFullscreenFromDocument()
+}
+
+const isTouchScrubbing = ref(false)
+const touchScrubTargetSec = ref(0)
+const touchScrubDeltaSec = ref(0)
+const isTouchBoosting = ref(false)
+const touchTapSeekLabel = ref("")
+let touchStartX = 0
+let touchStartY = 0
+let touchStartTimeSec = 0
+let touchGestureActive = false
+let touchMovedBeyondTap = false
+let touchLongPressTimer: ReturnType<typeof setTimeout> | null = null
+let touchSingleTapTimer: ReturnType<typeof setTimeout> | null = null
+let touchTapHudTimer: ReturnType<typeof setTimeout> | null = null
+let touchLastTapAt = 0
+let touchLastTapX = 0
+let touchLastTapY = 0
+let touchLastHandledAt = 0
+let touchRateBeforeBoost = 1
+
+function isInteractiveTouchTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  return Boolean(target.closest('button, a, input, [role="slider"], [role="menu"], [data-slot="dropdown-menu-content"]'))
+}
+
+function clearTouchLongPressTimer() {
+  if (touchLongPressTimer !== null) {
+    clearTimeout(touchLongPressTimer)
+    touchLongPressTimer = null
+  }
+}
+
+function showTouchTapSeekHud(deltaSec: number) {
+  touchTapSeekLabel.value = deltaSec < 0 ? `${deltaSec}s` : `+${deltaSec}s`
+  if (touchTapHudTimer !== null) clearTimeout(touchTapHudTimer)
+  touchTapHudTimer = setTimeout(() => {
+    touchTapSeekLabel.value = ""
+    touchTapHudTimer = null
+  }, 650)
+}
+
+function onVideoStageTouchStart(event: TouchEvent) {
+  if (useNativeBrowserControls.value || !playbackSrc.value) return
+  if (event.touches.length !== 1) {
+    clearTouchLongPressTimer()
+    touchGestureActive = false
+    return
+  }
+  if (isInteractiveTouchTarget(event.target)) return
+  const touch = event.touches[0]!
+  if (isInEdgeBackZone(touch.clientX)) return
+
+  touchGestureActive = true
+  touchMovedBeyondTap = false
+  touchStartX = touch.clientX
+  touchStartY = touch.clientY
+  touchStartTimeSec = currentTime.value
+  isTouchScrubbing.value = false
+  touchScrubDeltaSec.value = 0
+
+  clearTouchLongPressTimer()
+  touchLongPressTimer = setTimeout(() => {
+    touchLongPressTimer = null
+    if (!touchGestureActive || touchMovedBeyondTap) return
+    touchRateBeforeBoost = playbackRate.value
+    isTouchBoosting.value = true
+    playbackRate.value = Math.max(MOBILE_LONG_PRESS_RATE, touchRateBeforeBoost)
+    touchLastHandledAt = Date.now()
+  }, MOBILE_LONG_PRESS_MS)
+}
+
+function onVideoStageTouchMove(event: TouchEvent) {
+  if (!touchGestureActive || event.touches.length !== 1) return
+  const touch = event.touches[0]!
+  const dx = touch.clientX - touchStartX
+  const dy = touch.clientY - touchStartY
+  if (Math.hypot(dx, dy) > 10) {
+    touchMovedBeyondTap = true
+    clearTouchLongPressTimer()
+  }
+  if (isTouchBoosting.value) return
+  if (isTouchScrubbing.value || (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2)) {
+    const surfaceWidth = surfaceRef.value?.getBoundingClientRect().width || window.innerWidth
+    const next = computeDragSeekTargetSec(touchStartTimeSec, dx, surfaceWidth, totalDurationSec.value)
+    isTouchScrubbing.value = true
+    touchScrubTargetSec.value = next.targetSec
+    touchScrubDeltaSec.value = next.deltaSec
+    event.preventDefault()
+  }
+}
+
+function onVideoStageTouchEnd(event: TouchEvent) {
+  clearTouchLongPressTimer()
+  if (!touchGestureActive) return
+  touchGestureActive = false
+  touchLastHandledAt = Date.now()
+
+  if (isTouchBoosting.value) {
+    isTouchBoosting.value = false
+    playbackRate.value = touchRateBeforeBoost
+    return
+  }
+
+  if (isTouchScrubbing.value) {
+    const targetSec = touchScrubTargetSec.value
+    isTouchScrubbing.value = false
+    touchScrubDeltaSec.value = 0
+    void seekToAbsolutePlaybackTime(targetSec, { previousDisplayedTimeSec: touchStartTimeSec })
+    return
+  }
+
+  if (touchMovedBeyondTap) return
+  const touch = event.changedTouches[0]
+  if (!touch) return
+  const now = Date.now()
+  if (
+    touchLastTapAt > 0 &&
+    now - touchLastTapAt <= 260 &&
+    Math.hypot(touch.clientX - touchLastTapX, touch.clientY - touchLastTapY) <= 32
+  ) {
+    touchLastTapAt = 0
+    if (touchSingleTapTimer !== null) {
+      clearTimeout(touchSingleTapTimer)
+      touchSingleTapTimer = null
+    }
+    const rect = surfaceRef.value?.getBoundingClientRect()
+    const zone = resolveDoubleTapZone(touch.clientX, rect?.left ?? 0, rect?.width ?? window.innerWidth)
+    if (zone === "left") {
+      seekDelta(-MOBILE_DOUBLE_TAP_SEEK_SEC)
+      showTouchTapSeekHud(-MOBILE_DOUBLE_TAP_SEEK_SEC)
+    } else if (zone === "right") {
+      seekDelta(MOBILE_DOUBLE_TAP_SEEK_SEC)
+      showTouchTapSeekHud(MOBILE_DOUBLE_TAP_SEEK_SEC)
+    } else {
+      void togglePlayPause()
+    }
+    return
+  }
+
+  touchLastTapAt = now
+  touchLastTapX = touch.clientX
+  touchLastTapY = touch.clientY
+  if (touchSingleTapTimer !== null) clearTimeout(touchSingleTapTimer)
+  touchSingleTapTimer = setTimeout(() => {
+    touchSingleTapTimer = null
+    chromeVisible.value = !chromeVisible.value
+    if (chromeVisible.value && isPlaying.value) {
+      scheduleChromeIdleHide()
+    }
+  }, 260)
+}
+
+function onVideoStageTouchCancel() {
+  clearTouchLongPressTimer()
+  touchGestureActive = false
+  if (isTouchBoosting.value) {
+    isTouchBoosting.value = false
+    playbackRate.value = touchRateBeforeBoost
+  }
+  isTouchScrubbing.value = false
+  touchScrubDeltaSec.value = 0
 }
 
 const curatedShutterActive = ref(false)
@@ -1470,6 +1685,13 @@ onUnmounted(() => {
   resetPlaybackClockSyncSample()
   clearIdleHideTimer()
   immersiveChrome.dispose()
+  clearTouchLongPressTimer()
+  if (touchSingleTapTimer !== null) clearTimeout(touchSingleTapTimer)
+  if (touchTapHudTimer !== null) clearTimeout(touchTapHudTimer)
+  if (videoRef.value) {
+    videoRef.value.removeEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
+    videoRef.value.removeEventListener("webkitendfullscreen", onWebKitEndFullscreen)
+  }
   if (curatedShutterTimer) clearTimeout(curatedShutterTimer)
   if (progressSliderFocusRestoreTimer) clearTimeout(progressSliderFocusRestoreTimer)
   stopFpsTracking()
@@ -1484,6 +1706,34 @@ function resolveTotalDurationSec(
 }
 
 const totalDurationSec = computed(() => resolveTotalDurationSec())
+
+usePlayerMediaSession({
+  active: computed(() => Boolean(props.foreground && playbackSrc.value)),
+  title: computed(() => props.movie.title || props.movie.code),
+  artist: computed(() => props.movie.actors.join(", ")),
+  album: computed(() => props.movie.studio || ""),
+  artworkUrl: computed(() => props.movie.coverUrl || props.movie.thumbUrl || ""),
+  isPlaying,
+  currentTime,
+  duration: totalDurationSec,
+  playbackRate,
+  canPrevious: computed(() => Boolean(playlistPrevious.value)),
+  canNext: computed(() => Boolean(playlistNext.value)),
+  onPlay: () => {
+    const v = videoRef.value
+    if (v && v.paused) void togglePlayPause()
+  },
+  onPause: () => {
+    const v = videoRef.value
+    if (v && !v.paused) void togglePlayPause()
+  },
+  onSeekDelta: (deltaSec) => seekDelta(deltaSec),
+  onSeekTo: (targetSec) => {
+    void seekToAbsolutePlaybackTime(targetSec)
+  },
+  onPrevious: () => openPlaylistPrevious(),
+  onNext: () => openPlaylistNext(),
+})
 
 const displayedCurrentTimeSec = computed(() =>
   isScrubbingProgress.value && scrubPreviewTimeSec.value != null
@@ -1938,10 +2188,11 @@ async function togglePlayPause() {
   }
 }
 
-/** 左键单击画面区域（视频或上下黑边）切换播放/暂停 */
+/** 左键单击画面区域（视频或上下黑边）切换播放/暂停；触控手势后忽略合成 click。 */
 function onVideoSurfaceClick() {
   closePlayerContextMenu()
-  if (!playbackSrc.value) return
+  if (!playbackSrc.value || useNativeBrowserControls.value) return
+  if (Date.now() - touchLastHandledAt < 450) return
   void togglePlayPause()
 }
 
@@ -2324,12 +2575,23 @@ function toggleClipRecording() {
 
 async function toggleFullscreen() {
   const el = surfaceRef.value
+  const video = videoRef.value as WebKitHTMLVideoElement | null
   if (!el) return
   try {
-    if (document.fullscreenElement) {
+    if (isNativeVideoFullscreen.value && typeof video?.webkitExitFullscreen === "function") {
+      video.webkitExitFullscreen()
+    } else if (document.fullscreenElement) {
       await document.exitFullscreen()
-    } else {
-      await el.requestFullscreen()
+    } else if (typeof el.requestFullscreen === "function") {
+      try {
+        await el.requestFullscreen()
+      } catch {
+        if (typeof video?.webkitEnterFullscreen === "function") {
+          video.webkitEnterFullscreen()
+        }
+      }
+    } else if (typeof video?.webkitEnterFullscreen === "function") {
+      video.webkitEnterFullscreen()
     }
   } catch {
     // ignore
@@ -3098,14 +3360,14 @@ const videoPreloadMode = computed(() =>
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 items-center justify-center px-3 pt-2 pb-3 [container-type:size] sm:px-(--app-page-gutter) sm:pb-[var(--app-page-py)] lg:pb-[var(--app-page-py-lg)]">
+  <div class="flex h-full min-h-0 items-center justify-center p-0 [container-type:size] sm:px-(--app-page-gutter) sm:pt-2 sm:pb-[var(--app-page-py)] lg:pb-[var(--app-page-py-lg)]">
     <div
       ref="surfaceRef"
       data-web-player-surface
       class="dark relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-black"
       :style="{ '--video-aspect': videoAspectRatio }"
       :class="[surfaceCursorClass, {
-        'rounded-3xl shadow-card ring-1 ring-border sm:rounded-[2rem]': !isSurfaceFullscreen,
+        'sm:rounded-3xl sm:shadow-card sm:ring-1 sm:ring-border md:rounded-[2rem]': !isSurfaceFullscreen,
         'player-embedded': !isSurfaceFullscreen && videoAspectRatio,
       }]"
       @contextmenu="onPlayerContextMenu"
@@ -3196,7 +3458,42 @@ const videoPreloadMode = computed(() =>
           class="relative flex min-h-0 flex-1 items-center justify-center"
           :class="videoAreaCursorClass"
           @click="onVideoSurfaceClick"
+          @touchstart.passive="onVideoStageTouchStart"
+          @touchmove="onVideoStageTouchMove"
+          @touchend="onVideoStageTouchEnd"
+          @touchcancel="onVideoStageTouchCancel"
         >
+        <div
+          v-if="isTouchBoosting"
+          data-player-touch-hud="speed"
+          class="pointer-events-none absolute top-[calc(var(--app-header-min-height)+0.75rem)] left-1/2 z-[21] -translate-x-1/2 rounded-full border border-white/15 bg-black/70 px-3.5 py-1.5 text-xs font-semibold tabular-nums text-white backdrop-blur-md"
+        >
+          {{ t("player.touchBoostSpeed", { rate: playbackRate }) }}
+        </div>
+        <div
+          v-if="isTouchScrubbing"
+          data-player-touch-hud="seek"
+          class="pointer-events-none absolute top-1/2 left-1/2 z-[21] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/15 bg-black/75 px-4 py-2 text-center text-white backdrop-blur-md"
+        >
+          <p class="font-mono text-base font-semibold tabular-nums">{{ formatClock(touchScrubTargetSec) }}</p>
+          <p class="font-mono text-xs tabular-nums text-white/75">{{ touchScrubDeltaSec >= 0 ? `+${touchScrubDeltaSec}s` : `${touchScrubDeltaSec}s` }}</p>
+        </div>
+        <div
+          v-else-if="touchTapSeekLabel"
+          data-player-touch-hud="tap-seek"
+          class="pointer-events-none absolute top-1/2 left-1/2 z-[21] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/15 bg-black/70 px-4 py-2 font-mono text-sm font-semibold tabular-nums text-white backdrop-blur-md"
+        >
+          {{ touchTapSeekLabel }}
+        </div>
+        <button
+          v-if="useNativeBrowserControls"
+          type="button"
+          data-player-exit-native-controls
+          class="player-glass glass-media absolute top-[calc(var(--app-header-min-height)+0.5rem)] right-3 z-[22] min-h-10 rounded-full border border-white/15 px-3.5 text-xs font-medium text-white"
+          @click.stop="setPreferNativeBrowserControls(false)"
+        >
+          {{ t("player.exitNativeControls") }}
+        </button>
         <PlayerPlaylistRevealTab
           v-if="playlistActive && !playlistPanelOpen"
           :visible="playlistTabVisible"
@@ -3263,6 +3560,7 @@ const videoPreloadMode = computed(() =>
           ref="videoRef"
           class="h-full max-h-full w-full max-w-full object-contain"
           :class="videoAreaCursorClass"
+          :controls="useNativeBrowserControls"
           crossorigin="use-credentials"
           playsinline
           :preload="videoPreloadMode"
@@ -3280,7 +3578,16 @@ const videoPreloadMode = computed(() =>
           @seeked="onVideoSeeked"
           @ended="onVideoEnded"
           @error="onVideoError"
-        />
+        >
+          <track
+            v-if="useNativeTrackSubtitles"
+            :key="playerSubtitles.vttUrl.value"
+            kind="subtitles"
+            :src="playerSubtitles.vttUrl.value"
+            :label="playerSubtitles.preferences.value.mode"
+            default
+          />
+        </video>
 
         <div
           v-else
@@ -3293,7 +3600,7 @@ const videoPreloadMode = computed(() =>
             {{ noStreamHint }}
           </p>
         </div>
-        <div v-if="playbackSrc && playerSubtitles.text.value" data-player-subtitle class="pointer-events-none absolute inset-x-4 text-center" :style="{ bottom: `${playerSubtitles.preferences.value.position}%`, fontSize: `${playerSubtitles.preferences.value.size}px`, zIndex: 6 }" aria-live="off">
+        <div v-if="playbackSrc && playerSubtitles.text.value && !useNativeTrackSubtitles" data-player-subtitle class="pointer-events-none absolute inset-x-4 text-center" :style="{ bottom: `${playerSubtitles.preferences.value.position}%`, fontSize: `${playerSubtitles.preferences.value.size}px`, zIndex: 6 }" aria-live="off">
           <span class="inline whitespace-pre-line rounded px-2 py-1 text-white" :style="{ background: playerSubtitles.preferences.value.background ? 'rgba(0,0,0,.72)' : 'transparent', textShadow: '0 1px 3px black', lineHeight: '1.5' }">{{ playerSubtitles.text.value }}</span>
         </div>
 
@@ -3327,8 +3634,9 @@ const videoPreloadMode = computed(() =>
       </div>
 
       <div
+        v-show="!useNativeBrowserControls"
         ref="playbackFooterRef"
-        class="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-[70rem] px-2 pb-2 sm:px-5 sm:pb-5"
+        class="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-[70rem] bg-gradient-to-t from-black/70 via-black/30 to-transparent px-2 pt-8 pb-[max(0.5rem,var(--safe-area-bottom))] sm:bg-none sm:px-5 sm:pt-0 sm:pb-5"
         :class="[CHROME_LAYER_TRANSITION, chromeLayerVisibleClass]"
       >
         <PlayerControlPanel
@@ -3470,8 +3778,11 @@ const videoPreloadMode = computed(() =>
               :playback-mode="currentPlaybackMode"
               :can-switch-to-direct="canSwitchToDirectPlayback"
               :switching-mode="isSwitchingPlaybackSession"
+              :show-native-browser-controls="isMobilePlaybackViewport"
+              :prefer-native-browser-controls="preferNativeBrowserControls"
               @update:playback-rate="playbackRate = $event"
               @update:playback-mode="switchPlaybackMode"
+              @update:prefer-native-browser-controls="setPreferNativeBrowserControls"
             />
 
             <Button
