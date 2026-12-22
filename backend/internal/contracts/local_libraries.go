@@ -2,14 +2,15 @@ package contracts
 
 // Indexing stays offline and read-only. The manual lookup grant is separate.
 type LocalLibraryInput struct {
-	Category      string   `json:"category,omitempty"`
-	Name          string   `json:"name"`
-	Profile       string   `json:"profile"`
-	Roots         []string `json:"roots"`
-	AllowWikidata bool     `json:"allowWikidata"`
-	ReadSidecars  bool     `json:"readSidecars"`
-	ReadNFO       bool     `json:"readNfo"`
-	AutoScan      bool     `json:"autoScan"`
+	RootCategories map[string]string `json:"rootCategories,omitempty"`
+	Category       string            `json:"category,omitempty"`
+	Name           string            `json:"name"`
+	Profile        string            `json:"profile"`
+	Roots          []string          `json:"roots"`
+	AllowWikidata  bool              `json:"allowWikidata"`
+	ReadSidecars   bool              `json:"readSidecars"`
+	ReadNFO        bool              `json:"readNfo"`
+	AutoScan       bool              `json:"autoScan"`
 }
 
 type LocalLibrary struct {

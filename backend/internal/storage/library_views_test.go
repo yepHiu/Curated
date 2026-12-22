@@ -133,11 +133,10 @@ func TestLocalSourceCategoryPreservesViewBindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := s.LibraryViews(ctx)
-	if err != nil {
+	var key string
+	if err := s.db.QueryRowContext(ctx, `SELECT source_key FROM library_view_sources WHERE owner=?`, id).Scan(&key); err != nil {
 		t.Fatal(err)
 	}
-	key := catalog.Paths[0].Key
 	if _, err := s.SaveLibraryView(ctx, "", contracts.LibraryViewInput{Name: "Weekend", Sources: []string{key}}); err != nil {
 		t.Fatal(err)
 	}
@@ -170,5 +169,61 @@ func TestLocalSourceCategoryPreservesViewBindings(t *testing.T) {
 	in.Category = "other"
 	if _, err := s.SaveLocalLibrary(ctx, id, in); !errors.Is(err, ErrLibraryInvalid) {
 		t.Fatal(err)
+	}
+}
+
+func TestDirectoryTypesAndSharedPolicy(t *testing.T) {
+	ctx := context.Background()
+	s := legacyStore(t, "0081")
+	a, _ := canonicalRoot(t.TempDir())
+	b, _ := canonicalRoot(t.TempDir())
+	in := contracts.LocalLibraryInput{Name: "Shows", Profile: "filename", Category: "series", Roots: []string{a, b}}
+	id, err := s.SaveLocalLibrary(ctx, "", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.MigrateForStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	in.RootCategories = map[string]string{a: "anime"}
+	if _, err = s.SaveLocalLibrary(ctx, id, in); err != nil {
+		t.Fatal(err)
+	}
+	in.RootCategories[b] = "comic"
+	if _, err = s.SaveLocalLibrary(ctx, id, in); !errors.Is(err, ErrLibraryInvalid) {
+		t.Fatal(err)
+	}
+	libs, err := s.LocalLibraries(ctx)
+	if err != nil || len(libs) != 1 || libs[0].RootCategories[a] != "anime" || libs[0].Category != "series" {
+		t.Fatal(libs, err)
+	}
+	comic, photo, video := t.TempDir(), t.TempDir(), t.TempDir()
+	if _, err = s.AddComicLibraryPath(ctx, comic, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.AddLibraryPath(ctx, comic, ""); !errors.Is(err, ErrLibraryOverlap) {
+		t.Fatal(err)
+	}
+	if _, err = s.AddPhotoLibraryPath(ctx, comic, ""); !errors.Is(err, ErrLibraryOverlap) {
+		t.Fatal(err)
+	}
+	if _, err = s.AddPhotoLibraryPath(ctx, photo, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.AddLibraryPath(ctx, video, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.AddComicLibraryPath(ctx, video, ""); !errors.Is(err, ErrLibraryOverlap) {
+		t.Fatal(err)
+	}
+	cat, err := s.LibraryViews(ctx)
+	if err != nil || len(cat.Paths) != 5 {
+		t.Fatal(cat, err)
+	}
+	want := map[string]string{a: "anime", b: "series", comic: "comic", photo: "photo", video: "video"}
+	for _, p := range cat.Paths {
+		if p.MediaType != want[p.Path] {
+			t.Fatal(p)
+		}
 	}
 }

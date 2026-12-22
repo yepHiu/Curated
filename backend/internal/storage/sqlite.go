@@ -306,7 +306,7 @@ func migrateTransactionWithReport(ctx context.Context, tx *sql.Tx, verifyFKOnNoo
 	for _, name := range applied {
 		appliedSet[name] = true
 	}
-	const lastLibraryMigration = "0081_local_source_categories.sql"
+	const lastLibraryMigration = "0082_directory_media_types.sql"
 	var original catalogDigests
 	level := zap.InfoLevel
 	if len(applied) == 0 {

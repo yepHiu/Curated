@@ -48,6 +48,39 @@ func canonicalRoot(path string) (string, error) {
 
 func rootsOverlap(a, b string) bool { return pathHasLibraryRoot(a, b) || pathHasLibraryRoot(b, a) }
 
+// Registration checks other media types only. Scans and upgrades retain
+// their legacy rules, even when an older installation shared a directory.
+func checkMediaDirectory(ctx context.Context, tx *sql.Tx, path, kind string) error {
+	if err := checkReservedRoots(ctx, tx, []string{path}); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT path FROM library_paths WHERE ? <> 'video'
+        UNION ALL SELECT path FROM comic_library_paths WHERE ? <> 'comic'
+        UNION ALL SELECT path FROM photo_library_paths WHERE ? <> 'photo'`, kind, kind, kind)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	candidate, err := canonicalRoot(path)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var other string
+		if err := rows.Scan(&other); err != nil {
+			return err
+		}
+		resolved, err := canonicalRoot(other)
+		if err != nil {
+			return err
+		}
+		if rootsOverlap(path, other) || rootsOverlap(candidate, resolved) {
+			return ErrLibraryOverlap
+		}
+	}
+	return rows.Err()
+}
+
 func checkReservedRoots(ctx context.Context, q libraryPathStringsQueryer, paths []string) error {
 	rows, err := q.QueryContext(ctx, `SELECT path FROM local_movie_roots`)
 	if err != nil {
@@ -160,6 +193,10 @@ func validateLocalRoots(ctx context.Context, tx *sql.Tx, id string, roots []stri
 	return files.Err()
 }
 
+func validVideoCategory(category string) bool {
+	return category == "video" || category == "anime" || category == "series"
+}
+
 // A new library is identified by an empty id. PUT replaces the configuration
 // atomically. Roots containing indexed files cannot be dropped implicitly.
 func (s *SQLiteStore) SaveLocalLibrary(ctx context.Context, id string, input contracts.LocalLibraryInput) (string, error) {
@@ -167,7 +204,7 @@ func (s *SQLiteStore) SaveLocalLibrary(ctx context.Context, id string, input con
 		return "", ErrLibraryConflict
 	}
 	defer s.scanRootsMu.Unlock()
-	if input.Category != "" && input.Category != "video" && input.Category != "anime" && input.Category != "series" {
+	if input.Category != "" && !validVideoCategory(input.Category) {
 		return "", ErrLibraryInvalid
 	}
 	input.Name = strings.TrimSpace(input.Name)
@@ -272,6 +309,20 @@ func (s *SQLiteStore) SaveLocalLibrary(ctx context.Context, id string, input con
 			return "", err
 		}
 	}
+	for path, category := range input.RootCategories {
+		if !slices.Contains(roots, path) || !validVideoCategory(category) {
+			return "", ErrLibraryInvalid
+		}
+		if category == input.Category {
+			_, err = tx.ExecContext(ctx, `DELETE FROM local_root_categories WHERE root_id=(SELECT id FROM local_root_ids WHERE path=?)`, path)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO local_root_categories(root_id,category)
+                SELECT id,? FROM local_root_ids WHERE path=? ON CONFLICT(root_id) DO UPDATE SET category=excluded.category`, category, path)
+		}
+		if err != nil {
+			return "", err
+		}
+	}
 	return id, tx.Commit()
 }
 
@@ -287,7 +338,18 @@ func (s *SQLiteStore) DeleteLocalLibrary(ctx context.Context, id string) error {
 }
 
 func (s *SQLiteStore) LocalLibraries(ctx context.Context) ([]contracts.LocalLibrary, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT l.id,l.name,coalesce(c.category,'video'),l.profile,l.auto_scan,l.revision,r.path,EXISTS(SELECT 1 FROM local_nfo_grants g WHERE g.library_id=l.id),EXISTS(SELECT 1 FROM local_sidecar_grants g WHERE g.library_id=l.id),EXISTS(SELECT 1 FROM local_wikidata_grants g WHERE g.library_id=l.id),(SELECT count(*) FROM local_movies m WHERE m.library_id=l.id) FROM local_movie_libraries l JOIN local_movie_roots r ON r.library_id=l.id LEFT JOIN local_source_categories c ON c.library_id=l.id ORDER BY l.name,l.id,r.path`)
+	rows, err := s.db.QueryContext(ctx, `
+        SELECT l.id,l.name,coalesce(c.category,'video'),l.profile,l.auto_scan,l.revision,r.path,coalesce(rc.category,''),
+               EXISTS(SELECT 1 FROM local_nfo_grants g WHERE g.library_id=l.id),
+               EXISTS(SELECT 1 FROM local_sidecar_grants g WHERE g.library_id=l.id),
+               EXISTS(SELECT 1 FROM local_wikidata_grants g WHERE g.library_id=l.id),
+               (SELECT count(*) FROM local_movies m WHERE m.library_id=l.id)
+        FROM local_movie_libraries l
+        JOIN local_movie_roots r ON r.library_id=l.id
+        LEFT JOIN local_source_categories c ON c.library_id=l.id
+        LEFT JOIN local_root_ids ri ON ri.path=r.path
+        LEFT JOIN local_root_categories rc ON rc.root_id=ri.id
+        ORDER BY l.name,l.id,r.path`)
 	if err != nil {
 		return nil, err
 	}
@@ -295,8 +357,8 @@ func (s *SQLiteStore) LocalLibraries(ctx context.Context) ([]contracts.LocalLibr
 	out := []contracts.LocalLibrary{}
 	for rows.Next() {
 		var item contracts.LocalLibrary
-		var root string
-		if err := rows.Scan(&item.ID, &item.Name, &item.Category, &item.Profile, &item.AutoScan, &item.Revision, &root, &item.ReadNFO, &item.ReadSidecars, &item.AllowWikidata, &item.Total); err != nil {
+		var root, category string
+		if err := rows.Scan(&item.ID, &item.Name, &item.Category, &item.Profile, &item.AutoScan, &item.Revision, &root, &category, &item.ReadNFO, &item.ReadSidecars, &item.AllowWikidata, &item.Total); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != item.ID {
@@ -304,6 +366,12 @@ func (s *SQLiteStore) LocalLibraries(ctx context.Context) ([]contracts.LocalLibr
 		}
 		last := &out[len(out)-1]
 		last.Roots = append(last.Roots, root)
+		if category != "" {
+			if last.RootCategories == nil {
+				last.RootCategories = map[string]string{}
+			}
+			last.RootCategories[root] = category
+		}
 	}
 	return out, rows.Err()
 }

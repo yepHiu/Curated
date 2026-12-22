@@ -1,10 +1,11 @@
 package contracts
 
 type LibraryViewSource struct {
-	Key   string `json:"key"`
-	Title string `json:"title"`
-	Path  string `json:"path"`
-	Owner string `json:"owner,omitempty"`
+	MediaType string `json:"mediaType"`
+	Key       string `json:"key"`
+	Title     string `json:"title"`
+	Path      string `json:"path"`
+	Owner     string `json:"owner,omitempty"`
 }
 
 type LibraryViewInput struct {

@@ -137,7 +137,7 @@ func (s *SQLiteStore) AddLibraryPath(ctx context.Context, path, title string) (c
 		return contracts.LibraryPathDTO{}, err
 	}
 	defer tx.Rollback()
-	if err = checkReservedRoots(ctx, tx, []string{path}); err != nil {
+	if err = checkMediaDirectory(ctx, tx, path, "video"); err != nil {
 		return contracts.LibraryPathDTO{}, err
 	}
 	_, err = tx.ExecContext(ctx,

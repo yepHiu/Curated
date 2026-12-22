@@ -45,7 +45,7 @@ func (s *SQLiteStore) AddPhotoLibraryPath(ctx context.Context, path, title strin
 		return contracts.PhotoLibraryPathDTO{}, err
 	}
 	defer tx.Rollback()
-	if err = checkReservedRoots(ctx, tx, []string{path}); err != nil {
+	if err = checkMediaDirectory(ctx, tx, path, "photo"); err != nil {
 		return contracts.PhotoLibraryPathDTO{}, err
 	}
 	_, err = tx.ExecContext(ctx,

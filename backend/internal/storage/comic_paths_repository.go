@@ -45,7 +45,7 @@ func (s *SQLiteStore) AddComicLibraryPath(ctx context.Context, path, title strin
 		return contracts.ComicLibraryPathDTO{}, err
 	}
 	defer tx.Rollback()
-	if err = checkReservedRoots(ctx, tx, []string{path}); err != nil {
+	if err = checkMediaDirectory(ctx, tx, path, "comic"); err != nil {
 		return contracts.ComicLibraryPathDTO{}, err
 	}
 	_, err = tx.ExecContext(ctx,

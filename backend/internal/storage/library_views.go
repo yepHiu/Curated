@@ -18,14 +18,21 @@ func (s *SQLiteStore) LibraryViews(ctx context.Context) (contracts.LibraryViewCa
 		return out, err
 	}
 	defer tx.Rollback()
-	paths, err := tx.QueryContext(ctx, `SELECT source_key,title,path,owner FROM library_view_sources ORDER BY title COLLATE NOCASE,path`)
+	paths, err := tx.QueryContext(ctx, `SELECT v.source_key,v.title,v.path,v.owner,
+        CASE WHEN v.owner<>'' THEN coalesce(r.category,c.category,'video')
+             WHEN v.source_key LIKE 'comic:%' THEN 'comic'
+             WHEN v.source_key LIKE 'photo:%' THEN 'photo' ELSE 'video' END
+        FROM library_view_sources v
+        LEFT JOIN local_source_categories c ON c.library_id=v.owner
+        LEFT JOIN local_root_categories r ON r.root_id=substr(v.source_key,length('local:')+1) AND v.owner<>''
+        ORDER BY v.title COLLATE NOCASE,v.path`)
 	if err != nil {
 		return out, err
 	}
 	defer paths.Close()
 	for paths.Next() {
 		var p contracts.LibraryViewSource
-		if err := paths.Scan(&p.Key, &p.Title, &p.Path, &p.Owner); err != nil {
+		if err := paths.Scan(&p.Key, &p.Title, &p.Path, &p.Owner, &p.MediaType); err != nil {
 			return out, err
 		}
 		out.Paths = append(out.Paths, p)
