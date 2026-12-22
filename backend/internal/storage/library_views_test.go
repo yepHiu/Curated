@@ -124,3 +124,51 @@ func TestMovieSourcePathsAcrossVolumes(t *testing.T) {
 		t.Fatal(ids)
 	}
 }
+
+func TestLocalSourceCategoryPreservesViewBindings(t *testing.T) {
+	ctx := context.Background()
+	s := legacyStore(t, "0080")
+	in := contracts.LocalLibraryInput{Name: "Shows", Profile: "filename", Roots: []string{t.TempDir()}}
+	id, err := s.SaveLocalLibrary(ctx, "", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := s.LibraryViews(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := catalog.Paths[0].Key
+	if _, err := s.SaveLibraryView(ctx, "", contracts.LibraryViewInput{Name: "Weekend", Sources: []string{key}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MigrateForStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		rows, err := s.LocalLibraries(ctx)
+		if err != nil || len(rows) != 1 || rows[0].Category != want {
+			t.Fatal(rows, err)
+		}
+		views, err := s.LibraryViews(ctx)
+		if err != nil || len(views.Items) != 1 || !slices.Equal(views.Items[0].Sources, []string{key}) {
+			t.Fatal(views, err)
+		}
+	}
+	check("video")
+	for _, category := range []string{"anime", "series", "video"} {
+		in.Category = category
+		if _, err := s.SaveLocalLibrary(ctx, id, in); err != nil {
+			t.Fatal(err)
+		}
+		in.Category = ""
+		if _, err := s.SaveLocalLibrary(ctx, id, in); err != nil {
+			t.Fatal(err)
+		}
+		check(category)
+	}
+	in.Category = "other"
+	if _, err := s.SaveLocalLibrary(ctx, id, in); !errors.Is(err, ErrLibraryInvalid) {
+		t.Fatal(err)
+	}
+}

@@ -2,6 +2,7 @@ package contracts
 
 // Indexing stays offline and read-only. The manual lookup grant is separate.
 type LocalLibraryInput struct {
+	Category      string   `json:"category,omitempty"`
 	Name          string   `json:"name"`
 	Profile       string   `json:"profile"`
 	Roots         []string `json:"roots"`
