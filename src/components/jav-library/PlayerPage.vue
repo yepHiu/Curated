@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { provide, computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from "vue"
+import { provide, computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { useElementSize, useMediaQuery } from "@vueuse/core"
 import PlaybackInfoPanel from "@/components/jav-library/PlaybackInfoPanel.vue"
@@ -29,7 +29,6 @@ import {
 } from "lucide-vue-next"
 import type { Movie } from "@/domain/movie/types"
 import { HttpClientError } from "@/api/http-client"
-import { moviePlaybackAbsoluteUrl, resolveMoviePlaybackSourceUrl } from "@/api/playback-url"
 import PlayerTransportControls from "@/components/jav-library/PlayerTransportControls.vue"
 import PlayerSubtitleMenu from "./PlayerSubtitleMenu.vue"
 import { usePlayerSubtitles } from "@/composables/use-player-subtitles"
@@ -40,68 +39,25 @@ import PlayerProgressFrameMarkers from "@/components/jav-library/PlayerProgressF
 import Button from "@/components/jav-library/PlayerButton.vue"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { Slider } from "@/components/ui/slider"
-import {
-  clearActivePlaybackSession,
-  updateActivePlaybackSession,
-  type ActivePlaybackStatus,
-} from "@/composables/use-active-playback-session"
 import { pushAppToast } from "@/composables/use-app-toast"
-import {
-  buildHlsPlaybackConfig,
-  canPlayHlsNatively,
-  loadHlsLibrary,
-  preloadHlsLibrary,
-  startHlsLoadingAtSessionOrigin,
-  type HlsInstance,
-} from "@/lib/hls-player"
-import { recordMoviePlayed } from "@/lib/played-movies-storage"
+import { canPlayHlsNatively, preloadHlsLibrary } from "@/lib/hls-player"
 import CaptureReceipt from "@/components/jav-library/CaptureReceipt.vue"
 import FrameImageViewer from "@/components/jav-library/FrameImageViewer.vue"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import {
-  getProgress,
-  parseResumeSecondsFromQuery,
-  saveProgress,
-} from "@/lib/playback-progress-storage"
 import { createPlaybackWatchTimeTracker } from "@/lib/playback-watch-time-tracker"
-import {
-  descriptorMatchesRequestedPlaybackTarget,
-  isNearPlaybackEnd,
-  resolveDescriptorPlaybackTargetSec,
-  resolveHlsLocalSeekTargetSec,
-  resolvePreferredPlaybackTargetSec,
-} from "@/lib/playback-targets"
-import {
-  resetVideoElementPlaybackPipeline,
-  shouldDeferPlaybackStartUntilCurrentData,
-  shouldResetVideoElementBeforeModeAttach,
-} from "@/lib/player-media-source"
 import type { PlaybackDescriptorDTO } from "@/api/types"
 import { createPlaybackFrameStepper } from "@/lib/player-frame-step"
-import { canDirectPlaySource, createHlsRecoveryPolicy } from "@/lib/player-hls-recovery"
+import { canDirectPlaySource } from "@/lib/player-hls-recovery"
 import { resolvePlaybackCapabilities } from "@/lib/playback-capabilities"
 import { shouldEnterSeekWaitingState } from "@/lib/player-playback-clock"
-import {
-  hlsStartupBufferOptions,
-  waitForPlaybackBuffer,
-  getMediaWrittenEndSec,
-  hlsSeekReuseLeadSec,
-  isPrematureHlsEndedEvent,
-  shouldReuseHlsSessionForSeek,
-  waitForMediaWrittenEnd,
-} from "@/lib/player-hls-seek"
-import {
-  clampAbsolutePlaybackTarget as clampPlaybackTarget,
-  formatPlaybackClock as formatClock,
-  getAbsolutePlaybackTimeSec,
-  getPlaybackTimelineOffsetSec,
-} from "@/lib/player-playback-timeline"
+import { formatPlaybackClock as formatClock } from "@/lib/player-playback-timeline"
 import { usePlayerStatsDiagnostics } from "@/composables/use-player-stats-diagnostics"
 import { usePlayerCuratedCapture } from "@/composables/use-player-curated-capture"
 import { usePlayerVolume } from "@/composables/use-player-volume"
 import { usePlayerNativeLaunch } from "@/composables/use-player-native-launch"
 import { usePlayerProgressClock } from "@/composables/use-player-progress-clock"
 import { usePlayerHotkeys } from "@/composables/use-player-hotkeys"
+import { usePlayerPlaybackSession, type SessionPlaybackMode } from "@/composables/use-player-playback-session"
 import { getBrowseSourceMode } from "@/lib/library-query"
 import {
   buildPlayerRouteFromActorIntent,
@@ -226,53 +182,17 @@ function syncVideoAspectRatio() {
 const surfaceRef = ref<HTMLElement | null>(null)
 provide("playerTooltipPortal", surfaceRef)
 const progressSliderRootRef = ref<HTMLElement | null>(null)
-let hlsInstance: HlsInstance | null = null
 
 type PlayerContextMenuState = {
   x: number
   y: number
 }
 
-type SessionPlaybackMode = "direct" | "hls"
-
 const playerContextMenu = ref<PlayerContextMenuState | null>(null)
 const playbackFooterRef = ref<HTMLElement>()
 const { height: playbackFooterHeight } = useElementSize(playbackFooterRef, { width: 0, height: 0 }, { box: "border-box" })
 const feedbackBottom = computed(() => `${playbackFooterHeight.value + 12}px`)
 const frameStepper = createPlaybackFrameStepper()
-
-/** 每条片源只尝试一次入口自动播放，避免 canplay 重复触发 */
-const autoplayConsumedForMovieId = ref<string | null>(null)
-/** 每条片源只应用一次 URL / 本地续播 seek，避免重复跳转 */
-const resumeAppliedForMovieId = ref<string | null>(null)
-
-const PROGRESS_SAVE_INTERVAL_MS = 4000
-const AUTO_ADVANCE_MIN_ELAPSED_MS = 2000
-let lastProgressSaveAt = 0
-let moviePlaybackStartedAtMs = 0
-let restartedFromNearEnd = false
-let playbackLoadSeq = 0
-let playbackRequest: AbortController | null = null
-let playbackDisposed = false
-let sourceAttachSeq = 0
-
-function beginPlaybackRequest() {
-  playbackRequest?.abort()
-  playbackRequest = new AbortController()
-  return { seq: ++playbackLoadSeq, signal: playbackRequest.signal }
-}
-let hlsWindowWaitGeneration = 0
-let hlsDirectFallbackInFlight = false
-const hlsRecovery = createHlsRecoveryPolicy()
-let hlsRecoveryInFlight = false
-let hlsRecoveryTimer: ReturnType<typeof setTimeout> | undefined
-let sessionUnavailable = false
-let playbackFallbackNoticeKey = ""
-const playbackSessionCleanupIds = new Set<string>()
-let playbackRollback: { descriptor: PlaybackDescriptorDTO; position: number; resume: boolean } | null = null
-let resumePlaybackWhenReady = false
-let hlsStartupBufferPending = false
-let lastAppliedPlaybackMode: SessionPlaybackMode | undefined
 
 const playbackSrc = ref<string | null>(null)
 const playbackDescriptor = ref<PlaybackDescriptorDTO | null>(null)
@@ -358,7 +278,6 @@ const {
   // 原生操作失败给出可执行的本地化反馈，媒体错误不阻塞其它播放操作。
   pushAppToast(t(`player.pipError.${failure}`), { variant: "warning" })
 })
-let suppressPlaybackPublication = false
 const isSurfaceFullscreen = ref(false)
 watch(isPipActive, (active) => {
   // 系统关闭小窗时通知宿主，后台实例不继续隐形播放。
@@ -381,39 +300,6 @@ watch(() => props.foreground, (foreground) => {
     }
   }
 })
-
-function resolveActivePlaybackStatus(statusOverride?: ActivePlaybackStatus): ActivePlaybackStatus {
-  if (statusOverride) return statusOverride
-  if (playbackError.value) return "error"
-  if (isPlaybackWaiting.value) return "waiting"
-  return isPlaying.value ? "playing" : "paused"
-}
-
-/** 发布可续播进度；宿主已停止后不得用卸载事件重新生成入口。 */
-function publishActivePlaybackSession(statusOverride?: ActivePlaybackStatus) {
-  if (suppressPlaybackPublication) return
-  const movieId = props.movie.id.trim()
-  if (!movieId || !playbackSrc.value) return
-  updateActivePlaybackSession({
-    movieId,
-    title: props.movie.title || props.movie.code || movieId,
-    positionSec: currentTime.value,
-    durationSec: resolveTotalDurationSec(playbackDescriptor.value, duration.value),
-    status: resolveActivePlaybackStatus(statusOverride),
-    routeQuery: { ...route.query, ...(selectedFileId.value ? { fileId: selectedFileId.value } : {}) },
-    routeHash: route.hash,
-    posterUrl: props.movie.thumbUrl ?? props.movie.coverUrl,
-  })
-}
-
-function stopCurrentVideoPlaybackPipeline(): boolean {
-  const v = videoRef.value
-  if (!v) return false
-  resetVideoElementPlaybackPipeline(v)
-  requestExitPictureInPictureFor(v)
-  isPipActive.value = false
-  return true
-}
 
 const isNativeVideoFullscreen = ref(false)
 const isMobilePlaybackViewport = useMediaQuery("(max-width: 1023px)")
@@ -532,8 +418,8 @@ const {
   currentTime,
   totalDurationSec: computed(() => totalDurationSec.value),
   getAbsolutePlaybackTime: (localTimeSec) => getAbsolutePlaybackTime(localTimeSec),
-  getPlaybackLoadSeq: () => playbackLoadSeq,
-  isPlaybackDisposed: () => playbackDisposed,
+  getPlaybackLoadSeq: () => getPlaybackLoadSeq(),
+  isPlaybackDisposed: () => isPlaybackDisposed(),
   seekToAbsolutePlaybackTime: (targetSec) => seekToAbsolutePlaybackTime(targetSec),
 })
 
@@ -628,14 +514,9 @@ const {
   isPipActive,
   volumePercent: computed(() => volumePercent.value),
   playbackMuted,
-  getHlsInstance: () => hlsInstance,
-  isPlaybackDisposed: () => playbackDisposed,
-  onSessionUnavailable: (unavailable) => {
-    sessionUnavailable = unavailable
-    if (sessionUnavailable && isPlaying.value && !hlsRecoveryInFlight) {
-      void recoverHlsPlayback("session")
-    }
-  },
+  getHlsInstance: () => getHlsInstance(),
+  isPlaybackDisposed: () => isPlaybackDisposed(),
+  onSessionUnavailable: (unavailable) => handleSessionUnavailable(unavailable),
   onFatalHlsError: (type) => {
     void recoverHlsPlayback(type)
   },
@@ -646,472 +527,111 @@ const {
   onFrameStepInterrupt: () => frameStepper.interrupt(),
 })
 
-watch(
+const {
+  getHlsInstance,
+  isPlaybackDisposed,
+  getPlaybackLoadSeq,
+  handleSessionUnavailable,
+  restorePreviousPlayback,
+  recoverHlsPlayback,
+  terminateActiveHlsPlaybackSession,
+  getAbsolutePlaybackTime,
+  clampAbsolutePlaybackTarget,
+  seekToAbsolutePlaybackTime,
+  flushPlaybackProgress,
+  onTimeUpdate,
+  onLoadedMetadata,
+  onCanPlayForAutoplay,
+  onPlay,
+  onPause,
+  onVideoEnded,
+  onVideoError,
+  onVideoWaiting,
+  onVideoSeeking,
+  onVideoSeeked,
+  onVideoLoadedData,
+  onVideoProgress,
+  togglePlayPause,
+  switchPlaybackMode,
+  stopHostedPlayback,
+  seekHostedPlayback,
+  startWatchers,
+  disposeBeforeUnmount,
+  disposeOnUnmounted,
+} = usePlayerPlaybackSession({
+  libraryService,
+  route,
+  router,
+  t,
+  movie: computed(() => props.movie),
+  autoplay: computed(() => props.autoplay),
+  foreground: computed(() => props.foreground),
+  selectedFileId,
+  videoRef,
   playbackSrc,
-  async (src) => {
-    frameStepper.reset()
-    closePlayerContextMenu()
-    if (!src) {
-      videoAspectRatio.value = undefined
-      detailedStatsVisible.value = false
-      resetPlaybackStats()
-    }
-    await syncVideoSource()
-    if (!src) {
-      clearIdleHideTimer()
-      chromeVisible.value = true
-      isPipActive.value = false
-      return
-    }
-    await nextTick()
-    syncPipActiveFromDocument()
+  playbackDescriptor,
+  playbackError,
+  isResolvingPlayback,
+  isSwitchingPlaybackSession,
+  isPlaybackWaiting,
+  isPlaying,
+  currentTime,
+  playbackRate,
+  watchTimeTracker,
+  formatClientError,
+  duration,
+  bufferedUntilSec,
+  progressSliderValue,
+  isScrubbingProgress,
+  scrubPreviewTimeSec,
+  optimisticSeekTargetSec,
+  totalDurationSec,
+  resolveTotalDurationSec,
+  stopPlaybackClockSyncLoop,
+  resetPlaybackClockSyncSample,
+  syncBufferedRangeFromVideo,
+  clearOptimisticSeekIfSettled,
+  markPlaybackReady,
+  getEncoderSpeed: () => sessionDiagnostics.value.encoderSpeed,
+  markHlsSeekKind,
+  detachHlsStats,
+  bindHlsStats,
+  resetPlaybackStats,
+  refreshPlaybackStatsFromVideo,
+  startFpsTracking,
+  stopFpsTracking,
+  invalidateSessionDiagnosticsPoll,
+  hideDetailedStats: () => {
+    detailedStatsVisible.value = false
   },
-  { immediate: true },
-)
-
-watch(
-  [videoRef, playbackRate, playbackSrc],
-  () => {
-    applyPlaybackRateToVideo()
+  videoAspectRatio,
+  syncVideoAspectRatio,
+  applyAudioToVideo,
+  closePlayerContextMenu,
+  clearIdleHideTimer,
+  showChrome: () => {
+    chromeVisible.value = true
   },
-  { immediate: true },
-)
-
-watch(
-  () => props.movie.id,
-  () => {
-    playbackRate.value = 1
+  showPlaybackFeedbackIfChromeHidden,
+  requestExitPictureInPictureFor,
+  setPipActive: (active) => {
+    isPipActive.value = active
   },
-)
+  syncPipActiveFromDocument,
+  resetFrameStepper: () => frameStepper.reset(),
+  interruptFrameStepper: () => frameStepper.interrupt(),
+  resetCuratedForSourceChange: resetForSourceChange,
+  loadCuratedFrameMarkers,
+  cancelCuratedPress,
+  finishClipRecordingIfActive,
+  playlistAutoAdvance,
+  playlistActive,
+  playlistNextId: computed(() => playlistNext.value?.id),
+  openMoviePart,
+  openPlaylistMovie,
+})
 
-async function destroyHlsInstance() {
-  detachHlsStats()
-  if (hlsInstance) {
-    hlsInstance.destroy()
-    hlsInstance = null
-  }
-}
-
-async function syncVideoSource() {
-  const attachSeq = ++sourceAttachSeq
-  const src = playbackSrc.value?.trim() ?? ""
-  const mode = playbackDescriptor.value?.mode ?? "direct"
-  const previousMode = lastAppliedPlaybackMode
-  if (!src) {
-    stopCurrentVideoPlaybackPipeline()
-    await destroyHlsInstance()
-    lastAppliedPlaybackMode = undefined
-    return
-  }
-  await destroyHlsInstance()
-  await nextTick()
-  if (playbackDisposed || attachSeq !== sourceAttachSeq) return
-  const v = videoRef.value
-  if (!v) return
-  if (mode === "direct" && playbackDescriptor.value?.canDirectPlay === false) {
-    playbackError.value = t("player.decodeError")
-  }
-  if (mode === "hls") {
-    hlsStartupBufferPending = true
-    if (shouldResetVideoElementBeforeModeAttach(previousMode, "hls")) {
-      resetVideoElementPlaybackPipeline(v)
-    }
-    if (canPlayHlsNatively(v)) {
-      v.src = src
-      applyPlaybackRateToVideo()
-      lastAppliedPlaybackMode = "hls"
-      refreshPlaybackStatsFromVideo()
-      void tryStartPlaybackIfRequested()
-      return
-    }
-    try {
-      const Hls = await loadHlsLibrary()
-      if (playbackDisposed || attachSeq !== sourceAttachSeq || playbackSrc.value !== src || videoRef.value !== v || playbackDescriptor.value?.mode !== "hls") {
-        return
-      }
-      if (!Hls.isSupported()) {
-        await fallbackHlsToDirect("hls.js unsupported in this browser")
-        return
-      }
-      const player = new Hls(buildHlsPlaybackConfig())
-      bindHlsStats(player, Hls.Events, {
-        onManifestParsed: () => {
-          if (videoRef.value !== v || playbackDescriptor.value?.mode !== "hls") return
-          startHlsLoadingAtSessionOrigin(player)
-          void tryStartPlaybackIfRequested()
-        },
-      })
-      player.loadSource(src)
-      player.attachMedia(v)
-      hlsInstance = player
-      lastAppliedPlaybackMode = "hls"
-      return
-    } catch {
-      await fallbackHlsToDirect("failed to initialize hls.js")
-      return
-    }
-  }
-  v.src = src
-  applyPlaybackRateToVideo()
-  lastAppliedPlaybackMode = "direct"
-  refreshPlaybackStatsFromVideo()
-}
-
-/** 按自动播放或换流恢复请求起播，使用实际编码档选择有界的连续缓冲等待。 */
-async function tryStartPlaybackIfRequested(): Promise<boolean> {
-  const v = videoRef.value
-  if (!v || !playbackSrc.value) return false
-
-  const shouldHandleRouteAutoplay =
-    props.autoplay && autoplayConsumedForMovieId.value !== props.movie.id
-  const shouldResumePlayback = resumePlaybackWhenReady
-  if (!shouldHandleRouteAutoplay && !shouldResumePlayback) {
-    return false
-  }
-
-  const playbackMode: SessionPlaybackMode = playbackDescriptor.value?.mode === "hls" ? "hls" : "direct"
-  if (
-    shouldDeferPlaybackStartUntilCurrentData({
-      readyState: v.readyState,
-      haveCurrentData: HTMLMediaElement.HAVE_CURRENT_DATA,
-      playbackMode,
-      resumeRequested: shouldResumePlayback,
-    })
-  ) {
-    isPlaybackWaiting.value = true
-    return false
-  }
-
-  if (shouldHandleRouteAutoplay) {
-    autoplayConsumedForMovieId.value = props.movie.id
-  }
-  resumePlaybackWhenReady = false
-  playbackError.value = ""
-
-  if (playbackMode === "hls" && hlsStartupBufferPending) {
-    const waitGen = hlsWindowWaitGeneration
-    isPlaybackWaiting.value = true
-    const startupBuffer = hlsStartupBufferOptions(playbackDescriptor.value?.transcodeProfile)
-    await waitForPlaybackBuffer(v, startupBuffer.seconds, {
-      timeoutMs: startupBuffer.timeoutMs,
-      remainingSec: Math.max(0, totalDurationSec.value - getAbsolutePlaybackTime()),
-      // 换片、换流或卸载后丢弃本轮缓冲等待，避免旧请求触发起播。
-      isAborted: () => waitGen !== hlsWindowWaitGeneration || videoRef.value !== v,
-    })
-    if (waitGen !== hlsWindowWaitGeneration || videoRef.value !== v || !playbackSrc.value) {
-      resumePlaybackWhenReady = shouldResumePlayback
-      if (shouldHandleRouteAutoplay) {
-        autoplayConsumedForMovieId.value = null
-      }
-      return false
-    }
-    hlsStartupBufferPending = false
-  }
-
-  try {
-    await v.play()
-    if (shouldHandleRouteAutoplay) {
-      stripAutoplayFromRoute()
-    }
-    return true
-  } catch {
-    if (shouldResumePlayback) {
-      resumePlaybackWhenReady = true
-    }
-    if (shouldHandleRouteAutoplay) {
-      autoplayConsumedForMovieId.value = null
-    }
-    if (v.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
-      isPlaybackWaiting.value = true
-      return false
-    }
-    playbackError.value = shouldHandleRouteAutoplay
-      ? t("player.autoplayBlocked")
-      : t("player.playStartError")
-    return false
-  }
-}
-
-function syncSrc() {
-  clearTimeout(hlsRecoveryTimer)
-  hlsRecovery.reset()
-  hlsRecoveryInFlight = false
-  sessionUnavailable = false
-  playbackRollback = null
-  stopPlaybackClockSyncLoop()
-  resetPlaybackClockSyncSample()
-  flushScheduledPlaybackSessionCleanup()
-  void releasePlaybackSession(playbackDescriptor.value?.sessionId)
-  playbackError.value = ""
-  isResolvingPlayback.value = true
-  isPlaybackWaiting.value = false
-  optimisticSeekTargetSec.value = null
-  currentTime.value = 0
-  duration.value = 0
-  bufferedUntilSec.value = 0
-  progressSliderValue.value = [0]
-  isScrubbingProgress.value = false
-  scrubPreviewTimeSec.value = null
-  playbackDescriptor.value = null
-  playbackSrc.value = null
-  void loadPlayback()
-}
-
-/** 解析当前文件并恢复其进度，忽略被替换的播放请求。 */
-async function loadPlayback() {
-  const { seq, signal } = beginPlaybackRequest()
-  hlsWindowWaitGeneration += 1
-  const movieId = props.movie.id.trim()
-  if (!movieId) {
-    if (seq === playbackLoadSeq) {
-      isResolvingPlayback.value = false
-    }
-    playbackDescriptor.value = null
-    playbackSrc.value = null
-    return
-  }
-  try {
-    const requestedStartSec = parseResumeSecondsFromQuery(route.query.t)
-    let descriptor = await libraryService.getMoviePlayback(movieId, { fileId: selectedFileId.value, startPositionSec: requestedStartSec, signal })
-    if (playbackDisposed || seq !== playbackLoadSeq) {
-      await releasePlaybackSession(descriptor?.sessionId)
-      return
-    }
-    const storedProgress = getProgress(movieId, descriptor?.fileId ?? selectedFileId.value)
-    const durationHint = descriptor?.durationSec ?? storedProgress?.durationSec ?? 0
-    const preferredStartSec = resolvePreferredPlaybackTargetSec(
-      requestedStartSec,
-      descriptor,
-      storedProgress?.positionSec,
-      durationHint,
-    )
-    if (descriptor?.mode === "hls") {
-      const descriptorTarget = resolveDescriptorPlaybackTargetSec(descriptor)
-      const wantsStartSec = preferredStartSec ?? 0
-      const needsReseek =
-        preferredStartSec !== undefined
-          ? !descriptorMatchesRequestedPlaybackTarget(preferredStartSec, descriptor)
-          : isNearPlaybackEnd(descriptorTarget, durationHint)
-      if (needsReseek) {
-        const reseekedDescriptor = await libraryService.createPlaybackSession(
-          movieId,
-          "hls",
-          Math.max(0, wantsStartSec),
-          signal,
-          descriptor?.fileId ?? selectedFileId.value,
-        )
-        if (descriptor.sessionId) {
-          await releasePlaybackSession(descriptor.sessionId)
-        }
-        descriptor = reseekedDescriptor
-      }
-    }
-    if (movieId !== props.movie.id.trim() || seq !== playbackLoadSeq) {
-      if (descriptor?.sessionId) {
-        await releasePlaybackSession(descriptor.sessionId)
-      }
-      return
-    }
-    playbackDescriptor.value = descriptor
-    void loadCuratedFrameMarkers()
-    playbackSrc.value = descriptor ? resolveMoviePlaybackSourceUrl(movieId, descriptor.url) : null
-    duration.value = resolveTotalDurationSec(descriptor, 0)
-    currentTime.value = playbackTimelineOffsetSec(descriptor)
-    publishActivePlaybackSession("paused")
-    const fallbackReason = descriptor?.reason?.trim() || ""
-    const fallbackKey = `${movieId}:${descriptor?.mode ?? ""}:${fallbackReason}`
-    if (
-      fallbackReason &&
-      descriptor?.mode === "direct" &&
-      fallbackReason.toLowerCase().includes("fell back to direct playback") &&
-      playbackFallbackNoticeKey !== fallbackKey
-    ) {
-      playbackFallbackNoticeKey = fallbackKey
-      pushAppToast(fallbackReason, { variant: "warning", durationMs: 5200 })
-    }
-  } catch {
-    if (movieId !== props.movie.id.trim() || seq !== playbackLoadSeq) {
-      return
-    }
-    playbackDescriptor.value = null
-    playbackSrc.value = null
-    playbackError.value = t("player.errGeneric")
-  } finally {
-    if (seq === playbackLoadSeq) {
-      isResolvingPlayback.value = false
-    }
-  }
-}
-
-/** 为相同文件回退直连，释放旧 HLS 资源。 */
-async function fallbackHlsToDirect(reason?: string) {
-  if (hlsDirectFallbackInFlight) return
-  const current = playbackDescriptor.value
-  const movieId = props.movie.id.trim()
-  if (!current || current.mode !== "hls" || !movieId) return
-  if (!canDirectPlaySource(current, resolvePlaybackCapabilities().mp4VideoCodecs) || current.reasonCode === "source_timestamps_unstable") {
-    isPlaybackWaiting.value = false
-    playbackError.value = t("player.decodeError")
-    return
-  }
-
-  hlsDirectFallbackInFlight = true
-  try {
-    bufferedUntilSec.value = 0
-    markPlaybackReady()
-    const absolutePositionSec = getAbsolutePlaybackTime()
-    const shouldResumePlayback = isPlaying.value && !videoRef.value?.paused
-    const fallbackUrl = moviePlaybackAbsoluteUrl(movieId, selectedFileId.value)
-    await destroyHlsInstance()
-    schedulePlaybackSessionCleanup(current.sessionId)
-    resumeAppliedForMovieId.value = null
-    if (shouldResumePlayback) {
-      resumePlaybackWhenReady = true
-    }
-    playbackDescriptor.value = {
-      ...current,
-      mode: "direct",
-      sessionId: undefined,
-      url: fallbackUrl,
-      mimeType: current.fileName?.toLowerCase().endsWith(".webm") ? "video/webm" : "video/mp4",
-      startPositionSec: undefined,
-      resumePositionSec: absolutePositionSec,
-      canDirectPlay: true,
-      reason: reason?.trim() || "hls fallback to direct playback",
-    }
-    playbackSrc.value = fallbackUrl
-    currentTime.value = absolutePositionSec
-    playbackError.value = ""
-    pushAppToast(reason?.trim() || t("player.hlsFallbackToDirect"), { variant: "warning", durationMs: 5200 })
-  } finally {
-    hlsDirectFallbackInFlight = false
-  }
-}
-
-function restorePreviousPlayback(): boolean {
-  const previous = playbackRollback
-  if (!previous || playbackDisposed) return false
-  playbackRollback = null
-  clearTimeout(hlsRecoveryTimer)
-  beginPlaybackRequest()
-  hlsWindowWaitGeneration += 1
-  const failedId = playbackDescriptor.value?.sessionId
-  if (previous.descriptor.sessionId) playbackSessionCleanupIds.delete(previous.descriptor.sessionId)
-  playbackDescriptor.value = { ...previous.descriptor, resumePositionSec: previous.position }
-  playbackSrc.value = resolveMoviePlaybackSourceUrl(props.movie.id, previous.descriptor.url)
-  resumeAppliedForMovieId.value = null
-  resumePlaybackWhenReady = previous.resume
-  currentTime.value = previous.position
-  optimisticSeekTargetSec.value = null
-  isResolvingPlayback.value = false
-  isSwitchingPlaybackSession.value = false
-  playbackError.value = ""
-  if (failedId !== previous.descriptor.sessionId) void releasePlaybackSession(failedId)
-  pushAppToast(t("player.errGeneric"), { variant: "warning" })
-  return true
-}
-
-async function recoverHlsPlayback(type: string) {
-  const descriptor = playbackDescriptor.value
-  const v = videoRef.value
-  if (playbackDisposed || hlsRecoveryInFlight || descriptor?.mode !== "hls" || !v) return
-  const action = hlsRecovery.next(type)
-  clearTimeout(hlsRecoveryTimer)
-  if (action === "failed") {
-    isPlaybackWaiting.value = false
-    playbackError.value = t("player.playStartError")
-    resumePlaybackWhenReady = false
-    v.pause()
-    return
-  }
-  hlsRecoveryInFlight = true
-  const movieId = props.movie.id
-  const shouldResume = resumePlaybackWhenReady || isPlaying.value || !v.paused
-  playbackError.value = ""
-  isPlaybackWaiting.value = true
-  resumePlaybackWhenReady = shouldResume
-  try {
-    if (action === "network" && hlsInstance?.startLoad) {
-      hlsInstance.startLoad(v.currentTime)
-    } else if (action === "media" && hlsInstance?.recoverMediaError) {
-      hlsInstance.recoverMediaError()
-    } else {
-      if (action !== "session") hlsRecovery.next("session")
-      const pending = seekToAbsolutePlaybackTime(getAbsolutePlaybackTime(), { forceSessionSwap: true, resumeAfterSwap: shouldResume })
-      const requestSeq = playbackLoadSeq
-      await pending
-      if (playbackDisposed || movieId !== props.movie.id || requestSeq !== playbackLoadSeq) return
-      if (playbackDescriptor.value?.sessionId === descriptor.sessionId) {
-        playbackError.value = t("player.playStartError")
-        isPlaybackWaiting.value = false
-        return
-      }
-      // An expired session cannot be used for rollback.
-      playbackRollback = null
-      sessionUnavailable = false
-    }
-    const sessionId = playbackDescriptor.value?.sessionId
-    hlsRecoveryTimer = setTimeout(() => {
-      if (!playbackDisposed && playbackDescriptor.value?.sessionId === sessionId) void recoverHlsPlayback("session")
-    }, 8000)
-  } catch {
-    if (!playbackDisposed && movieId === props.movie.id) {
-      playbackError.value = t("player.playStartError")
-      isPlaybackWaiting.value = false
-    }
-  } finally {
-    hlsRecoveryInFlight = false
-  }
-}
-
-/** 将实际播放位置保存到当前文件，并刷新作品历史。 */
-function flushPlaybackProgress() {
-  const v = videoRef.value
-  if (!v || !playbackSrc.value) return
-  const durRaw = resolveTotalDurationSec(playbackDescriptor.value, Number.isFinite(v.duration) ? v.duration : 0)
-  const dur = Number.isFinite(durRaw) && durRaw > 0 ? durRaw : 0
-  const pos = getAbsolutePlaybackTime()
-  if (!Number.isFinite(pos) || pos < 0) return
-  saveProgress(props.movie.id, pos, dur, selectedFileId.value)
-  recordMoviePlayed(props.movie.id)
-  void watchTimeTracker.flush(pos).catch(() => {
-    // Best effort: progress save should not be blocked by analytics sync.
-  })
-  publishActivePlaybackSession()
-}
-
-/** 清除已消费的续播参数，后台完成加载不能把用户导航回播放器。 */
-function stripTFromRoute() {
-  if (!props.foreground) return
-  if (route.query.t === undefined || route.query.t === null || route.query.t === "") return
-  const nextQuery = { ...route.query }
-  delete nextQuery.t
-  void router.replace({
-    name: "player",
-    params: { id: props.movie.id },
-    query: nextQuery,
-    hash: route.hash,
-  })
-}
-
-watch(
-  () => props.movie.id,
-  async () => {
-    resetForSourceChange()
-    const mediaTimeSec = videoRef.value ? getAbsolutePlaybackTime(videoRef.value.currentTime) : currentTime.value
-    void watchTimeTracker.reset(props.movie.id, mediaTimeSec).catch(() => {})
-    autoplayConsumedForMovieId.value = null
-    resumeAppliedForMovieId.value = null
-    lastProgressSaveAt = 0
-    moviePlaybackStartedAtMs = 0
-    restartedFromNearEnd = false
-    syncSrc()
-    await nextTick()
-    await syncVideoSource()
-    videoRef.value?.load()
-  },
-  { immediate: true },
-)
+startWatchers()
 
 function onVisibilityChange() {
   if (document.visibilityState === "hidden") cancelCuratedPress()
@@ -1140,22 +660,11 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   revokePreviewUrl()
-  clearTimeout(hlsRecoveryTimer)
-  playbackDisposed = true
-  playbackLoadSeq += 1
-  sourceAttachSeq += 1
-  playbackRequest?.abort()
-  invalidateSessionDiagnosticsPoll()
-  hlsWindowWaitGeneration += 1
-  flushPlaybackProgress()
-  stopCurrentVideoPlaybackPipeline()
+  disposeBeforeUnmount()
 })
 
 onUnmounted(() => {
-  flushPlaybackProgress()
-  flushScheduledPlaybackSessionCleanup()
-  void releasePlaybackSession(playbackDescriptor.value?.sessionId)
-  void destroyHlsInstance()
+  disposeOnUnmounted()
   document.removeEventListener("fullscreenchange", onDocumentFullscreenChange)
   window.removeEventListener("keydown", onPlaybackKeydown)
   window.removeEventListener("keyup", onPlaybackKeyup)
@@ -1204,268 +713,6 @@ usePlayerMediaSession({
   onPrevious: () => openPlaylistPrevious(),
   onNext: () => openPlaylistNext(),
 })
-
-function onTimeUpdate() {
-  const v = videoRef.value
-  if (!v) return
-  if (!v.paused && v.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) clearTimeout(hlsRecoveryTimer)
-  currentTime.value = getAbsolutePlaybackTime(v.currentTime)
-  watchTimeTracker.onTimeUpdate(currentTime.value)
-  syncBufferedRangeFromVideo()
-  clearOptimisticSeekIfSettled(currentTime.value)
-  if (v.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
-    isPlaybackWaiting.value = false
-  }
-  publishActivePlaybackSession()
-  const now = Date.now()
-  if (now - lastProgressSaveAt < PROGRESS_SAVE_INTERVAL_MS) return
-  lastProgressSaveAt = now
-  flushPlaybackProgress()
-}
-
-/** 媒体就绪后按当前文件进度和显式目标定位。 */
-function onLoadedMetadata() {
-  syncVideoAspectRatio()
-  const v = videoRef.value
-  if (!v) return
-  applyPlaybackRateToVideo()
-  markPlaybackReady()
-  const videoDuration = Number.isFinite(v.duration) ? v.duration : 0
-  duration.value = resolveTotalDurationSec(playbackDescriptor.value, videoDuration)
-  refreshPlaybackStatsFromVideo()
-  startFpsTracking()
-  applyAudioToVideo(v)
-  syncBufferedRangeFromVideo()
-  publishActivePlaybackSession()
-
-  const fromQuery = parseResumeSecondsFromQuery(route.query.t)
-  const targetSec = resolvePreferredPlaybackTargetSec(
-    fromQuery,
-    playbackDescriptor.value,
-    getProgress(props.movie.id, selectedFileId.value)?.positionSec,
-    totalDurationSec.value,
-  )
-
-  if (playbackDescriptor.value?.mode === "hls") {
-    if (resumeAppliedForMovieId.value !== props.movie.id && targetSec !== undefined) {
-      const localSeekTarget = resolveHlsLocalSeekTargetSec(
-        targetSec,
-        playbackDescriptor.value?.startPositionSec,
-      )
-      if (
-        localSeekTarget !== undefined &&
-        Math.abs((Number.isFinite(v.currentTime) ? v.currentTime : 0) - localSeekTarget) > 0.25
-      ) {
-        v.currentTime = localSeekTarget
-      }
-      currentTime.value = getAbsolutePlaybackTime(localSeekTarget ?? v.currentTime)
-      resumeAppliedForMovieId.value = props.movie.id
-    } else {
-      currentTime.value = getAbsolutePlaybackTime(v.currentTime)
-      resumeAppliedForMovieId.value = props.movie.id
-    }
-    if (fromQuery !== undefined) {
-      stripTFromRoute()
-    }
-    void tryStartPlaybackIfRequested()
-    return
-  }
-
-  const dur = totalDurationSec.value
-  if (resumeAppliedForMovieId.value === props.movie.id) return
-  if (dur <= 0) return
-
-  if (targetSec === undefined) {
-    resumeAppliedForMovieId.value = props.movie.id
-    if (fromQuery !== undefined) {
-      stripTFromRoute()
-    }
-    void tryStartPlaybackIfRequested()
-    return
-  }
-
-  const clamped = Math.min(Math.max(0, targetSec), Math.max(0, dur - 0.25))
-  v.currentTime = clamped
-  currentTime.value = clamped
-  resumeAppliedForMovieId.value = props.movie.id
-  stripTFromRoute()
-  void tryStartPlaybackIfRequested()
-}
-
-function stripAutoplayFromRoute() {
-  if (!props.foreground) return
-  if (route.query.autoplay !== "1") return
-  const nextQuery = { ...route.query }
-  delete nextQuery.autoplay
-  void router.replace({
-    name: "player",
-    params: { id: props.movie.id },
-    query: nextQuery,
-    hash: route.hash,
-  })
-}
-
-/** 从详情/资料库点「播放」进入本页时，在可播后自动 play；成功后去掉 ?autoplay=1 */
-async function onCanPlayForAutoplay() {
-  clearTimeout(hlsRecoveryTimer)
-  markPlaybackReady()
-  syncBufferedRangeFromVideo()
-  void tryStartPlaybackIfRequested()
-}
-
-function onPlay() {
-  isPlaying.value = true
-  if (moviePlaybackStartedAtMs === 0) {
-    moviePlaybackStartedAtMs = Date.now()
-  }
-  watchTimeTracker.onPlay(getAbsolutePlaybackTime())
-  markPlaybackReady()
-  startFpsTracking()
-  publishActivePlaybackSession("playing")
-}
-
-function onPause() {
-  finishClipRecordingIfActive()
-  frameStepper.interrupt()
-  watchTimeTracker.onPause(getAbsolutePlaybackTime())
-  isPlaying.value = false
-  flushPlaybackProgress()
-  publishActivePlaybackSession("paused")
-}
-
-async function terminateActiveHlsPlaybackSession(reason?: string) {
-  const descriptor = playbackDescriptor.value
-  const sessionId = descriptor?.sessionId?.trim()
-  if (!descriptor || descriptor.mode !== "hls" || !sessionId) return
-
-  await destroyHlsInstance()
-  markPlaybackReady()
-  if (playbackDescriptor.value?.sessionId === sessionId) {
-    playbackDescriptor.value = {
-      ...playbackDescriptor.value,
-      sessionId: undefined,
-      reason: reason?.trim() || playbackDescriptor.value.reason,
-    }
-  }
-  await releasePlaybackSession(sessionId)
-}
-
-/** 前台自动连播先进入同番号下一片，再继续作品队列。 */
-function onVideoEnded() {
-  if (
-    playbackDescriptor.value?.mode === "hls" &&
-    isPrematureHlsEndedEvent({
-      absoluteTimeSec: getAbsolutePlaybackTime(),
-      totalDurationSec: totalDurationSec.value,
-    })
-  ) {
-    isPlaybackWaiting.value = true
-    publishActivePlaybackSession("waiting")
-    void resumeHlsAfterWindowExhaustion()
-    return
-  }
-  watchTimeTracker.onPause(getAbsolutePlaybackTime())
-  flushPlaybackProgress()
-  isPlaying.value = false
-  markPlaybackReady()
-  clearActivePlaybackSession(props.movie.id)
-  void terminateActiveHlsPlaybackSession("HLS session closed after playback ended")
-  const elapsedMs = moviePlaybackStartedAtMs === 0 ? 0 : Date.now() - moviePlaybackStartedAtMs
-  if (!restartedFromNearEnd && elapsedMs < AUTO_ADVANCE_MIN_ELAPSED_MS) {
-    restartedFromNearEnd = true
-    moviePlaybackStartedAtMs = 0
-    void seekToAbsolutePlaybackTime(0, {
-      forceSessionSwap: playbackDescriptor.value?.mode === "hls",
-      resumeAfterSwap: true,
-    })
-    return
-  }
-  // 自动连播优先同番号的下一分片，最后一片才进入下一作品。
-  if (props.foreground && playlistAutoAdvance.value) {
-    const files = props.movie.files ?? []
-    const index = files.findIndex(/* 限定当前分片，防止上一播放文件的数据影响当前目标。 */ file => file.id === selectedFileId.value)
-    const nextFile = index >= 0 ? files[index + 1] : undefined
-    if (nextFile) { void openMoviePart(nextFile.id); return }
-  }
-  // 后台结束保持当前浏览页面，不让播放列表自动导航打断浏览。
-  if (props.foreground && playlistActive.value && playlistAutoAdvance.value && playlistNext.value) {
-    void openPlaylistMovie(playlistNext.value.id)
-  }
-}
-
-function onVideoError() {
-  stopFpsTracking()
-  optimisticSeekTargetSec.value = null
-  isPlaybackWaiting.value = false
-  clearActivePlaybackSession(props.movie.id)
-  const v = videoRef.value
-  if (restorePreviousPlayback()) return
-  if (playbackDescriptor.value?.mode === "hls") {
-    void recoverHlsPlayback("mediaError")
-    return
-  }
-  const code = v?.error?.code
-  if (code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
-    playbackError.value = t("player.decodeError")
-  } else if (code != null) {
-    playbackError.value = t("player.errFileMissing")
-  } else {
-    playbackError.value = t("player.errGeneric")
-  }
-}
-
-async function togglePlayPause() {
-  const v = videoRef.value
-  const descriptor = playbackDescriptor.value
-  if (!v || !playbackSrc.value || !descriptor) return
-  try {
-    if (v.paused) {
-      if (descriptor.mode === "hls" && (playbackError.value || sessionUnavailable)) {
-        hlsRecovery.reset()
-        resumePlaybackWhenReady = true
-        void recoverHlsPlayback("session")
-        return
-      }
-      if (descriptor.mode === "direct" && descriptor.canDirectPlay === false) {
-        playbackError.value = t("player.decodeError")
-        return
-      }
-      if (
-        descriptor.mode === "hls" &&
-        (!descriptor.sessionId || isNearPlaybackEnd(currentTime.value, totalDurationSec.value))
-      ) {
-        const restartAtSec = isNearPlaybackEnd(currentTime.value, totalDurationSec.value)
-          ? 0
-          : currentTime.value
-        void seekToAbsolutePlaybackTime(restartAtSec, {
-          forceSessionSwap: true,
-          resumeAfterSwap: true,
-        })
-        showPlaybackFeedbackIfChromeHidden("play")
-        return
-      }
-      if (isNearPlaybackEnd(currentTime.value, totalDurationSec.value)) {
-        v.currentTime = 0
-        currentTime.value = 0
-        progressSliderValue.value = [0]
-      }
-      autoplayConsumedForMovieId.value = props.movie.id
-      resumePlaybackWhenReady = true
-      const started = await tryStartPlaybackIfRequested()
-      if (started) {
-        showPlaybackFeedbackIfChromeHidden("play")
-      }
-      if (!started && resumePlaybackWhenReady) {
-        isPlaybackWaiting.value = true
-      }
-    } else {
-      v.pause()
-      showPlaybackFeedbackIfChromeHidden("pause")
-    }
-  } catch {
-    playbackError.value = t("player.playStartError")
-  }
-}
 
 /** 左键单击画面区域（视频或上下黑边）切换播放/暂停；触控手势后忽略合成 click。 */
 function onVideoSurfaceClick() {
@@ -1518,133 +765,6 @@ function stepFrame(direction: -1 | 1) {
     enterWaitingState: shouldEnterSeekWaitingState(descriptor?.mode),
   })
   void seekToAbsolutePlaybackTime(target, { previousDisplayedTimeSec: previous })
-}
-
-function onVideoWaiting() {
-  if (!playbackSrc.value) return
-  watchTimeTracker.onSeeking(getAbsolutePlaybackTime())
-  isPlaybackWaiting.value = true
-  publishActivePlaybackSession("waiting")
-}
-
-function onVideoSeeking() {
-  cancelCuratedPress()
-  frameStepper.interrupt()
-  if (!playbackSrc.value) return
-  watchTimeTracker.onSeeking(getAbsolutePlaybackTime())
-  isPlaybackWaiting.value = true
-  publishActivePlaybackSession("waiting")
-}
-
-function onVideoSeeked() {
-  frameStepper.interrupt()
-  currentTime.value = getAbsolutePlaybackTime()
-  watchTimeTracker.onSeeking(currentTime.value)
-  syncBufferedRangeFromVideo()
-  markPlaybackReady()
-  publishActivePlaybackSession()
-}
-
-function onVideoLoadedData() {
-  playbackRollback = null
-  flushScheduledPlaybackSessionCleanup()
-  clearTimeout(hlsRecoveryTimer)
-  syncBufferedRangeFromVideo()
-  markPlaybackReady()
-  publishActivePlaybackSession()
-  void tryStartPlaybackIfRequested()
-}
-
-function onVideoProgress() {
-  syncBufferedRangeFromVideo()
-}
-
-function applyPlaybackRateToVideo() {
-  const v = videoRef.value
-  if (!v) return
-  const nextRate = Number.isFinite(playbackRate.value) && playbackRate.value > 0 ? playbackRate.value : 1
-  v.defaultPlaybackRate = nextRate
-  v.playbackRate = nextRate
-}
-
-/** 在相同文件与时间目标上切换播放模式。 */
-async function switchPlaybackMode(nextMode: SessionPlaybackMode) {
-  const currentDescriptor = playbackDescriptor.value
-  const movieId = props.movie.id.trim()
-  if (!currentDescriptor || !playbackSrc.value || !movieId || isSwitchingPlaybackSession.value) return
-
-  const currentMode: SessionPlaybackMode = currentDescriptor.mode === "hls" ? "hls" : "direct"
-  if (nextMode === currentMode) return
-
-  const targetSec = clampAbsolutePlaybackTarget(getAbsolutePlaybackTime())
-  const previousSessionId = currentDescriptor.sessionId
-  const shouldResumePlayback = isPlaying.value && !videoRef.value?.paused
-  const { seq, signal } = beginPlaybackRequest()
-  hlsWindowWaitGeneration += 1
-  isResolvingPlayback.value = true
-  isSwitchingPlaybackSession.value = true
-  isPlaybackWaiting.value = shouldEnterSeekWaitingState(nextMode)
-  playbackError.value = ""
-
-  try {
-    const nextDescriptor = await libraryService.createPlaybackSession(
-      movieId,
-      nextMode,
-      targetSec,
-      signal,
-      selectedFileId.value,
-    )
-    if (!nextDescriptor) return
-
-    if (nextDescriptor.mode !== nextMode) {
-      await releasePlaybackSession(nextDescriptor.sessionId)
-      throw new Error(t("player.errGeneric"))
-    }
-
-    if (movieId !== props.movie.id.trim() || seq !== playbackLoadSeq) {
-      if (nextDescriptor.sessionId) {
-        await releasePlaybackSession(nextDescriptor.sessionId)
-      }
-      return
-    }
-
-    const normalizedDescriptor: PlaybackDescriptorDTO = nextMode === "direct"
-      ? {
-          ...nextDescriptor,
-          mode: "direct",
-          startPositionSec: undefined,
-          resumePositionSec: targetSec,
-        }
-      : {
-          ...nextDescriptor,
-          mode: "hls",
-          resumePositionSec: targetSec,
-        }
-
-    if (shouldResumePlayback) {
-      resumePlaybackWhenReady = true
-    }
-
-    resumeAppliedForMovieId.value = null
-    playbackRollback = { descriptor: currentDescriptor, position: targetSec, resume: shouldResumePlayback }
-    schedulePlaybackSessionCleanup(previousSessionId)
-    playbackDescriptor.value = normalizedDescriptor
-    playbackSrc.value = resolveMoviePlaybackSourceUrl(movieId, normalizedDescriptor.url)
-    currentTime.value = targetSec
-    progressSliderValue.value = [targetSec]
-  } catch (err) {
-    if (seq === playbackLoadSeq) {
-      isPlaybackWaiting.value = false
-      pushAppToast(formatClientError(err, t("player.errGeneric")), {
-        variant: "destructive",
-      })
-    }
-  } finally {
-    if (seq === playbackLoadSeq) {
-      isResolvingPlayback.value = false
-      isSwitchingPlaybackSession.value = false
-    }
-  }
 }
 
 const {
@@ -1767,194 +887,6 @@ function formatClientError(err: unknown, fallback: string): string {
   return fallback
 }
 
-async function releasePlaybackSession(sessionId?: string) {
-  const id = sessionId?.trim()
-  if (!id) return
-  try {
-    await libraryService.deletePlaybackSession(id)
-  } catch {
-    // ignore session cleanup failures
-  }
-}
-
-function playbackTimelineOffsetSec(descriptor: PlaybackDescriptorDTO | null = playbackDescriptor.value): number {
-  return getPlaybackTimelineOffsetSec(descriptor)
-}
-
-function getAbsolutePlaybackTime(
-  localTimeSec: number = Number(videoRef.value?.currentTime ?? 0),
-  descriptor: PlaybackDescriptorDTO | null = playbackDescriptor.value,
-): number {
-  return getAbsolutePlaybackTimeSec(localTimeSec, descriptor)
-}
-
-function schedulePlaybackSessionCleanup(sessionId?: string) {
-  const id = sessionId?.trim()
-  if (!id) return
-  playbackSessionCleanupIds.add(id)
-}
-
-function flushScheduledPlaybackSessionCleanup() {
-  for (const id of playbackSessionCleanupIds) void releasePlaybackSession(id)
-  playbackSessionCleanupIds.clear()
-}
-
-function clampAbsolutePlaybackTarget(targetSec: number): number {
-  return clampPlaybackTarget(targetSec, totalDurationSec.value)
-}
-
-async function resumeHlsAfterWindowExhaustion() {
-  const v = videoRef.value
-  if (!v || playbackDescriptor.value?.mode !== "hls") return
-  const waitGen = ++hlsWindowWaitGeneration
-  const catchUpTarget = getMediaWrittenEndSec(v) + 0.6
-  const caughtUp = await waitForMediaWrittenEnd(v, catchUpTarget, {
-    isAborted: () => waitGen !== hlsWindowWaitGeneration,
-  })
-  if (waitGen !== hlsWindowWaitGeneration || videoRef.value !== v) return
-  if (!caughtUp) { void recoverHlsPlayback("session"); return }
-  resumePlaybackWhenReady = true
-  void tryStartPlaybackIfRequested()
-}
-
-/** 在当前文件片内时间定位，HLS 重建仍使用同一来源。 */
-async function seekToAbsolutePlaybackTime(
-  targetSec: number,
-  options: {
-    forceSessionSwap?: boolean
-    resumeAfterSwap?: boolean
-    previousDisplayedTimeSec?: number
-  } = {},
-) {
-  const v = videoRef.value
-  const descriptor = playbackDescriptor.value
-  if (!v || !descriptor || !playbackSrc.value) return
-
-  const { seq, signal } = beginPlaybackRequest()
-  isResolvingPlayback.value = false
-  isSwitchingPlaybackSession.value = false
-
-  const clampedTarget = clampAbsolutePlaybackTarget(targetSec)
-  isPlaybackWaiting.value = shouldEnterSeekWaitingState(descriptor.mode)
-  if (descriptor.mode !== "hls") {
-    v.currentTime = clampedTarget
-    currentTime.value = clampedTarget
-    if (options.resumeAfterSwap) {
-      resumePlaybackWhenReady = true
-      void tryStartPlaybackIfRequested()
-    }
-    return
-  }
-
-  const localTarget = clampedTarget - playbackTimelineOffsetSec(descriptor)
-  const writtenEnd = getMediaWrittenEndSec(v)
-  const waitGen = ++hlsWindowWaitGeneration
-  const shouldResumePlayback = options.resumeAfterSwap || resumePlaybackWhenReady || (isPlaying.value && !v.paused)
-  if (
-    shouldReuseHlsSessionForSeek({
-      forceSessionSwap: options.forceSessionSwap,
-      localTargetSec: localTarget,
-      writtenEndSec: writtenEnd,
-      reuseLeadSec: hlsSeekReuseLeadSec(descriptor.sessionKind),
-      encoderSpeed: sessionDiagnostics.value.encoderSpeed,
-    })
-  ) {
-    if (localTarget > writtenEnd + 0.25) {
-      if (shouldResumePlayback) {
-        resumePlaybackWhenReady = true
-        v.pause()
-      }
-      const caughtUp = await waitForMediaWrittenEnd(v, localTarget, {
-        isAborted: () => waitGen !== hlsWindowWaitGeneration,
-      })
-      if (waitGen !== hlsWindowWaitGeneration) return
-      if (caughtUp && videoRef.value === v) {
-        v.currentTime = localTarget
-        currentTime.value = clampedTarget
-        markHlsSeekKind("reuse")
-        if (shouldResumePlayback) {
-          resumePlaybackWhenReady = true
-          void tryStartPlaybackIfRequested()
-        }
-        return
-      }
-    } else {
-      v.currentTime = localTarget
-      currentTime.value = clampedTarget
-      markHlsSeekKind("reuse")
-      return
-    }
-  }
-
-  const movieId = props.movie.id.trim()
-  if (!movieId) return
-  const previousSessionId = descriptor.sessionId
-  isResolvingPlayback.value = true
-  isSwitchingPlaybackSession.value = true
-  playbackError.value = ""
-
-  try {
-    markHlsSeekKind("swap")
-    const nextDescriptor = await libraryService.createPlaybackSession(
-      movieId,
-      "hls",
-      clampedTarget,
-      signal,
-      selectedFileId.value,
-    )
-    if (!nextDescriptor) return
-    if (movieId !== props.movie.id.trim() || seq !== playbackLoadSeq) {
-      if (nextDescriptor.sessionId) {
-        await releasePlaybackSession(nextDescriptor.sessionId)
-      }
-      return
-    }
-
-    if (shouldResumePlayback) {
-      resumePlaybackWhenReady = true
-    }
-    resumeAppliedForMovieId.value = null
-    playbackRollback = { descriptor, position: options.previousDisplayedTimeSec ?? getAbsolutePlaybackTime(), resume: Boolean(shouldResumePlayback) }
-    schedulePlaybackSessionCleanup(previousSessionId)
-    playbackDescriptor.value = nextDescriptor
-    playbackSrc.value = resolveMoviePlaybackSourceUrl(movieId, nextDescriptor.url)
-    currentTime.value = clampedTarget
-    progressSliderValue.value = [clampedTarget]
-  } catch (err) {
-    if (seq === playbackLoadSeq) {
-      optimisticSeekTargetSec.value = null
-      isPlaybackWaiting.value = false
-      if (options.previousDisplayedTimeSec != null && Number.isFinite(options.previousDisplayedTimeSec)) {
-        currentTime.value = clampAbsolutePlaybackTarget(options.previousDisplayedTimeSec)
-        progressSliderValue.value = [currentTime.value]
-      }
-      pushAppToast(formatClientError(err, t("player.errGeneric")), {
-        variant: "destructive",
-      })
-    }
-  } finally {
-    if (seq === playbackLoadSeq) {
-      isResolvingPlayback.value = false
-      isSwitchingPlaybackSession.value = false
-    }
-  }
-}
-
-/** 宿主停止入口先提交媒体时间，再暂停；最终资源由卸载钩子释放。 */
-function stopHostedPlayback() {
-  flushPlaybackProgress()
-  videoRef.value?.pause()
-  suppressPlaybackPublication = true
-}
-/** 同片显式时间链接复用活动实例，并沿用完整的 HLS 绝对时间寻址路径。 */
-async function seekHostedPlayback(seconds: number, resume: boolean) {
-  stripTFromRoute()
-  await seekToAbsolutePlaybackTime(seconds, { resumeAfterSwap: resume })
-  if (!playbackDisposed && resume) {
-    resumePlaybackWhenReady = true
-    void tryStartPlaybackIfRequested()
-  }
-}
 /** 返回正常播放只退出当前视频的小窗，不改变进度或播放/暂停状态。 */
 async function exitHostedPictureInPicture() {
   if (videoRef.value && document.pictureInPictureElement === videoRef.value) {
