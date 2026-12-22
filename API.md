@@ -1873,8 +1873,8 @@ Body 示例：
 
 | 方法与相对路径 | 约定 |
 | --- | --- |
-| `GET` 根路径 | `{items}`，每库含 `id,name,roots,profile,autoScan,readNfo,readSidecars,allowWikidata,revision,total`。只返回本地库 |
-| `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,roots,profile,autoScan,readNfo,readSidecars,allowWikidata}`。`roots` 为 1–64 个绝对目录，新增目录必须在线，`profile` 为 `filename` 或 `title-year`。`autoScan` 控制目录监听，`readNfo` 授权同名 NFO，`readSidecars` 授权同名海报与字幕，`allowWikidata` 授权手动查询。四项默认 false，PUT 省略授权字段会撤销相应授权。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
+| `GET` 根路径 | `{items}`，每库含 `id,name,category,roots,profile,autoScan,readNfo,readSidecars,allowWikidata,revision,total`。只返回本地库 |
+| `POST` 根路径、`PUT /{libraryId}` | 创建或完整替换 `{name,category,roots,profile,autoScan,readNfo,readSidecars,allowWikidata}`。`category` 可选 `video`、`anime` 或 `series`。创建时省略默认为 `video`，更新时省略保留原分类。分类对整个来源生效，修改后保留路径标识和组合关联。`roots` 为 1–64 个绝对目录，新增目录必须在线，`profile` 为 `filename` 或 `title-year`。`autoScan` 控制目录监听，`readNfo` 授权同名 NFO，`readSidecars` 授权同名海报与字幕，`allowWikidata` 授权手动查询。四项默认 false，PUT 省略授权字段会撤销相应授权。返回 201 或 200 和 `{id}`。规则修改后可手动重扫 |
 | `DELETE /{libraryId}` | 仅删除空库，成功 204，无媒体文件操作 |
 | `POST /{libraryId}/scan` | 202 和 `TaskDTO`，类型 `scan.local`。同库运行中返回同一个任务。`metadata.libraryId` 标记归属。部分根目录不存在，或原路径的文件身份变化且已有个人记录时，保留其索引，提交其余扫描结果并报告 `partial_failed`。无个人记录的被替换文件可重新分配 ID。全部不存在时失败 |
 | `GET /{libraryId}/tasks/{taskId}` | 仅本次运行的独立任务。完成前轮询，重启后可重扫 |

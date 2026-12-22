@@ -7,7 +7,9 @@ alwaysApply: true
 
 ## 2026-12-22 组合展示（开发分支）
 
-0080 增加 `library_views`、`library_view_paths` 和 `local_root_ids`。All library 动态覆盖当前可用的来源。侧栏新建的组合可重复引用同一存储路径，原有目录互斥仅用于物理登记。直接本机 Web API 使用 `GET/POST /api/library-views`、`PUT/DELETE /api/library-views/{id}`。影片与书籍按来源 ID 过滤已有缓存，本机电影及剧集列表按 `viewId` 在分页前过滤。展示选择在窗口内生效，刷新回到 All library。见 `docs/guide.md#library-views`、`API.md#library-views`。无新增 library-config 字段。
+0080 增加 `library_views`、`library_view_paths` 和 `local_root_ids`。All library 动态覆盖当前可用的来源。设置 → Library → 管理 Library 中创建的组合可重复引用同一存储路径，原有目录互斥仅用于物理登记。直接本机 Web API 使用 `GET/POST /api/library-views`、`PUT/DELETE /api/library-views/{id}`。影片与书籍按来源 ID 过滤已有缓存，本机电影及剧集列表按 `viewId` 在分页前过滤。展示选择在窗口内生效，刷新回到 All library。见 `docs/guide.md#library-views`、`API.md#library-views`。无新增 library-config 字段。
+
+0081 增加 `local_source_categories`。本机来源按 `video`（默认）、`anime`、`series` 分类，番剧和电视剧共用季集识别。切换器右上角图标直达 `settings?section=libraries`，视频沿用 `section=library`，番剧和电视剧分别使用 `section=anime`、`section=series`。
 
 ## 2026-12-13 多资料库（分支，未合并）
 
