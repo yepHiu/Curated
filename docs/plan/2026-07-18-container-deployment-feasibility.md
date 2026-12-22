@@ -2,6 +2,51 @@
 
 状态：in-progress
 
+## NAS Docker 首次部署与升级（Intel x86-64）
+
+适用于单机、单实例。以下使用新项目名 `curated`、宿主机端口 `8081` 和示例媒体目录 `/mnt/library`。接管已有部署时先核对项目名、卷名和库路径，沿用原值。普通 Linux 压缩包不能用 `docker load` 导入。
+
+1. **准备离线包。** 等包含核显改动的提交在远端可用后，在 Actions 运行 **Linux Server and Docker**，选择 `amd64` 和 `docker`。将 `docker-server-amd64-*` 产物解压到 NAS 独立部署目录。尚未推送时也可按[维护者构建说明](../guide.md#维护者构建与验证)在 amd64 Linux 构建镜像。使用打包生成的 Compose 文件，镜像标签已经填好。
+2. **确认权限。** NAS 管理员运行以下命令。用已有 Docker 权限的账号可省略 `sudo`。Intel 模板要求 Compose 2.23.1 及以上。为容器 UID 10001 授予目标影片文件的读取权和目录的读取及遍历权，先用小型样例目录验证。容器不需要特权模式或 Docker 套接字。
+
+```bash
+sudo docker version
+sudo docker compose version
+grep -H 0x8086 /sys/class/drm/renderD*/device/vendor
+sha256sum -c DOCKER-SHA256SUMS.txt && sudo docker load -i Curated-Docker-*.tar.gz
+```
+
+3. **保存配置。** 在解压目录创建 `.env`。将示例路径改为实际绝对路径。根据上一步的 Intel 节点运行 `stat -c %g /dev/dri/renderD128`，把最后一行的示例数字换成实测的组 ID。已有部署保留原配置。校验失败或未找到 Intel 设备时先停下排查。
+
+```dotenv
+CURATED_MEDIA=/mnt/library
+CURATED_PORT=8081
+CURATED_INTEL_RENDER_NODE=/dev/dri/renderD128
+CURATED_RENDER_GID=105
+```
+
+4. **启动并验收。** 在该目录执行。下方函数仅在当前 shell 有效。首次启动会将只读的 `/media` 登记为影片目录，关闭自动整理。新卷使用 Intel 模板默认开启推流和硬件加速，已有播放设置优先。Docker 命名卷 `curated_curated-data` 挂载到 `/data`，保存数据库、服务标识、配置、缓存和日志。
+
+```bash
+curated_compose() {
+  sudo docker compose -p curated -f compose.yaml -f compose.intel.yaml "$@"
+}
+curated_compose config --quiet && curated_compose up -d --wait
+curated_compose ps
+curl -fsS http://127.0.0.1:8081/api/health
+curated_compose exec -T curated sh -ec '
+  test -r /media
+  test -x /media
+  test -w /data
+  test -r "$CURATED_INTEL_RENDER_NODE"
+  test -w "$CURATED_INTEL_RENDER_NODE"'
+```
+
+确认服务健康后扫描样例目录，分别验证直放和需要转码的影片。转码时检查播放统计中的 Intel QSV 或 Intel VA-API，并测试拖动。若为 libx264，检查设备、组权限、驱动及持久化播放设置。故障日志用 `curated_compose logs --tail 100 curated` 查看。没有渲染设备时可用 `sudo docker compose -p curated -f compose.yaml up -d --wait` 启动基础模板。基础模板的新卷默认未开启推流。
+
+5. **从电脑访问。** 默认端口仅在 NAS 回环地址可用。此前该 NAS 的 SSH 策略拒绝端口转发。管理员允许后，可在客户端用 `ssh -N -L 127.0.0.1:18081:127.0.0.1:8081 nas` 连接，再打开 `http://127.0.0.1:18081`。另一选择是在 NAS 宿主机配置带身份验证的 HTTPS 反向代理，保留 Range 和 SSE，限制在可信网络。不要将测试端口直接发布到公网。转发与代理不会获得本机管理权限。PIN 初始化、库路径变更和应用内备份等仍受限制。
+6. **升级与恢复。** 使用 `curated_compose stop` 停机，备份整个数据卷、原镜像包、模板和 `.env`。核对备份可恢复后，在新目录校验并加载新版镜像，沿用同一项目名、数据卷及配置，重新启动并验证服务 ID、资料和播放。若新版迁移过数据库，回滚时先停止新版，保留故障副本，用升级前的数据快照配合同期镜像恢复。避免两个实例同时写一个数据库。日常停机不使用 `down -v`。
+
 ## 2026-12-22 · Curated 的 Intel HLS 实现与验收
 
 本节记录最新实现。后文保留早期调研与旧版本基线。启用方式见[操作手册](../guide.md#intel-核显转码)。
