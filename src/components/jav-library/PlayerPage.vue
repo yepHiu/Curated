@@ -79,16 +79,6 @@ import {
 } from "@/lib/player-media-source"
 import type { PlaybackDescriptorDTO } from "@/api/types"
 import {
-  getPlayerAudioPrefs,
-  savePlayerAudioPrefs,
-} from "@/lib/player-volume-storage"
-import {
-  buildNativePlayerLaunchUrl,
-  looksLikeBrowserProtocolLaunchTarget,
-  normalizeNativePlayerPresetForBrowserLaunch,
-  resolveNativePlayerBrowserTemplate,
-} from "@/lib/native-player-launch"
-import {
   shouldBlurPlaybackSliderAfterCommit,
   shouldIgnoreGlobalPlaybackHotkeysForTarget,
 } from "@/lib/player-shortcuts"
@@ -120,6 +110,8 @@ import {
 } from "@/lib/player-playback-timeline"
 import { usePlayerStatsDiagnostics } from "@/composables/use-player-stats-diagnostics"
 import { usePlayerCuratedCapture } from "@/composables/use-player-curated-capture"
+import { usePlayerVolume } from "@/composables/use-player-volume"
+import { usePlayerNativeLaunch } from "@/composables/use-player-native-launch"
 import { getBrowseSourceMode } from "@/lib/library-query"
 import {
   buildPlayerRouteFromActorIntent,
@@ -317,10 +309,20 @@ const isScrubbingProgress = ref(false)
 const scrubPreviewTimeSec = ref<number | null>(null)
 const optimisticSeekTargetSec = ref<number | null>(null)
 const playbackRate = ref(1)
-const initialAudio = getPlayerAudioPrefs()
-const volume = ref([initialAudio.volumePercent])
-/** 与 video.muted 同步，用于 UI 与持久化（音量滑块为 0 时不使用静音标志） */
-const playbackMuted = ref(initialAudio.muted)
+const {
+  playbackMuted,
+  volumePercent,
+  volumeSliderDisplay,
+  volumePercentLabel,
+  volumeIconIsMuted,
+  applyAudioToVideo,
+  onVolumeSlider,
+  toggleMute,
+  adjustVolume,
+} = usePlayerVolume({
+  videoRef,
+  onVolumeFeedback: (percent) => showVolumeFeedbackIfChromeHidden(percent),
+})
 
 /** 浏览器原生画中画（Document Picture-in-Picture 除外） */
 const {
@@ -1309,19 +1311,6 @@ const bufferedAheadStyle = computed(() => {
   }
 })
 
-/** 实际记忆的音量档位（静音时仍保留，用于取消静音后恢复） */
-const volumePercent = computed(() => volume.value[0] ?? 0)
-/** 静音时滑块与百分比显示为 0，避免与「有声但静音」状态不一致 */
-const volumeSliderDisplay = computed(() =>
-  playbackMuted.value ? [0] : volume.value,
-)
-const volumePercentLabel = computed(() =>
-  playbackMuted.value ? 0 : volumePercent.value,
-)
-const volumeIconIsMuted = computed(
-  () => volumePercent.value <= 0 || playbackMuted.value,
-)
-
 function onTimeUpdate() {
   const v = videoRef.value
   if (!v) return
@@ -1351,9 +1340,7 @@ function onLoadedMetadata() {
   duration.value = resolveTotalDurationSec(playbackDescriptor.value, videoDuration)
   refreshPlaybackStatsFromVideo()
   startFpsTracking()
-  const pct = volume.value[0] ?? 100
-  v.volume = pct / 100
-  v.muted = playbackMuted.value
+  applyAudioToVideo(v)
   syncBufferedRangeFromVideo()
   publishActivePlaybackSession()
 
@@ -1825,53 +1812,6 @@ function applyPlaybackRateToVideo() {
   v.playbackRate = nextRate
 }
 
-function onVolumeSlider(vols?: number[]) {
-  if (!vols?.length) return
-  const pct = Math.max(0, Math.min(100, Math.round(vols[0] ?? 100)))
-  // 静音时滑块展示为 0，忽略同步产生的 [0]，避免把底层音量清零
-  if (playbackMuted.value && pct === 0) {
-    return
-  }
-  volume.value = [pct]
-  if (pct === 0) {
-    playbackMuted.value = false
-  }
-  const v = videoRef.value
-  if (v) {
-    v.volume = pct / 100
-    if (v.volume > 0) {
-      v.muted = false
-      playbackMuted.value = false
-    } else {
-      v.muted = false
-    }
-  }
-  savePlayerAudioPrefs({
-    volumePercent: pct,
-    muted: playbackMuted.value,
-  })
-}
-
-function toggleMute() {
-  const v = videoRef.value
-  if (!v) return
-  v.muted = !v.muted
-  playbackMuted.value = v.muted
-  savePlayerAudioPrefs({
-    volumePercent: volume.value[0] ?? 100,
-    muted: playbackMuted.value,
-  })
-}
-
-function adjustVolume(delta: number) {
-  const v = videoRef.value
-  if (!v) return
-  const cur = volume.value[0] ?? 100
-  const next = Math.max(0, Math.min(100, Math.round(cur + delta)))
-  onVolumeSlider([next])
-  showVolumeFeedbackIfChromeHidden(next)
-}
-
 /** 在相同文件与时间目标上切换播放模式。 */
 async function switchPlaybackMode(nextMode: SessionPlaybackMode) {
   const currentDescriptor = playbackDescriptor.value
@@ -2077,23 +2017,18 @@ const noStreamHint = computed(() => {
   return import.meta.env.VITE_USE_WEB_API === "true" ? t("player.errNoSrc") : t("player.mockNoPlay")
 })
 
-const nativePlayerPreset = computed(() =>
-  normalizeNativePlayerPresetForBrowserLaunch(
-    libraryService.playerSettings.value.nativePlayerPreset,
-    libraryService.playerSettings.value.nativePlayerCommand,
-  ),
-)
-
-const nativePlayerLabel = computed(() => {
-  switch (nativePlayerPreset.value) {
-    case "potplayer":
-      return "PotPlayer"
-    case "mpv":
-      return "MPV"
-    case "custom":
-    default:
-      return t("player.externalPlayer")
-  }
+const {
+  nativePlayerLabel,
+  openNativePlayer,
+} = usePlayerNativeLaunch({
+  libraryService,
+  t,
+  movie: computed(() => props.movie),
+  selectedFileId,
+  playbackSrc,
+  currentTime,
+  formatClientError,
+  onAfterLaunchRequested: () => terminateActiveHlsPlaybackSession("HLS session closed after browser native-player handoff"),
 })
 
 const currentPlaybackMode = computed<SessionPlaybackMode>(() =>
@@ -2135,88 +2070,6 @@ function formatClientError(err: unknown, fallback: string): string {
     return err.message.trim() || fallback
   }
   return fallback
-}
-
-/** 协议播放携带当前文件 URL、路径及时间。 */
-async function openNativePlayer() {
-  if (!playbackSrc.value) return
-  if (libraryService.playerSettings.value.nativePlayerEnabled === false) {
-    pushAppToast(t("player.nativeLaunchDisabled", { player: nativePlayerLabel.value }), {
-      variant: "warning",
-      durationMs: 4200,
-    })
-    return
-  }
-  const template = resolveNativePlayerBrowserTemplate(nativePlayerPreset.value)
-  if (!template.trim()) {
-    pushAppToast(t("player.nativeLaunchTemplateMissing", { player: nativePlayerLabel.value }), {
-      variant: "warning",
-      durationMs: 5200,
-    })
-    return
-  }
-
-  const launchTarget = buildNativePlayerLaunchUrl(template, {
-    url: moviePlaybackAbsoluteUrl(props.movie.id, selectedFileId.value),
-    path: props.movie.files?.find((file) => {
-      // 本地协议模板使用当前分片路径，与流 URL 的 fileId 一致。
-      return file.id === selectedFileId.value
-    })?.location ?? props.movie.location,
-    movieId: props.movie.id,
-    code: props.movie.code,
-    startSec: currentTime.value,
-    startMs: Math.round(currentTime.value * 1000),
-  })
-
-  if (!looksLikeBrowserProtocolLaunchTarget(launchTarget)) {
-    pushAppToast(t("player.nativeLaunchTargetInvalid", { player: nativePlayerLabel.value }), {
-      variant: "destructive",
-      durationMs: 5200,
-    })
-    return
-  }
-
-  let pageHidden = false
-  const onVisibilityChange = () => {
-    if (document.visibilityState === "hidden") {
-      pageHidden = true
-    }
-  }
-
-  try {
-    document.addEventListener("visibilitychange", onVisibilityChange)
-    const anchor = document.createElement("a")
-    anchor.href = launchTarget
-    anchor.rel = "noopener"
-    anchor.style.display = "none"
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    void terminateActiveHlsPlaybackSession("HLS session closed after browser native-player handoff")
-    pushAppToast(t("player.nativeLaunchRequested", { player: nativePlayerLabel.value }), {
-      variant: "success",
-      durationMs: 3200,
-    })
-    window.setTimeout(() => {
-      if (!pageHidden && document.visibilityState === "visible") {
-        pushAppToast(t("player.nativeLaunchStillHere", { player: nativePlayerLabel.value }), {
-          variant: "warning",
-          durationMs: 5600,
-        })
-      }
-    }, 1400)
-  } catch (err) {
-    pushAppToast(
-      formatClientError(err, t("player.nativeLaunchFailed", { player: nativePlayerLabel.value })),
-      {
-        variant: "destructive",
-      },
-    )
-  } finally {
-    window.setTimeout(() => {
-      document.removeEventListener("visibilitychange", onVisibilityChange)
-    }, 2200)
-  }
 }
 
 async function releasePlaybackSession(sessionId?: string) {
