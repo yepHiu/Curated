@@ -565,6 +565,19 @@ func (s *SQLiteStore) MCPSnapshotUpdateSavedView(
 	return dto, receipt, err
 }
 
+// MCPBookDataPatch extends book updates with favorite, rating, and tags under transactional snapshots.
+type MCPBookDataPatch struct {
+	UserTitle   *string
+	Metadata    *contracts.BookMetadata
+	Favorite    *bool
+	RatingSet   bool
+	RatingClear bool
+	Rating      float64
+	SetTags     *[]string
+	AddTags     []string
+	RemoveTags  []string
+}
+
 // MCPSnapshotUpdateBookMetadata atomically updates a comic or photo book's user title and/or structured metadata.
 func (s *SQLiteStore) MCPSnapshotUpdateBookMetadata(
 	ctx context.Context,
@@ -573,12 +586,28 @@ func (s *SQLiteStore) MCPSnapshotUpdateBookMetadata(
 	userTitle *string,
 	metadata *contracts.BookMetadata,
 ) (MCPSnapshotWriteReceipt, error) {
+	return s.MCPSnapshotUpdateBookData(ctx, wctx, kind, bookID, MCPBookDataPatch{
+		UserTitle: userTitle,
+		Metadata:  metadata,
+	})
+}
+
+// MCPSnapshotUpdateBookData atomically updates a comic or photo book's title, metadata, favorite, rating, and tags.
+func (s *SQLiteStore) MCPSnapshotUpdateBookData(
+	ctx context.Context,
+	wctx MCPSnapshotWriteContext,
+	kind, bookID string,
+	patch MCPBookDataPatch,
+) (MCPSnapshotWriteReceipt, error) {
 	bookID = strings.TrimSpace(bookID)
 	entityType := MCPSnapshotEntityComicBook
 	if kind == "photo" {
 		entityType = MCPSnapshotEntityPhotoBook
 	} else if kind != "comic" {
 		return MCPSnapshotWriteReceipt{}, fmt.Errorf("invalid book kind %q", kind)
+	}
+	if patch.RatingSet && !patch.RatingClear && (patch.Rating < 0 || patch.Rating > 5) {
+		return MCPSnapshotWriteReceipt{}, fmt.Errorf("%w: got %v", ErrInvalidUserRating, patch.Rating)
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -592,22 +621,61 @@ func (s *SQLiteStore) MCPSnapshotUpdateBookMetadata(
 		return MCPSnapshotWriteReceipt{}, err
 	}
 	after := before
+	if before.IsFavorite != nil {
+		v := *before.IsFavorite
+		after.IsFavorite = &v
+	}
+	if before.Rating != nil {
+		v := *before.Rating
+		after.Rating = &v
+	}
+	after.Tags = append([]string{}, before.Tags...)
 	changed := []string{}
-	if userTitle != nil {
-		trimmed := strings.TrimSpace(*userTitle)
+	if patch.UserTitle != nil {
+		trimmed := strings.TrimSpace(*patch.UserTitle)
 		if trimmed != before.UserTitle {
 			after.UserTitle = trimmed
 			changed = append(changed, "userTitle")
 		}
 	}
-	if metadata != nil {
-		if mustCanonicalJSON(*metadata) != mustCanonicalJSON(before.Metadata) {
-			after.Metadata = *metadata
+	if patch.Metadata != nil {
+		if mustCanonicalJSON(*patch.Metadata) != mustCanonicalJSON(before.Metadata) {
+			after.Metadata = *patch.Metadata
 			changed = append(changed, "metadata")
-			if userTitle == nil && strings.TrimSpace(metadata.TranslatedTitle) != "" && after.UserTitle == "" {
-				after.UserTitle = strings.TrimSpace(metadata.TranslatedTitle)
+			if patch.UserTitle == nil && strings.TrimSpace(patch.Metadata.TranslatedTitle) != "" && after.UserTitle == "" {
+				after.UserTitle = strings.TrimSpace(patch.Metadata.TranslatedTitle)
 				changed = append(changed, "userTitle")
 			}
+		}
+	}
+	if patch.Favorite != nil {
+		cur := before.IsFavorite != nil && *before.IsFavorite
+		if *patch.Favorite != cur {
+			v := *patch.Favorite
+			after.IsFavorite = &v
+			changed = append(changed, "favorite")
+		}
+	}
+	if patch.RatingSet {
+		if patch.RatingClear {
+			if before.Rating != nil {
+				after.Rating = nil
+				changed = append(changed, "rating")
+			}
+		} else if before.Rating == nil || *before.Rating != patch.Rating {
+			v := patch.Rating
+			after.Rating = &v
+			changed = append(changed, "rating")
+		}
+	}
+	if patch.SetTags != nil || len(patch.AddTags) > 0 || len(patch.RemoveTags) > 0 {
+		nextTags, err := nextMovieUserTags(before.Tags, patch.SetTags, patch.AddTags, patch.RemoveTags)
+		if err != nil {
+			return MCPSnapshotWriteReceipt{}, err
+		}
+		if mustCanonicalJSON(nextTags) != mustCanonicalJSON(before.Tags) {
+			after.Tags = nextTags
+			changed = append(changed, "tags")
 		}
 	}
 	if mustCanonicalJSON(before) == mustCanonicalJSON(after) {
@@ -624,6 +692,199 @@ func (s *SQLiteStore) MCPSnapshotUpdateBookMetadata(
 	}
 	summary := fmt.Sprintf("updated %s %s", kind, strings.Join(changed, ", "))
 	receipt, err := ensureSnapshotBatchAndRecordTx(ctx, tx, wctx, entityType, bookID, label, "update", summary, before, after)
+	if err != nil {
+		return MCPSnapshotWriteReceipt{}, err
+	}
+	return receipt, tx.Commit()
+}
+
+// MCPSnapshotUpdateCuratedFrameTags atomically updates curated frame tags with snapshot rollback.
+func (s *SQLiteStore) MCPSnapshotUpdateCuratedFrameTags(
+	ctx context.Context,
+	wctx MCPSnapshotWriteContext,
+	frameID string,
+	setTags *[]string,
+	addTags, removeTags []string,
+) (MCPSnapshotWriteReceipt, error) {
+	frameID = strings.TrimSpace(frameID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return MCPSnapshotWriteReceipt{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	before, label, err := readCuratedFrameTagsSnapshotTx(ctx, tx, frameID)
+	if err != nil {
+		return MCPSnapshotWriteReceipt{}, err
+	}
+	nextTags, err := nextMovieUserTags(before.Tags, setTags, addTags, removeTags)
+	if err != nil {
+		return MCPSnapshotWriteReceipt{}, err
+	}
+	after := mcpCuratedFrameTagsState{Tags: sortedUniqueStrings(nextTags)}
+	if mustCanonicalJSON(before) == mustCanonicalJSON(after) {
+		return MCPSnapshotWriteReceipt{
+			EntityType:  MCPSnapshotEntityCuratedFrame,
+			EntityID:    frameID,
+			EntityLabel: label,
+			Action:      "update",
+			Noop:        true,
+		}, nil
+	}
+	if err := restoreCuratedFrameTagsSnapshotTx(ctx, tx, frameID, after); err != nil {
+		return MCPSnapshotWriteReceipt{}, err
+	}
+	receipt, err := ensureSnapshotBatchAndRecordTx(ctx, tx, wctx, MCPSnapshotEntityCuratedFrame, frameID, label, "update", "updated frame tags", before, after)
+	if err != nil {
+		return MCPSnapshotWriteReceipt{}, err
+	}
+	return receipt, tx.Commit()
+}
+
+// MCPSnapshotAddWishlistItem adds a wishlist item and records a reversible snapshot.
+func (s *SQLiteStore) MCPSnapshotAddWishlistItem(
+	ctx context.Context,
+	wctx MCPSnapshotWriteContext,
+	code, sourceURL, note string,
+) (contracts.WishlistItemDTO, MCPSnapshotWriteReceipt, error) {
+	id, created, err := s.AddWishlist(ctx, code, sourceURL)
+	if err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	note = strings.TrimSpace(note)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	before := mcpWishlistItemState{Exists: false}
+	if !created {
+		before, err = readWishlistSnapshotTx(ctx, tx, id)
+		if err != nil {
+			return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+		}
+	}
+	if note != "" && (!created && before.Note != note || created) {
+		if utf8.RuneCountInString(note) > 2000 {
+			return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, fmt.Errorf("note too long")
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE wishlist_items SET note = ?, version = version + 1, updated_at = ? WHERE id = ?`, note, nowUTC(), id); err != nil {
+			return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+		}
+	}
+	after, err := readWishlistSnapshotTx(ctx, tx, id)
+	if err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	if !created && mustCanonicalJSON(before) == mustCanonicalJSON(after) {
+		_ = tx.Rollback()
+		item, err := s.GetWishlist(ctx, id)
+		return item, MCPSnapshotWriteReceipt{
+			EntityType:  MCPSnapshotEntityWishlistItem,
+			EntityID:    id,
+			EntityLabel: after.Code,
+			Action:      "update",
+			Noop:        true,
+		}, err
+	}
+	action := "update"
+	summary := "updated wishlist item"
+	if created {
+		action = "create"
+		summary = "added wishlist item " + after.Code
+	}
+	receipt, err := ensureSnapshotBatchAndRecordTx(ctx, tx, wctx, MCPSnapshotEntityWishlistItem, id, after.Code, action, summary, before, after)
+	if err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	_ = s.ReconcileWishlist(ctx)
+	item, err := s.GetWishlist(ctx, id)
+	return item, receipt, err
+}
+
+// MCPSnapshotUpdateWishlistItem updates note/completed on a wishlist item with snapshot rollback.
+func (s *SQLiteStore) MCPSnapshotUpdateWishlistItem(
+	ctx context.Context,
+	wctx MCPSnapshotWriteContext,
+	itemID string,
+	note *string,
+	completed *bool,
+) (contracts.WishlistItemDTO, MCPSnapshotWriteReceipt, error) {
+	itemID = strings.TrimSpace(itemID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	before, err := readWishlistSnapshotTx(ctx, tx, itemID)
+	if err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	if !before.Exists {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, sql.ErrNoRows
+	}
+	after := before
+	if note != nil {
+		trimmed := strings.TrimSpace(*note)
+		if utf8.RuneCountInString(trimmed) > 2000 {
+			return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, fmt.Errorf("note too long")
+		}
+		after.Note = trimmed
+	}
+	if completed != nil {
+		after.Completed = *completed
+	}
+	if mustCanonicalJSON(before) == mustCanonicalJSON(after) {
+		_ = tx.Rollback()
+		item, err := s.GetWishlist(ctx, itemID)
+		return item, MCPSnapshotWriteReceipt{
+			EntityType:  MCPSnapshotEntityWishlistItem,
+			EntityID:    itemID,
+			EntityLabel: before.Code,
+			Action:      "update",
+			Noop:        true,
+		}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE wishlist_items SET note = ?, completed = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+		after.Note, boolToInt(after.Completed), nowUTC(), itemID,
+	); err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	receipt, err := ensureSnapshotBatchAndRecordTx(ctx, tx, wctx, MCPSnapshotEntityWishlistItem, itemID, before.Code, "update", "updated wishlist item", before, after)
+	if err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return contracts.WishlistItemDTO{}, MCPSnapshotWriteReceipt{}, err
+	}
+	item, err := s.GetWishlist(ctx, itemID)
+	return item, receipt, err
+}
+
+// MCPSnapshotRecordRecommendationFeedback records a snapshot entry for a newly created recommendation feedback row.
+func (s *SQLiteStore) MCPSnapshotRecordRecommendationFeedback(
+	ctx context.Context,
+	wctx MCPSnapshotWriteContext,
+	record contracts.RecommendationFeedbackDTO,
+) (MCPSnapshotWriteReceipt, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return MCPSnapshotWriteReceipt{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	before := mcpRecommendationFeedbackState{Exists: false}
+	after, err := readRecommendationFeedbackSnapshotTx(ctx, tx, record.ID)
+	if err != nil {
+		return MCPSnapshotWriteReceipt{}, err
+	}
+	if !after.Exists {
+		return MCPSnapshotWriteReceipt{}, nil
+	}
+	label := record.Action + ":" + record.TargetType + ":" + record.TargetValue
+	receipt, err := ensureSnapshotBatchAndRecordTx(ctx, tx, wctx, MCPSnapshotEntityRecommendationFeedback, record.ID, label, "create", "submitted recommendation feedback", before, after)
 	if err != nil {
 		return MCPSnapshotWriteReceipt{}, err
 	}
