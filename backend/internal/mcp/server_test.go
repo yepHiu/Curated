@@ -37,11 +37,14 @@ func newTestMCPServer(t *testing.T, sanitize string, rpm int) (*Server, *spyAudi
 		}
 	}
 	mustReg(core.ToolDefinition{
-		Name:         "get_library_overview",
+		Name:         "library_overview",
 		Description:  "Overview",
 		ParamsSchema: core.Schema{Type: "object", AdditionalProperties: &boolFalse},
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
+		Pack:         core.PackCoreCatalog,
+		Tier:         core.TierRead,
+		Annotations:  core.ReadAnnotations(),
 		Handler: func(context.Context, core.Call) (core.Result, error) {
 			return core.Result{OK: true, Data: map[string]any{
 				"movieCount": 12,
@@ -156,7 +159,7 @@ func TestMCPInitializeListCallAndReadOnlyBoundary(t *testing.T) {
 		t.Fatalf("expected exactly 1 safe tool, got %d: %+v", len(tools), tools)
 	}
 	tool := tools[0].(map[string]any)
-	if tool["name"] != "get_library_overview" {
+	if tool["name"] != "library_overview" {
 		t.Fatalf("unexpected tool: %+v", tool)
 	}
 	ann := tool["annotations"].(map[string]any)
@@ -182,7 +185,7 @@ func TestMCPInitializeListCallAndReadOnlyBoundary(t *testing.T) {
 		"jsonrpc": "2.0",
 		"id":      4,
 		"method":  "tools/call",
-		"params":  map[string]any{"name": "get_library_overview", "arguments": map[string]any{}},
+		"params":  map[string]any{"name": "library_overview", "arguments": map[string]any{}},
 	})
 	callResult := callResp["result"].(map[string]any)
 	if callResult["isError"] == true {
@@ -198,7 +201,7 @@ func TestMCPInitializeListCallAndReadOnlyBoundary(t *testing.T) {
 
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
-	if len(audit.records) != 1 || audit.records[0].Channel != core.ChannelMCP || audit.records[0].ToolName != "get_library_overview" {
+	if len(audit.records) != 1 || audit.records[0].Channel != core.ChannelMCP || audit.records[0].ToolName != "library_overview" {
 		t.Fatalf("unexpected audit records: %+v", audit.records)
 	}
 }
@@ -224,14 +227,14 @@ func TestMCPMinimalSanitizeResourcesPromptsAndRateLimit(t *testing.T) {
 	// Second call succeeds, third call hits rate limit.
 	_, call2 := doRPC(t, srv, "", map[string]any{
 		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-		"params": map[string]any{"name": "get_library_overview", "arguments": map[string]any{}},
+		"params": map[string]any{"name": "library_overview", "arguments": map[string]any{}},
 	})
 	if call2["result"].(map[string]any)["isError"] == true {
 		t.Fatalf("call 2 should pass: %+v", call2)
 	}
 	_, call3 := doRPC(t, srv, "", map[string]any{
 		"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-		"params": map[string]any{"name": "get_library_overview", "arguments": map[string]any{}},
+		"params": map[string]any{"name": "library_overview", "arguments": map[string]any{}},
 	})
 	if call3["result"].(map[string]any)["isError"] != true {
 		t.Fatalf("call 3 should be rate limited: %+v", call3)
@@ -239,7 +242,7 @@ func TestMCPMinimalSanitizeResourcesPromptsAndRateLimit(t *testing.T) {
 
 	// Prompts list & get work without hitting tool rate limit.
 	_, prompts := doRPC(t, srv, "", map[string]any{"jsonrpc": "2.0", "id": 4, "method": "prompts/list"})
-	if len(prompts["result"].(map[string]any)["prompts"].([]any)) != 3 {
+	if len(prompts["result"].(map[string]any)["prompts"].([]any)) != 6 {
 		t.Fatalf("unexpected prompts: %+v", prompts)
 	}
 	_, prompt := doRPC(t, srv, "", map[string]any{

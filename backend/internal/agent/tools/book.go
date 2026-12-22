@@ -91,12 +91,16 @@ func searchComics(q BookLibraryQuery) core.ToolDefinition {
 		"offset":     intField("Page offset", 0, 100000),
 	})
 	return core.ToolDefinition{
-		Name: "search_comics",
+		Name: "comics_search",
 		Description: "Search the local comic library when the comic Beta is enabled. " +
-			"Never invent comic IDs. Results omit filesystem paths. Paginate with limit (max 50) and offset.",
+			"Results omit filesystem paths. Paginate with limit (max 50) and offset.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
+		Pack:         core.PackBooksLibrary,
+		Tier:         core.TierRead,
+		Annotations:  core.ReadAnnotations(),
+		Available:    q.ComicLibraryEnabled,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			// 关闭 Beta 时拒绝检索，结果不含文件系统路径。
 			if !q.ComicLibraryEnabled() {
@@ -134,20 +138,22 @@ func searchComics(q BookLibraryQuery) core.ToolDefinition {
 	}
 }
 
-// getComicDetail 读取一本漫画的资料，可选附带个人笔记。
 func getComicDetail(q BookLibraryQuery) core.ToolDefinition {
 	schema := object(map[string]core.Schema{
-		"comicId": strField("Stable comic id from search_comics or the current page"),
-		"include": {Type: "array", Description: "Optional extra sections", Items: &core.Schema{Type: "string", Enum: []string{"comment"}}},
+		"comicId": strField("Stable comic id from comics_search"),
+		"include": {Type: "array", Description: "Optional extra sections", Items: &core.Schema{Type: "string", Enum: []string{"comment", "pages"}}},
 	}, "comicId")
 	return core.ToolDefinition{
-		Name:         "get_comic_detail",
-		Description:  "Get one comic book by id when the comic Beta is enabled. Optional include: comment. Does not return archive paths or page binaries.",
+		Name:         "comics_get",
+		Description:  "Get full comic metadata (including structured metadata, originalTitle, favorite, rating, tags, reading progress) when the comic Beta is enabled. Optional include: comment, pages.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
+		Pack:         core.PackBooksLibrary,
+		Tier:         core.TierRead,
+		Annotations:  core.ReadAnnotations(),
+		Available:    q.ComicLibraryEnabled,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
-			// 只返回本轮已确认存在的漫画，不含归档路径。
 			if !q.ComicLibraryEnabled() {
 				return disabledBookResult(true), nil
 			}
@@ -159,9 +165,23 @@ func getComicDetail(q BookLibraryQuery) core.ToolDefinition {
 			}
 			payload := comicDetailCard(detail)
 			for _, inc := range includeArgs(args["include"]) {
-				if inc == "comment" {
+				switch inc {
+				case "comment":
 					comment, _ := q.GetComicComment(ctx, id)
 					payload["comment"] = comment.Body
+				case "pages":
+					pages := make([]map[string]any, 0, len(detail.Pages))
+					for _, p := range detail.Pages {
+						pages = append(pages, map[string]any{
+							"index":    p.Index,
+							"imageExt": p.ImageExt,
+							"width":    p.Width,
+							"height":   p.Height,
+							"imageUrl": p.ImageURL,
+							"thumbUrl": p.ThumbURL,
+						})
+					}
+					payload["pages"] = pages
 				}
 			}
 			return core.Result{OK: true, Data: wrapSource(payload)}, nil
@@ -169,23 +189,26 @@ func getComicDetail(q BookLibraryQuery) core.ToolDefinition {
 	}
 }
 
-// searchPhotos 在写真 Beta 开启时按标题、文件名和标签检索本地写真。
 func searchPhotos(q BookLibraryQuery) core.ToolDefinition {
 	schema := object(map[string]core.Schema{
-		"q":      strField("Free-text query over photo-book title, file name, and tags"),
-		"tag":    strField("Exact photo tag"),
-		"limit":  intField("Page size, max 50", 1, 50),
-		"offset": intField("Page offset", 0, 100000),
+		"q":        strField("Free-text query over photo-book title, file name, and tags"),
+		"tag":      strField("Exact photo tag"),
+		"favorite": {Type: "boolean", Description: "Only favorite photo books when true"},
+		"limit":    intField("Page size, max 50", 1, 50),
+		"offset":   intField("Page offset", 0, 100000),
 	})
 	return core.ToolDefinition{
-		Name: "search_photos",
+		Name: "photos_search",
 		Description: "Search the local photo-book library when the photo Beta is enabled. " +
-			"Never invent photo IDs. Results omit filesystem paths. Paginate with limit (max 50) and offset.",
+			"Results omit filesystem paths. Paginate with limit (max 50) and offset.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
+		Pack:         core.PackBooksLibrary,
+		Tier:         core.TierRead,
+		Annotations:  core.ReadAnnotations(),
+		Available:    q.PhotoLibraryEnabled,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
-			// 关闭 Beta 时拒绝检索，结果不含文件系统路径。
 			if !q.PhotoLibraryEnabled() {
 				return disabledBookResult(false), nil
 			}
@@ -193,10 +216,11 @@ func searchPhotos(q BookLibraryQuery) core.ToolDefinition {
 			limit := clampLimit(intArg(args, "limit", 20))
 			offset := intArg(args, "offset", 0)
 			page, err := q.ListPhotoBooks(ctx, contracts.ListPhotoBooksRequest{
-				Query:  strArg(args, "q"),
-				Tag:    strArg(args, "tag"),
-				Limit:  limit,
-				Offset: offset,
+				Query:    strArg(args, "q"),
+				Tag:      strArg(args, "tag"),
+				Favorite: boolPtrArg(args, "favorite"),
+				Limit:    limit,
+				Offset:   offset,
 			})
 			if err != nil {
 				return bookQueryError(err, false), nil
@@ -209,7 +233,7 @@ func searchPhotos(q BookLibraryQuery) core.ToolDefinition {
 			return core.Result{
 				OK: true,
 				Data: wrapSource(map[string]any{
-					"total": page.Total, "items": cards, "limit": limit, "offset": offset,
+					"total": page.Total, "hasMore": truncated, "items": cards, "limit": limit, "offset": offset,
 					"query": map[string]any{"q": strArg(args, "q"), "tag": strArg(args, "tag")},
 				}),
 				Truncated:  truncated,
@@ -219,20 +243,22 @@ func searchPhotos(q BookLibraryQuery) core.ToolDefinition {
 	}
 }
 
-// getPhotoDetail 读取一本写真的资料，可选附带个人笔记。
 func getPhotoDetail(q BookLibraryQuery) core.ToolDefinition {
 	schema := object(map[string]core.Schema{
-		"photoId": strField("Stable photo-book id from search_photos or the current page"),
-		"include": {Type: "array", Description: "Optional extra sections", Items: &core.Schema{Type: "string", Enum: []string{"comment"}}},
+		"photoId": strField("Stable photo-book id from photos_search"),
+		"include": {Type: "array", Description: "Optional extra sections", Items: &core.Schema{Type: "string", Enum: []string{"comment", "pages"}}},
 	}, "photoId")
 	return core.ToolDefinition{
-		Name:         "get_photo_detail",
-		Description:  "Get one photo book by id when the photo Beta is enabled. Optional include: comment. Does not return archive paths or page binaries.",
+		Name:         "photos_get",
+		Description:  "Get full photo-book metadata (including structured metadata, originalTitle, isFavorite, rating, tags, viewing progress) when the photo Beta is enabled. Optional include: comment, pages.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
+		Pack:         core.PackBooksLibrary,
+		Tier:         core.TierRead,
+		Annotations:  core.ReadAnnotations(),
+		Available:    q.PhotoLibraryEnabled,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
-			// 只返回本轮已确认存在的写真，不含归档路径。
 			if !q.PhotoLibraryEnabled() {
 				return disabledBookResult(false), nil
 			}
@@ -244,9 +270,23 @@ func getPhotoDetail(q BookLibraryQuery) core.ToolDefinition {
 			}
 			payload := photoDetailCard(detail)
 			for _, inc := range includeArgs(args["include"]) {
-				if inc == "comment" {
+				switch inc {
+				case "comment":
 					comment, _ := q.GetPhotoComment(ctx, id)
 					payload["comment"] = comment.Body
+				case "pages":
+					pages := make([]map[string]any, 0, len(detail.Pages))
+					for _, p := range detail.Pages {
+						pages = append(pages, map[string]any{
+							"index":    p.Index,
+							"imageExt": p.ImageExt,
+							"width":    p.Width,
+							"height":   p.Height,
+							"imageUrl": p.ImageURL,
+							"thumbUrl": p.ThumbURL,
+						})
+					}
+					payload["pages"] = pages
 				}
 			}
 			return core.Result{OK: true, Data: wrapSource(payload)}, nil
@@ -524,16 +564,20 @@ func applyUpdateBookTitle(ctx context.Context, w BookLibraryWrite, call core.Cal
 // comicCard 把漫画列表项投影为不含路径的工具结果。
 func comicCard(item contracts.ComicBookListItemDTO) map[string]any {
 	return map[string]any{
-		"kind":       "comic",
-		"comicId":    item.ID,
-		"title":      item.Title,
-		"tags":       item.Tags,
-		"rating":     item.Rating,
-		"isFavorite": item.IsFavorite,
-		"readStatus": item.ReadStatus,
-		"pageCount":  item.PageCount,
-		"coverUrl":   item.CoverURL,
-		"addedAt":    item.AddedAt,
+		"kind":          "comic",
+		"comicId":       item.ID,
+		"title":         item.Title,
+		"originalTitle": item.OriginalTitle,
+		"metadata":      item.Metadata,
+		"tags":          item.Tags,
+		"rating":        item.Rating,
+		"isFavorite":    item.IsFavorite,
+		"readStatus":    item.ReadStatus,
+		"pageCount":     item.PageCount,
+		"coverUrl":      item.CoverURL,
+		"addedAt":       item.AddedAt,
+		"lastReadAt":    item.LastReadAt,
+		"completedAt":   item.CompletedAt,
 	}
 }
 
@@ -548,14 +592,19 @@ func comicDetailCard(detail contracts.ComicBookDetailDTO) map[string]any {
 // photoCard 把写真列表项投影为不含路径的工具结果。
 func photoCard(item contracts.PhotoBookListItemDTO) map[string]any {
 	return map[string]any{
-		"kind":      "photo",
-		"photoId":   item.ID,
-		"title":     item.Title,
-		"tags":      item.Tags,
-		"rating":    item.Rating,
-		"pageCount": item.PageCount,
-		"coverUrl":  item.CoverURL,
-		"addedAt":   item.AddedAt,
+		"kind":          "photo",
+		"photoId":       item.ID,
+		"title":         item.Title,
+		"originalTitle": item.OriginalTitle,
+		"metadata":      item.Metadata,
+		"tags":          item.Tags,
+		"rating":        item.Rating,
+		"isFavorite":    item.IsFavorite,
+		"pageCount":     item.PageCount,
+		"coverUrl":      item.CoverURL,
+		"addedAt":       item.AddedAt,
+		"lastViewedAt":  item.LastViewedAt,
+		"completedAt":   item.CompletedAt,
 	}
 }
 

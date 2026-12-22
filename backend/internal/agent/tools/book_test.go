@@ -50,7 +50,7 @@ func TestBookDetailPrivacyProjection(t *testing.T) {
 				}
 				result := core.NewGateway(reg, nil, nil, nil).Invoke(context.Background(), core.Call{
 					Channel: core.ChannelAction,
-					Name:    "get_" + kind + "_detail", Args: args, Sanitize: level,
+					Name:    kind + "s_get", Args: args, Sanitize: level,
 				})
 				if !result.OK {
 					t.Fatalf("detail failed: %+v", result)
@@ -120,7 +120,7 @@ func TestSearchComicsOmitsLocationAndDisabledLibrary(t *testing.T) {
 	gateway := core.NewGateway(reg, nil, nil, nil)
 	shown := gateway.Invoke(context.Background(), core.Call{
 		Channel: core.ChannelAction,
-		Name:    "search_comics",
+		Name:    "comics_search",
 		Args:    json.RawMessage(`{"q":"Sample","limit":20}`),
 	})
 	if !shown.OK {
@@ -137,7 +137,7 @@ func TestSearchComicsOmitsLocationAndDisabledLibrary(t *testing.T) {
 	}
 	denied := core.NewGateway(closed, nil, nil, nil).Invoke(context.Background(), core.Call{
 		Channel: core.ChannelAction,
-		Name:    "search_comics",
+		Name:    "comics_search",
 		Args:    json.RawMessage(`{"q":"Sample"}`),
 	})
 	if denied.OK || denied.Error == nil || denied.Error.Code != contracts.ErrorCodeComicLibraryDisabled {

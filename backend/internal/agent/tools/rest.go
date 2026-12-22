@@ -9,30 +9,33 @@ import (
 
 func getWatchHistory(q LibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
-		Name:        "get_watch_history",
-		Description: "Recent playback progress rows, newest first. Bounded to 50. Use search_movies for unplayed inventory.",
+		Name:        "watch_history",
+		Description: "Recent playback progress rows, newest first. Bounded to 50. Use movies_search for unplayed inventory.",
 		ParamsSchema: object(map[string]core.Schema{
 			"limit": intField("Max rows, default 20, max 50", 1, 50),
 		}),
-		Permission: core.PermissionRead,
-		Domain:     core.DomainQuery,
+		Permission:  core.PermissionRead,
+		Domain:      core.DomainQuery,
+		Pack:        core.PackCoreCatalog,
+		Tier:        core.TierRead,
+		Annotations: core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			args := decodeArgs(call.Args)
 			limit := clampLimit(intArg(args, "limit", 20))
 			items, err := q.ListWatchHistory(ctx, limit)
 			if err != nil {
-				return core.Result{OK: false, Error: &core.ToolError{Code: "AI_CHAT_FAILED", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInternal, err.Error(), "Retry shortly."), nil
 			}
 			truncated := len(items) == limit
-			return core.Result{OK: true, Data: wrapSource(map[string]any{"items": items}), Truncated: truncated}, nil
+			return core.Result{OK: true, Data: wrapSource(map[string]any{"items": items, "hasMore": truncated}), Truncated: truncated}, nil
 		},
 	}
 }
 
 func searchCuratedFrames(q LibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
-		Name:        "search_curated_frames",
-		Description: "Search curated stills by q, actor, movieId, or tag.",
+		Name:        "frames_search",
+		Description: "Search curated stills/GIF captures by q, actor, movieId, or tag.",
 		ParamsSchema: object(map[string]core.Schema{
 			"q":       strField("Free-text query"),
 			"actor":   strField("Exact actor name"),
@@ -41,15 +44,18 @@ func searchCuratedFrames(q LibraryQuery) core.ToolDefinition {
 			"limit":   intField("Page size, max 50", 1, 50),
 			"offset":  intField("Page offset", 0, 100000),
 		}),
-		Permission: core.PermissionRead,
-		Domain:     core.DomainQuery,
+		Permission:  core.PermissionRead,
+		Domain:      core.DomainQuery,
+		Pack:        core.PackMediaVisual,
+		Tier:        core.TierRead,
+		Annotations: core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			args := decodeArgs(call.Args)
 			limit := clampLimit(intArg(args, "limit", 20))
 			offset := intArg(args, "offset", 0)
 			page, err := q.QueryCuratedFrames(ctx, strArg(args, "q"), strArg(args, "actor"), strArg(args, "movieId"), strArg(args, "tag"), limit, offset)
 			if err != nil {
-				return core.Result{OK: false, Error: &core.ToolError{Code: "AI_CHAT_FAILED", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInternal, err.Error(), "Retry with valid filters."), nil
 			}
 			items := make([]map[string]any, 0, len(page.Items))
 			for _, item := range page.Items {
@@ -66,7 +72,7 @@ func searchCuratedFrames(q LibraryQuery) core.ToolDefinition {
 			next, truncated := core.PageCursor(offset, limit, page.Total)
 			return core.Result{
 				OK:         true,
-				Data:       wrapSource(map[string]any{"total": page.Total, "items": items}),
+				Data:       wrapSource(map[string]any{"total": page.Total, "hasMore": truncated, "items": items}),
 				Truncated:  truncated,
 				NextCursor: next,
 			}, nil
@@ -76,35 +82,48 @@ func searchCuratedFrames(q LibraryQuery) core.ToolDefinition {
 
 func getCuratedFramesStats(q LibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
-		Name:         "get_curated_frames_stats",
-		Description:  "Total curated frame count.",
+		Name:         "frames_stats",
+		Description:  "Curated frame total count plus top tags and actors facets.",
 		ParamsSchema: object(nil),
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
+		Pack:         core.PackMediaVisual,
+		Tier:         core.TierRead,
+		Annotations:  core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			total, err := q.CountCuratedFrames(ctx)
 			if err != nil {
-				return core.Result{OK: false, Error: &core.ToolError{Code: "AI_CHAT_FAILED", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInternal, err.Error(), "Retry shortly."), nil
 			}
-			return core.Result{OK: true, Data: wrapSource(map[string]any{"total": total})}, nil
+			data := map[string]any{"total": total}
+			if capQ, ok := q.(MCPExtendedCapabilities); ok {
+				if tags, actors, ferr := capQ.MCPListCuratedFrameFacets(ctx); ferr == nil {
+					data["topTags"] = tags
+					data["topActors"] = actors
+				}
+			}
+			return core.Result{OK: true, Data: wrapSource(data)}, nil
 		},
 	}
 }
 
 func getTaskStatus(q LibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
-		Name:        "get_task_status",
-		Description: "Look up a background task by taskId. Movie scan/scrape/import tasks are always available. Comic or photo scan/import tasks are available only when that library Beta is enabled. Do not poll in a loop; report once and finish.",
+		Name:        "tasks_get",
+		Description: "Look up a background task by taskId. Movie scan/scrape/import tasks are always available. Comic or photo tasks appear only when that Beta is enabled.",
 		ParamsSchema: object(map[string]core.Schema{
 			"taskId": strField("Task id"),
 		}, "taskId"),
-		Permission: core.PermissionRead,
-		Domain:     core.DomainQuery,
+		Permission:  core.PermissionRead,
+		Domain:      core.DomainQuery,
+		Pack:        core.PackOpsControl,
+		Tier:        core.TierRead,
+		Annotations: core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			args := decodeArgs(call.Args)
 			task, ok := q.GetTask(ctx, strArg(args, "taskId"))
 			if !ok || !isAgentVisibleTask(q, task.Type) {
-				return core.Result{OK: false, Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: "task not found"}}, nil
+				return mcpErr(core.ErrCodeNotFound, "task not found", "Use tasks_list_recent to discover valid task IDs."), nil
 			}
 			return core.Result{OK: true, Data: wrapSource(map[string]any{
 				"taskId":   task.TaskID,
@@ -117,7 +136,6 @@ func getTaskStatus(q LibraryQuery) core.ToolDefinition {
 	}
 }
 
-// isMovieTask reports movie-library background jobs that Agent may always read.
 func isMovieTask(kind string) bool {
 	switch kind {
 	case "scan.library", "scrape.movie", "scrape.actor", "movie_clip_gif", "movie_clip_mp4", "movie_clip_webm",
@@ -128,7 +146,6 @@ func isMovieTask(kind string) bool {
 	}
 }
 
-// isAgentVisibleTask allows movie tasks always, and book-library tasks only while that Beta is enabled.
 func isAgentVisibleTask(q LibraryQuery, kind string) bool {
 	if isMovieTask(kind) {
 		return true

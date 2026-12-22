@@ -12,19 +12,19 @@ import (
 )
 
 const (
-	MCPBeginChangeBatchName     = "mcp_begin_change_batch"
-	MCPEndChangeBatchName       = "mcp_end_change_batch"
-	MCPUpdateMovieUserDataName  = "mcp_update_movie_user_data"
-	MCPSetMovieCommentName      = "mcp_set_movie_comment"
-	MCPUpsertTopicName          = "mcp_upsert_topic"
-	MCPUpdateMovieTopicsName    = "mcp_update_movie_topics"
-	MCPCreateSavedViewName      = "mcp_create_saved_view"
-	MCPUpdateSavedViewName      = "mcp_update_saved_view"
-	MCPUpdateComicMetadataName  = "mcp_update_comic_metadata"
-	MCPSetComicCommentName      = "mcp_set_comic_comment"
-	MCPUpdatePhotoMetadataName  = "mcp_update_photo_metadata"
-	MCPSetPhotoCommentName      = "mcp_set_photo_comment"
-	MCPUpdateActorDataName      = "mcp_update_actor_data"
+	MCPBeginChangeBatchName     = "changes_begin_batch"
+	MCPEndChangeBatchName       = "changes_end_batch"
+	MCPUpdateMovieUserDataName  = "movies_update"
+	MCPSetMovieCommentName      = "movies_set_comment"
+	MCPUpsertTopicName          = "topics_upsert"
+	MCPUpdateMovieTopicsName    = "movies_batch_set_topics"
+	MCPCreateSavedViewName      = "views_create"
+	MCPUpdateSavedViewName      = "views_update"
+	MCPUpdateComicMetadataName  = "comics_update"
+	MCPSetComicCommentName      = "comics_set_comment"
+	MCPUpdatePhotoMetadataName  = "photos_update"
+	MCPSetPhotoCommentName      = "photos_set_comment"
+	MCPUpdateActorDataName      = "actors_update"
 )
 
 // MCPSnapshotWriter is the transactional snapshot-backed write surface exposed strictly to ChannelMCP.
@@ -83,25 +83,25 @@ func mcpWriteCtx(call core.Call, batchID string) storage.MCPSnapshotWriteContext
 func mapMCPWriteErr(err error) core.Result {
 	switch {
 	case errors.Is(err, storage.ErrMCPSnapshotBatchNotFound):
-		return core.Result{Error: &core.ToolError{Code: "COMMON_NOT_FOUND", Message: err.Error()}}
+		return mcpErr(core.ErrCodeNotFound, err.Error(), "Use changes_list to find an open batchId.")
 	case errors.Is(err, storage.ErrMCPSnapshotBatchLimit):
-		return core.Result{Error: &core.ToolError{Code: "AI_RATE_LIMITED", Message: err.Error()}}
+		return mcpErr("AI_RATE_LIMITED", err.Error(), "Close the current batch with changes_end_batch and start a new one.")
 	case errors.Is(err, storage.ErrMovieNotFound), errors.Is(err, storage.ErrMovieNotFoundForPatch),
 		errors.Is(err, storage.ErrComicBookNotFound), errors.Is(err, storage.ErrPhotoBookNotFound),
 		errors.Is(err, storage.ErrSavedViewNotFound), errors.Is(err, storage.ErrMCPSnapshotTopicNotFound),
 		errors.Is(err, contracts.ErrActorNotFound):
-		return core.Result{Error: &core.ToolError{Code: "COMMON_NOT_FOUND", Message: err.Error()}}
+		return mcpErr(core.ErrCodeNotFound, err.Error(), "Resolve the entity ID before retrying.")
 	case errors.Is(err, ErrComicLibraryDisabled):
-		return core.Result{Error: &core.ToolError{Code: contracts.ErrorCodeComicLibraryDisabled, Message: err.Error()}}
+		return mcpErr(contracts.ErrorCodeComicLibraryDisabled, err.Error(), "Enable the comic library Beta in Curated Settings.")
 	case errors.Is(err, ErrPhotoLibraryDisabled):
-		return core.Result{Error: &core.ToolError{Code: contracts.ErrorCodePhotoLibraryDisabled, Message: err.Error()}}
+		return mcpErr(contracts.ErrorCodePhotoLibraryDisabled, err.Error(), "Enable the photo library Beta in Curated Settings.")
 	case errors.Is(err, storage.ErrInvalidUserRating), errors.Is(err, storage.ErrInvalidUserTags),
 		errors.Is(err, storage.ErrMovieCommentTooLong), errors.Is(err, storage.ErrBookCommentTooLong),
 		errors.Is(err, storage.ErrSavedViewNameConflict), errors.Is(err, storage.ErrSavedViewLimit),
 		errors.Is(err, storage.ErrMCPSnapshotTopicConflict):
-		return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}
+		return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Adjust argument values to satisfy validation constraints.")
 	default:
-		return core.Result{Error: &core.ToolError{Code: "AI_CHAT_FAILED", Message: err.Error()}}
+		return mcpErr(core.ErrCodeInternal, err.Error(), "Inspect arguments or retry shortly.")
 	}
 }
 
@@ -111,16 +111,19 @@ func mcpBeginChangeBatchTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "title")
 	return core.ToolDefinition{
 		Name:         MCPBeginChangeBatchName,
-		Description:  "Start a named snapshot change batch so subsequent MCP writes are grouped together for one-click diff and rollback in Curated.",
+		Description:  "Start a named snapshot change batch so subsequent Tier 1 writes are grouped together for diff review and one-click rollback.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackCoreCuration,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
 				Title string `json:"title"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Pass a non-empty title string."), nil
 			}
 			batch, err := w.MCPBeginChangeBatch(ctx, call.SessionID, args.Title)
 			if err != nil {
@@ -141,12 +144,15 @@ func mcpEndChangeBatchTool(w MCPSnapshotWriter) core.ToolDefinition {
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackCoreCuration,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
 				BatchID string `json:"batchId"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Pass a valid batchId or omit it."), nil
 			}
 			batch, err := w.MCPEndChangeBatch(ctx, call.SessionID, args.BatchID)
 			if err != nil {
@@ -161,9 +167,9 @@ func mcpUpdateMovieUserDataTool(w MCPSnapshotWriter) core.ToolDefinition {
 	strList := core.Schema{Type: "array", Items: &core.Schema{Type: "string"}, MaxItems: 64}
 	schema := object(map[string]core.Schema{
 		"movieId":                 strField("Local movie id"),
-		"batchId":                 strField("Optional snapshot batchId from mcp_begin_change_batch"),
+		"batchId":                 strField("Optional snapshot batchId from changes_begin_batch"),
 		"favorite":                {Type: "boolean", Description: "Set favorite flag"},
-		"userRating":              {Type: "number", Description: "Personal rating from 0 to 5"},
+		"userRating":              numField("Personal rating from 0 to 5", 0, 5),
 		"clearUserRating":         {Type: "boolean", Description: "Clear personal rating"},
 		"userTitle":               strField("Personal display title override (never alters scraped title)"),
 		"clearUserTitle":          {Type: "boolean", Description: "Clear personal display title override"},
@@ -181,10 +187,13 @@ func mcpUpdateMovieUserDataTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "movieId")
 	return core.ToolDefinition{
 		Name:         MCPUpdateMovieUserDataName,
-		Description:  "Update user-owned fields on one movie (favorite, personal rating, display title/summary/studio/releaseDate/runtime overrides, and user tags). Automatically records a reversible row-level snapshot; never modifies scraped NFO fields or media files.",
+		Description:  "Update user-owned fields on one movie (favorite, personal rating, display overrides, user tags) with automatic snapshot rollback.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackCoreCuration,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
 				MovieID                 string    `json:"movieId"`
@@ -207,7 +216,7 @@ func mcpUpdateMovieUserDataTool(w MCPSnapshotWriter) core.ToolDefinition {
 				RemoveUserTags          []string  `json:"removeUserTags"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Check field types against inputSchema."), nil
 			}
 			patch := storage.MCPMovieUserDataPatch{
 				MovieID:        args.MovieID,
@@ -267,6 +276,9 @@ func mcpSetMovieCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackCoreCuration,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
 				MovieID string `json:"movieId"`
@@ -274,7 +286,7 @@ func mcpSetMovieCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 				BatchID string `json:"batchId"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Pass movieId and body strings."), nil
 			}
 			receipt, err := w.MCPSetMovieComment(ctx, mcpWriteCtx(call, args.BatchID), args.MovieID, args.Body)
 			if err != nil {
@@ -301,6 +313,9 @@ func mcpUpsertTopicTool(w MCPSnapshotWriter) core.ToolDefinition {
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackCoreCuration,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
 				ID          string    `json:"id"`
@@ -311,10 +326,10 @@ func mcpUpsertTopicTool(w MCPSnapshotWriter) core.ToolDefinition {
 				BatchID     string    `json:"batchId"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Check field types against inputSchema."), nil
 			}
 			if strings.TrimSpace(args.ID) == "" && strings.TrimSpace(args.Name) == "" {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: "id or name is required"}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, "id or name is required", "Provide either an existing topic id or a new topic name."), nil
 			}
 			topic, receipt, err := w.MCPUpsertTopic(ctx, mcpWriteCtx(call, args.BatchID), storage.MCPTopicUpsertInput{
 				ID:          args.ID,
@@ -334,31 +349,78 @@ func mcpUpsertTopicTool(w MCPSnapshotWriter) core.ToolDefinition {
 func mcpUpdateMovieTopicsTool(w MCPSnapshotWriter) core.ToolDefinition {
 	strList := core.Schema{Type: "array", Items: &core.Schema{Type: "string"}, MaxItems: 32}
 	schema := object(map[string]core.Schema{
-		"movieId":             strField("Local movie id"),
+		"movieId":             strField("Single movie id (optional if movieIds is provided)"),
+		"movieIds":            {Type: "array", Items: &core.Schema{Type: "string"}, MinItems: 1, MaxItems: 50, Description: "Batch of up to 50 movie IDs"},
 		"addTopics":           strList,
 		"removeTopics":        strList,
 		"setTopics":           strList,
 		"createMissingTopics": {Type: "boolean", Description: "When true, automatically register missing topic names in library_topics before tagging"},
+		"dryRun":              {Type: "boolean", Description: "When true, preview which movies would change without writing anything"},
 		"batchId":             strField("Optional snapshot batchId"),
-	}, "movieId")
+	})
 	return core.ToolDefinition{
 		Name:         MCPUpdateMovieTopicsName,
-		Description:  "Assign, remove, or replace topic/user tags on a movie with automatic snapshot rollback. Optionally registers missing topics in library_topics.",
+		Description:  "Assign, remove, or replace topic/user tags on 1 to 50 movies inside a snapshot batch. Supports dryRun=true to preview changes without mutating data.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackCoreCuration,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
 				MovieID             string    `json:"movieId"`
+				MovieIDs            []string  `json:"movieIds"`
 				AddTopics           []string  `json:"addTopics"`
 				RemoveTopics        []string  `json:"removeTopics"`
 				SetTopics           *[]string `json:"setTopics"`
 				CreateMissingTopics bool      `json:"createMissingTopics"`
+				DryRun              bool      `json:"dryRun"`
 				BatchID             string    `json:"batchId"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Check field types against inputSchema."), nil
 			}
+			targetIDs := make([]string, 0, len(args.MovieIDs)+1)
+			seen := map[string]bool{}
+			for _, raw := range append([]string{args.MovieID}, args.MovieIDs...) {
+				id := strings.TrimSpace(raw)
+				if id == "" || seen[id] {
+					continue
+				}
+				seen[id] = true
+				targetIDs = append(targetIDs, id)
+			}
+			if len(targetIDs) == 0 {
+				return mcpErr(core.ErrCodeInvalidArgs, "movieId or movieIds is required", "Provide one movieId or up to 50 movieIds."), nil
+			}
+			if len(targetIDs) > 50 {
+				return mcpErr(core.ErrCodeInvalidArgs, "too many movieIds (max 50)", "Split into batches of at most 50 movie IDs."), nil
+			}
+			if args.SetTopics == nil && len(args.AddTopics) == 0 && len(args.RemoveTopics) == 0 {
+				return mcpErr(core.ErrCodeInvalidArgs, "at least one of setTopics, addTopics, or removeTopics is required", "Specify what topic operation to apply."), nil
+			}
+
+			if args.DryRun {
+				capQ, ok := w.(MCPExtendedCapabilities)
+				if ok {
+					preview, err := capQ.MCPPreviewMovieTopicChanges(ctx, targetIDs, args.SetTopics, args.AddTopics, args.RemoveTopics)
+					if err != nil {
+						return mapMCPWriteErr(err), nil
+					}
+					return core.Result{OK: true, Data: map[string]any{
+						"dryRun":           true,
+						"wouldChangeCount": len(preview.Changed),
+						"wouldChangeIds":   preview.Changed,
+						"unchangedCount":   len(preview.Unchanged),
+						"unchangedIds":     preview.Unchanged,
+						"missingCount":     len(preview.Missing),
+						"missingIds":       preview.Missing,
+					}}, nil
+				}
+				return core.Result{OK: true, Data: map[string]any{"dryRun": true, "movieIds": targetIDs}}, nil
+			}
+
 			wctx := mcpWriteCtx(call, args.BatchID)
 			createdTopics := []contracts.LibraryTopicDTO{}
 			if args.CreateMissingTopics {
@@ -383,34 +445,67 @@ func mcpUpdateMovieTopicsTool(w MCPSnapshotWriter) core.ToolDefinition {
 					}
 				}
 			}
-			receipt, err := w.MCPUpdateMovieUserData(ctx, wctx, storage.MCPMovieUserDataPatch{
-				MovieID:        args.MovieID,
-				SetUserTags:    args.SetTopics,
-				AddUserTags:    args.AddTopics,
-				RemoveUserTags: args.RemoveTopics,
-			})
-			if err != nil {
-				return mapMCPWriteErr(err), nil
+
+			receipts := make([]storage.MCPSnapshotWriteReceipt, 0, len(targetIDs))
+			changedCount := 0
+			noopCount := 0
+			missingIDs := []string{}
+			for _, id := range targetIDs {
+				receipt, err := w.MCPUpdateMovieUserData(ctx, wctx, storage.MCPMovieUserDataPatch{
+					MovieID:        id,
+					SetUserTags:    args.SetTopics,
+					AddUserTags:    args.AddTopics,
+					RemoveUserTags: args.RemoveTopics,
+				})
+				if err != nil {
+					if errors.Is(err, storage.ErrMovieNotFound) || errors.Is(err, storage.ErrMovieNotFoundForPatch) {
+						missingIDs = append(missingIDs, id)
+						continue
+					}
+					return mapMCPWriteErr(err), nil
+				}
+				if receipt.BatchID != "" {
+					wctx.BatchID = receipt.BatchID
+				}
+				if receipt.Noop {
+					noopCount++
+				} else {
+					changedCount++
+				}
+				receipts = append(receipts, receipt)
 			}
-			return core.Result{OK: true, Data: map[string]any{"snapshot": receipt, "createdTopics": createdTopics}}, nil
+			return core.Result{OK: true, Data: map[string]any{
+				"batchId":       wctx.BatchID,
+				"changedCount":  changedCount,
+				"noopCount":     noopCount,
+				"missingIds":    missingIDs,
+				"createdTopics": createdTopics,
+				"snapshots":     receipts,
+			}}, nil
 		},
 	}
 }
 
+// mcpSavedViewFiltersSchema matches contracts.SavedViewFiltersV1 JSON fields and NormalizeSavedViewFilters rules exactly.
 func mcpSavedViewFiltersSchema() core.Schema {
-	strArr := core.Schema{Type: "array", Items: &core.Schema{Type: "string"}}
 	return object(map[string]core.Schema{
-		"schemaVersion": {Type: "integer", Description: "Always 1"},
-		"query":         strField("Optional search query"),
-		"actors":        strArr,
-		"studios":       strArr,
-		"tags":          strArr,
-		"playState":     {Type: "string", Enum: []string{"all", "unplayed", "playing", "played"}},
-		"runtime":       {Type: "string", Enum: []string{"all", "short", "medium", "long"}},
-		"favoriteOnly":  {Type: "boolean"},
-		"minRating":     {Type: "number"},
-		"sortBy":        strField("Optional sort field"),
-		"sortOrder":     {Type: "string", Enum: []string{"asc", "desc"}},
+		"schemaVersion":   {Type: "integer", Description: "Always 1"},
+		"mode":            {Type: "string", Enum: []string{"library", "fc2", "favorites", "recent", "tags", "trash"}, Description: "Browse mode"},
+		"q":               strField("Optional search query"),
+		"tag":             strField("Comma-separated exact tags (AND)"),
+		"actor":           strField("Comma-separated exact actor names (AND)"),
+		"studio":          strField("Comma-separated studio names (OR)"),
+		"tab":             {Type: "string", Enum: []string{"all", "new", "top-rated"}},
+		"playState":       {Type: "string", Enum: []string{"all", "unwatched", "in-progress", "completed"}},
+		"favoriteOnly":    {Type: "boolean", Description: "Restrict to favorite movies"},
+		"userRating":      numField("Minimum local user rating (0-5)", 0, 5),
+		"unrated":         {Type: "boolean", Description: "Only unrated movies"},
+		"resolution":      strField("Normalized resolution e.g. 4k, 1080p, 720p, 480p"),
+		"addedWithinDays": intField("Only movies added within the last N days", 0, 3650),
+		"year":            strField("4-digit release year or 'unknown'"),
+		"runtime":         {Type: "string", Enum: []string{"all", "short", "standard", "long"}},
+		"catalog":         {Type: "string", Enum: []string{"all", "unscraped", "no-cover"}},
+		"sort":            {Type: "string", Enum: []string{"added", "release", "rating", "year", "code", "studio", "actor"}},
 	})
 }
 
@@ -422,18 +517,21 @@ func mcpCreateSavedViewTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "name", "filters")
 	return core.ToolDefinition{
 		Name:         MCPCreateSavedViewName,
-		Description:  "Create a new saved library filter view with automatic snapshot rollback support (reverting removes the created view).",
+		Description:  "Create a new saved library filter view using canonical SavedViewFiltersV1 fields with automatic snapshot rollback.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackCoreCuration,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
-				Name    string                     `json:"name"`
+				Name    string                       `json:"name"`
 				Filters contracts.SavedViewFiltersV1 `json:"filters"`
-				BatchID string                     `json:"batchId"`
+				BatchID string                       `json:"batchId"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Use SavedViewFiltersV1 fields: q, tag, actor, studio, mode, playState, favoriteOnly, userRating, unrated, resolution, addedWithinDays, year, runtime, catalog, sort."), nil
 			}
 			if args.Filters.SchemaVersion == 0 {
 				args.Filters.SchemaVersion = contracts.SavedViewSchemaVersion
@@ -456,19 +554,22 @@ func mcpUpdateSavedViewTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "id")
 	return core.ToolDefinition{
 		Name:         MCPUpdateSavedViewName,
-		Description:  "Update an existing saved library filter view's name or filters with automatic snapshot rollback support.",
+		Description:  "Update an existing saved library filter view's name or canonical filters with automatic snapshot rollback.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackCoreCuration,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
-				ID      string                      `json:"id"`
-				Name    *string                     `json:"name"`
+				ID      string                        `json:"id"`
+				Name    *string                       `json:"name"`
 				Filters *contracts.SavedViewFiltersV1 `json:"filters"`
-				BatchID string                      `json:"batchId"`
+				BatchID string                        `json:"batchId"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Check SavedViewFiltersV1 field names against inputSchema."), nil
 			}
 			if args.Filters != nil && args.Filters.SchemaVersion == 0 {
 				args.Filters.SchemaVersion = contracts.SavedViewSchemaVersion
@@ -499,30 +600,85 @@ func mcpBookMetadataSchema() core.Schema {
 	})
 }
 
+func mcpBookPatchArgsSchema(idKey string) core.Schema {
+	strList := core.Schema{Type: "array", Items: &core.Schema{Type: "string"}, MaxItems: 64}
+	return object(map[string]core.Schema{
+		idKey:         strField("Book id"),
+		"userTitle":   strField("Optional personal display title override (empty clears)"),
+		"metadata":    mcpBookMetadataSchema(),
+		"favorite":    {Type: "boolean", Description: "Set favorite flag"},
+		"rating":      numField("Personal rating from 0 to 5", 0, 5),
+		"clearRating": {Type: "boolean", Description: "Clear personal rating"},
+		"setTags":     strList,
+		"addTags":     strList,
+		"removeTags":  strList,
+		"batchId":     strField("Optional snapshot batchId"),
+	}, idKey)
+}
+
+func bookDataPatchFromArgs(raw json.RawMessage, idKey string) (id, batchID string, patch storage.MCPBookDataPatch, err error) {
+	var m struct {
+		ComicID     string                  `json:"comicId"`
+		PhotoID     string                  `json:"photoId"`
+		UserTitle   *string                 `json:"userTitle"`
+		Metadata    *contracts.BookMetadata `json:"metadata"`
+		Favorite    *bool                   `json:"favorite"`
+		Rating      *float64                `json:"rating"`
+		ClearRating bool                    `json:"clearRating"`
+		SetTags     *[]string               `json:"setTags"`
+		AddTags     []string                `json:"addTags"`
+		RemoveTags  []string                `json:"removeTags"`
+		BatchID     string                  `json:"batchId"`
+	}
+	if err = json.Unmarshal(raw, &m); err != nil {
+		return "", "", patch, err
+	}
+	id = m.ComicID
+	if idKey == "photoId" {
+		id = m.PhotoID
+	}
+	patch = storage.MCPBookDataPatch{
+		UserTitle:  m.UserTitle,
+		Metadata:   m.Metadata,
+		Favorite:   m.Favorite,
+		SetTags:    m.SetTags,
+		AddTags:    m.AddTags,
+		RemoveTags: m.RemoveTags,
+	}
+	if m.ClearRating {
+		patch.RatingSet, patch.RatingClear = true, true
+	} else if m.Rating != nil {
+		patch.RatingSet, patch.Rating = true, *m.Rating
+	}
+	return id, m.BatchID, patch, nil
+}
+
 func mcpUpdateComicMetadataTool(w MCPSnapshotWriter) core.ToolDefinition {
-	schema := object(map[string]core.Schema{
-		"comicId":   strField("Comic book id"),
-		"userTitle": strField("Optional personal display title override (empty clears)"),
-		"metadata":  mcpBookMetadataSchema(),
-		"batchId":   strField("Optional snapshot batchId"),
-	}, "comicId")
+	var avail func() bool
+	if books, ok := w.(BookLibraryQuery); ok {
+		avail = books.ComicLibraryEnabled
+	}
 	return core.ToolDefinition{
 		Name:         MCPUpdateComicMetadataName,
-		Description:  "Update a comic book's display title override and/or structured metadata (authors, circles, translated title) with automatic snapshot rollback. Requires comic library Beta enabled.",
-		ParamsSchema: schema,
+		Description:  "Update a comic book's display title, structured metadata (authors/circles/translatedTitle), favorite, rating, and tags with automatic snapshot rollback.",
+		ParamsSchema: mcpBookPatchArgsSchema("comicId"),
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackBooksLibrary,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
+		Available:    avail,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
-			var args struct {
-				ComicID   string                  `json:"comicId"`
-				UserTitle *string                 `json:"userTitle"`
-				Metadata  *contracts.BookMetadata `json:"metadata"`
-				BatchID   string                  `json:"batchId"`
+			id, batchID, patch, err := bookDataPatchFromArgs(call.Args, "comicId")
+			if err != nil {
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Check field types against inputSchema."), nil
 			}
-			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+			var receipt storage.MCPSnapshotWriteReceipt
+			if ext, ok := w.(MCPExtendedCapabilities); ok {
+				receipt, err = ext.MCPUpdateComicData(ctx, mcpWriteCtx(call, batchID), id, patch)
+			} else {
+				receipt, err = w.MCPUpdateComicMetadata(ctx, mcpWriteCtx(call, batchID), id, patch.UserTitle, patch.Metadata)
 			}
-			receipt, err := w.MCPUpdateComicMetadata(ctx, mcpWriteCtx(call, args.BatchID), args.ComicID, args.UserTitle, args.Metadata)
 			if err != nil {
 				return mapMCPWriteErr(err), nil
 			}
@@ -532,6 +688,10 @@ func mcpUpdateComicMetadataTool(w MCPSnapshotWriter) core.ToolDefinition {
 }
 
 func mcpSetComicCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
+	var avail func() bool
+	if books, ok := w.(BookLibraryQuery); ok {
+		avail = books.ComicLibraryEnabled
+	}
 	schema := object(map[string]core.Schema{
 		"comicId": strField("Comic book id"),
 		"body":    strField("Personal note text; empty string clears the note"),
@@ -539,10 +699,14 @@ func mcpSetComicCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "comicId", "body")
 	return core.ToolDefinition{
 		Name:         MCPSetComicCommentName,
-		Description:  "Set or clear the personal note on a comic book with automatic snapshot rollback. Requires comic library Beta enabled.",
+		Description:  "Set or clear the personal note on a comic book with automatic snapshot rollback.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackBooksLibrary,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
+		Available:    avail,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
 				ComicID string `json:"comicId"`
@@ -550,7 +714,7 @@ func mcpSetComicCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 				BatchID string `json:"batchId"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Pass comicId and body strings."), nil
 			}
 			receipt, err := w.MCPSetComicComment(ctx, mcpWriteCtx(call, args.BatchID), args.ComicID, args.Body)
 			if err != nil {
@@ -562,29 +726,31 @@ func mcpSetComicCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 }
 
 func mcpUpdatePhotoMetadataTool(w MCPSnapshotWriter) core.ToolDefinition {
-	schema := object(map[string]core.Schema{
-		"photoId":   strField("Photo book id"),
-		"userTitle": strField("Optional personal display title override (empty clears)"),
-		"metadata":  mcpBookMetadataSchema(),
-		"batchId":   strField("Optional snapshot batchId"),
-	}, "photoId")
+	var avail func() bool
+	if books, ok := w.(BookLibraryQuery); ok {
+		avail = books.PhotoLibraryEnabled
+	}
 	return core.ToolDefinition{
 		Name:         MCPUpdatePhotoMetadataName,
-		Description:  "Update a photo book's display title override and/or structured metadata (models, photographers, translated title) with automatic snapshot rollback. Requires photo library Beta enabled.",
-		ParamsSchema: schema,
+		Description:  "Update a photo book's display title, structured metadata (models/photographers/translatedTitle), favorite, rating, and tags with automatic snapshot rollback.",
+		ParamsSchema: mcpBookPatchArgsSchema("photoId"),
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackBooksLibrary,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
+		Available:    avail,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
-			var args struct {
-				PhotoID   string                  `json:"photoId"`
-				UserTitle *string                 `json:"userTitle"`
-				Metadata  *contracts.BookMetadata `json:"metadata"`
-				BatchID   string                  `json:"batchId"`
+			id, batchID, patch, err := bookDataPatchFromArgs(call.Args, "photoId")
+			if err != nil {
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Check field types against inputSchema."), nil
 			}
-			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+			var receipt storage.MCPSnapshotWriteReceipt
+			if ext, ok := w.(MCPExtendedCapabilities); ok {
+				receipt, err = ext.MCPUpdatePhotoData(ctx, mcpWriteCtx(call, batchID), id, patch)
+			} else {
+				receipt, err = w.MCPUpdatePhotoMetadata(ctx, mcpWriteCtx(call, batchID), id, patch.UserTitle, patch.Metadata)
 			}
-			receipt, err := w.MCPUpdatePhotoMetadata(ctx, mcpWriteCtx(call, args.BatchID), args.PhotoID, args.UserTitle, args.Metadata)
 			if err != nil {
 				return mapMCPWriteErr(err), nil
 			}
@@ -594,6 +760,10 @@ func mcpUpdatePhotoMetadataTool(w MCPSnapshotWriter) core.ToolDefinition {
 }
 
 func mcpSetPhotoCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
+	var avail func() bool
+	if books, ok := w.(BookLibraryQuery); ok {
+		avail = books.PhotoLibraryEnabled
+	}
 	schema := object(map[string]core.Schema{
 		"photoId": strField("Photo book id"),
 		"body":    strField("Personal note text; empty string clears the note"),
@@ -601,10 +771,14 @@ func mcpSetPhotoCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "photoId", "body")
 	return core.ToolDefinition{
 		Name:         MCPSetPhotoCommentName,
-		Description:  "Set or clear the personal note on a photo book with automatic snapshot rollback. Requires photo library Beta enabled.",
+		Description:  "Set or clear the personal note on a photo book with automatic snapshot rollback.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackBooksLibrary,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
+		Available:    avail,
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
 				PhotoID string `json:"photoId"`
@@ -612,7 +786,7 @@ func mcpSetPhotoCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 				BatchID string `json:"batchId"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Pass photoId and body strings."), nil
 			}
 			receipt, err := w.MCPSetPhotoComment(ctx, mcpWriteCtx(call, args.BatchID), args.PhotoID, args.Body)
 			if err != nil {
@@ -637,10 +811,13 @@ func mcpUpdateActorDataTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}, "name")
 	return core.ToolDefinition{
 		Name:         MCPUpdateActorDataName,
-		Description:  "Update an actor's personal user tags and/or personal external http(s) links with automatic snapshot rollback. Never alters scraped homepage or profile fields.",
+		Description:  "Update an actor's personal user tags and/or personal external http(s) links with automatic snapshot rollback.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
+		Pack:         core.PackCoreCuration,
+		Tier:         core.TierSnapshotWrite,
+		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
 				Name        string    `json:"name"`
@@ -653,7 +830,7 @@ func mcpUpdateActorDataTool(w MCPSnapshotWriter) core.ToolDefinition {
 				BatchID     string    `json:"batchId"`
 			}
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return core.Result{Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Check field types against inputSchema."), nil
 			}
 			receipt, err := w.MCPUpdateActorData(ctx, mcpWriteCtx(call, args.BatchID), storage.MCPActorDataPatch{
 				Name:        args.Name,

@@ -80,6 +80,7 @@ func (a *App) ensureToolGateway() *core.Gateway {
 				GlobalWriteLimit: true,
 				MCPEnabled:       mcpCfg.Enabled,
 				MCPWriteExposed:  mcpCfg.Enabled && mcpCfg.WriteEnabled,
+				MCPActionExposed: mcpCfg.Enabled && mcpCfg.ActionsEnabled,
 				WritePerMinute:   cfg.WritePerMinute,
 			}
 		})
@@ -94,6 +95,9 @@ func (a *App) ensureToolGateway() *core.Gateway {
 		}
 		if err := tools.RegisterMCPWriteTools(reg, a); err != nil && a.logger != nil {
 			a.logger.Warn("register mcp snapshot write tools failed")
+		}
+		if err := tools.RegisterMCPv2Tools(reg, a); err != nil && a.logger != nil {
+			a.logger.Warn("register mcp v2 tools failed")
 		}
 		a.aiRT.gateway = gw
 	})

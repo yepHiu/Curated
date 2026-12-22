@@ -91,7 +91,7 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	actionDenied := a.ensureToolGateway().Invoke(ctx, core.Call{
-		Name:      "mcp_set_movie_comment",
+		Name:      "movies_set_comment",
 		Channel:   core.ChannelAction,
 		SessionID: "action-1",
 		Args:      json.RawMessage(`{"movieId":"mcp-movie-1","body":"bypass"}`),
@@ -102,7 +102,7 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 
 	// Run a real named batch of writes over MCP JSON-RPC.
 	beginResp, _ := rpcCall(sid, "tools/call", map[string]any{
-		"name":      "mcp_begin_change_batch",
+		"name":      "changes_begin_batch",
 		"arguments": map[string]any{"title": "Cursor curation pass"},
 	})
 	if isErr, _ := beginResp["result"].(map[string]any)["isError"].(bool); isErr {
@@ -110,7 +110,7 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	}
 
 	updResp, _ := rpcCall(sid, "tools/call", map[string]any{
-		"name": "mcp_update_movie_user_data",
+		"name": "movies_update",
 		"arguments": map[string]any{
 			"movieId":     movieID,
 			"favorite":    true,
@@ -124,7 +124,7 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	}
 
 	commentResp, _ := rpcCall(sid, "tools/call", map[string]any{
-		"name":      "mcp_set_movie_comment",
+		"name":      "movies_set_comment",
 		"arguments": map[string]any{"movieId": movieID, "body": "Curated via MCP"},
 	})
 	if isErr, _ := commentResp["result"].(map[string]any)["isError"].(bool); isErr {
@@ -132,7 +132,7 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	}
 
 	endResp, _ := rpcCall(sid, "tools/call", map[string]any{
-		"name":      "mcp_end_change_batch",
+		"name":      "changes_end_batch",
 		"arguments": map[string]any{},
 	})
 	if isErr, _ := endResp["result"].(map[string]any)["isError"].(bool); isErr {
@@ -165,7 +165,7 @@ func TestMCPWriteEndToEndWithSnapshotRollbackAndChannelIsolation(t *testing.T) {
 	}
 	checkReadOnlyCurationSession(t, a, sid, movieID, rpcCall)
 	deniedResp, _ := rpcCall(sid, "tools/call", map[string]any{
-		"name":      "mcp_set_movie_comment",
+		"name":      "movies_set_comment",
 		"arguments": map[string]any{"movieId": movieID, "body": "should fail"},
 	})
 	resultMap, _ := deniedResp["result"].(map[string]any)
@@ -225,11 +225,11 @@ func checkReadOnlyCurationSession(t *testing.T, a *App, sid, movieID string, rpc
 		field string
 		want  any
 	}{
-		{"run_saved_view", map[string]any{"viewId": view.ID}, "total", float64(1)},
-		{"get_topic_organization_status", map[string]any{"includeIssues": true}, "unorganized", float64(1)},
-		{"list_resume_candidates", map[string]any{"maxRemainingMinutes": 5}, "remainingSec", float64(300)},
-		{"list_metadata_gaps", map[string]any{"field": "summary"}, "total", float64(1)},
-		{"preview_movie_topic_changes", map[string]any{"movieIds": []string{movieID}, "addTopics": []string{"Mystery"}}, "wouldChangeCount", float64(1)},
+		{"views_run", map[string]any{"viewId": view.ID}, "total", float64(1)},
+		{"curation_org_status", map[string]any{"includeIssues": true}, "unorganized", float64(1)},
+		{"resume_candidates", map[string]any{"maxRemainingMinutes": 5}, "remainingSec", float64(300)},
+		{"curation_metadata_gaps", map[string]any{"field": "summary"}, "total", float64(1)},
+		{"movies_preview_topics", map[string]any{"movieIds": []string{movieID}, "addTopics": []string{"Mystery"}}, "wouldChangeCount", float64(1)},
 	} {
 		if !advertised[test.name] {
 			t.Fatalf("missing read-only tool %s", test.name)
@@ -242,9 +242,9 @@ func checkReadOnlyCurationSession(t *testing.T, a *App, sid, movieID string, rpc
 		}
 		data := result.Data.(map[string]any)["source"].(map[string]any)
 		switch test.name {
-		case "get_topic_organization_status":
+		case "curation_org_status":
 			data = data["stats"].(map[string]any)
-		case "list_resume_candidates":
+		case "resume_candidates":
 			items := data["items"].([]any)
 			if len(items) != 1 {
 				t.Fatalf("expected one unfinished file: %s", payload)

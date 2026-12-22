@@ -72,15 +72,15 @@ func TestExtendedQueryToolsReadOnlyAndBounded(t *testing.T) {
 	gw := core.NewGateway(reg, nil, nil, func() core.Settings { return core.Settings{MCPEnabled: true} })
 
 	// Saved views
-	res := gw.Invoke(context.Background(), core.Call{Name: "list_saved_views", Args: json.RawMessage(`{}`), Channel: core.ChannelMCP, Sanitize: core.SanitizeSanitized})
+	res := gw.Invoke(context.Background(), core.Call{Name: "views_list", Args: json.RawMessage(`{}`), Channel: core.ChannelMCP, Sanitize: core.SanitizeSanitized})
 	if !res.OK {
-		t.Fatalf("list_saved_views failed: %+v", res.Error)
+		t.Fatalf("views_list failed: %+v", res.Error)
 	}
 
 	// Wishlist minimal projection hides titles
-	wres := gw.Invoke(context.Background(), core.Call{Name: "search_wishlist", Args: json.RawMessage(`{"status":"pending"}`), Channel: core.ChannelMCP, Sanitize: core.SanitizeMinimal})
+	wres := gw.Invoke(context.Background(), core.Call{Name: "wishlist_search", Args: json.RawMessage(`{"status":"pending"}`), Channel: core.ChannelMCP, Sanitize: core.SanitizeMinimal})
 	if !wres.OK {
-		t.Fatalf("search_wishlist failed: %+v", wres.Error)
+		t.Fatalf("wishlist_search failed: %+v", wres.Error)
 	}
 	encoded, _ := json.Marshal(wres.Data)
 	if string(encoded) == "" || jsonContainsKey(wres.Data, "title") {
@@ -88,15 +88,15 @@ func TestExtendedQueryToolsReadOnlyAndBounded(t *testing.T) {
 	}
 
 	// Topics pagination sets truncated when more rows exist
-	tres := gw.Invoke(context.Background(), core.Call{Name: "list_topics", Args: json.RawMessage(`{"limit":1,"offset":0}`), Channel: core.ChannelMCP, Sanitize: core.SanitizeSanitized})
+	tres := gw.Invoke(context.Background(), core.Call{Name: "topics_list", Args: json.RawMessage(`{"limit":1,"offset":0}`), Channel: core.ChannelMCP, Sanitize: core.SanitizeSanitized})
 	if !tres.OK || !tres.Truncated || tres.NextCursor != "1" {
-		t.Fatalf("list_topics pagination = %+v", tres)
+		t.Fatalf("topics_list pagination = %+v", tres)
 	}
 
 	// Recent tasks filters comic task when LibraryQuery/BookLibraryQuery isn't enabled
-	taskRes := gw.Invoke(context.Background(), core.Call{Name: "list_recent_tasks", Args: json.RawMessage(`{"limit":10}`), Channel: core.ChannelMCP, Sanitize: core.SanitizeSanitized})
+	taskRes := gw.Invoke(context.Background(), core.Call{Name: "tasks_list_recent", Args: json.RawMessage(`{"limit":10}`), Channel: core.ChannelMCP, Sanitize: core.SanitizeSanitized})
 	if !taskRes.OK {
-		t.Fatalf("list_recent_tasks failed: %+v", taskRes.Error)
+		t.Fatalf("tasks_list_recent failed: %+v", taskRes.Error)
 	}
 	src := taskRes.Data.(map[string]any)["source"].(map[string]any)
 	items := src["items"].([]any)

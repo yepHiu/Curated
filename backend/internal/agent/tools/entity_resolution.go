@@ -10,12 +10,9 @@ import (
 	"curated-backend/internal/library/moviecode"
 )
 
-const resolveEntitiesName = "resolve_entities"
+const resolveEntitiesName = "entities_resolve"
 
-// resolveEntities is intentionally read-only and does not seed the turn's
-// ref stores. A matched entity is still only remembered by the loop after the
-// tool result; ambiguous candidates can only become a trusted anchor through a
-// later explicit browser selection.
+// resolveEntities is intentionally read-only. Ambiguous candidates must be clarified by the caller.
 func resolveEntities(q LibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
 		Name: resolveEntitiesName,
@@ -25,8 +22,11 @@ func resolveEntities(q LibraryQuery) core.ToolDefinition {
 			"query": strField("Movie code, movie title, actor canonical name, or actor alias"),
 			"kind":  {Type: "string", Description: "Optional expected entity kind", Enum: []string{"auto", "movie", "actor"}},
 		}, "query"),
-		Permission: core.PermissionRead,
-		Domain:     core.DomainQuery,
+		Permission:  core.PermissionRead,
+		Domain:      core.DomainQuery,
+		Pack:        core.PackCoreCatalog,
+		Tier:        core.TierRead,
+		Annotations: core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			args := decodeArgs(call.Args)
 			query := strArg(args, "query")
@@ -35,11 +35,11 @@ func resolveEntities(q LibraryQuery) core.ToolDefinition {
 				kind = "auto"
 			}
 			if query == "" {
-				return core.Result{OK: false, Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: "query is required"}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, "query is required", "Provide a movie code, title, or actor name."), nil
 			}
 			resolution, err := resolveLocalEntity(ctx, q, query, kind)
 			if err != nil {
-				return core.Result{OK: false, Error: &core.ToolError{Code: "AI_CHAT_FAILED", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInternal, err.Error(), "Retry with a shorter query."), nil
 			}
 			return core.Result{OK: true, Data: wrapSource(resolution)}, nil
 		},
