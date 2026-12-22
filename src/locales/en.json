@@ -430,7 +430,10 @@
     "themeToggleHint": "On for dark, off for light; synced with Settings → Appearance.",
     "backComics": "Back to comics",
     "backPhotos": "Back to photos",
-    "backPrevious": "Back"
+    "backPrevious": "Back",
+    "moreActions": "More actions",
+    "themeDark": "Switch to dark mode",
+    "themeLight": "Switch to light mode"
   },
   "aiTools": {
     "run_saved_view": "Run saved view",
@@ -2026,6 +2029,10 @@
     "playbackMode": "Playback Mode",
     "playbackModeDirect": "Direct",
     "playbackModeHls": "HLS",
+    "mobileNativeControls": "Native browser controls",
+    "mobileNativeControlsHint": "Use OS playback bar, PiP, and AirPlay on mobile",
+    "exitNativeControls": "Curated controls",
+    "touchBoostSpeed": "{rate}× speed",
     "playbackModeDirectUnavailable": "Direct playback is unavailable for this source",
     "hintBar": "Click video: play/pause · Space/K · D previous frame · F next frame · ←/J -{backward}s · →/L +{forward}s · {capture} capture · P PiP · Esc exit · M mute · speaker toggles mute · ↑/↓ volume",
     "captureNoVideo": "Cannot capture (no video surface)",

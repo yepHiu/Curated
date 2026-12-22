@@ -2,7 +2,19 @@
 import { computed, onMounted, defineAsyncComponent, onBeforeUnmount, provide, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { onKeyStroke, useFullscreen, useMediaQuery } from "@vueuse/core"
-import { LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-vue-next"
+import {
+  Check,
+  FilePlus2,
+  LayoutDashboard,
+  Menu,
+  MessageSquare,
+  Moon,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Sun,
+  X,
+} from "lucide-vue-next"
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
 import LibrarySpotlight from "@/components/jav-library/LibrarySpotlight.vue"
 import AppSidebar from "@/components/jav-library/AppSidebar.vue"
@@ -17,12 +29,23 @@ import { startTaskCenterTracking, stopTaskCenterTracking } from "@/composables/u
 import ScanProgressDock from "@/components/jav-library/ScanProgressDock.vue"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { resolveNavigationBackLink } from "@/lib/navigation-intent"
 import { getPageSearch } from "@/lib/page-search"
 import { getSelectedMovieQuery, isLibraryBrowseRoute, resolveLibraryMode } from "@/lib/library-query"
 import { useLibraryWatchToasts } from "@/composables/use-library-watch-toasts"
 import { useLibraryStorageStatusAlerts } from "@/composables/use-library-storage-status-alerts"
 import NotificationCenter from "@/components/notification-center/NotificationCenter.vue"
+import { useNotificationCenter } from "@/composables/use-notification-center"
+import { provideMobileHeaderOverflow } from "@/composables/use-mobile-header-overflow"
+import { resolveSwipeDirection } from "@/lib/touch-gestures"
 import { useDesktopSidebarCollapsed } from "@/composables/use-desktop-sidebar-collapsed"
 import { useTheme } from "@/composables/use-theme"
 import { useLibraryService } from "@/services/library-service"
@@ -74,8 +97,81 @@ const inspecting = ref(false)
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
 const isLgUp = useMediaQuery("(min-width: 1024px)")
+const mobileOverflow = provideMobileHeaderOverflow()
+const isMobileHeader = mobileOverflow.isMobileHeader
+const { unreadCount: notificationUnreadCount } = useNotificationCenter()
+const unreadBadgeLabel = computed(() => (notificationUnreadCount.value > 99 ? "99+" : String(notificationUnreadCount.value)))
+const importMenuRef = ref<{ openDialog: () => void } | null>(null)
+const notificationCenterRef = ref<{ openPanel: () => void } | null>(null)
 const desktopSidebarCollapsed = useDesktopSidebarCollapsed()
 const mobileSidebarOpen = ref(false)
+const drawerDragX = ref(0)
+const drawerDragging = ref(false)
+let drawerTouchStartX = 0
+let drawerTouchStartY = 0
+let drawerTouchStartTime = 0
+
+function onDrawerTouchStart(e: TouchEvent) {
+  if (!mobileSidebarOpen.value || e.touches.length !== 1) return
+  const touch = e.touches[0]!
+  drawerTouchStartX = touch.clientX
+  drawerTouchStartY = touch.clientY
+  drawerTouchStartTime = Date.now()
+  drawerDragging.value = false
+  drawerDragX.value = 0
+}
+
+function onDrawerTouchMove(e: TouchEvent) {
+  if (!drawerTouchStartTime || e.touches.length !== 1) return
+  const touch = e.touches[0]!
+  const dx = touch.clientX - drawerTouchStartX
+  const dy = touch.clientY - drawerTouchStartY
+  if (drawerDragging.value || (dx < -8 && Math.abs(dx) > Math.abs(dy) * 1.2)) {
+    drawerDragging.value = true
+    drawerDragX.value = Math.min(0, dx)
+    e.preventDefault()
+  }
+}
+
+function onDrawerTouchEnd(e: TouchEvent) {
+  if (!drawerTouchStartTime) return
+  const touch = e.changedTouches[0]
+  const elapsedMs = Date.now() - drawerTouchStartTime
+  const endX = touch ? touch.clientX : drawerTouchStartX + drawerDragX.value
+  const endY = touch ? touch.clientY : drawerTouchStartY
+  const wasDragging = drawerDragging.value
+  const currentDragX = drawerDragX.value
+  drawerTouchStartTime = 0
+  drawerDragging.value = false
+  drawerDragX.value = 0
+  if (!wasDragging) return
+  if (
+    currentDragX <= -72 ||
+    resolveSwipeDirection({
+      startX: drawerTouchStartX,
+      startY: drawerTouchStartY,
+      endX,
+      endY,
+      elapsedMs,
+    }) === "left"
+  ) {
+    mobileSidebarOpen.value = false
+  }
+}
+
+function onDrawerTouchCancel() {
+  drawerTouchStartTime = 0
+  drawerDragging.value = false
+  drawerDragX.value = 0
+}
+
+function openMobileImport() {
+  setTimeout(() => importMenuRef.value?.openDialog(), 0)
+}
+
+function openMobileNotifications() {
+  setTimeout(() => notificationCenterRef.value?.openPanel(), 0)
+}
 
 watch(isLgUp, () => {
   mobileSidebarOpen.value = false
@@ -132,6 +228,7 @@ const currentMovieId = computed(
 )
 const isLibraryRoute = computed(() => isLibraryBrowseRoute(route))
 const isHomeRoute = computed(() => route.name === "home")
+const isPlayerRoute = computed(() => route.name === "player")
 const isActorsRoute = computed(() => route.name === "actors")
 const isFramesRoute = computed(() => route.name === "curated-frames")
 const isComicsRoute = computed(() => route.name === "comics")
@@ -241,16 +338,22 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
         <section
           data-shell-workspace
-          class="flex min-h-0 min-w-0 flex-col overflow-hidden"
+          class="relative flex min-h-0 min-w-0 flex-col overflow-hidden"
+          :class="{ 'player-mobile-workspace': isMobileHeader && isPlayerRoute }"
         >
-          <!-- 桌面由共享顶栏高度控制并垂直居中，避免控件高度加 padding 和边框撑低分隔线。 -->
+          <!-- 桌面与手机均使用单行悬浮顶栏，手机端低频操作收入「更多」菜单避免折成双行。 -->
           <div
             v-if="!isBookReaderRoute"
             data-shell-header
-            :class="{ 'batch-only-header': isTrashRoute || isHistoryRoute, 'frames-header': isFramesRoute, 'books-header': isBookLibraryRoute }"
-            class="flex min-h-[var(--app-header-min-height)] flex-wrap items-center justify-between gap-3 border-b border-transparent px-[var(--app-header-px)] py-[var(--app-header-py)] sm:px-[var(--app-header-px-sm)] lg:px-[var(--app-header-px-lg)] lg:py-0"
+            :class="{
+              'batch-only-header': isTrashRoute || isHistoryRoute,
+              'frames-header': isFramesRoute,
+              'books-header': isBookLibraryRoute,
+              'player-mobile-header': isMobileHeader && isPlayerRoute,
+            }"
+            class="flex min-h-[var(--app-header-min-height)] flex-nowrap items-center justify-between gap-2 border-b border-transparent px-[var(--app-header-px)] py-[var(--app-header-py)] sm:px-[var(--app-header-px-sm)] md:flex-wrap md:gap-3 lg:px-[var(--app-header-px-lg)] lg:py-0"
           >
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex min-w-0 shrink-0 flex-nowrap items-center gap-2 md:flex-wrap">
               <Button
                 v-if="isLgUp"
                 type="button"
@@ -268,7 +371,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 <PanelLeftClose v-else class="size-5" />
               </Button>
               <Button
-                v-if="!isLgUp"
+                v-if="!isLgUp && !(isMobileHeader && isPlayerRoute)"
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -280,10 +383,10 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                 <Menu class="size-5" />
               </Button>
               <LibrarySpotlight v-if="showSpotlight" :page="pageSearch" />
-              <Button v-if="showHeaderBack" as-child variant="secondary" class="rounded-full">
-                <RouterLink :to="headerBackTarget" :title="headerBackLabel" :aria-label="headerBackLabel" data-header-back>
+              <Button v-if="showHeaderBack" as-child variant="secondary" class="min-h-11 rounded-full lg:min-h-9">
+                <RouterLink :to="headerBackTarget" :title="headerBackLabel" :aria-label="headerBackLabel" data-header-back class="max-w-[12rem] truncate">
                   <LayoutDashboard data-icon="inline-start" />
-                  <span data-tool-label>{{ headerBackLabel }}</span>
+                  <span data-tool-label class="truncate">{{ headerBackLabel }}</span>
                 </RouterLink>
               </Button>
             </div>
@@ -311,22 +414,27 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
             </div>
 
             <div
-              class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3 [&_button]:transition-colors"
-              :class="{ 'max-md:contents': showPageActions }"
+              class="ml-auto flex shrink-0 flex-nowrap items-center justify-end gap-2 md:max-w-full md:flex-wrap md:gap-3 [&_button]:transition-colors"
+              :class="{ 'max-md:contents': showPageActions && !isMobileHeader }"
             >
-              <div v-if="isFramesRoute" data-shell-frame-tabs class="contents" />
-              <ImportMenu class="glass-control -my-[3px] ml-auto shrink-0 rounded-full p-[3px]" />
+              <div v-if="isFramesRoute && !isMobileHeader" data-shell-frame-tabs class="contents" />
+              <ImportMenu
+                ref="importMenuRef"
+                :hide-trigger="isMobileHeader"
+                :class="isMobileHeader ? 'contents' : 'glass-control -my-[3px] ml-auto shrink-0 rounded-full p-[3px]'"
+              />
               <div
                 data-shell-actions
-                class="glass-control -my-[3px] -mr-[3px] flex shrink-0 items-center gap-2 rounded-full p-[3px]"
-                :class="{ 'max-md:ml-auto': showPageActions }"
+                class="glass-control -my-[3px] -mr-[3px] flex shrink-0 items-center gap-1 rounded-full p-[3px] md:gap-2"
+                :class="{ 'max-md:ml-auto': showPageActions && !isMobileHeader }"
               >
                 <div v-if="hasLibraryTools" data-shell-movie-actions class="contents gap-[inherit]" />
                 <div v-else-if="isActorsRoute" data-shell-actor-actions class="contents gap-[inherit]" />
                 <div v-else-if="isFramesRoute" data-shell-frame-actions class="contents gap-[inherit]" />
                 <div data-shell-global-actions class="flex items-center gap-[inherit]">
-                  <NotificationCenter />
+                  <NotificationCenter ref="notificationCenterRef" :hide-trigger="isMobileHeader" />
                   <Button
+                    v-if="!isMobileHeader"
                     type="button"
                     variant="ghost"
                     size="icon"
@@ -339,10 +447,95 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                     <Moon v-if="resolvedMode === 'dark'" class="size-5" aria-hidden="true" />
                     <Sun v-else class="size-5" aria-hidden="true" />
                   </Button>
+                  <DropdownMenu v-if="isMobileHeader">
+                    <DropdownMenuTrigger as-child>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        data-shell-mobile-more-trigger
+                        class="relative size-11 rounded-2xl text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                        :aria-label="t('shell.moreActions')"
+                        :title="t('shell.moreActions')"
+                      >
+                        <MoreHorizontal class="size-5" aria-hidden="true" />
+                        <Badge
+                          v-if="notificationUnreadCount > 0"
+                          class="absolute top-0.5 right-0.5 flex h-3.5 min-w-3.5 items-center justify-center px-[3px] !py-0 text-[10px] leading-none tabular-nums shadow-[0_0_4px_rgba(254,98,142,0.4)]"
+                          :aria-label="t('notificationCenter.unreadCountAria', { n: unreadBadgeLabel })"
+                        >
+                          {{ unreadBadgeLabel }}
+                        </Badge>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      :side-offset="10"
+                      data-shell-mobile-more-menu
+                      class="w-56 rounded-2xl border-border/70 p-1.5"
+                    >
+                      <template v-if="mobileOverflow.items.value.length">
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem
+                            v-for="item in mobileOverflow.items.value"
+                            :key="item.id"
+                            :data-mobile-more-item="item.id"
+                            :disabled="item.disabled"
+                            class="min-h-11 gap-2.5 rounded-xl px-3"
+                            @select="item.onSelect()"
+                          >
+                            <component :is="item.icon" v-if="item.icon" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                            <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+                            <Check v-if="item.active" class="size-4 shrink-0 text-primary" aria-hidden="true" />
+                            <Badge v-else-if="item.badge !== undefined" class="h-4 min-w-4 px-1 py-0 text-[10px] tabular-nums">
+                              {{ item.badge }}
+                            </Badge>
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                        <DropdownMenuSeparator />
+                      </template>
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem
+                          data-mobile-more-import
+                          class="min-h-11 gap-2.5 rounded-xl px-3"
+                          @select="openMobileImport"
+                        >
+                          <FilePlus2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <span class="min-w-0 flex-1 truncate">{{ t('import.mediaTrigger') }}</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          data-mobile-more-notifications
+                          class="min-h-11 gap-2.5 rounded-xl px-3"
+                          @select="openMobileNotifications"
+                        >
+                          <MessageSquare class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <span class="min-w-0 flex-1 truncate">{{ t('notificationCenter.title') }}</span>
+                          <Badge v-if="notificationUnreadCount > 0" class="h-4 min-w-4 px-1 py-0 text-[10px] tabular-nums">
+                            {{ unreadBadgeLabel }}
+                          </Badge>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          data-mobile-more-theme
+                          class="min-h-11 gap-2.5 rounded-xl px-3"
+                          @select="onShellAppearanceSwitch(resolvedMode !== 'dark')"
+                        >
+                          <Sun v-if="resolvedMode === 'dark'" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <Moon v-else class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <span class="min-w-0 flex-1 truncate">{{ resolvedMode === 'dark' ? t('shell.themeLight') : t('shell.themeDark') }}</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
             </div>
           </div>
+
+          <div
+            v-if="isMobileHeader && !isBookReaderRoute"
+            data-shell-mobile-chips
+            class="pointer-events-none absolute inset-x-0 top-[var(--app-header-min-height)] z-30 flex items-center px-[var(--app-header-px)] pb-1 empty:hidden [&>[data-library-filter-chips]]:pointer-events-auto [&>[data-library-filter-chips]]:justify-start"
+          />
 
           <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden" data-shell-content>
             <div
@@ -392,11 +585,19 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
         />
         <aside
           data-shell-mobile-drawer
-          class="absolute top-0 bottom-0 left-0 flex w-[var(--app-sidebar-mobile-width)] max-w-full flex-col rounded-r-3xl border-r border-border/60 glass-panel transition-transform duration-200 ease-out"
-          :class="mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full shadow-none'"
+          class="absolute top-0 bottom-0 left-0 flex w-[var(--app-sidebar-mobile-width)] max-w-full flex-col rounded-r-3xl border-r border-border/60 glass-panel"
+          :class="[
+            drawerDragging ? 'transition-none' : 'transition-transform duration-200 ease-out',
+            mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full shadow-none',
+          ]"
+          :style="drawerDragX < 0 ? { transform: `translateX(${drawerDragX}px)` } : undefined"
           role="dialog"
           aria-modal="true"
           :aria-label="t('shell.navDialog')"
+          @touchstart.passive="onDrawerTouchStart"
+          @touchmove="onDrawerTouchMove"
+          @touchend="onDrawerTouchEnd"
+          @touchcancel="onDrawerTouchCancel"
         >
           <div class="min-h-0 flex-1 overflow-hidden p-3 pt-4">
             <AppSidebar />
@@ -443,14 +644,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
   [data-shell-movie-tools]:has([data-library-batch-actions]) { min-width: var(--batch-actions-width); }
 }
 
-/* 窄屏时将工具胶囊固定在第二行，避免切换批量模式或清除条件时封面跳动。 */
-@media (width < 38rem) {
-  .books-header:has([data-book-actions], [data-library-batch-actions]) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    [data-shell-actions] { grid-column: 1 / -1; }
-  }
-}
+/* 手机端保持单行悬浮顶栏，已移除旧的双行 .books-header 网格。 */
 
 @media (width < 30rem) {
   .batch-only-header {
@@ -506,16 +700,17 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
   [data-page-search-chip] { min-width: 44px; flex-shrink: 1; }
 }
 
-/* Keep the same wrapping threshold when the trigger and its gap disappear. */
-.frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) [data-shell-frame-tools] {
-  --trigger-space: 0px;
-  --search-space: 0px;
-  min-width: calc(var(--batch-actions-width) + var(--search-space) - var(--trigger-space));
-  &:has([data-page-search-chip]) { --search-space: 52px; }
-  &:not(:has([data-library-batch-actions])) {
-    --trigger-space: 52px;
-    @media (width < 30rem) { --trigger-space: 46px; }
-    @media (width >= 64rem) { --trigger-space: 44px; }
+@media (min-width: 768px) {
+  /* Keep the same wrapping threshold when the trigger and its gap disappear. */
+  .frames-header:has([data-curated-batch-trigger], [data-library-batch-actions]) [data-shell-frame-tools] {
+    --trigger-space: 0px;
+    --search-space: 0px;
+    min-width: calc(var(--batch-actions-width) + var(--search-space) - var(--trigger-space));
+    &:has([data-page-search-chip]) { --search-space: 52px; }
+    &:not(:has([data-library-batch-actions])) {
+      --trigger-space: 52px;
+      @media (width >= 64rem) { --trigger-space: 44px; }
+    }
   }
 }
 
@@ -546,111 +741,188 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
   }
 }
 
-/* On desktop the same initial inset scrolls away beneath the controls. */
+/* 全端悬浮顶栏与顶底渐变延伸：内容从顶栏下方滚过，手机端额外避让安全区并叠加底部渐变蒙层。 */
+[data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(:has(.home-library-drawer-leave-active)) {
+  --page-content-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--app-page-py)));
+
+  [data-shell-header] {
+    position: relative;
+    z-index: 30;
+    border-bottom: 0;
+    padding-bottom: 1px;
+    pointer-events: none;
+
+    :is(button, a, [data-shell-actions], [data-import-menu], [data-page-search-chip], [data-library-filter-chips], [data-library-batch-actions], [data-shell-frame-tabs]) {
+      pointer-events: auto;
+    }
+  }
+
+  &:has([data-shell-mobile-chips]:not(:empty)) {
+    --page-content-top: calc(var(--app-header-min-height) + 2.75rem + var(--app-page-top-gap, 0.5rem));
+  }
+
+  :is([data-shell-header], [data-page-toolbar]) .glass-control {
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+
+  [data-shell-content] {
+    margin-top: calc(-1 * var(--app-header-min-height));
+  }
+
+  /* Move the frame's top gutter into the scroller without changing the first screen. */
+  [data-router-view-frame]:has(> .shell-scroll, > [data-page-overlay], #settings-scroll-root) {
+    padding-top: 0;
+  }
+
+  nav:has(+ #settings-scroll-root) {
+    margin-top: var(--page-content-top);
+  }
+
+  .shell-scroll {
+    --page-inset: var(--app-header-min-height);
+  }
+
+  .shell-scroll, [data-page-results] :is(.page-scroll, .page-scroll-inset) {
+    isolation: isolate;
+    padding-top: var(--page-inset);
+    scroll-padding-top: var(--page-inset);
+  }
+
+  .shell-scroll.page-scroll-inset, [data-actors-page], [data-actor-detail-page] .shell-scroll, #settings-scroll-root {
+    --page-inset: var(--page-content-top);
+  }
+
+  &:has(.shell-scroll) [data-shell-header] {
+    background-image: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--background) 84%, transparent),
+      color-mix(in srgb, var(--background) 42%, transparent) 68%,
+      transparent
+    );
+  }
+
+  [data-page-overlay] {
+    --page-toolbar-top: var(--page-content-top);
+    --page-toolbar-gap: calc(var(--spacing) * 3);
+    padding-top: var(--page-toolbar-top);
+  }
+
+  :is([data-page-overlay="movies"], [data-page-overlay="frames"], [data-page-overlay="books"]) {
+    --page-toolbar-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--spacing) * 2));
+    --page-toolbar-height: 0px;
+    --page-toolbar-gap: 0px;
+  }
+
+  &:has([data-shell-mobile-chips]:not(:empty)) :is([data-page-overlay="movies"], [data-page-overlay="books"]) {
+    --page-toolbar-top: calc(var(--app-header-min-height) + 2.75rem + var(--app-page-top-gap, var(--spacing) * 2));
+  }
+
+  :has(> [data-page-toolbar]) {
+    row-gap: var(--page-toolbar-gap);
+  }
+
+  [data-page-toolbar] {
+    flex-shrink: 0;
+    position: relative;
+    z-index: 20;
+
+    [data-page-count] {
+      padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+      border-radius: 9999px;
+    }
+
+    :is([data-variant="ghost"]:not(:hover), [data-slot="tabs-list"], [data-slot="input"], [data-page-count], [data-wishlist-plugin-status]) {
+      background-color: var(--glass-control);
+      -webkit-backdrop-filter: var(--glass-blur);
+      backdrop-filter: var(--glass-blur);
+    }
+  }
+
+  /* Match the toolbar's wrapped height and gap, keeping the first row in place. */
+  [data-page-results] {
+    --page-inset: calc(var(--page-toolbar-top) + var(--page-toolbar-height) + var(--page-toolbar-gap));
+    margin-top: calc(-1 * var(--page-inset));
+    position: relative;
+    isolation: isolate;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      height: var(--page-inset);
+      z-index: 10;
+      pointer-events: none;
+      background: linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--background) 88%, transparent),
+        color-mix(in srgb, var(--background) 54%, transparent) 68%,
+        transparent
+      );
+    }
+  }
+}
+
+@media (max-width: 1023px) {
+  [data-shell-header] {
+    padding-top: calc(var(--app-header-py) + var(--safe-area-top));
+  }
+
+  [data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(.player-mobile-workspace)::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(2.25rem + var(--safe-area-bottom));
+    z-index: 25;
+    pointer-events: none;
+    background: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--background) 86%, transparent),
+      color-mix(in srgb, var(--background) 44%, transparent) 58%,
+      transparent
+    );
+  }
+
+  .shell-scroll,
+  [data-page-results] :is(.page-scroll, .page-scroll-inset),
+  #settings-scroll-root {
+    padding-bottom: calc(2.5rem + var(--safe-area-bottom));
+  }
+}
+
+[data-shell-workspace].player-mobile-workspace {
+  [data-shell-header].player-mobile-header {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 30;
+    background-image: linear-gradient(to bottom, rgb(0 0 0 / 60%), rgb(0 0 0 / 24%) 65%, transparent);
+    pointer-events: none;
+
+    button, a {
+      pointer-events: auto;
+    }
+
+    [data-shell-actions],
+    [data-header-back] {
+      background-color: var(--glass-media);
+      border-color: rgb(255 255 255 / 15%);
+      color: rgb(255 255 255 / 92%);
+    }
+
+    [data-shell-actions] button {
+      color: rgb(255 255 255 / 90%);
+    }
+  }
+}
+
 @media (min-width: 1024px) {
   [data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(:has(.home-library-drawer-leave-active)) {
     --page-content-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--app-page-py-lg)));
 
     [data-shell-header] {
-      position: relative;
-      z-index: 30;
       /* Keep the top of the scrollbar draggable beneath the floating header. */
       margin-right: var(--app-page-scrollbar-width);
       padding-right: calc(var(--app-header-px-lg) - var(--app-page-scrollbar-width));
-      border-bottom: 0;
-      padding-bottom: 1px;
-    }
-
-    :is([data-shell-header], [data-page-toolbar]) .glass-control {
-      -webkit-backdrop-filter: var(--glass-blur);
-      backdrop-filter: var(--glass-blur);
-    }
-
-    [data-shell-content] {
-      margin-top: calc(-1 * var(--app-header-min-height));
-    }
-
-    /* Move the frame's top gutter into the scroller without changing the first screen. */
-    [data-router-view-frame]:has(> .shell-scroll, > [data-page-overlay], #settings-scroll-root) {
-      padding-top: 0;
-    }
-
-    nav:has(+ #settings-scroll-root) {
-      margin-top: var(--page-content-top);
-    }
-
-    .shell-scroll {
-      --page-inset: var(--app-header-min-height);
-    }
-
-    .shell-scroll, [data-page-results] :is(.page-scroll, .page-scroll-inset) {
-      isolation: isolate;
-      padding-top: var(--page-inset);
-      scroll-padding-top: var(--page-inset);
-    }
-
-    .shell-scroll.page-scroll-inset, [data-actors-page], [data-actor-detail-page] .shell-scroll, #settings-scroll-root {
-      --page-inset: var(--page-content-top);
-    }
-
-    &:has(.shell-scroll) [data-shell-header] {
-      background-image: linear-gradient(to bottom, color-mix(in srgb, var(--background) 64%, transparent), transparent);
-    }
-
-    [data-page-overlay] {
-      --page-toolbar-top: var(--page-content-top);
-      --page-toolbar-gap: calc(var(--spacing) * 3);
-      padding-top: var(--page-toolbar-top);
-    }
-
-    :is([data-page-overlay="movies"], [data-page-overlay="frames"], [data-page-overlay="books"]) {
-      --page-toolbar-top: calc(var(--app-header-min-height) + var(--app-page-top-gap, var(--spacing) * 2));
-      --page-toolbar-height: 0px;
-      --page-toolbar-gap: 0px;
-    }
-
-    :has(> [data-page-toolbar]) {
-      row-gap: var(--page-toolbar-gap);
-    }
-
-    [data-page-toolbar] {
-      flex-shrink: 0;
-      position: relative;
-      z-index: 20;
-
-      [data-page-count] {
-        padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
-        border-radius: 9999px;
-      }
-
-      :is([data-variant="ghost"]:not(:hover), [data-slot="tabs-list"], [data-slot="input"], [data-page-count], [data-wishlist-plugin-status]) {
-        background-color: var(--glass-control);
-        -webkit-backdrop-filter: var(--glass-blur);
-        backdrop-filter: var(--glass-blur);
-      }
-    }
-
-    /* Match the toolbar's wrapped height and gap, keeping the first row in place. */
-    [data-page-results] {
-      --page-inset: calc(var(--page-toolbar-top) + var(--page-toolbar-height) + var(--page-toolbar-gap));
-      margin-top: calc(-1 * var(--page-inset));
-      position: relative;
-      isolation: isolate;
-
-      &::before {
-        content: "";
-        position: absolute;
-        inset: 0 0 auto;
-        height: var(--page-inset);
-        z-index: 10;
-        pointer-events: none;
-        background: linear-gradient(
-          to bottom,
-          color-mix(in srgb, var(--background) 88%, transparent),
-          color-mix(in srgb, var(--background) 54%, transparent) 68%,
-          transparent
-        );
-      }
     }
   }
 }

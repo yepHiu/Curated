@@ -1,5 +1,7 @@
 /** 与 index.html 内联脚本共用，避免首屏闪烁 */
 export const THEME_STORAGE_KEY = "curated-ui-theme"
+export const LIGHT_THEME_COLOR = "#f4f6fc"
+export const DARK_THEME_COLOR = "#0d0f1a"
 
 export type ThemePreference = "light" | "dark" | "system"
 
@@ -50,8 +52,13 @@ export function applyThemeToDocument(
   if (typeof document === "undefined") return
   const root = document.documentElement
   const apply = () => {
-    if (isDarkForPreference(pref)) root.classList.add("dark")
+    const dark = isDarkForPreference(pref)
+    if (dark) root.classList.add("dark")
     else root.classList.remove("dark")
+    const themeMeta = document.querySelector('meta[name="theme-color"]')
+    if (themeMeta) {
+      themeMeta.setAttribute("content", dark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR)
+    }
   }
 
   const useVt =

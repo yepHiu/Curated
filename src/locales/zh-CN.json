@@ -430,7 +430,10 @@
     "themeToggleHint": "开启为深色，关闭为浅色；与设置中「外观」同步。",
     "backComics": "返回漫画",
     "backPhotos": "返回写真",
-    "backPrevious": "返回上一页"
+    "backPrevious": "返回上一页",
+    "moreActions": "更多操作",
+    "themeDark": "切换到深色模式",
+    "themeLight": "切换到浅色模式"
   },
   "aiTools": {
     "run_saved_view": "查询已保存视图",
@@ -2026,6 +2029,10 @@
     "playbackMode": "播放模式",
     "playbackModeDirect": "直放",
     "playbackModeHls": "HLS",
+    "mobileNativeControls": "系统原生播放器控件",
+    "mobileNativeControlsHint": "在手机上改用系统自带播放条、画中画与 AirPlay",
+    "exitNativeControls": "切回 Curated 控件",
+    "touchBoostSpeed": "{rate}× 倍速播放",
     "playbackModeDirectUnavailable": "当前片源无法切换到直放",
     "hintBar": "单击画面 播放/暂停 · 快捷键：空格 / K · D 上一帧 · F 下一帧 · ← / J 后退 {backward} 秒 · → / L 前进 {forward} 秒 · {capture} 萃取帧 · P 画中画 · Esc 退出全屏 · M 静音 · 点击喇叭 静音/恢复 · ↑ / ↓ 音量",
     "captureNoVideo": "当前无法截取（无画面）",

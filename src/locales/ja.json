@@ -430,7 +430,10 @@
     "themeToggleHint": "オンでダーク、オフでライト。設定の「外観」と同期します。",
     "backComics": "コミックに戻る",
     "backPhotos": "写真に戻る",
-    "backPrevious": "前のページに戻る"
+    "backPrevious": "前のページに戻る",
+    "moreActions": "その他の操作",
+    "themeDark": "ダークモードに切り替え",
+    "themeLight": "ライトモードに切り替え"
   },
   "aiTools": {
     "run_saved_view": "保存済みビューを実行",
@@ -2026,6 +2029,10 @@
     "playbackMode": "再生モード",
     "playbackModeDirect": "Direct",
     "playbackModeHls": "HLS",
+    "mobileNativeControls": "ブラウザ標準コントロール",
+    "mobileNativeControlsHint": "モバイルで OS 標準のシークバー・PiP・AirPlay を使用",
+    "exitNativeControls": "Curated コントロールに戻す",
+    "touchBoostSpeed": "{rate}× 倍速再生",
     "playbackModeDirectUnavailable": "このソースでは Direct 再生を使えません",
     "hintBar": "クリック: 再生/停止 · Space/K · D 前フレーム · F 次フレーム · ←/J -{backward}秒 · →/L +{forward}秒 · {capture} キャプチャ · P PiP · Esc · M ミュート · スピーカーでミュート切替 · ↑/↓ 音量",
     "captureNoVideo": "キャプチャできません（映像なし）",

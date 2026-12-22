@@ -3,7 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/Curated-icon.png?v=20260926" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="apple-touch-icon" href="/Curated-icon.png?v=20260926" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#0d0f1a" />
     <title>Curated</title>
     <script>
       ;(function () {
@@ -24,6 +30,8 @@
               window.matchMedia("(prefers-color-scheme: dark)").matches)
           if (dark) document.documentElement.classList.add("dark")
           else document.documentElement.classList.remove("dark")
+          var themeMeta = document.querySelector('meta[name="theme-color"]')
+          if (themeMeta) themeMeta.setAttribute("content", dark ? "#0d0f1a" : "#f4f6fc")
         } catch (e) {
           document.documentElement.classList.add("dark")
         }
