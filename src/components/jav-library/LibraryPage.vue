@@ -66,7 +66,11 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
       <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
     </Teleport>
     <Teleport v-else defer to="[data-shell-movie-tools]">
-      <LibrarySavedViewsControls v-if="!batchModeOn" :filter-result="props.filterResult">
+      <LibrarySavedViewsControls
+        v-if="!batchModeOn"
+        :filter-result="props.filterResult"
+        :on-enter-batch-mode="() => emit('enterBatchMode')"
+      >
         <LibraryBatchToggle @click="emit('enterBatchMode')" />
       </LibrarySavedViewsControls>
       <LibraryBatchActions

@@ -64,8 +64,8 @@ test("library cards scroll under a single desktop header and its gradient", asyn
   await expect(region.locator("[data-movie-batch-toggle]:visible").first()).toBeVisible()
 
   await page.setViewportSize({ width: 375, height: 812 })
-  await expect(region).toHaveCSS("padding-top", "0px")
-  await expect(search).toHaveCSS("backdrop-filter", "none")
+  await expect.poll(() => region.evaluate(el => parseFloat(getComputedStyle(el).paddingTop))).toBeGreaterThan(0)
+  await expect(page.locator("[data-shell-actions]")).toHaveCSS("backdrop-filter", /^blur\([\d.]+px\)$/)
 })
 
 for (const [path, content, control] of [
@@ -95,8 +95,9 @@ for (const [path, content, control] of [
     await action.click({ trial: true })
 
     await page.setViewportSize({ width: 375, height: 812 })
-    await expect(header).toHaveCSS("background-image", "none")
-    expect((await region.boundingBox())!.y).toBeGreaterThanOrEqual((await header.boundingBox())!.height)
+    await expect(header).toHaveCSS("background-image", /linear-gradient/)
+    await expect.poll(async () => (await region.boundingBox())?.y).toBe(0)
+    await expect.poll(() => region.evaluate(el => parseFloat(getComputedStyle(el).paddingTop))).toBeGreaterThanOrEqual((await header.boundingBox())!.height - 1)
   })
 }
 

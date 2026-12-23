@@ -95,6 +95,7 @@ type sessionState struct {
 
 type transcodeProfile struct {
 	Name              string
+	AlternateArgs     [][]string
 	SessionKind       string
 	Args              []string
 	TimelineOriginSec float64
@@ -146,6 +147,7 @@ type Manager struct {
 	// through the readiness chain once per profile.
 	encoderProbeMu sync.Mutex
 	encoderProbes  map[string]*encoderProbeState
+	probeEncoder   func(context.Context, string, hwEncoderProfileSpec) bool
 }
 
 // SessionSnapshot is a point-in-time view of a session for diagnostics endpoints.
@@ -175,6 +177,7 @@ func New(cfg Config) *Manager {
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
 	manager := &Manager{
+		probeEncoder:    probeEncoderRuntime,
 		startSlots:      make(chan struct{}, starts),
 		sessionSlots:    make(chan struct{}, sessions),
 		lifetime:        lifetime,
@@ -185,10 +188,8 @@ func New(cfg Config) *Manager {
 		janitorDone:     make(chan struct{}),
 	}
 	manager.startJanitorLoop()
-	if cfg.Enabled {
-		// Warm encoder capability in the background; browsing the library gives
-		// the probe enough time to finish before the first playback request.
-		go manager.warmEncoderProbe()
+	if useHardware(cfg) {
+		manager.warmEncoderProbe(resolveFFmpegCommand(cfg.FFmpegCommand))
 	}
 	return manager
 }
@@ -209,8 +210,25 @@ func (m *Manager) SetConfig(cfg Config) {
 		return
 	}
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return
+	}
+	old := m.cfg
 	m.cfg = cfg
-	m.mu.Unlock()
+	changed := old.FFmpegCommand != cfg.FFmpegCommand || useHardware(old) != useHardware(cfg)
+	if changed {
+		m.lastSuccessfulProfile = ""
+		m.encoderProbeMu.Lock()
+		for _, state := range m.encoderProbes {
+			state.cancel()
+		}
+		m.encoderProbes = nil
+		m.encoderProbeMu.Unlock()
+		if useHardware(cfg) {
+			m.warmEncoderProbe(resolveFFmpegCommand(cfg.FFmpegCommand))
+		}
+	}
 }
 
 // StartHLSSession launches a new HLS stream push session, preferring remux and falling back through transcode profiles.
@@ -291,6 +309,10 @@ func (m *Manager) StartHLSSession(ctx context.Context, movieID string, sourcePat
 		options.StartPositionSec = 0
 	}
 	keyframe := probeRemuxStartKeyframe(ctx, cfg, sourcePath, options)
+	var available map[string]bool
+	if useHardware(cfg) {
+		available = m.encoderAvailabilitySnapshot(cmdName, 2*time.Second)
+	}
 	profiles := buildTranscodeProfiles(cfg, sourcePath, segmentPattern, "index.m3u8", buildProfileOptions{
 		PreferredProfile:    preferredProfile,
 		StartPositionSec:    options.StartPositionSec,
@@ -299,11 +321,11 @@ func (m *Manager) StartHLSSession(ctx context.Context, movieID string, sourcePat
 		SourceAudioCodec:    options.SourceAudioCodec,
 		SourceContainer:     options.SourceContainer,
 		SourcePath:          sourcePath,
-		EncoderAvailability: m.encoderAvailabilitySnapshot(cmdName, 2*time.Second),
+		EncoderAvailability: available,
 	})
 
 	var lastErr error
-	for index, profile := range profiles {
+	for index, profile := range expandEncoderAttempts(profiles) {
 		if err := ctx.Err(); err != nil {
 			lastErr = err
 			break
@@ -315,7 +337,21 @@ func (m *Manager) StartHLSSession(ctx context.Context, movieID string, sourcePat
 			}
 		}
 
-		state, err := startTranscodeSession(ctx, cmdName, movieID, sessionID, dir, playlistPath, profile)
+		// Reserve part of the shared startup budget for software, including
+		// when a driver hangs instead of rejecting an unsupported input.
+		attemptCtx := ctx
+		var cancelAttempt context.CancelFunc
+		if deadline, ok := ctx.Deadline(); ok && (profile.Name == "h264_qsv" || profile.Name == "h264_vaapi") {
+			budget := min(6*time.Second, time.Until(deadline)-8*time.Second)
+			if budget <= 0 {
+				continue
+			}
+			attemptCtx, cancelAttempt = context.WithTimeout(ctx, budget)
+		}
+		state, err := startTranscodeSession(attemptCtx, cmdName, movieID, sessionID, dir, playlistPath, profile)
+		if cancelAttempt != nil {
+			cancelAttempt()
+		}
 		if err == nil {
 			if err = ctx.Err(); err != nil {
 				stopSessionState(state)
@@ -715,6 +751,14 @@ func startTranscodeSession(
 }
 
 func buildTranscodeProfiles(cfg Config, sourcePath string, segmentPattern string, playlistPath string, options buildProfileOptions) []transcodeProfile {
+	var specs []hwEncoderProfileSpec
+	if cfg.HardwareDecode && normalizeHardwareEncoderProfileName(cfg.HardwareEncoder) != "libx264" {
+		specs = hardwareEncoderSpecs()
+	}
+	return buildProfilesWithEncoders(cfg, sourcePath, segmentPattern, playlistPath, options, specs)
+}
+
+func buildProfilesWithEncoders(cfg Config, sourcePath, segmentPattern, playlistPath string, options buildProfileOptions, specs []hwEncoderProfileSpec) []transcodeProfile {
 	allowBurst := ffmpegSupportsInitialBurst(cfg.FFmpegCommand)
 	remuxInputPrefix := buildHLSInputPrefix(inputReadRateRemux, allowBurst)
 	// Even if OS process control is unavailable, never leave a hardware encoder
@@ -740,7 +784,6 @@ func buildTranscodeProfiles(cfg Config, sourcePath string, segmentPattern string
 	}
 	transcodeHLSArgs := append([]string{
 		"-fps_mode", "cfr",
-		"-pix_fmt", "yuv420p",
 		"-c:a", "aac",
 		"-ac", "2",
 		"-force_key_frames", "expr:gte(t,n_forced*2)",
@@ -775,24 +818,41 @@ func buildTranscodeProfiles(cfg Config, sourcePath string, segmentPattern string
 			Args:              buildProfileArgs(remuxInputPrefix, remuxInputSeekArgs, sourcePath, nil, nil, remuxHLSArgs),
 		})
 	}
-	if cfg.HardwareDecode {
-		for _, spec := range hardwareEncoderSpecs() {
+	if cfg.HardwareDecode && configuredPreference != "libx264" {
+		for _, spec := range specs {
 			if !encoderAllowed(options.EncoderAvailability, spec.Name) {
 				continue
 			}
-			hwPrefix := transcodeInputPrefix
-			if len(spec.InputArgs) > 0 {
-				hwPrefix = append(append([]string{}, transcodeInputPrefix...), spec.InputArgs...)
+			makeArgs := func(input, encoder []string) []string {
+				prefix := append(append([]string{}, transcodeInputPrefix...), spec.DeviceArgs...)
+				prefix = append(prefix, input...)
+				return buildProfileArgs(prefix, inputSeekArgs, sourcePath, accurateSeekArgs, encoder, transcodeHLSArgs)
 			}
-			profiles = append(profiles, transcodeProfile{
+			enc := append([]string{}, spec.EncoderArgs...)
+			if spec.HardwareFilter != "" {
+				enc = append(enc, "-vf", spec.HardwareFilter)
+			} else {
+				enc = append(enc, "-pix_fmt", "yuv420p")
+			}
+			profile := transcodeProfile{
 				Name:              spec.Name,
 				SessionKind:       "transcode-hls",
 				TimelineOriginSec: seekPlan.TimelineOriginSec,
-				Args:              buildProfileArgs(hwPrefix, inputSeekArgs, sourcePath, accurateSeekArgs, spec.EncoderArgs, transcodeHLSArgs),
-			})
+				Args:              makeArgs(spec.InputArgs, enc),
+			}
+			if spec.UploadFilter != "" {
+				// Some Intel drivers support decoding and encoding but lack VPP. Let
+				// FFmpeg transfer the decoded frames for NV12 conversion in that case.
+				upload := append(append([]string{}, spec.EncoderArgs...), "-vf", spec.UploadFilter)
+				if spec.TransferArgs != nil {
+					profile.AlternateArgs = append(profile.AlternateArgs, makeArgs(spec.TransferArgs, upload))
+				}
+				// A codec unsupported by the GPU can still use its H.264 encoder.
+				profile.AlternateArgs = append(profile.AlternateArgs, makeArgs(nil, upload))
+			}
+			profiles = append(profiles, profile)
 		}
 	}
-
 	if configuredPreference != "" {
 		options.PreferredProfile = configuredPreference
 	}
@@ -804,7 +864,7 @@ func buildTranscodeProfiles(cfg Config, sourcePath string, segmentPattern string
 		SessionKind:       "transcode-hls",
 		TimelineOriginSec: seekPlan.TimelineOriginSec,
 		Args: buildProfileArgs(softwarePrefix, inputSeekArgs, sourcePath, accurateSeekArgs,
-			[]string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "22"}, transcodeHLSArgs),
+			[]string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p"}, transcodeHLSArgs),
 	})
 	if configuredPreference == "libx264" {
 		return []transcodeProfile{profiles[len(profiles)-1]}
@@ -1306,11 +1366,12 @@ func sessionJanitorInterval(cfg Config) time.Duration {
 func (m *Manager) startJanitorLoop() {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.janitorCancel = cancel
+	interval := sessionJanitorInterval(m.cfg)
 	go func() {
 		defer close(m.janitorDone)
 		// The janitor only reaps idle sessions; it does not participate in
 		// session startup so playback requests stay on the hot path.
-		ticker := time.NewTicker(sessionJanitorInterval(m.cfg))
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -1331,6 +1392,8 @@ func normalizeHardwareEncoderProfileName(value string) string {
 		return ""
 	case "amf", "h264_amf":
 		return "h264_amf"
+	case "vaapi", "h264_vaapi":
+		return "h264_vaapi"
 	case "qsv", "h264_qsv":
 		return "h264_qsv"
 	case "nvenc", "h264_nvenc":

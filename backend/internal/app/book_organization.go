@@ -65,13 +65,17 @@ func (a *App) ControlBookOrganization(ctx context.Context, id, operation string)
 	return nil
 }
 
-// The existing organization worker owns scheduling, cancellation and restart recovery.
+type bookRecognitionKey struct{}
+
+// runBookOrganization 通过现有 Action 执行单本识别，共用任务级的只读统计。
 func (a *App) runBookOrganization(ctx context.Context, id string) {
+	// 每个条目仍独立检查权限、记录用量并生成确认票据。
 	a.processBookOrganization(ctx, id, func(ctx context.Context, req contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error) {
 		return a.RunAIAction(ctx, prompts.ActionRecognizeBookMetadata, req)
 	})
 }
 
+// processBookOrganization 按页并发识别待处理作品，重启或重试时重新生成统计。
 func (a *App) processBookOrganization(ctx context.Context, id string, recognize func(context.Context, contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error)) {
 	job, err := a.store.GetBookOrganization(ctx, id)
 	if err != nil {
@@ -80,11 +84,15 @@ func (a *App) processBookOrganization(ctx context.Context, id string, recognize 
 	if err = a.store.SetBookOrganizationRunning(ctx, id); err != nil {
 		return
 	}
+	// 统计不可用时沿用单本原文，避免一次查询失败触发每本重复扫描。
+	index, _ := a.store.NewBookRecognitionIndex(ctx, job.Kind)
+	ctx = context.WithValue(ctx, bookRecognitionKey{}, index)
 	for offset := 0; offset < job.Total; offset += 25 {
 		items, err := a.store.BookOrganizationItems(ctx, id, 25, offset)
 		if err != nil {
 			return
 		}
+		// 已经识别过的条目不再调用模型。
 		pending := slices.DeleteFunc(items, func(item contracts.BookOrganizationItem) bool { return item.Status != "pending" })
 		for window := range slices.Chunk(pending, organizationConcurrency) {
 			if ctx.Err() != nil {
@@ -92,6 +100,7 @@ func (a *App) processBookOrganization(ctx context.Context, id string, recognize 
 			}
 			previews := make([]contracts.AIActionPreviewDTO, len(window))
 			errs := make([]error, len(window))
+			// 每个并发请求只写自己的结果槽位。
 			runOrganizationWindow(ctx, len(window), func(ctx context.Context, i int) {
 				item := window[i]
 				req := contracts.AIActionRequest{TargetLocale: job.Locale}

@@ -2,36 +2,104 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 
 	"curated-backend/internal/agent/core"
 	"curated-backend/internal/agent/prompts"
+	"curated-backend/internal/llm"
 	"curated-backend/internal/storage"
 )
 
-// classifyTopicBatch preserves full source evidence. Once movie batching reaches
-// one movie, a large existing vocabulary is paged too, rather than failing every
-// remaining movie with the same context overflow.
-func (a *App) classifyTopicBatch(ctx context.Context, defs []storage.TopicDefinition, inputs []storage.TopicMovieInput) ([]topicClassification, map[string][]string, error) {
+const topicBatchLimit = 10
+
+type classificationRequest struct {
+	Vocabulary []storage.TopicDefinition `json:"vocabulary"`
+	Movies     []storage.TopicMovieInput `json:"movies"`
+}
+
+// Count bytes as in topicCompleteAttempt, including escaping inside a chat message.
+func organizationMessages(prompt string, encoded []byte) []llm.ChatMessage {
+	return []llm.ChatMessage{{Role: "system", Content: prompt}, {Role: "user", Content: "<source>" + string(encoded) + "</source>"}}
+}
+
+func organizationInputSize(prompt string, data any) int {
+	encoded, _ := json.Marshal(data)
+	serialized, _ := json.Marshal(organizationMessages(prompt, encoded))
+	return len(serialized)
+}
+
+type classificationBudget struct {
+	available int
+	weights   []int
+}
+
+func newClassificationBudget(window int, defs []storage.TopicDefinition) classificationBudget {
+	bytes, _ := organizationBudget(window)
+	empty := classificationRequest{[]storage.TopicDefinition{}, []storage.TopicMovieInput{}}
+	b := classificationBudget{available: bytes - organizationInputSize(prompts.TopicClassificationPrompt().Text, empty)}
+	for _, d := range defs {
+		b.weights = append(b.weights, organizationElementSize(d))
+	}
+	return b
+}
+
+func organizationElementSize(v any) int {
+	raw, _ := json.Marshal(v)
+	quoted, _ := json.Marshal(string(raw))
+	return len(quoted) - 2 + 1 // omit enclosing quotes, reserve a comma
+}
+
+// Find the best calls per movie among bounded prefixes. A large vocabulary
+// alone is no reason to reduce a movie batch to one. Never clip evidence.
+func (b classificationBudget) take(inputs []storage.TopicMovieInput) (int, []int) {
+	remaining := b.available
+	best := 1
+	var ends []int
+	for i, v := range inputs {
+		remaining -= organizationElementSize(v)
+		if remaining <= 0 {
+			break
+		}
+		room := remaining
+		pages := []int{}
+		for k, w := range b.weights {
+			if w > remaining {
+				return best, ends
+			}
+			if w > room {
+				pages = append(pages, k)
+				room = remaining
+			}
+			room -= w
+		}
+		pages = append(pages, len(b.weights))
+		if ends == nil || len(pages)*best <= len(ends)*(i+1) {
+			best = i + 1
+			ends = pages
+		}
+	}
+	return best, ends
+}
+
+func (a *App) classifyTopicPages(ctx context.Context, defs []storage.TopicDefinition, inputs []storage.TopicMovieInput, ends []int) ([]topicClassification, map[string][]string, error) {
 	combined := make([]topicClassification, len(inputs))
 	indices := make(map[string]int, len(inputs))
 	for i, input := range inputs {
 		combined[i] = topicClassification{MovieID: input.MovieID, Matches: []topicMatch{}}
 		indices[input.MovieID] = i
 	}
-	size := max(1, len(defs))
-	for offset := 0; ; {
-		end := min(offset+size, len(defs))
+	if len(ends) == 0 {
+		ends = []int{len(defs)}
+	}
+	offset := 0
+	for len(ends) > 0 {
+		end := ends[0]
 		page := defs[offset:end]
-		// Keep the shared vocabulary before changing movie data so providers can
-		// reuse the request prefix across batches. Maps sort movies first.
-		data := struct {
-			Vocabulary []storage.TopicDefinition `json:"vocabulary"`
-			Movies     []storage.TopicMovieInput `json:"movies"`
-		}{page, inputs}
+		data := classificationRequest{page, inputs}
 		raw, err := a.topicComplete(ctx, prompts.TopicClassificationPrompt(), data)
 		if err != nil {
-			if topicOrganizationErrorCode(err) == "AI_CONTEXT_TOO_LARGE" && len(inputs) == 1 && len(page) > 1 {
-				size = max(1, len(page)/2)
+			if topicOrganizationErrorCode(err) == "AI_CONTEXT_TOO_LARGE" && len(page) > 1 {
+				ends = append([]int{offset + len(page)/2}, ends...)
 				continue
 			}
 			return nil, nil, err
@@ -59,10 +127,9 @@ func (a *App) classifyTopicBatch(ctx context.Context, defs []storage.TopicDefini
 				}
 			}
 		}
-		if end == len(defs) {
-			matches, err := validateTopicClassification(combined, inputs, defs)
-			return combined, matches, err
-		}
 		offset = end
+		ends = ends[1:]
 	}
+	matches, err := validateTopicClassification(combined, inputs, defs)
+	return combined, matches, err
 }

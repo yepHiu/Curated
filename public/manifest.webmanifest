@@ -1,0 +1,20 @@
+{
+  "name": "Curated",
+  "short_name": "Curated",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d0f1a",
+  "theme_color": "#0d0f1a",
+  "icons": [
+    {
+      "src": "/Curated-icon.png?v=20260926",
+      "sizes": "322x322",
+      "type": "image/png"
+    },
+    {
+      "src": "/Curated-desktop-icon-macos.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ]
+}

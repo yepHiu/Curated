@@ -135,7 +135,7 @@ function browseByTag(tag: string) {
           </Button>
         </div>
 
-        <BookMetadataFacts :metadata="photo.metadata" browseable @browse-by-tag="browseByTag" />
+        <BookMetadataFacts :metadata="photo.metadata" :model-actor-matches="photo.modelActorMatches" browseable @browse-by-tag="browseByTag" />
 
         <div data-photo-detail-tags class="flex flex-col gap-2">
           <p class="text-sm font-medium">{{ t("photos.detailTagsLabel") }}</p>

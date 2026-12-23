@@ -4,6 +4,7 @@ const HARDWARE_ENCODER_OPTIONS: readonly HardwareEncoderPreference[] = [
   "auto",
   "amf",
   "qsv",
+  "vaapi",
   "nvenc",
   "videotoolbox",
   "software",
@@ -17,4 +18,18 @@ export function normalizeHardwareEncoderPreference(
   return (HARDWARE_ENCODER_OPTIONS as readonly string[]).includes(v)
     ? (v as HardwareEncoderPreference)
     : "auto"
+}
+
+/** Follow the Server OS even when the browser or Desktop runs on a different platform. */
+export function hardwareEncoderOptions(platform: string | undefined, current: HardwareEncoderPreference) {
+  const byPlatform: Record<string, readonly HardwareEncoderPreference[]> = {
+    windows: ["nvenc", "qsv", "amf"],
+    linux: ["qsv", "vaapi"],
+    darwin: ["videotoolbox"],
+  }
+  const supported = platform ? byPlatform[platform] : undefined
+  return HARDWARE_ENCODER_OPTIONS.filter((key) =>
+    key === current || key === "auto" || key === "software" ||
+    (supported ? supported.includes(key) : key !== "vaapi"),
+  )
 }

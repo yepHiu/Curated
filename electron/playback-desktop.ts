@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url"
 import { NativePlaybackCoordinator, type PlaybackContext, type PlaybackSurface } from "./playback-coordinator.js"
 import { NativeMpvPlayer } from "./native-mpv-player.js"
 import { NativePlayerWindow, type NativeWindowState } from "./native-player-window.js"
+import { createNativePlayerOverlay } from "./native-player-overlay.js"
 import { PlaybackPreferencesStore, validatePlaybackPreferences } from "./playback-preferences.js"
 import type { DesktopPlaybackCapabilities, DesktopPlaybackCommand, DesktopPlaybackSnapshot } from "./playback-contract.js"
 import { isTrustedDesktopSender } from "./desktop-updates.js"
@@ -52,13 +53,7 @@ export function installDesktopPlayback(options: DesktopPlaybackOptions) {
       host.on("bounds", sync)
       host.on("close-request", () => { void coordinator.stop().then(options.focusMain) })
       host.on("fault", () => { if (!disposing) void coordinator.stop("NATIVE_HOST_FAILED") })
-      window = new BrowserWindow({ width: 1000, height: 800, title: "Curated",
-        show: false, frame: false, transparent: true, backgroundColor: "#00000000", thickFrame: false,
-        skipTaskbar: true, autoHideMenuBar: true, resizable: false, movable: false, maximizable: false,
-        minimizable: false, fullscreenable: false, webPreferences: {
-          preload: path.join(options.directory, "playback-preload.cjs"), sandbox: true,
-          contextIsolation: true, nodeIntegration: false, backgroundThrottling: false,
-        } })
+      window = createNativePlayerOverlay(bounds, "Curated", path.join(options.directory, "playback-preload.cjs"))
       overlay = window
       const handle = window.getNativeWindowHandle()
       await host.command("attach", { handle: (handle.length === 8 ? handle.readBigUInt64LE() : BigInt(handle.readUInt32LE())).toString() })
@@ -71,8 +66,6 @@ export function installDesktopPlayback(options: DesktopPlaybackOptions) {
       window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
       window.once("ready-to-show", () => { ready = true; sync(host.state ?? bounds) })
       window.on("close", event => { if (!disposing) { event.preventDefault(); void coordinator.stop().then(options.focusMain) } })
-      window.on("will-move", event => event.preventDefault())
-      window.on("will-resize", event => event.preventDefault())
       await window.loadURL(page)
       return {
         createPlayer: () => new NativeMpvPlayer(host.state!.handle),

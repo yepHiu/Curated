@@ -966,4 +966,58 @@ export const api = {
   confirmAITool(body: import("./types").AIToolApplyRequestBody): Promise<import("./types").AIToolApplyDTO> {
     return httpClient.post<import("./types").AIToolApplyDTO>("/ai/confirm", body)
   },
+
+  setMovieFieldProtection(
+    movieId: string,
+    body: import("./types").MovieFieldProtectionBody,
+  ): Promise<MovieDetailDTO> {
+    return httpClient.post<MovieDetailDTO>(
+      `/library/movies/${encodeURIComponent(movieId)}/field-protection`,
+      body,
+    )
+  },
+
+  listMetadataScrapeBatches(
+    params?: { limit?: number; offset?: number },
+  ): Promise<import("./types").MetadataScrapeBatchListDTO> {
+    const qs = new URLSearchParams()
+    if (params?.limit) qs.set("limit", String(params.limit))
+    if (params?.offset) qs.set("offset", String(params.offset))
+    const suffix = qs.toString() ? `?${qs.toString()}` : ""
+    return httpClient.get<import("./types").MetadataScrapeBatchListDTO>(`/metadata/scrape-batches${suffix}`)
+  },
+
+  getMetadataScrapeBatch(batchId: string): Promise<import("./types").MetadataScrapeBatchDetailDTO> {
+    return httpClient.get<import("./types").MetadataScrapeBatchDetailDTO>(
+      `/metadata/scrape-batches/${encodeURIComponent(batchId)}`,
+    )
+  },
+
+  revertMetadataScrapeBatch(
+    batchId: string,
+    changeIds?: string[],
+  ): Promise<import("./types").RevertMetadataScrapeResultDTO> {
+    return httpClient.post<import("./types").RevertMetadataScrapeResultDTO>(
+      `/metadata/scrape-batches/${encodeURIComponent(batchId)}/revert`,
+      changeIds && changeIds.length > 0 ? { changeIds } : {},
+    )
+  },
+
+  listFileRecoveryCandidates(): Promise<import("./types").FileRecoverySnapshotDTO> {
+    return httpClient.get<import("./types").FileRecoverySnapshotDTO>("/maintenance/file-recovery/candidates")
+  },
+
+  confirmFileRecoveryCandidate(candidateId: string): Promise<import("./types").MovieFileRecoveryCandidateDTO> {
+    return httpClient.post<import("./types").MovieFileRecoveryCandidateDTO>(
+      `/maintenance/file-recovery/candidates/${encodeURIComponent(candidateId)}/confirm`,
+      {},
+    )
+  },
+
+  rejectFileRecoveryCandidate(candidateId: string): Promise<{ id: string; status: string }> {
+    return httpClient.post<{ id: string; status: string }>(
+      `/maintenance/file-recovery/candidates/${encodeURIComponent(candidateId)}/reject`,
+      {},
+    )
+  },
 }

@@ -14,6 +14,7 @@ import (
 
 // TopicOrganizationProvider 保持 HTTP 与业务实现解耦。
 type TopicOrganizationProvider interface {
+	PreviewTagOrganization(context.Context, contracts.TagOrganizationRequest) (contracts.OrganizationPreviewDTO, error)
 	TagOrganizationIssues(context.Context, int, int) ([]contracts.TagOrganizationItemDTO, error)
 	HomepageTopics(context.Context) ([]contracts.HomepageTopicGroupDTO, error)
 	StartTagOrganization(context.Context, contracts.TagOrganizationRequest) (contracts.TagOrganizationJobDTO, error)
@@ -255,4 +256,22 @@ func (h *Handler) handleTagOrganization(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, 200, v)
+}
+
+func (h *Handler) handleTagOrganizationPreview(w http.ResponseWriter, r *http.Request) {
+	if h.topicOrganization == nil {
+		writeAppError(w, 503, "TAG_ORGANIZATION_UNAVAILABLE", "organization unavailable")
+		return
+	}
+	var req contracts.TagOrganizationRequest
+	if !decodeTopicRequest(w, r, &req) {
+		return
+	}
+	v, err := h.topicOrganization.PreviewTagOrganization(r.Context(), req)
+	if err != nil {
+		topicHTTPError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, v)
 }

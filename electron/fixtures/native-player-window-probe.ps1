@@ -78,7 +78,12 @@ $taskSamples = New-Object System.Collections.Generic.List[object]
 function Add-GeometrySample([string]$Label) {
     # 等待同步完成后读取宿主和透明层两套实际 Win32 边界。
     Start-Sleep -Milliseconds 120
-    $taskSamples.Add(@{label=$Label;hostClient=[CuratedWindowProbe]::ClientBounds($taskHost);overlay=[CuratedWindowProbe]::WindowBounds($taskOverlay)})
+    $taskSamples.Add(@{
+        label=$Label
+        hostClient=[CuratedWindowProbe]::ClientBounds($taskHost)
+        overlay=[CuratedWindowProbe]::WindowBounds($taskOverlay)
+        overlayClient=[CuratedWindowProbe]::ClientBounds($taskOverlay)
+    })
 }
 
 $taskInitial = [CuratedWindowProbe]::WindowBounds($taskHost)
@@ -99,6 +104,10 @@ for ($taskIndex=0; $taskIndex -lt 4; $taskIndex++) {
     [CuratedWindowProbe]::SetWindowPos($taskHost,[IntPtr]::Zero,($taskInitial[0]+17*$taskIndex),($taskInitial[1]+11*$taskIndex),$taskWidth,$taskHeight,0x14) | Out-Null
     Add-GeometrySample "move-resize-$taskIndex"
 }
+[CuratedWindowProbe]::ShowWindow($taskHost,3) | Out-Null
+Add-GeometrySample 'maximized'
+[CuratedWindowProbe]::ShowWindow($taskHost,9) | Out-Null
+Add-GeometrySample 'unmaximized'
 [CuratedWindowProbe]::ShowWindow($taskHost,6) | Out-Null
 Start-Sleep -Milliseconds 150
 $taskHidden = -not [CuratedWindowProbe]::IsWindowVisible($taskOverlay)

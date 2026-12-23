@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import type { Movie } from "@/domain/movie/types"
 import MediaStill from "@/components/jav-library/MediaStill.vue"
+import { isInEdgeBackZone, resolveSwipeDirection } from "@/lib/touch-gestures"
 
 const props = withDefaults(
   defineProps<{
@@ -30,6 +31,13 @@ const activeTrackIndex = ref(0)
 const trackTransitionEnabled = ref(true)
 const trackTransitionMs = ref(props.autoplayTransitionMs)
 const autoplayCycle = ref(0)
+const dragOffsetPx = ref(0)
+let touchStartX = 0
+let touchStartY = 0
+let touchStartTime = 0
+let isSwiping = false
+let didSwipe = false
+let swipeLockedAxis: "x" | "y" | null = null
 let timer: ReturnType<typeof setInterval> | undefined
 let snapTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -78,7 +86,7 @@ function normalizeIndex(index: number): number {
 
 const activeMovie = computed(() => safeMovies.value[activeIndex.value])
 const trackStyle = computed(() => ({
-  transform: `translateX(calc((100% - var(--hero-card-width)) / 2 - ${activeTrackIndex.value} * (var(--hero-card-width) + var(--hero-card-gap))))`,
+  transform: `translateX(calc((100% - var(--hero-card-width)) / 2 - ${activeTrackIndex.value} * (var(--hero-card-width) + var(--hero-card-gap)) + ${dragOffsetPx.value}px))`,
   transitionDuration: `${trackTransitionMs.value}ms`,
 }))
 
@@ -189,8 +197,91 @@ function getSlideImageClass(movieIndex: number): string {
 }
 
 function onSlideClick(index: number) {
+  if (didSwipe) {
+    didSwipe = false
+    return
+  }
   if (index === activeIndex.value) return
   selectIndex(index)
+}
+
+function onHeroTouchStart(e: TouchEvent) {
+  if (total.value <= 1 || e.touches.length !== 1) return
+  const touch = e.touches[0]!
+  if (isInEdgeBackZone(touch.clientX)) {
+    isSwiping = false
+    return
+  }
+  touchStartX = touch.clientX
+  touchStartY = touch.clientY
+  touchStartTime = Date.now()
+  isSwiping = true
+  didSwipe = false
+  swipeLockedAxis = null
+  stopAutoplay()
+}
+
+function onHeroTouchMove(e: TouchEvent) {
+  if (!isSwiping || e.touches.length !== 1) return
+  const touch = e.touches[0]!
+  const dx = touch.clientX - touchStartX
+  const dy = touch.clientY - touchStartY
+  if (!swipeLockedAxis) {
+    if (Math.hypot(dx, dy) < 10) return
+    if (Math.abs(dy) > Math.abs(dx)) {
+      swipeLockedAxis = "y"
+      isSwiping = false
+      startAutoplay()
+      return
+    }
+    swipeLockedAxis = "x"
+  }
+  if (swipeLockedAxis === "x") {
+    e.preventDefault()
+    trackTransitionEnabled.value = false
+    dragOffsetPx.value = dx
+    if (Math.abs(dx) > 8) didSwipe = true
+  }
+}
+
+function onHeroTouchEnd(e: TouchEvent) {
+  if (!isSwiping && swipeLockedAxis !== "x") return
+  const wasHorizontal = swipeLockedAxis === "x"
+  const touch = e.changedTouches[0]
+  const endX = touch ? touch.clientX : touchStartX + dragOffsetPx.value
+  const endY = touch ? touch.clientY : touchStartY
+  const elapsedMs = touchStartTime ? Date.now() - touchStartTime : 0
+  isSwiping = false
+  swipeLockedAxis = null
+  dragOffsetPx.value = 0
+  trackTransitionEnabled.value = true
+
+  if (!wasHorizontal) {
+    startAutoplay()
+    return
+  }
+  const dir = resolveSwipeDirection({
+    startX: touchStartX,
+    startY: touchStartY,
+    endX,
+    endY,
+    elapsedMs,
+  })
+  if (dir === "left") {
+    selectIndex(normalizeIndex(activeIndex.value + 1))
+  } else if (dir === "right") {
+    selectIndex(normalizeIndex(activeIndex.value - 1))
+  } else {
+    startAutoplay()
+  }
+}
+
+function onHeroTouchCancel() {
+  isSwiping = false
+  swipeLockedAxis = null
+  dragOffsetPx.value = 0
+  trackTransitionEnabled.value = true
+  startAutoplay()
 }
 
 watch(total, (nextTotal) => {
@@ -235,8 +326,12 @@ onBeforeUnmount(() => {
         >
           <div
             data-home-hero-stage
-            class="relative w-full overflow-hidden [--hero-card-fraction:0.82] [--hero-card-gap:0.75rem] [--hero-card-width:calc(var(--hero-card-fraction)*100%)] sm:[--hero-card-fraction:0.76] sm:[--hero-card-gap:0.9rem] lg:[--hero-card-fraction:0.68] lg:[--hero-card-gap:1rem] xl:[--hero-card-fraction:0.64]"
+            class="relative w-full overflow-hidden touch-pan-y [--hero-card-fraction:0.82] [--hero-card-gap:0.75rem] [--hero-card-width:calc(var(--hero-card-fraction)*100%)] sm:[--hero-card-fraction:0.76] sm:[--hero-card-gap:0.9rem] lg:[--hero-card-fraction:0.68] lg:[--hero-card-gap:1rem] xl:[--hero-card-fraction:0.64]"
             :class="activeMovie ? 'aspect-[calc(1.5/var(--hero-card-fraction))]' : 'h-[clamp(22rem,44vw,40rem)] sm:h-[clamp(25rem,46vw,44rem)]'"
+            @touchstart.passive="onHeroTouchStart"
+            @touchmove="onHeroTouchMove"
+            @touchend="onHeroTouchEnd"
+            @touchcancel="onHeroTouchCancel"
           >
             <template v-if="activeMovie">
               <div

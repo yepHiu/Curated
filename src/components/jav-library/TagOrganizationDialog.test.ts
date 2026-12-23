@@ -113,7 +113,7 @@ it("previews the captured single-movie scope and starts only on click", async ()
  expect(wrapper.find("[data-organization-history]").exists()).toBe(false)
  expect(state.refreshStats).not.toHaveBeenCalled()
  await wrapper.get("[data-confirm-organization]").trigger("click")
- expect(state.startSelected).toHaveBeenCalledWith(["tags"])
+ expect(state.startSelected).toHaveBeenCalledWith(["tags"], false)
  wrapper.unmount()
 })
 

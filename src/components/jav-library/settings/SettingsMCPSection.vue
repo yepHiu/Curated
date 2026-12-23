@@ -120,6 +120,26 @@ function toggleWriteEnabled(nextWriteEnabled: boolean) {
   void runMutation(() => service.updateSettings({ writeEnabled: nextWriteEnabled }))
 }
 
+function toggleActionsEnabled(nextActionsEnabled: boolean) {
+  void runMutation(() => service.updateSettings({ actionsEnabled: nextActionsEnabled }))
+}
+
+const availablePacks = computed(() => cfg.value.availablePacks ?? [])
+const enabledPackSet = computed(() => new Set(cfg.value.enabledPacks ?? []))
+
+function packLabel(pack: string) {
+  return t(`aiSettings.mcp.packs.${pack}`)
+}
+
+function togglePack(pack: string, enabled: boolean) {
+  if (pack === "core.catalog") return
+  const next = new Set(enabledPackSet.value)
+  next.add("core.catalog")
+  if (enabled) next.add(pack)
+  else next.delete(pack)
+  void runMutation(() => service.updateSettings({ enabledPacks: [...next] }))
+}
+
 async function commitWriteLimit(field: "maxWritesPerMinute" | "maxWritesPerBatch", event: Event) {
   const input = event.currentTarget as HTMLInputElement
   const saved = cfg.value[field]
@@ -247,6 +267,54 @@ onBeforeUnmount(() => {
               @update:model-value="toggleWriteEnabled"
             />
           </Field>
+
+          <Field
+            orientation="horizontal"
+            class="min-w-0 justify-between rounded-lg border border-border/50 bg-muted/5 p-4"
+          >
+            <SettingsHint :text="t('aiSettings.mcp.actionsEnabledHint')">
+              <FieldLabel for="ai-mcp-actions-enabled">{{ t('aiSettings.mcp.actionsEnabled') }}</FieldLabel>
+            </SettingsHint>
+            <Switch
+              id="ai-mcp-actions-enabled"
+              :model-value="cfg.actionsEnabled"
+              :disabled="busy || !cfg.canManage"
+              data-ai-mcp-actions-enabled
+              @update:model-value="toggleActionsEnabled"
+            />
+          </Field>
+
+          <section
+            v-if="availablePacks.length > 0"
+            class="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border/50 bg-muted/5 p-4"
+            data-ai-mcp-packs
+          >
+            <SettingsHint :text="t('aiSettings.mcp.packsHint')">
+              <span class="text-sm font-medium text-foreground">{{ t('aiSettings.mcp.packsTitle') }}</span>
+            </SettingsHint>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div
+                v-for="pack in availablePacks"
+                :key="pack"
+                class="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border/40 bg-background/60 px-3 py-2"
+              >
+                <div class="flex min-w-0 flex-col">
+                  <span class="truncate text-xs font-medium text-foreground">{{ packLabel(pack) }}</span>
+                  <code class="truncate font-mono text-[10px] text-muted-foreground">{{ pack }}</code>
+                </div>
+                <Badge v-if="pack === 'core.catalog'" variant="secondary" class="shrink-0 text-[10px]">
+                  {{ t('aiSettings.mcp.packLocked') }}
+                </Badge>
+                <Switch
+                  v-else
+                  :model-value="enabledPackSet.has(pack)"
+                  :disabled="busy || !cfg.canManage"
+                  :data-ai-mcp-pack="pack"
+                  @update:model-value="togglePack(pack, $event)"
+                />
+              </div>
+            </div>
+          </section>
 
           <div
             v-if="cfg.enabled && cfg.writeEnabled"
@@ -425,8 +493,18 @@ onBeforeUnmount(() => {
                   >
                     {{ t('aiSettings.mcp.toolWriteTag') }}
                   </Badge>
+                  <Badge
+                    v-else-if="tool.permission === 'action'"
+                    variant="destructive"
+                    class="shrink-0 text-[10px]"
+                  >
+                    {{ t('aiSettings.mcp.toolActionTag') }}
+                  </Badge>
                 </div>
-                <code class="break-all font-mono text-[11px] text-muted-foreground">{{ tool.name }}</code>
+                <div class="flex items-center justify-between gap-2">
+                  <code class="break-all font-mono text-[11px] text-muted-foreground">{{ tool.name }}</code>
+                  <span v-if="tool.pack" class="shrink-0 font-mono text-[10px] text-muted-foreground/80">{{ tool.pack }}</span>
+                </div>
               </li>
             </ul>
           </DialogContent>

@@ -14,8 +14,14 @@ import (
 // ErrMovieNotFoundForMetadata is returned when SaveMovieMetadata updates zero rows (unknown movie id).
 var ErrMovieNotFoundForMetadata = errors.New("movie not found for metadata update")
 
-// SaveMovieMetadata persists scraped metadata for a movie, replacing actors, tags, and media assets in one transaction.
+// SaveMovieMetadata persists scraped metadata for a movie, respecting protected fields and recording diffs.
 func (s *SQLiteStore) SaveMovieMetadata(ctx context.Context, metadata scraper.Metadata) error {
+	return s.SaveMovieMetadataWithBatch(ctx, MetadataSaveOptions{}, metadata)
+}
+
+// SaveMovieMetadataWithBatch persists scraped metadata in one transaction, skipping any field marked protected
+// in movie_field_ownership and recording field-level before/after diffs under metadata_scrape_batches.
+func (s *SQLiteStore) SaveMovieMetadataWithBatch(ctx context.Context, opts MetadataSaveOptions, metadata scraper.Metadata) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -24,41 +30,192 @@ func (s *SQLiteStore) SaveMovieMetadata(ctx context.Context, metadata scraper.Me
 		_ = tx.Rollback()
 	}()
 
-	res, err := tx.ExecContext(
-		ctx,
-		`UPDATE movies SET
-			title = ?,
-			studio = ?,
-			summary = ?,
-			runtime_minutes = ?,
-			rating = ?,
-			year = CASE WHEN ? != '' THEN CAST(substr(?, 1, 4) AS INTEGER) ELSE year END,
-			provider = ?,
-			homepage = ?,
-			director = ?,
-			release_date = ?,
-			cover_url = ?,
-			thumb_url = ?,
-			preview_video_url = ?,
-			updated_at = ?
-		WHERE id = ?`,
-		coalesce(metadata.Title, metadata.Number),
-		coalesce(metadata.Studio, "Unknown"),
-		coalesce(metadata.Summary, "Metadata pending scrape."),
-		metadata.RuntimeMinutes,
-		metadata.Rating,
-		metadata.ReleaseDate,
-		metadata.ReleaseDate,
-		metadata.Provider,
-		metadata.Homepage,
-		metadata.Director,
-		metadata.ReleaseDate,
-		metadata.CoverURL,
-		metadata.ThumbURL,
-		metadata.PreviewVideoURL,
-		nowUTC(),
-		metadata.MovieID,
+	var (
+		curTitle, curStudio, curSummary, curReleaseDate, curDirector string
+		curRuntime, curYear                                          int
+		curRating                                                    float64
 	)
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT title, studio, summary, release_date, runtime_minutes, director, rating, year
+		FROM movies WHERE id = ?`,
+		metadata.MovieID,
+	).Scan(&curTitle, &curStudio, &curSummary, &curReleaseDate, &curRuntime, &curDirector, &curRating, &curYear)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w (id=%s)", ErrMovieNotFoundForMetadata, metadata.MovieID)
+	}
+	if err != nil {
+		return err
+	}
+
+	curTags, err := listMovieNFOTagNamesTx(ctx, tx, metadata.MovieID)
+	if err != nil {
+		return err
+	}
+	curActors, err := listMovieActorNamesTx(ctx, tx, metadata.MovieID)
+	if err != nil {
+		return err
+	}
+	ownership, err := loadMovieOwnershipMapTx(ctx, tx, metadata.MovieID)
+	if err != nil {
+		return err
+	}
+
+	ts := nowUTC()
+	provider := strings.TrimSpace(metadata.Provider)
+	sourceKind := strings.TrimSpace(opts.SourceKind)
+	if sourceKind == "" {
+		sourceKind = "scraper"
+	}
+	batchID := strings.TrimSpace(opts.BatchID)
+	autoBatch := batchID == ""
+	if autoBatch {
+		batchID = newOpaqueMetadataID("mbatch")
+	}
+	batchCreated := false
+	ensureBatch := func() error {
+		if batchCreated {
+			return nil
+		}
+		if err := ensureScrapeBatchTx(ctx, tx, batchID, opts.TriggerKind, opts.TaskID, provider, ts); err != nil {
+			return err
+		}
+		batchCreated = true
+		return nil
+	}
+	if !autoBatch {
+		if err := ensureBatch(); err != nil {
+			return err
+		}
+	}
+
+	appliedCount := 0
+	skippedCount := 0
+	sets := make([]string, 0, 12)
+	args := make([]any, 0, 14)
+
+	ownFor := func(field string) fieldOwnershipRow {
+		if r, ok := ownership[field]; ok {
+			return r
+		}
+		return defaultFieldOwnership(field)
+	}
+
+	handleField := func(fieldName, beforeVal, afterVal string, applyFn func() error) error {
+		before := ownFor(fieldName)
+		if before.Protected {
+			skipReason := "protected_" + before.SourceKind
+			if before.ValueCleared {
+				skipReason = "protected_cleared"
+			}
+			if err := ensureBatch(); err != nil {
+				return err
+			}
+			if err := insertScrapeChangeTx(ctx, tx, batchID, metadata.MovieID, fieldName, "skipped_protected", beforeVal, afterVal, before, before, skipReason, ts); err != nil {
+				return err
+			}
+			skippedCount++
+			return nil
+		}
+
+		if err := applyFn(); err != nil {
+			return err
+		}
+		after := before
+		changedVal := beforeVal != afterVal
+		if changedVal || before.SourceKind != sourceKind || before.SourceDetail != provider {
+			after = fieldOwnershipRow{
+				FieldName:    fieldName,
+				SourceKind:   sourceKind,
+				SourceDetail: provider,
+				Protected:    false,
+				ValueCleared: false,
+				Revision:     before.Revision + 1,
+				UpdatedAt:    ts,
+			}
+			if err := upsertFieldOwnershipTx(ctx, tx, metadata.MovieID, after); err != nil {
+				return err
+			}
+		}
+		if changedVal {
+			if err := ensureBatch(); err != nil {
+				return err
+			}
+			if err := insertScrapeChangeTx(ctx, tx, batchID, metadata.MovieID, fieldName, "applied", beforeVal, afterVal, before, after, "", ts); err != nil {
+				return err
+			}
+			appliedCount++
+		}
+		return nil
+	}
+
+	nextTitle := coalesce(metadata.Title, metadata.Number)
+	if err := handleField("title", curTitle, nextTitle, func() error {
+		sets = append(sets, "title = ?")
+		args = append(args, nextTitle)
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	nextStudio := coalesce(metadata.Studio, "Unknown")
+	if err := handleField("studio", curStudio, nextStudio, func() error {
+		sets = append(sets, "studio = ?")
+		args = append(args, nextStudio)
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	nextSummary := coalesce(metadata.Summary, "Metadata pending scrape.")
+	if err := handleField("summary", curSummary, nextSummary, func() error {
+		sets = append(sets, "summary = ?")
+		args = append(args, nextSummary)
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	if err := handleField("runtime_minutes", formatRuntimeValue(curRuntime), formatRuntimeValue(metadata.RuntimeMinutes), func() error {
+		sets = append(sets, "runtime_minutes = ?")
+		args = append(args, metadata.RuntimeMinutes)
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	if err := handleField("rating", formatRatingValue(curRating), formatRatingValue(metadata.Rating), func() error {
+		sets = append(sets, "rating = ?")
+		args = append(args, metadata.Rating)
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	if err := handleField("director", curDirector, metadata.Director, func() error {
+		sets = append(sets, "director = ?")
+		args = append(args, metadata.Director)
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	if err := handleField("release_date", curReleaseDate, metadata.ReleaseDate, func() error {
+		sets = append(sets, "release_date = ?")
+		args = append(args, metadata.ReleaseDate)
+		if y, ok := yearFromDateString(metadata.ReleaseDate); ok {
+			sets = append(sets, "year = ?")
+			args = append(args, y)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	sets = append(sets, "provider = ?", "homepage = ?", "cover_url = ?", "thumb_url = ?", "preview_video_url = ?", "updated_at = ?")
+	args = append(args, metadata.Provider, metadata.Homepage, metadata.CoverURL, metadata.ThumbURL, metadata.PreviewVideoURL, ts, metadata.MovieID)
+
+	res, err := tx.ExecContext(ctx, `UPDATE movies SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...)
 	if err != nil {
 		return err
 	}
@@ -70,16 +227,29 @@ func (s *SQLiteStore) SaveMovieMetadata(ctx context.Context, metadata scraper.Me
 		return fmt.Errorf("%w (id=%s)", ErrMovieNotFoundForMetadata, metadata.MovieID)
 	}
 
-	if err := replaceMovieActors(ctx, tx, metadata.MovieID, metadata.Actors); err != nil {
+	if err := handleField("actors", encodeStringListValue(curActors), encodeStringListValue(metadata.Actors), func() error {
+		return replaceMovieActors(ctx, tx, metadata.MovieID, metadata.Actors)
+	}); err != nil {
 		return err
 	}
-	if err := replaceMovieTags(ctx, tx, metadata.MovieID, metadata.Tags); err != nil {
+
+	if err := handleField("metadata_tags", encodeStringListValue(curTags), encodeStringListValue(metadata.Tags), func() error {
+		return replaceMovieTags(ctx, tx, metadata.MovieID, metadata.Tags)
+	}); err != nil {
 		return err
 	}
+
 	if err := replaceMediaAssets(ctx, tx, metadata); err != nil {
 		return err
 	}
 
+	if batchCreated {
+		if err := updateScrapeBatchCountsTx(ctx, tx, batchID, provider, appliedCount, skippedCount, ts); err != nil {
+			return err
+		}
+	}
+
+	_ = curYear
 	return tx.Commit()
 }
 

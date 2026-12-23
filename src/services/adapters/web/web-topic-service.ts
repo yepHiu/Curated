@@ -2,7 +2,7 @@ import { randomUuid } from "@/lib/random-uuid"
 import { i18n } from "@/i18n"
 import { httpClient } from "@/api/http-client"
 import type { MovieListItemDTO } from "@/api/types"
-import type { TagOrganizationStats, LibraryTopic, TagOrganizationItem, TagOrganizationJob, TopicLibraryService, TagOrganizationService } from "@/services/contracts/topic-service"
+import type { OrganizationPreview, TagOrganizationStats, LibraryTopic, TagOrganizationItem, TagOrganizationJob, TopicLibraryService, TagOrganizationService } from "@/services/contracts/topic-service"
 import { mapMovieListItem } from "./mappers"
 
 export const webTopicLibrary: TopicLibraryService = {
@@ -40,8 +40,10 @@ export const webTagOrganization: TagOrganizationService = {
   async getTagOrganizationItems(id, offset = 0) { return (await httpClient.get<{ items: TagOrganizationItem[] }>(`/ai/tag-organizations/${encodeURIComponent(id)}/items?limit=25&offset=${offset}`)).items },
   /** 重连读取快照，不重放完成提示。 */
   async listTagOrganizations() { return (await httpClient.get<{ items: TagOrganizationJob[] }>("/ai/tag-organizations")).items },
+  /** 本地只读估算，不创建任务。 */
+  previewTagOrganization(movieIds) { return httpClient.post<OrganizationPreview>("/ai/tag-organizations/preview", { scope: "selected", movieIds, locale: i18n.global.locale.value }) },
   /** 显式发起后后台独立运行，按钮忙碌态防止重复提交。 */
-  startTagOrganization(scope, movieIds, tasks) { return httpClient.post<TagOrganizationJob>("/ai/tag-organizations", { scope, movieIds, tasks, locale: i18n.global.locale.value, requestId: randomUuid() }) },
+  startTagOrganization(scope, movieIds, tasks, forceRefresh) { return httpClient.post<TagOrganizationJob>("/ai/tag-organizations", { scope, movieIds, tasks, ...(forceRefresh ? { forceRefresh } : {}), locale: i18n.global.locale.value, requestId: randomUuid() }) },
   /** 取消不撤销已应用结果。 */
   cancelTagOrganization(id) { return httpClient.post<TagOrganizationJob>(`/ai/tag-organizations/${encodeURIComponent(id)}/cancel`) },
   /** 重试只处理后端保留的未完成项。 */

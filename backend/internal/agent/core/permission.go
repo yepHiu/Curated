@@ -18,6 +18,11 @@ func allowCall(def ToolDefinition, call Call, settings Settings) error {
 				return fmt.Errorf("MCP write tools are not exposed")
 			}
 			return nil
+		case PermissionAction:
+			if !settings.MCPActionExposed {
+				return fmt.Errorf("MCP Tier 2 action tools are disabled")
+			}
+			return nil
 		default:
 			return fmt.Errorf("MCP write tools are not exposed")
 		}
@@ -37,6 +42,8 @@ func allowCall(def ToolDefinition, call Call, settings Settings) error {
 		return nil
 	case PermissionSnapshotWrite:
 		return fmt.Errorf("snapshot write tools are restricted to MCP channel")
+	case PermissionAction:
+		return fmt.Errorf("action tools are restricted to MCP channel")
 	case PermissionWritePreview:
 		return nil
 	case PermissionWriteApply:

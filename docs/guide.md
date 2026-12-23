@@ -27,6 +27,41 @@ tar -xzf Curated-Server-*.tar.gz
 CURATED_DATA_DIR="$HOME/.local/share/curated-test" ./curated-server/curated -mode http
 ```
 
+### Intel 核显转码
+
+硬件加速运行在提供 HLS 的 **Server** 上，输出 H.264。浏览器能直放或转封装时仍优先走原路径。这个开关不控制 Desktop 本机播放器，不提供 HDR 色调映射。
+
+在 Server 本机的「设置 → 播放偏好」打开推流和硬件加速，编码器选「自动适配」。无需开启强制推流。原生 Server 也可在启动配置的顶层合并以下字段，已保存在 `library-config.cfg` 的同名播放设置优先。
+
+```json
+{
+  "player": {
+    "streamPushEnabled": true,
+    "hardwareDecode": true,
+    "hardwareEncoder": "auto"
+  }
+}
+```
+
+- **Windows** 需要启用 Intel 显卡并安装 Intel 驱动。确认 Server 使用的 FFmpeg 提供 `h264_qsv`。混合显卡机器如需优先使用核显，选择 QSV。自动模式仍可选择 NVENC 或 AMF。
+- **Linux** 需要可读写的 Intel 渲染节点、用户态驱动和支持 QSV 或 VA-API 的 FFmpeg。Debian 上适配 iHD 的机型可安装 `intel-media-va-driver`。给实际服务进程补充设备所属组并重启，例如节点属组为 render 时使用 systemd 的 `SupplementaryGroups=render`。服务默认查找可访问的 Intel 节点，也可用 `CURATED_INTEL_RENDER_NODE` 指定。首次自动选择按 QSV、VA-API、软件编码的顺序尝试。
+- **Docker** 使用上述 amd64 产物及 Compose 2.23.1 或更新版本。普通模板不映射显卡。启用下方覆盖文件时，容器以原来的非 root 用户运行，附加设备组，只映射一个渲染节点。新数据卷默认打开推流与硬件加速。已有卷若保存过关闭状态，先检查持久化播放设置。无需特权模式或挂入 Docker socket。
+
+在已载入镜像、设置好 `CURATED_MEDIA` 的目录执行。先查找厂商值为 `0x8086` 的设备，按结果替换示例中的 `renderD128`。
+
+```bash
+grep -H 0x8086 /sys/class/drm/renderD*/device/vendor
+export CURATED_INTEL_RENDER_NODE=/dev/dri/renderD128
+export CURATED_RENDER_GID=$(stat -c %g "$CURATED_INTEL_RENDER_NODE")
+docker compose -f compose.yaml -f compose.intel.yaml up -d --wait
+```
+
+升级或重建时继续使用两个文件。若设备已移除，使用 `docker compose -f compose.yaml up -d --wait` 重建并保留数据卷。Docker 在映射不存在的设备时会拒绝创建容器，只有 Server 已启动时才能执行软件回退。
+
+本机设置页显示短时编码测试结果。提示没有设备时检查节点映射、组权限和容器内的 `/sys/class/drm`。测试失败时检查驱动和 FFmpeg，修复后重启 Server 或关闭再开启硬件加速。打开需要转码的影片并查看播放统计，`Intel QSV` 或 `Intel VA-API` 表示该会话实际使用了硬件编码。部分片源仍需 CPU 解码或转换像素格式。启动失败会尝试其他可用编码器，最后回退至 `libx264`。
+
+维护者可在有 Intel 显卡和 FFmpeg 的主机上进入 `backend` 目录，设置环境变量 `CURATED_TEST_INTEL=qsv`（Linux 也可用 `vaapi`），再运行 `go test -count=1 -run '^TestIntelHLSOnDevice$' ./internal/playback`。该用例检查指定硬件编码器、起播、跳转和 HLS 解码，软件回退会导致用例失败。
+
 ### 维护者构建与验证
 
 在仓库根目录运行，使用 Python 3.11+、Go 和锁定的前端依赖。输出目录已存在时指定新的 `--output`。原生包和 Docker 镜像共用一次 Go 编译，Docker 的构建上下文仅为 `context/`。以下示例在同架构 Linux 主机上运行。
@@ -388,7 +423,7 @@ Built-in AI prompt text lives in `backend/internal/agent/prompts/*.txt`, followi
 | Purpose | TXT files |
 |---|---|
 | Book metadata | `book-metadata.txt`, `book-metadata-correction.txt` |
-| Topic organization | `topic-vocabulary.txt`, `topic-reuse.txt`, `topic-classification.txt` |
+| Topic organization | `topic-vocabulary.txt`, `topic-reuse.txt`, `topic-batch-reuse.txt`, `topic-classification.txt`, `organization-translation.txt` |
 | Polish, display translation, insights | `polish-comment.txt`, `translate-display.txt`, `insights-narrative.txt`, `action-source.txt` |
 | Provider connectivity probe | `provider-probe.txt` |
 | Subtitle translation | `subtitle-translation.txt` |
@@ -690,7 +725,7 @@ Settings → Playback shows hardware acceleration, encoder selection, HLS enable
 
 Opening a curated frame passes its requested position into the first playback request. Each HLS playback session is independent, so opening the same movie on another device keeps the first device's session intact. A failed replacement can return to the previous stream until the replacement's first frame data arrives.
 
-HLS network and media failures get bounded recovery attempts before reporting an error; use the play button to retry after recovery is exhausted. An expired session is recreated at the current position. Short seeks wait at most four seconds for encoding to catch up, with the decision based on encoder speed. Hardware HLS startup (AMF/NVENC/QSV/VideoToolbox) returns once the initialization file and first complete, published segment are available, so browser downloads overlap subsequent encoding. The player targets four seconds of contiguous downloaded playback ahead, waiting at most two additional seconds. Software transcode retains its four-segment server prebuffer (up to twelve additional seconds); software, remux and unknown profiles retain the eight-second / four-second client buffer policy. Both client targets account for playback speed and remaining movie duration. Smaller hardware startup buffers reduce waiting but provide less protection against slow encoders or network stalls; sustained encoding below playback speed still requires fixing the encoding or I/O bottleneck.
+HLS network and media failures get bounded recovery attempts before reporting an error; use the play button to retry after recovery is exhausted. An expired session is recreated at the current position. Short seeks wait at most four seconds for encoding to catch up, with the decision based on encoder speed. Hardware HLS startup (AMF/NVENC/QSV/VA-API/VideoToolbox) returns once the initialization file and first complete, published segment are available, so browser downloads overlap subsequent encoding. The player targets four seconds of contiguous downloaded playback ahead, waiting at most two additional seconds. Software transcode retains its four-segment server prebuffer (up to twelve additional seconds); software, remux and unknown profiles retain the eight-second / four-second client buffer policy. Both client targets account for playback speed and remaining movie duration. Smaller hardware startup buffers reduce waiting but provide less protection against slow encoders or network stalls; sustained encoding below playback speed still requires fixing the encoding or I/O bottleneck.
 
 FFmpeg is paced and suspended/resumed when it runs far ahead of requested segments. Windows controls the actual FFmpeg child (including resolving Scoop shims); supported Unix builds use stop/continue signals. Unsupported process control falls back to paced input. Long event playlists still retain generated segments until session cleanup; per-byte cache quotas and on-demand VOD remain future work. Review and implementation evidence: [playback audit](plan/2026-08-16-playback-pipeline-capability-and-performance-audit.md).
 
@@ -1168,9 +1203,19 @@ AI 用量统计的时间范围支持「今天」及近 7／30／90 天。「今�
 
 ## Book AI metadata
 
+**没有 NFO 时如何整理**
+
+Server 读取原始标题和源文件名。遇到用竖线并列的两个题名时，模型会核对两段是否互为译文，优先采用与目标语言相符的已有译名，保留卷期、副标题和版本。漫画会参考相同前缀出现的册数和已确认的作者、社团署名。写真会参考已确认的模特、摄影师署名及演员主名和别名的命中情况。请特别核对同名、多人署名、社团与汉化组，以及标题中的期数是否属于收录杂志。
+
+每批任务会在本地汇总同库仍可见的作品。每本发给已配置模型的资料限于本书原始标题、源文件名、从中提取的片段及相关计数和匹配提示。其他作品的标题、完整演员名单、路径、个人笔记和图片不会作为上下文发送。已确认的署名从下一次整理开始参与统计，待确认提案不参与。
+
+**从写真查看演员**
+
+确认模特署名后重新打开写真详情。点击模特标签仍按原署名筛选写真。若完整署名与演员主名或已登记别名唯一匹配，可点击旁边的“查看匹配演员”打开演员详情。匹配会统一全半角、大小写及空白，少于三个字符、未匹配或存在多个候选时不显示链接。此入口只按姓名提供导航，不核实人物身份，不创建或合并演员。历史已确认的模特同样适用。
+
 漫画库与写真库沿用影片的 AI 整理入口：单本从详情页「更多 → AI 整理」或列表卡片右键「AI 整理」发起；多本先进入「批量管理」，勾选作品后点击底部「AI 整理」。先在设置 → AI 配置模型、开启 AI 并允许写入；需 Web API 模式和新版 Server。在 Server 本机连接中核对本次范围，再点击「确认并开始」。普通列表工具栏没有独立 AI 整理按钮；批量模式未选作品时按钮不可用，只提交已选作品，每任务 1–600 本。提交后可继续浏览，或进入任务中心查看。
 
-后台识别完成后，任务进入「待确认」，显示在任务中心的 AI 整理分类和「需要处理」列表。打开任务详情，核对原值、译文主标题、人物/社团及标题中的证据，勾选后「确认应用」或「忽略」。每页 25 本，可选择本页待确认项批量处理。漫画区分作者和社团，写真区分模特与摄影师；名字保留原文，资料不足时显示待核对说明，不读取图片、不联网补全身份。
+后台识别完成后，任务进入「待确认」，显示在任务中心的 AI 整理分类和「需要处理」列表。打开任务详情，核对原值、译文主标题、作者或模特及标题中的证据，勾选后「确认应用」或「忽略」。每页 25 本，可选择本页待确认项批量处理。漫画区分作者和社团，写真区分模特与摄影师；名字保留原文，资料不足时显示待核对说明，不读取图片、不联网补全身份。
 
 识别固定使用发起时的库类型：写真只提取模特/摄影师，漫画只提取作者/社团；标题疑似属于其他类型时保留说明，不擅自把人物换成另一种角色。模型结果不符合格式、角色或标题证据规则时，后台最多自动纠正一次，共用原请求超时并计入 AI 用量。仍不合规时，任务详情显示结果校验失败；连接失败和输出截断分别提示原因。历史任务未记录具体原因时只提示重试，不一概归因于 AI 设置。书库识别及校正不再设置固定的 4,096 tokens 输出上限，输出额度由模型服务决定，以兼容需要推理额度的模型；仍保留两分钟请求期限、结果长度和证据校验。模型服务自身截断时仍报告失败，不应用不完整结果。
 
@@ -1190,7 +1235,14 @@ Mock 立即提供明确标记的模拟任务和提案，结果保存在当前浏
 
 翻译目标为提交时的界面语言。译文替换用户展示标题／简介，保留刮削原文；原文或用户字段在模型执行期间发生变化时，该项报告冲突而不覆盖。每个字段独立保存检查点，重启恢复和失败重试保留成功字段。空原文跳过并报告问题。任务中心的「撤销标签整理」仅撤销标签，保留译文。Mock 使用明确标记的模拟文本，不调用模型。
 
-需更新并重启 Server（自动执行0067迁移）及重新构建前端。既有 POST /api/ai/tag-organizations 新增 tasks 数组（tags/title/summary）；省略保持旧标签行为。无新增端点或 library-config 配置。
+### 批量整理与复用（2026-12-22）
+
+1. 在单片或批量已选的「AI 整理」中勾选标签、标题、简介。确认前显示预计能复用的影片标签分析数和译文字段数。预览仅查询当前资料库，不调用模型。预览不可用时仍可提交，执行时会重新核对。
+2. 默认复用资料、人工标签修订、题材词表、模型与整理规则均未变的分析，包括无匹配结论。若本次归纳出新题材，预计命中的影片可能需要重新分类。相同原文、字段、目标语言和模型可复用仍有效的 AI 译文。已受保护的人工编辑默认保留，相关翻译项显示待处理。
+3. 需要重新分析时勾选「忽略缓存，重新整理所选项目」。这会跳过持久缓存，**重新翻译会替换所选字段已有的人工展示内容**。运行期间的编辑仍受冲突检查保护。全库的「重新整理全部影片」继续强制重算，常规新增和更新可使用「整理未整理影片」或「更新已变更影片」。
+4. 任务中心详情显示实际复用数，翻译按字段计，包含同批相同原文去重。撤销只恢复该任务实际修改过的标签。复用不会产生新的标签变更。服务商的提示词命中 token 另见 Server 的 AI prompt cache usage 日志。
+
+需更新并重启 Server（自动执行 0077、0078 迁移）并更新前端。旧记录缺少版本信息时首次选片会重新分析。无新增 library-config 配置。
 
 
 ## Book storage directory removal

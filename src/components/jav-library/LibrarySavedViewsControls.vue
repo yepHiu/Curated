@@ -9,6 +9,7 @@ import {
   Building2,
   Check,
   Filter,
+  ListChecks,
   LoaderCircle,
   Pencil,
   RefreshCw,
@@ -87,12 +88,17 @@ import {
 } from "@/lib/library-query"
 import { librarySortKeys, libraryTabFromSortKey } from "@/lib/movie-sort"
 import { useLibraryService } from "@/services/library-service"
+import { useMobileHeaderOverflow, useMobileHeaderOverflowItems } from "@/composables/use-mobile-header-overflow"
 
-const props = defineProps<{ filterResult: LibraryFilterResult }>()
+const props = defineProps<{
+  filterResult: LibraryFilterResult
+  onEnterBatchMode?: () => void
+}>()
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const libraryService = useLibraryService()
+const { isMobileHeader } = useMobileHeaderOverflow()
 
 const busy = ref(false)
 const savedViewsMenuOpen = ref(false)
@@ -606,10 +612,37 @@ async function confirmDelete() {
 function filterSummary(filters: SavedViewFiltersV1): string {
   return summarizeSavedViewFilters(filters, (key, values) => String(t(key, values as never)))
 }
+
+useMobileHeaderOverflowItems("movie-library", () => {
+  if (!isMobileHeader.value) return []
+  const items = []
+  if (props.onEnterBatchMode) {
+    items.push({
+      id: "library-batch-manage",
+      label: t("library.batchManage"),
+      icon: ListChecks,
+      onSelect: () => props.onEnterBatchMode?.(),
+    })
+  }
+  items.push({
+    id: "library-saved-views",
+    label: t("library.savedViews"),
+    icon: Bookmark,
+    onSelect: () => {
+      setTimeout(() => {
+        savedViewsMenuOpen.value = true
+      }, 0)
+    },
+  })
+  return items
+})
 </script>
 
 <template>
-  <LibraryFilterChips v-if="mode !== 'trash' && activeFilterChips.length" :chips="activeFilterChips" />
+  <Teleport v-if="isMobileHeader && mode !== 'trash' && activeFilterChips.length" defer to="[data-shell-mobile-chips]">
+    <LibraryFilterChips :chips="activeFilterChips" />
+  </Teleport>
+  <LibraryFilterChips v-else-if="!isMobileHeader && mode !== 'trash' && activeFilterChips.length" :chips="activeFilterChips" />
 
   <Teleport defer to="[data-shell-movie-actions]">
     <div data-library-saved-view-actions class="flex shrink-0 items-center gap-[inherit]">
@@ -929,11 +962,19 @@ function filterSummary(filters: SavedViewFiltersV1): string {
       </DropdownMenuContent>
     </DropdownMenu>
 
-    <slot />
+    <slot v-if="!isMobileHeader" />
 
     <DropdownMenu v-model:open="savedViewsMenuOpen">
       <DropdownMenuTrigger as-child>
+        <button
+          v-if="isMobileHeader"
+          type="button"
+          class="sr-only"
+          tabindex="-1"
+          aria-hidden="true"
+        />
         <Button
+          v-else
           type="button"
           variant="ghost"
           data-library-saved-views-toggle
@@ -1040,7 +1081,7 @@ function filterSummary(filters: SavedViewFiltersV1): string {
       </DropdownMenuContent>
     </DropdownMenu>
     </div>
-    <Separator orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
+    <Separator v-if="!isMobileHeader" orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
   </Teleport>
 
   <Dialog v-model:open="createDialogOpen">

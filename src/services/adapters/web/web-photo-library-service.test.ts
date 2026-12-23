@@ -473,3 +473,13 @@ it("successful path removal clears stale books even if refresh fails", async () 
   expect(service.photos.value).toEqual([])
   expect(service.photosLoaded.value).toBe(false)
 })
+
+// 详情映射保留别名到主名的关系，旧 Server 省略该字段时仍能显示作品。
+it("maps optional actor matches on photo details", async () => {
+  const { webPhotoLibraryService: service } = await import("./web-photo-library-service")
+  const modelActorMatches = { 青井空: "Aoi Sora" }
+  photoApiMocks.getPhoto.mockResolvedValueOnce({ ...photoListItem("p"), modelActorMatches, pages: [] })
+  expect((await service.loadPhotoDetail("p"))?.modelActorMatches).toEqual(modelActorMatches)
+  photoApiMocks.getPhoto.mockResolvedValueOnce({ ...photoListItem("p"), pages: [] })
+  expect((await service.loadPhotoDetail("p"))?.modelActorMatches).toBeUndefined()
+})

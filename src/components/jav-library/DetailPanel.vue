@@ -13,6 +13,7 @@ import {
   Pencil,
   PlayCircle,
   RefreshCw,
+  ShieldCheck,
   Star,
   Sparkles,
   Trash2,
@@ -40,6 +41,7 @@ import { Separator } from "@/components/ui/separator"
 import MediaStill from "@/components/jav-library/MediaStill.vue"
 import MovieDeleteConfirmDialog from "@/components/jav-library/MovieDeleteConfirmDialog.vue"
 import MovieEditDialog from "@/components/jav-library/MovieEditDialog.vue"
+import MovieProvenanceDialog from "@/components/jav-library/MovieProvenanceDialog.vue"
 import MovieMetadataRefreshConfirmDialog from "@/components/jav-library/MovieMetadataRefreshConfirmDialog.vue"
 import MovieRatingStars from "@/components/jav-library/MovieRatingStars.vue"
 import MovieReleaseBadge from "@/components/jav-library/MovieReleaseBadge.vue"
@@ -166,6 +168,7 @@ const javdbSearchUrl = computed(
 )
 
 const movieEditOpen = ref(false)
+const movieProvenanceOpen = ref(false)
 const emit = defineEmits<{
   openPlayer: [movieId: string, fileId?: string, engine?: "native" | "web"]
   /** 用户评分：null 表示清除本地评分，恢复为站点评分 */
@@ -502,6 +505,13 @@ watch(
                   />
                   {{ t("detailPanel.editMovie") }}
                 </DropdownMenuItem>
+                <DropdownMenuItem data-movie-provenance-trigger @click="movieProvenanceOpen = true">
+                  <ShieldCheck
+                    class="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {{ t("metadataProtection.menuEntry") }}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   :disabled="props.metadataRefreshBusy"
                   @click="metadataRefreshConfirmOpen = true"
@@ -580,6 +590,12 @@ watch(
             v-model:open="movieEditOpen"
             :movie="movie"
             :patch-movie-display="patchMovieDisplayFromEdit"
+          />
+
+          <MovieProvenanceDialog
+            v-if="!props.readOnly"
+            v-model:open="movieProvenanceOpen"
+            :movie="movie"
           />
 
           <MovieDeleteConfirmDialog

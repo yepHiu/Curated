@@ -5,6 +5,19 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-21 MCP v2 能力治理与扩展（`<domain>_<verb>` · 7 Packs · Tiers · 多模态）
+
+- 废除旧 `mcp_` 前缀与平行双轨命名，所有 MCP 工具统一迁移为正交 `<domain>_<verb>`（如 `library_facets`、`movies_search`/`get`/`batch_get`/`related`/`batch_set_topics`、`views_create`/`run`、`wishlist_check`/`add`/`update`、`recommendations_get`/`feedback_submit`、`subtitles_list`/`read`/`search`、`frames_get_image`/`update_tags`、`movies_get_cover_image`、`changes_list`/`get`、`playback_launch` 等），新增 `core.RegisterTyped[In]` 泛型自动 Schema 与 `MCP_*` 可恢复错误码（含 `hint`）。
+- 7 大正交 Capability Packs（`core.catalog` 常驻、`core.curation`、`discovery.wishlist`、`media.subtitles`、`media.visual`、`books.library` 随 Beta 动态显隐零死工具、`ops.control`）与 Execution Tiers（`tier0_read`、`tier1_snapshot_write`、`tier2_action` 需显式开启 `actionsEnabled`，默认 `false`）；`library-config.cfg.mcp` 新增 `actionsEnabled` 与 `enabledPacks`（向后兼容旧配置）。
+- 协议层新增原生 `image` content block（受控缩放 JPEG，≤512 KiB）、`2025-06-18` `structuredContent`、7 个动态 `resources/templates/list` URI 与 6 个复合工作流 Prompts；修复 `views_create`/`views_update` 与 `SavedViewFiltersV1` 契约漂移、`comics_get`/`photos_get` 缺失 `metadata`/`originalTitle`/`isFavorite`、`movies_search` 筛选/排序与 `unplayed` 别名问题；`subtitles_read`/`subtitles_search` 在 `minimal` 隐私模式下拒绝返回台词正文。
+- 事务级行快照扩展支持漫画/写真 `favorite`/`rating`/`tags`（兼容旧快照）、萃取帧标签、愿望单与推荐反馈热回滚。`*App` 编译期实现 `tools.MCPExtendedCapabilities`。前端 `SettingsMCPSection.vue` 同步提供 `actionsEnabled` 开关、Capability Packs 开关与 Pack/Tier 徽章。契约守门测试见 `backend/internal/app/mcp_v2_contract_test.go`。详见 `docs/plan/2026-12-21-mcp-capability-audit-and-expansion.md`。
+
+## 2026-12-21 元数据保护与刮削撤销、失联文件恢复、无损升级引擎（REQ-0068 / REQ-0071～0074）
+
+- **元数据出处保护与刮削复核撤销（REQ-0071 / REQ-0072）**：迁移 `0075_movie_field_ownership_and_scrape_changes.sql` 新增 `movie_field_ownership`、`metadata_scrape_batches`、`metadata_scrape_changes`，覆盖全部 9 个刮削字段（`title`、`studio`、`summary`、`release_date`、`runtime_minutes`、`director`、`rating`、`metadata_tags`、`actors`）。仅对历史非空 `user_*` 展示覆盖回填 `manual + protected=1`，未改字段如实显示 `unknown`。`SaveMovieMetadataWithBatch` 与 `FillMovieFromWishlist` 跳过受保护字段并记录差异/跳过原因；`PATCH` 保留 `userTitle: null` 回退刮削语义，显式清空走 `POST /api/library/movies/{movieId}/field-protection`（`confirm|unlock|clear`）或 `clearFields`。AI 翻译与 MCP 快照同步递增字段修订号。撤销端点 `GET /api/metadata/scrape-batches`、`GET /api/metadata/scrape-batches/{batchId}`、`POST /api/metadata/scrape-batches/{batchId}/revert` 基于修订号做冲突检测（含改后改回原值）与幂等重试。前端 `MovieEditDialog` 改为脏字段提交；详情页新增 `MovieProvenanceDialog`；刮削复核卡片放在「设置 → 资料库健康」（`LibraryHealthScrapeReviewCard`），不进 AI 任务中心。
+- **文件级失联状态与身份找回（REQ-0073 / REQ-0074）**：迁移 `0076_movie_file_identity_and_vanished.sql` 为 `movie_files` 增加 `status`（`present|vanished`）、`original_location`、`vanished_at`、`vanished_reason`、`last_seen_at`、`file_size`、`file_mtime_ns`、`os_file_id`、`partial_hash`、`duration_sec`、`resolution` 及 `movie_file_recovery_candidates`。`storagehealth` 补齐 POSIX `Stat_t.Dev` 卷探测、跨平台 `ReadFileIdentity` 及 192 KiB 有界抽样 SHA-256 `ComputePartialHash`（Apple M6 实测 1/10/100 MiB 均约 0.068–0.069 ms/文件）；扫描采用缓存优先、远程挂载按需懒哈希。仅在在线且卷一致、遍历无错、二次 `os.Stat` 返回 `os.ErrNotExist` 时标记失联；失联分片播放返回 `409 MOVIE_FILE_VANISHED`，默认播放自动跳过失联分片。同卷唯一身份命中时自动找回保留原 `file_id` 并迁移字幕；歧义/换片/跨卷进入 `GET /api/maintenance/file-recovery/candidates` 与本机 `POST .../confirm|reject` 人工确认流（`LibraryHealthFileRecoveryCard`）。`scanLibraryHealth` 保持只读并上报 `vanished_file`。
+- **通用无损升级护栏（REQ-0068，master 底座）**：新增 `backend/internal/upgrade`（`manifest`、`reconcile`、`runner`、`disk_unix/windows`）及离线维护 `-maintenance upgrade-status|upgrade-verify|upgrade-rollback-check`。启动检测现有数据库存在待应用迁移时，先 `VACUUM INTO` 快照并校验磁盘空间，仅在副本上迁移并逐表/逐列/逐行/逐 BLOB SHA-256 对账，通过后原子切换并记录 `postUpgradeWrites` 写后保护锁。多库分支合并矩阵随 `codex/library-migration` 后续验收。
+
 ## 2026-12-20 萃取偏好（REQ-0075）
 
 个人洞察按需调用 GET /api/insights/captures。Server 本机 PUT /api/insights/captures/recommendations 管理资料库级开关，迁移 0074 默认关闭。统计和推荐仅查询萃取位置、日期与当前作品关系，不读媒体、不接入 AI。首页开启时使用 v8-captures 快照、90 天窗口及跨作品证据，关闭沿用 v8。Mock 仅从 IndexedDB 元数据展示统计。
@@ -309,7 +322,8 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 - **2026-08 播放性能优化（当前行为）**：
   - **中段 remux / 转码 seek**：续播 / 窗口外 seek 优先探测目标前最后一个视频关键帧（`keyframe_probe.go`，30 秒窗口，8s 超时）。remux 从关键帧 copy；转码默认只做输入侧 fast `-ss`（对齐关键帧，无输出侧 2s accurate `-ss`），AVI/WMV/ASF 仍保留混合慢 seek。`descriptor.startPositionSec` = 时间轴原点、`resumePositionSec` = 请求位置，前端在 `loadedmetadata` 时本地微调差值。转码复用距离上限 60s、remux 30s，但还需按 encoderSpeed 估算能在最多 4 秒内追上；慢编码时直接重建，不再先等 20 秒。
   - **输入节流**：remux 与硬编会话带 `-readrate 2.5`，软编 `libx264` 用 `-readrate 1.5` 封顶。按「已写时长 − 客户端已拉分片实际 EXTINF 结束时间」节流（领先 >90s 暂停，<12s 恢复）：Windows 使用 NtSuspendProcess/NtResumeProcess 控制本次 FFmpeg 子进程，支持的 Unix 使用 SIGSTOP/SIGCONT；不再发送无效 stdin p/u。Scoop shim 会解析到真实 FFmpeg，控制不可用时保留速率上限。HLS 使用 `independent_segments+temp_file`，`ResolveFile` 不 serve `.tmp`。转码实时档：`libx264 veryfast crf 22`、NVENC `p4 cq 23`、QSV `fast global_quality 24`、AMF `speed`；硬编 profile 带匹配硬解（Windows AMF/NVENC 用 `d3d11va`，QSV 用 `qsv`），remux / libx264 不加 `-hwaccel`。成功过的硬编会记住，但不会把 `libx264` 粘成下次优先。硬编（AMF/NVENC/QSV/VideoToolbox）起播在 init、完整首片及清单引用就绪后即交付，让下载与后续编码并行；libx264 仍尽量等第 4 片（约 8s），该额外等待最多 12s；remux 仍首片即可。播放器依据实际 transcodeProfile：已知硬编采用 4 秒连续缓冲 / 最多额外等 2 秒，软件、remux 及未知档保留 8 秒 / 4 秒；均按倍速换算，不用 video.duration 替代下载量。HLS 窗口内小幅快进会等转码追上而不是换整段会话；窗口耗尽不当作整片结束。
-  - **编码器能力预探测**：Manager 创建时后台预热、会话启动时最长等 2 秒——`ffmpeg -encoders` 列表 + lavfi 微型测试编码（`backend/internal/playback/encoder_probe.go`）按 ffmpeg 命令缓存，不可用编码器直接从 profile 链移除；探测未知时保留原 try-and-fail 链。
+  - **Intel HLS** 使用 `internal/playback/intel.go`。Windows 按 Intel 厂商选择 D3D11 并派生 QSV。Linux 在可访问的 Intel render 节点尝试 QSV 和 VA-API，支持 `CURATED_INTEL_RENDER_NODE`。amd64 容器显式叠加 `compose.intel.yaml`。`GET /api/settings` 返回只读 `player.encoderStatus`，实际会话查 `transcodeProfile`。
+  - **编码器能力预探测**：推流和硬件加速均启用且未选 software 时后台预热、会话启动时最长等 2 秒——`ffmpeg -encoders` 列表 + lavfi 微型测试编码（`backend/internal/playback/encoder_probe.go`）按 ffmpeg 命令缓存，不可用编码器直接从 profile 链移除；探测未知时保留原 try-and-fail 链。
   - **probe 持久化**：migration **`0038_media_probe_cache.sql`** + **`0040_media_probe_frame_rates.sql`**（表 `media_probe_cache`，path 主键 + size/mtime 守卫，并缓存 `r_frame_rate`/`avg_frame_rate`；`probe_schema` 低于当前代则重新探测）跨重启复用 ffprobe 结果；内存 `sync.Map` 仍是 L1。
   - **脏时间轴不直放**：浏览器可播的 MP4 若帧率差 > 2% / avg 显式未知 / 片头负 PTS，且 stream push 开启，则走 HLS。**负 PTS（discard priming IDR）不再 remux copy**，直接 `transcode-hls` + `-fps_mode cfr`，否则 B 帧节奏仍会抖。其余可 copy 的脏时间轴仍 `remux-hls`（fMP4）。
   - **直连 stream ETag**：`/stream` 响应携带 `size+mtime` 强 ETag，支持 `If-None-Match`/`If-Range`。
@@ -602,12 +616,20 @@ Translate回调在AI用量记录结束前调用共用ValidateTranslations。合�
 
 ## 2026-10-17 书库 AI 资料整理
 
-漫画/写真 AI 整理从详情「更多」、列表卡片右键单本，或批量管理勾选后底部按钮发起；普通列表工具栏不放 AI 按钮，不默认整理筛选结果。共用 recognize_book_metadata Action 和确认网关。仅原始标题、源文件名送模型，区分漫画作者/社团与写真模特/摄影师，名称保留原文，证据须为来源连续片段且包含名称。预览前不写库；确认事务检查来源、当前展示标题与已有资料，持久回执防止重复写入。迁移0068分别添加metadata_json；列表/详情增加originalTitle和metadata，自由文本搜索包含资料。已确认作者、模特作为可点击名称标签（详情和任务预览不展示社团/摄影师，存储与搜索保留），复用既有tag参数；SQLite精确匹配metadata_json对应角色的name，与个人标签取并集，Mock一致。历史已确认资料即时生效，未确认提案不参与；不复制或回填个人标签，无新增迁移。扫描保留展示标题/资料，文件/个人标签不变，无cfg新增。迁移0069持久化任务与带版本的提案；POST /api/ai/book-organizations 提交，GET /{jobId}/items 分页，POST /{jobId}/{cancel|retry|review} 管理/确认（写仅本机）。复用影片后台整理worker；任务中心键book-organize:id，kind=organize，needs_confirmation计入需要处理。入口只提交，任务详情按25本分页勾选应用或忽略；关闭/重启保留提案，确认重新签发网关票据且不调模型；资料/回执/条目应用状态原子提交。取消保留已生成项，重试跳过已应用/忽略项。Mock明示模拟并持久化。需重编译/重启Server；真实Provider质量待验收。详见guide的Book AI metadata及对应计划。
+漫画/写真 AI 整理从详情「更多」、列表卡片右键单本，或批量管理勾选后底部按钮发起；普通列表工具栏不放 AI 按钮，不默认整理筛选结果。共用 recognize_book_metadata Action 和确认网关。模型接收原始标题、源文件名及本书命中的署名统计和并列题名片段，区分漫画作者/社团与写真模特/摄影师，名称保留原文，证据须为来源连续片段且包含名称。预览前不写库；确认事务检查来源、当前展示标题与已有资料，持久回执防止重复写入。迁移0068分别添加metadata_json；列表/详情增加originalTitle和metadata，自由文本搜索包含资料。已确认作者、模特作为可点击名称标签（详情和任务预览不展示社团/摄影师，存储与搜索保留），复用既有tag参数；SQLite精确匹配metadata_json对应角色的name，与个人标签取并集，Mock一致。历史已确认资料即时生效，未确认提案不参与；不复制或回填个人标签，无新增迁移。扫描保留展示标题/资料，文件/个人标签不变，无cfg新增。迁移0069持久化任务与带版本的提案；POST /api/ai/book-organizations 提交，GET /{jobId}/items 分页，POST /{jobId}/{cancel|retry|review} 管理/确认（写仅本机）。复用影片后台整理worker；任务中心键book-organize:id，kind=organize，needs_confirmation计入需要处理。入口只提交，任务详情按25本分页勾选应用或忽略；关闭/重启保留提案，确认重新签发网关票据且不调模型；资料/回执/条目应用状态原子提交。取消保留已生成项，重试跳过已应用/忽略项。Mock明示模拟并持久化。需重编译/重启Server；真实Provider质量待验收。详见guide的Book AI metadata及对应计划。
+
+## 2026-12-22 影片 AI 整理缓存与批量处理
+
+迁移 0077、0078。选片确认时 POST /api/ai/tag-organizations/preview 仅读取预计可复用标签分析和译文字段数。提交 selected 默认复用，forceRefresh 可显式跳过持久缓存。全库重整仍重算。任务中心展示 reusedTags、reusedTranslations。题材提示按目录序发送，同批新词一次比对并校验，分类最多 10 部共享词表分页。标题最多 10 条、简介最多 4 条，独立检查点。两路并发。标签按源指纹、写后修订、题材版本与模型设置重验，译文只复用同库同源且仍由 AI 持有的内容。默认保留人工修改。无新增配置。详见 guide 的 Movie AI organization confirmation。
 
 ## 2026-10-17 影片 AI 整理确认与任务选择
 
 单片/批量已选入口改为二次确认，展示标题与番号，Checkbox 选择 tags/title/summary（默认 tags），不展示覆盖统计、历史或执行状态。POST /api/ai/tag-organizations 增加可选 tasks，仅 selected 支持，省略兼容旧标签流程；0067 保存任务选项和逐字段翻译检查点。翻译目标固定为提交时界面语言，仅写 user_title/user_summary，原文和并发人工修改受保护；内部任务网关共享权限、频控与审计。统一任务中心显示所选项、翻译阶段和逐字段结果；重试保留成功字段，标签撤销不撤销翻译。无配置键，需更新 Server 与前端。详见任务中心计划 §14.8。
 
+
+## 2026-12-22 漫画和写真资料整理
+
+当前提示词 `book-metadata-v3`。每次任务构建一次只读统计，排除 detached 和待确认资料。漫画参考重复前缀和作者、社团册数，写真参考模特、摄影师册数和演员名或别名的精确原文命中。署名仍须有原文连续证据。写真详情及其编辑、替换标签响应增加可选 `modelActorMatches`，以已确认的模特原名映射当前唯一演员主名，归一化后至少三个字符。仅用于详情导航，原署名标签筛选保持不变。无新端点、数据库迁移或配置。见 docs/guide.md 的 Book AI metadata。
 
 ## 2026-10-17 书库识别角色纠正
 

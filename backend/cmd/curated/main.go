@@ -24,6 +24,7 @@ import (
 	"curated-backend/internal/server"
 	"curated-backend/internal/serveridentity"
 	"curated-backend/internal/storage"
+	"curated-backend/internal/upgrade"
 	"curated-backend/internal/version"
 )
 
@@ -70,6 +71,12 @@ func main() {
 		if action, ok := strings.CutPrefix(*maintenanceAction, "migration-"); ok {
 			if err = runPortable(ctx, cfg, action, *migrationRequest, protocolOutput); err != nil {
 				exitWithInitError("library migration failed", err)
+			}
+			return
+		}
+		if action, ok := strings.CutPrefix(*maintenanceAction, "upgrade-"); ok {
+			if err = runUpgradeMaintenance(ctx, cfg, action, protocolOutput); err != nil {
+				exitWithInitError("upgrade maintenance failed", err)
 			}
 			return
 		}
@@ -216,6 +223,24 @@ func startLibrary(ctx context.Context, cfg config.Config, dataLock *processlock.
 		startupFields = append(startupFields, zap.Bool("proxyEnabled", cfg.Proxy.EffectiveMode() != config.ProxyModeDirect))
 	}
 	logger.Info("Curated backend starting", startupFields...)
+
+	// Run copy-based, reconciled upgrade when an existing DB has pending SQL migrations (REQ-0068).
+	upgradeRes, upgErr := upgrade.RunIfPending(ctx, upgrade.Options{
+		DatabasePath: cfg.DatabasePath,
+		ConfigPaths:  []string{librarySettingsPath},
+	})
+	if upgErr != nil {
+		_ = logger.Sync()
+		return nil, fmt.Errorf("safe database upgrade failed: %w", upgErr)
+	}
+	if upgradeRes.Action == "upgraded" {
+		logger.Info("db.upgrade.completed",
+			zap.String("generationId", upgradeRes.GenerationID),
+			zap.Int("appliedMigrations", len(upgradeRes.AppliedMigrations)),
+			zap.Int("tablesChecked", upgradeRes.Report.TablesChecked),
+			zap.Int("rowsChecked", upgradeRes.Report.RowsChecked),
+		)
+	}
 
 	store, err := storage.NewSQLiteStoreWithLogger(cfg.DatabasePath, logger)
 	if err != nil {

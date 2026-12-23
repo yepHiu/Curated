@@ -324,6 +324,73 @@ func (s *SQLiteStore) migrate(ctx context.Context, verifyFKOnNoop bool) (runErr 
 	return nil
 }
 
+// PendingMigrationNames returns embedded migration filenames not yet recorded in schema_migrations.
+// It is strictly read-only and never modifies the database.
+func (s *SQLiteStore) PendingMigrationNames(ctx context.Context) ([]string, error) {
+	entries, err := fs.ReadDir(migrationFiles, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].Name() < entries[j].Name()
+	})
+
+	applied := make(map[string]struct{})
+	var hasTable int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_migrations'`).Scan(&hasTable); err != nil {
+		return nil, err
+	}
+	if hasTable > 0 {
+		rows, err := s.db.QueryContext(ctx, `SELECT name FROM schema_migrations`)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			applied[name] = struct{}{}
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
+	}
+
+	pending := make([]string, 0)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
+			continue
+		}
+		if _, ok := applied[entry.Name()]; !ok {
+			pending = append(pending, entry.Name())
+		}
+	}
+	return pending, nil
+}
+
+// SQLiteBackupTo creates a transactionally consistent, WAL-merged single-file snapshot via VACUUM INTO.
+func (s *SQLiteStore) SQLiteBackupTo(ctx context.Context, destPath string) error {
+	clean := filepath.Clean(strings.TrimSpace(destPath))
+	if clean == "" || clean == "." {
+		return errors.New("backup destination path is empty")
+	}
+	if _, err := os.Stat(clean); err == nil {
+		return fmt.Errorf("backup destination already exists: %s", clean)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(clean), 0o755); err != nil {
+		return err
+	}
+	escaped := strings.ReplaceAll(clean, "'", "''")
+	_, err := s.db.ExecContext(ctx, "VACUUM INTO '"+escaped+"'")
+	return err
+}
+
 func (s *SQLiteStore) verifyForeignKeyIntegrity(ctx context.Context) error {
 	rows, err := s.db.QueryContext(ctx, `PRAGMA foreign_key_check`)
 	if err != nil {

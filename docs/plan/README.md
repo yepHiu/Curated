@@ -40,7 +40,7 @@
 
 ## 通用影视库与合规化（2026-12-13）
 
-[单服务多资料库与合规化](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#general-library-proposal) 为 `proposed`。[老用户无损升级并成功迁移](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#legacy-migration-p0) 已登记为 REQ-0068（P0，`specified`），贯穿重构与发布验收。单 Server 多库和按库配置整理规则仍待评审，尚未实施。
+[Library 的展示范围与侧边栏切换](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#library-product-scope) 已确认产品定义，尚未实现。默认提供 All library，自建 Library 可以跨媒体类型复用存储路径。[老用户无损升级（REQ-0068）](2026-07-18-curated-compliance-and-metadata-source-decoupling.md#legacy-migration-p0) 贯穿重构与发布验收。
 
 ## 多分片影片与 FC2 独立展示（2026-10-04）
 

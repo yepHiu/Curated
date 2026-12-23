@@ -16,6 +16,11 @@ import {
 } from "@/lib/player-playback-stats-format"
 
 describe("player playback stats formatting", () => {
+  it("identifies the Intel encoder actually selected by the Server", () => {
+    expect(formatTranscodeProfileLabel("h264_qsv")).toBe("Intel QSV")
+    expect(formatTranscodeProfileLabel("h264_vaapi")).toBe("Intel VA-API")
+  })
+
   it("formats bitrate labels and rejects missing values", () => {
     expect(formatBitrateLabel(null)).toBe("N/A")
     expect(formatBitrateLabel(0)).toBe("N/A")

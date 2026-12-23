@@ -19,6 +19,10 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { useNotificationCenter, type AppNotification } from "@/composables/use-notification-center"
 import { useMessageCenterNow } from "@/composables/use-message-center-now"
 
+const props = withDefaults(defineProps<{ hideTrigger?: boolean }>(), {
+  hideTrigger: false,
+})
+
 const { t } = useI18n()
 const router = useRouter()
 const {
@@ -95,12 +99,26 @@ function timeAgo(ts: number): string {
 function dotClass(type: AppNotification["type"]) {
   return `notif-dot-${type}`
 }
+
+function openPanel() {
+  onPopoverOpenChange(true)
+}
+
+defineExpose({ openPanel })
 </script>
 
 <template>
   <Popover :open="popoverOpen" @update:open="onPopoverOpenChange">
     <PopoverTrigger as-child>
+      <button
+        v-if="props.hideTrigger"
+        type="button"
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+      />
       <Button
+        v-else
         type="button"
         variant="ghost"
         size="icon"

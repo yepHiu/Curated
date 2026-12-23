@@ -77,12 +77,12 @@ func TestSearchMoviesProjectsCardsWithoutLocation(t *testing.T) {
 	gateway := core.NewGateway(reg, nil, nil, nil)
 	result := gateway.Invoke(context.Background(), core.Call{
 		Channel:  core.ChannelAction,
-		Name:     "search_movies",
+		Name:     "movies_search",
 		Args:     json.RawMessage(`{"q":"ABC","limit":20}`),
 		Sanitize: core.SanitizeSanitized,
 	})
 	if !result.OK {
-		t.Fatalf("search_movies = %+v", result)
+		t.Fatalf("movies_search = %+v", result)
 	}
 	raw, _ := json.Marshal(result.Data)
 	if strings.Contains(string(raw), "secret") || strings.Contains(string(raw), "location") {
@@ -99,14 +99,14 @@ func TestRegisterQueryToolsNames(t *testing.T) {
 	if err := RegisterQueryTools(reg, stubQuery{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := reg.Get("search_movies"); !ok {
-		t.Fatal("search_movies missing")
+	if _, ok := reg.Get("movies_search"); !ok {
+		t.Fatal("movies_search missing")
 	}
 	if _, ok := reg.Get(resolveEntitiesName); !ok {
-		t.Fatal("resolve_entities missing")
+		t.Fatal("entities_resolve missing")
 	}
-	if _, ok := reg.Get("get_insights_overview"); !ok {
-		t.Fatal("get_insights_overview missing")
+	if _, ok := reg.Get("insights_overview"); !ok {
+		t.Fatal("insights_overview missing")
 	}
 	if len(reg.List()) != 12 {
 		t.Fatalf("tool count = %d, want 12", len(reg.List()))

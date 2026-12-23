@@ -3,6 +3,11 @@ import { AI_TOOL_I18N_KEYS } from "./ai-tool-labels"
 
 describe("AI tool labels", () => {
   it("maps known tools to product copy keys", () => {
+    expect(AI_TOOL_I18N_KEYS.movies_search).toBe("aiTools.searchMovies")
+    expect(AI_TOOL_I18N_KEYS.library_facets).toBe("aiTools.libraryFacets")
+    expect(AI_TOOL_I18N_KEYS.subtitles_search).toBe("aiTools.subtitlesSearch")
+    expect(AI_TOOL_I18N_KEYS.frames_get_image).toBe("aiTools.framesGetImage")
+    expect(AI_TOOL_I18N_KEYS.playback_launch).toBe("aiTools.playbackLaunch")
     expect(AI_TOOL_I18N_KEYS.search_movies).toBe("aiTools.searchMovies")
     expect(AI_TOOL_I18N_KEYS.search_comics).toBe("aiTools.searchComics")
     expect(AI_TOOL_I18N_KEYS.save_comic_comment).toBe("aiTools.saveComment")

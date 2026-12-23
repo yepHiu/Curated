@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 
 	"curated-backend/internal/contracts"
@@ -10,8 +11,12 @@ import (
 
 // Translation writes and their checkpoints commit together. Source metadata is read-only.
 type OrganizationTranslationInput struct {
+	Manual                          bool
 	MovieID, Kind, Source, Override string
 	Available                       bool
+	Revision                        int64
+	Owner, CacheKey                 string
+	Reused                          bool
 }
 
 func (s *SQLiteStore) NextOrganizationTranslation(ctx context.Context, id string) (OrganizationTranslationInput, error) {
@@ -26,7 +31,16 @@ func (s *SQLiteStore) NextOrganizationTranslation(ctx context.Context, id string
 }
 
 func (s *SQLiteStore) PendingOrganizationTranslations(ctx context.Context, id string, limit int) ([]OrganizationTranslationInput, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') FROM ai_organization_translations t LEFT JOIN movies m ON m.id=t.movie_id WHERE t.job_id=? AND t.status='pending' ORDER BY t.movie_id,t.kind LIMIT ?`, id, limit)
+	return s.translationInputs(ctx, `ai_organization_translations`, `t.job_id=? AND t.status='pending'`, id, limit)
+}
+
+func (s *SQLiteStore) PreviewTranslationInputs(ctx context.Context, ids []string) ([]OrganizationTranslationInput, error) {
+	raw, _ := json.Marshal(ids)
+	return s.translationInputs(ctx, `(SELECT DISTINCT value AS movie_id,kind FROM json_each(?) CROSS JOIN (SELECT 'title' kind UNION ALL SELECT 'summary'))`, `1`, string(raw), len(ids)*2)
+}
+
+func (s *SQLiteStore) translationInputs(ctx context.Context, source, filter, arg string, limit int) ([]OrganizationTranslationInput, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT t.movie_id,t.kind,COALESCE(CASE t.kind WHEN 'title' THEN m.title ELSE m.summary END,''),COALESCE(CASE t.kind WHEN 'title' THEN m.user_title ELSE m.user_summary END,''),m.id IS NOT NULL AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') ,COALESCE(o.revision,0),COALESCE(o.source_kind,''), COALESCE(o.source_kind!='ai_translation' AND o.protected=1,0) FROM `+source+` t LEFT JOIN movies m ON m.id=t.movie_id LEFT JOIN movie_field_ownership o ON o.movie_id=m.id AND o.field_name=t.kind WHERE `+filter+` ORDER BY t.kind,t.movie_id LIMIT ?`, arg, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +48,7 @@ func (s *SQLiteStore) PendingOrganizationTranslations(ctx context.Context, id st
 	var out []OrganizationTranslationInput
 	for rows.Next() {
 		var v OrganizationTranslationInput
-		if err = rows.Scan(&v.MovieID, &v.Kind, &v.Source, &v.Override, &v.Available); err != nil {
+		if err = rows.Scan(&v.MovieID, &v.Kind, &v.Source, &v.Override, &v.Available, &v.Revision, &v.Owner, &v.Manual); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -63,19 +77,34 @@ func (s *SQLiteStore) CompleteOrganizationTranslation(ctx context.Context, id st
 		} else if v.Kind != "title" {
 			return ErrAIWriteConflict
 		}
-		result, e := tx.ExecContext(ctx, `UPDATE movies AS m SET user_`+column+`=?,updated_at=? WHERE id=? AND `+column+`=? AND COALESCE(user_`+column+`,'')=? AND `+sqlMovieActiveClause, proposed, nowUTC(), v.MovieID, v.Source, v.Override)
-		if e != nil {
-			return e
+		var current int
+		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM movies m WHERE id=? AND `+column+`=? AND COALESCE(user_`+column+`,'')=? AND COALESCE((SELECT revision FROM movie_field_ownership WHERE movie_id=m.id AND field_name=?),0)=? AND `+sqlMovieActiveClause, v.MovieID, v.Source, v.Override, column, v.Revision).Scan(&current); err != nil {
+			return err
 		}
-		n, e := result.RowsAffected()
-		if e != nil {
-			return e
-		}
-		if n != 1 {
+		if current != 1 {
 			status, reason = "conflict", "TRANSLATION_SOURCE_CHANGED"
+			v.Reused = false
+		} else {
+			revision := v.Revision
+			if !v.Reused || proposed != v.Override || v.Owner != "ai_translation" {
+				if _, err = tx.ExecContext(ctx, `UPDATE movies SET user_`+column+`=?,updated_at=? WHERE id=?`, proposed, nowUTC(), v.MovieID); err != nil {
+					return err
+				}
+				_, owner, e := bumpFieldOwnershipTx(ctx, tx, v.MovieID, column, "ai_translation", "", true, false, nowUTC())
+				if e != nil {
+					return e
+				}
+				revision = owner.Revision
+			}
+			if v.CacheKey != "" {
+				_, err = tx.ExecContext(ctx, `INSERT INTO movie_translation_cache(movie_id,kind,cache_key,revision,output_digest) VALUES(?,?,?,?,?) ON CONFLICT(movie_id,kind) DO UPDATE SET cache_key=excluded.cache_key,revision=excluded.revision,output_digest=excluded.output_digest`, v.MovieID, v.Kind, v.CacheKey, revision, translationDigest(proposed))
+				if err != nil {
+					return err
+				}
+			}
 		}
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE ai_organization_translations SET status=?,reason=? WHERE job_id=? AND movie_id=? AND kind=?`, status, reason, id, v.MovieID, v.Kind); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE ai_organization_translations SET status=?,reason=?,reused=? WHERE job_id=? AND movie_id=? AND kind=?`, status, reason, v.Reused, id, v.MovieID, v.Kind); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE ai_tag_organization_jobs SET revision=revision+1,updated_at=? WHERE id=?`, nowUTC(), id); err != nil {
@@ -94,7 +123,7 @@ func (s *SQLiteStore) organizationCounts(ctx context.Context, j *contracts.TagOr
  (? AND i.status='unresolved') unresolved,
  NOT EXISTS(SELECT 1 FROM ai_organization_translations t WHERE t.job_id=i.job_id AND t.movie_id=i.movie_id AND t.status='pending') translated
  FROM ai_tag_organization_items i WHERE i.job_id=?)
- SELECT COUNT(*),COALESCE(SUM(NOT pending),0),COALESCE(SUM(NOT pending AND NOT failed AND NOT unresolved),0),COALESCE(SUM(NOT pending AND NOT failed AND unresolved),0),COALESCE(SUM(NOT pending AND failed),0),COALESCE(SUM(translated),0) FROM results`, tags, tags, tags, j.ID).Scan(&j.Total, &j.Processed, &j.Succeeded, &j.Unresolved, &j.Failed, &j.TranslationProcessed)
+ SELECT COUNT(*),COALESCE(SUM(NOT pending),0),COALESCE(SUM(NOT pending AND NOT failed AND NOT unresolved),0),COALESCE(SUM(NOT pending AND NOT failed AND unresolved),0),COALESCE(SUM(NOT pending AND failed),0),COALESCE(SUM(translated),0),(SELECT COUNT(*) FROM ai_organization_translations WHERE job_id=? AND reused=1) FROM results`, tags, tags, tags, j.ID, j.ID).Scan(&j.Total, &j.Processed, &j.Succeeded, &j.Unresolved, &j.Failed, &j.TranslationProcessed, &j.ReusedTranslations)
 }
 
 func (s *SQLiteStore) mergeOrganizationTranslations(ctx context.Context, id string, tasks []string, v *contracts.TagOrganizationItemDTO) error {

@@ -163,6 +163,14 @@ for (const photo of photosState.value) {
   }
 }
 
+/** 在详情读取与更新响应时计算演员入口，避免缓存已失效的别名。 */
+async function withActorMatches(photo: PhotoBook): Promise<PhotoBook> {
+  if (!photo.metadata?.models?.length) return photo
+  const { matchMockPhotoActors } = await import("./mock-library-service")
+  const names = photo.metadata.models.map(/* 保留确认的署名作为键。 */ model => model.name)
+  return { ...photo, modelActorMatches: matchMockPhotoActors(names) }
+}
+
 export const mockPhotoLibraryService: PhotoLibraryService = {
   /** Mock acknowledges an upload without copying files to the local filesystem. */
   async importPhotos(files, options) {
@@ -233,25 +241,28 @@ export const mockPhotoLibraryService: PhotoLibraryService = {
     if (!id) return undefined
     return photosState.value.find((photo) => photo.id === id)
   },
+  /** 读取当前模拟作品的详情和匹配演员。 */
   async loadPhotoDetail(photoId: string) {
     const id = photoId.trim()
     if (!id) return undefined
-    return photosState.value.find((photo) => photo.id === id)
+    const photo = photosState.value.find(/* 只查当前作品。 */ item => item.id === id)
+    return photo ? withActorMatches(photo) : undefined
   },
+  /** 保存个人标签并刷新演员匹配。 */
   async replacePhotoTags(photoId: string, raw: string[]) {
-    const photo = photosState.value.find(item => item.id === photoId.trim())
+    const photo = photosState.value.find(/* 核对需要写入的作品。 */ item => item.id === photoId.trim())
     if (!photo) throw new Error("Photo not found")
-    if (raw.length > 64 || raw.some(tag => [...tag.trim()].length > 64)) throw new Error("Invalid photo tags")
-    const tags = [...new Set(raw.map(tag => tag.trim()).filter(Boolean))]
-    const saved = Object.fromEntries(photosState.value.map(item => [item.id, item.id === photo.id ? tags : item.tags]))
+    if (raw.length > 64 || raw.some(/* 标签不可为空或过长。 */ tag => [...tag.trim()].length > 64)) throw new Error("Invalid photo tags")
+    const tags = [...new Set(raw.map(/* 去除标签两侧的空白。 */ tag => tag.trim()).filter(Boolean))]
+    const saved = Object.fromEntries(photosState.value.map(/* 其它作品的标签保持原样。 */ item => [item.id, item.id === photo.id ? tags : item.tags]))
     localStorage.setItem(photoTagsStorageKey, JSON.stringify(saved))
     const updated = { ...photo, tags, updatedAt: new Date().toISOString() }
-    photosState.value = photosState.value.map(item => item.id === photo.id ? updated : item)
-    return updated
+    photosState.value = photosState.value.map(/* 替换当前作品。 */ item => item.id === photo.id ? updated : item)
+    return withActorMatches(updated)
   },
   /** Mock 更新一本写真的本地评分或展示标题并写入 localStorage。 */
   async patchPhoto(photoId: string, patch: PhotoPatch) {
-    const photo = photosState.value.find((item) => item.id === photoId.trim())
+    const photo = photosState.value.find(/* 核对需要写入的作品。 */ (item) => item.id === photoId.trim())
     if (!photo) throw new Error("Photo not found")
     if (patch.title !== undefined && !patch.title.trim()) {
       throw new Error("title is required")
@@ -262,7 +273,7 @@ export const mockPhotoLibraryService: PhotoLibraryService = {
     const rating = patch.rating !== undefined ? patch.rating : photo.rating
     const title = patch.title !== undefined ? patch.title.trim() : photo.title
     const updated = { ...photo, title, rating, isFavorite: patch.favorite ?? photo.isFavorite, updatedAt: new Date().toISOString() }
-    photosState.value = photosState.value.map((item) => (item.id === photo.id ? updated : item))
+    photosState.value = photosState.value.map(/* 替换当前作品。 */ (item) => (item.id === photo.id ? updated : item))
     const saved = readMockPhotoRatings()
     if (rating === null) {
       saved[photo.id] = null
@@ -276,10 +287,10 @@ export const mockPhotoLibraryService: PhotoLibraryService = {
       localStorage.setItem(photoTitlesStorageKey, JSON.stringify(titles))
     }
     if (patch.favorite !== undefined) {
-      const favorites = Object.fromEntries(photosState.value.map((item) => [item.id, item.isFavorite]))
+      const favorites = Object.fromEntries(photosState.value.map(/* 保留其他作品的收藏状态。 */ (item) => [item.id, item.isFavorite]))
       localStorage.setItem(photoFavoritesStorageKey, JSON.stringify(favorites))
     }
-    return updated
+    return withActorMatches(updated)
   },
   async deletePhoto(photoId: string) {
     const id = photoId.trim()

@@ -17,15 +17,24 @@ const routerMocks = vi.hoisted(() => {
 })
 
 const mediaQueryMatches = vi.hoisted(() => ({ value: true, __v_isRef: true }))
+const mobileHeaderMatches = vi.hoisted(() => ({ value: false, __v_isRef: true }))
+const notificationUnreadCountMock = vi.hoisted(() => ({ value: 0, __v_isRef: true }))
 
 vi.mock("@vueuse/core", async () => {
   const actual = await vi.importActual<typeof import("@vueuse/core")>("@vueuse/core")
 
   return {
     ...actual,
-    useMediaQuery: () => mediaQueryMatches,
+    useMediaQuery: (query: string) =>
+      query === "(max-width: 767px)" ? mobileHeaderMatches : mediaQueryMatches,
   }
 })
+
+vi.mock("@/composables/use-notification-center", () => ({
+  useNotificationCenter: () => ({
+    unreadCount: notificationUnreadCountMock,
+  }),
+}))
 
 // Task tracking has its own lifecycle tests; shell tests avoid provider/service initialization.
 vi.mock("@/composables/use-tag-organization", async () => {
@@ -154,6 +163,8 @@ describe("AppShell library search route sync", () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mediaQueryMatches.value = true
+    mobileHeaderMatches.value = false
+    notificationUnreadCountMock.value = 0
     routerMocks.replace.mockClear()
     routerMocks.route = reactive({
       fullPath: "/library",
@@ -369,6 +380,33 @@ describe("AppShell library search route sync", () => {
         selected: "movie-1",
       },
     })
+  })
+
+  it("folds theme toggle and import trigger behind the mobile overflow menu with unread badge", () => {
+    mediaQueryMatches.value = false
+    mobileHeaderMatches.value = true
+    notificationUnreadCountMock.value = 3
+    const wrapper = mount(AppShell)
+
+    expect(wrapper.find("[data-theme-toggle]").exists()).toBe(false)
+    expect(wrapper.find("[data-shell-mobile-more-trigger]").exists()).toBe(true)
+    expect(wrapper.get("[data-shell-mobile-more-trigger]").text()).toContain("3")
+    expect(wrapper.find("[data-shell-mobile-chips]").exists()).toBe(true)
+  })
+
+  it("hides the mobile menu trigger on the mobile player route to maximize video space", () => {
+    mediaQueryMatches.value = false
+    mobileHeaderMatches.value = true
+    routerMocks.route.name = "player"
+    routerMocks.route.path = "/movies/m1/play"
+    routerMocks.route.fullPath = "/movies/m1/play"
+    routerMocks.route.params = { id: "m1" }
+    routerMocks.route.query = {}
+    const wrapper = mount(AppShell)
+
+    expect(wrapper.find("[data-mobile-menu-trigger]").exists()).toBe(false)
+    expect(wrapper.find("[data-header-back]").exists()).toBe(true)
+    expect(wrapper.get("[data-shell-header]").classes()).toContain("player-mobile-header")
   })
 })
 

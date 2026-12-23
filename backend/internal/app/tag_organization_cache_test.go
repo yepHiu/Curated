@@ -44,7 +44,7 @@ func TestTopicClassificationSharesVocabularyPrefixAcrossBatches(t *testing.T) {
 	defs := []storage.TopicDefinition{{Name: "Theme", Description: strings.Repeat("definition ", 500)}}
 	for _, id := range []string{"first", "second"} {
 		input := storage.TopicMovieInput{MovieID: id, Title: id, MetadataTags: []string{"Theme"}, UserTags: []string{}}
-		_, matches, err := a.classifyTopicBatch(context.Background(), defs, []storage.TopicMovieInput{input})
+		_, matches, err := a.classifyTopicPages(context.Background(), defs, []storage.TopicMovieInput{input}, nil)
 		if err != nil || len(matches[id]) != 1 || matches[id][0] != "Theme" {
 			t.Fatalf("classification lost source evidence: %v, %v", matches, err)
 		}
@@ -61,5 +61,19 @@ func TestTopicClassificationSharesVocabularyPrefixAcrossBatches(t *testing.T) {
 	}
 	if payloads[0] == payloads[1] || !strings.Contains(payloads[0], `"movieId":"first"`) || !strings.Contains(payloads[1], `"movieId":"second"`) {
 		t.Fatal("distinct batches did not retain their source data")
+	}
+}
+
+func TestTopicHintsKeepOrderAndRelevantTail(t *testing.T) {
+	defs := []storage.TopicDefinition{{Name: "Travel", Description: "Long"}, {Name: "Hiking"}}
+	a := topicVocabularyHints(defs, []topicVocabularySample{{Title: "Hiking"}})
+	b := topicVocabularyHints(defs, []topicVocabularySample{{Title: "Travel"}})
+	if len(a) != 2 || len(b) != 2 || a[0].Name != "Travel" || b[0].Name != "Travel" || a[0].Description != "" || defs[0].Description == "" {
+		t.Fatal(a, b)
+	}
+	defs = append(defs, storage.TopicDefinition{Name: "Other", Aliases: []string{strings.Repeat("x", 5850)}}, storage.TopicDefinition{Name: "Tail", Aliases: []string{strings.Repeat("y", 200)}})
+	hints := topicVocabularyHints(defs, []topicVocabularySample{{Title: "Tail"}})
+	if len(hints) != 3 || hints[2].Name != "Tail" {
+		t.Fatal("relevance lost under budget")
 	}
 }

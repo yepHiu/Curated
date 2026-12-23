@@ -15,7 +15,7 @@ type ExtendedLibraryQuery interface {
 	AgentListRecentTasks(ctx context.Context, limit int) []contracts.TaskDTO
 }
 
-// RegisterExtendedQueryTools registers read-only catalog tools shared by internal Agent and MCP.
+// RegisterExtendedQueryTools registers read-only catalog tools.
 func RegisterExtendedQueryTools(reg *core.Registry, query ExtendedLibraryQuery) error {
 	if query == nil {
 		return nil
@@ -36,15 +36,18 @@ func RegisterExtendedQueryTools(reg *core.Registry, query ExtendedLibraryQuery) 
 
 func listSavedViews(q ExtendedLibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
-		Name:         "list_saved_views",
-		Description:  "List the user's saved library filter views (name, id, canonical filters, sortOrder). Read-only.",
+		Name:         "views_list",
+		Description:  "List the user's saved library filter views (name, id, canonical filters, sortOrder).",
 		ParamsSchema: object(nil),
 		Permission:   core.PermissionRead,
 		Domain:       core.DomainQuery,
+		Pack:         core.PackCoreCatalog,
+		Tier:         core.TierRead,
+		Annotations:  core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			views, err := q.AgentListSavedViews(ctx)
 			if err != nil {
-				return core.Result{OK: false, Error: &core.ToolError{Code: "AI_CHAT_FAILED", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInternal, err.Error(), "Retry shortly."), nil
 			}
 			items := make([]map[string]any, 0, len(views))
 			for _, v := range views {
@@ -66,16 +69,19 @@ func listSavedViews(q ExtendedLibraryQuery) core.ToolDefinition {
 
 func searchWishlist(q ExtendedLibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
-		Name:        "search_wishlist",
-		Description: "Search the user's wishlist (want-to-watch / pending / completed / in_library items). Read-only and paginated with cursor.",
+		Name:        "wishlist_search",
+		Description: "Search the user's wishlist (pending, completed, in_library, or all). Paginated with cursor.",
 		ParamsSchema: object(map[string]core.Schema{
-			"status": core.Schema{Type: "string", Description: "Filter by status: pending, completed, in_library, or all (default pending)", Enum: []string{"pending", "completed", "in_library", "all"}},
+			"status": {Type: "string", Description: "Filter by status (default pending)", Enum: []string{"pending", "completed", "in_library", "all"}},
 			"q":      strField("Substring query over code or metadata"),
-			"cursor": strField("Opaque nextCursor from a previous search_wishlist call"),
+			"cursor": strField("Opaque nextCursor from a previous wishlist_search call"),
 			"limit":  intField("Page size, max 50", 1, 50),
 		}),
-		Permission: core.PermissionRead,
-		Domain:     core.DomainQuery,
+		Permission:  core.PermissionRead,
+		Domain:      core.DomainQuery,
+		Pack:        core.PackDiscoveryWishlist,
+		Tier:        core.TierRead,
+		Annotations: core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			args := decodeArgs(call.Args)
 			status := strArg(args, "status")
@@ -85,7 +91,7 @@ func searchWishlist(q ExtendedLibraryQuery) core.ToolDefinition {
 			limit := clampLimit(intArg(args, "limit", 20))
 			page, err := q.AgentSearchWishlist(ctx, status, strArg(args, "q"), strArg(args, "cursor"), limit)
 			if err != nil {
-				return core.Result{OK: false, Error: &core.ToolError{Code: "AI_TOOL_INVALID_ARGS", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Check status and cursor values."), nil
 			}
 			items := make([]map[string]any, 0, len(page.Items))
 			for _, item := range page.Items {
@@ -114,6 +120,7 @@ func searchWishlist(q ExtendedLibraryQuery) core.ToolDefinition {
 				Data: wrapSource(map[string]any{
 					"total":        page.Total,
 					"pendingCount": page.PendingCount,
+					"hasMore":      page.NextCursor != "",
 					"items":        items,
 					"query":        map[string]any{"status": status, "q": strArg(args, "q")},
 				}),
@@ -126,21 +133,24 @@ func searchWishlist(q ExtendedLibraryQuery) core.ToolDefinition {
 
 func listTopics(q ExtendedLibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
-		Name:        "list_topics",
-		Description: "List curated library topics/themes (id, name, description, movieCount, hidden). Read-only and paginated.",
+		Name:        "topics_list",
+		Description: "List curated library topics/themes (id, name, description, aliases, movieCount, hidden).",
 		ParamsSchema: object(map[string]core.Schema{
 			"limit":  intField("Page size, max 50", 1, 50),
 			"offset": intField("Page offset", 0, 100000),
 		}),
-		Permission: core.PermissionRead,
-		Domain:     core.DomainQuery,
+		Permission:  core.PermissionRead,
+		Domain:      core.DomainQuery,
+		Pack:        core.PackCoreCatalog,
+		Tier:        core.TierRead,
+		Annotations: core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			args := decodeArgs(call.Args)
 			limit := clampLimit(intArg(args, "limit", 50))
 			offset := intArg(args, "offset", 0)
 			topics, err := q.AgentListTopics(ctx, limit+1, offset)
 			if err != nil {
-				return core.Result{OK: false, Error: &core.ToolError{Code: "AI_CHAT_FAILED", Message: err.Error()}}, nil
+				return mcpErr(core.ErrCodeInternal, err.Error(), "Retry shortly."), nil
 			}
 			truncated := len(topics) > limit
 			if truncated {
@@ -162,7 +172,7 @@ func listTopics(q ExtendedLibraryQuery) core.ToolDefinition {
 			}
 			return core.Result{
 				OK:         true,
-				Data:       wrapSource(map[string]any{"items": items, "limit": limit, "offset": offset}),
+				Data:       wrapSource(map[string]any{"items": items, "limit": limit, "offset": offset, "hasMore": truncated}),
 				Truncated:  truncated,
 				NextCursor: next,
 			}, nil
@@ -172,13 +182,16 @@ func listTopics(q ExtendedLibraryQuery) core.ToolDefinition {
 
 func listRecentTasks(q ExtendedLibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
-		Name:        "list_recent_tasks",
-		Description: "List recent finished background tasks (bounded to 25). Comic and photo tasks appear only when their Beta is enabled. Read-only.",
+		Name:        "tasks_list_recent",
+		Description: "List recent finished background tasks (bounded to 25). Comic and photo tasks appear only when their Beta is enabled.",
 		ParamsSchema: object(map[string]core.Schema{
 			"limit": intField("Max rows, default 10, max 25", 1, 25),
 		}),
-		Permission: core.PermissionRead,
-		Domain:     core.DomainQuery,
+		Permission:  core.PermissionRead,
+		Domain:      core.DomainQuery,
+		Pack:        core.PackOpsControl,
+		Tier:        core.TierRead,
+		Annotations: core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			args := decodeArgs(call.Args)
 			limit := intArg(args, "limit", 10)

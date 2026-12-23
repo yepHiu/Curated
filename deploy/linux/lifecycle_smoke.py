@@ -234,11 +234,11 @@ def independent_services(install, server, movie_id):
                 'unexpected read-only MCP tool list')
         result = api('/api/mcp', 'POST', {
             'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-            'params': {'name': 'get_library_overview', 'arguments': {}},
+            'params': {'name': 'library_overview', 'arguments': {}},
         }, {'Authorization': 'Bearer ' + mcp['issuedToken']})['result']
         require(not result.get('isError') and result['content'], 'MCP library query failed')
         audit = api('/api/ai/audit?channel=mcp')['items']
-        require(any(row['tool'] == 'get_library_overview' and row['permission'] == 'read' for row in audit),
+        require(any(row['tool'] == 'library_overview' and row['permission'] == 'read' for row in audit),
                 'MCP read missing from audit')
         require(api('/api/subtitles/settings')['enabled'], 'subtitle settings unavailable')
         request = {'requestId': 'ci-subtitle-cancellation', 'audioTrack': 0}

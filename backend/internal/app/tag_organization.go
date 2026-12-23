@@ -73,7 +73,7 @@ func (a *App) StartTagOrganization(ctx context.Context, req contracts.TagOrganiz
 		if len(req.MovieIDs) == 0 || len(req.MovieIDs) > 600 {
 			return contracts.TagOrganizationJobDTO{}, &core.ToolError{Code: "BAD_REQUEST", Message: "select 1 to 600 movies"}
 		}
-		id, err = a.store.CreateTagOrganization(ctx, id, req.RequestID, "manual", locale, req.MovieIDs, req.Tasks...)
+		id, err = a.store.CreateSelectedOrganization(ctx, id, req, locale)
 	default:
 		return contracts.TagOrganizationJobDTO{}, &core.ToolError{Code: "BAD_REQUEST", Message: "invalid scope"}
 	}
@@ -267,7 +267,7 @@ func (a *App) topicCompleteAttempt(ctx context.Context, prompt prompts.Definitio
 		return "", err
 	}
 	inputBytes, outputTokens := organizationBudget(cfg.ContextWindow)
-	messages := []llm.ChatMessage{{Role: "system", Content: prompt.Text}, {Role: "user", Content: "<source>" + string(encoded) + "</source>"}}
+	messages := organizationMessages(prompt.Text, encoded)
 	serialized, _ := json.Marshal(messages)
 	if len(serialized) > inputBytes {
 		return "", &core.ToolError{Code: "AI_CONTEXT_TOO_LARGE", Message: "Organization input exceeds model context budget"}
@@ -374,11 +374,20 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 	if err = a.store.SetTagOrganizationVocabulary(ctx, id, defs); err != nil {
 		return
 	}
+	sameProvider := a.organizationSettingsUnchanged()
+	if err = a.store.PrepareTopicClassification(ctx, id, a.topicAnalysisKey(job.Locale, defs)); err != nil {
+		return
+	}
 	gw := a.newTopicApplyGateway()
-	batchSize := 5
+	budget := newClassificationBudget(a.currentAIProviderConfig().ContextWindow, defs)
+	batchSize := topicBatchLimit
 	for ctx.Err() == nil {
 		job, err = a.store.GetTagOrganization(ctx, id)
 		if err != nil || job.Status != "running" {
+			return
+		}
+		if !sameProvider() {
+			_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_SETTINGS_CHANGED")
 			return
 		}
 		if err = a.aiPermission(true); err != nil {
@@ -418,12 +427,18 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 		if err = a.store.UpdateTagOrganization(ctx, id, "running", "classifying", ""); err != nil {
 			return
 		}
-		batches := slices.Collect(slices.Chunk(inputs, batchSize))
-		unchanged := a.organizationSettingsUnchanged()
+		var batches [][]storage.TopicMovieInput
+		var pages [][]int
+		for len(inputs) > 0 && len(batches) < organizationConcurrency {
+			n, ends := budget.take(inputs[:min(len(inputs), batchSize)])
+			batches = append(batches, inputs[:n])
+			pages = append(pages, ends)
+			inputs = inputs[n:]
+		}
 		results := make([]topicBatchResult, len(batches))
 		runOrganizationWindow(ctx, len(batches), func(ctx context.Context, i int) {
 			r := &results[i]
-			r.decisions, r.matches, r.err = a.classifyTopicBatch(ctx, defs, batches[i])
+			r.decisions, r.matches, r.err = a.classifyTopicPages(ctx, defs, batches[i], pages[i])
 		})
 		if ctx.Err() != nil {
 			return
@@ -436,7 +451,7 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 			_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_PERMISSION_REQUIRED")
 			return
 		}
-		batchSize = 5
+		batchSize = topicBatchLimit
 		for i, inputs := range batches {
 			result := results[i]
 			e := result.err
@@ -459,7 +474,7 @@ func (a *App) runTagOrganization(ctx context.Context, id string) {
 				a.publishTagOrganization(id)
 				continue
 			}
-			if !unchanged() {
+			if !sameProvider() {
 				_ = a.store.UpdateTagOrganization(ctx, id, "blocked", "classifying", "AI_SETTINGS_CHANGED")
 				return
 			}
@@ -597,6 +612,13 @@ func (a *App) buildTopicVocabulary(ctx context.Context, id string) ([]storage.To
 	if err := validateTopicVocabulary(defs); err != nil {
 		return nil, &core.ToolError{Code: "AI_ORGANIZATION_VOCABULARY_CONFLICT", Message: "Invalid saved vocabulary"}
 	}
+	var cached map[string]bool
+	if !job.ForceRefresh {
+		cached, err = a.store.TopicCacheHits(ctx, id, a.topicAnalysisKey(job.Locale, defs), nil)
+		if err != nil {
+			return nil, err
+		}
+	}
 	batchSize := 50
 	for offset := job.VocabularyProcessed; offset < job.Total; {
 		current, err := a.store.GetTagOrganization(ctx, id)
@@ -615,7 +637,7 @@ func (a *App) buildTopicVocabulary(ctx context.Context, id string) ([]storage.To
 		}
 		inputs := []topicVocabularySample{}
 		for _, item := range items {
-			if item.Status != "pending" {
+			if item.Status != "pending" || cached[item.MovieID] {
 				continue
 			}
 			input, e := a.store.TopicMovieInput(ctx, item.MovieID)
@@ -715,12 +737,16 @@ func (a *App) expandTopicVocabulary(ctx context.Context, previous, catalog []sto
 	for _, d := range defs {
 		known[strings.ToLower(d.Name)] = true
 	}
+	proposals, compareIndividually, err := a.compareNewTopics(ctx, proposals, known)
+	if err != nil {
+		return nil, err
+	}
 	added := []storage.TopicDefinition{}
 	for _, d := range proposals {
 		if !known[strings.ToLower(d.Name)] {
 			// Also compare proposals from the same response, so two new
 			// synonymous names cannot bypass the existing-catalog check.
-			if len(added) > 0 {
+			if compareIndividually && len(added) > 0 {
 				reused, err := a.reuseTopicProposals(ctx, []storage.TopicDefinition{d}, added)
 				if err != nil {
 					return nil, err

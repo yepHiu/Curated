@@ -196,8 +196,128 @@ export interface MovieDetailDTO extends MovieListItemDTO {
   actorAvatarUrls?: Record<string, string>
   /** 写出当前元数据的刮削源；尚未刮削时省略 */
   metadataProvider?: string
+  /** 导演 */
+  director?: string
+  /** 字段出处、保护态与修订号（REQ-0071） */
+  fieldProvenance?: MovieFieldProvenanceDTO[]
   /** 用户封面生效时存在；刮削原图仍保留 */
   userCover?: MovieUserCoverDTO
+}
+
+export type MovieTrackedMetadataField =
+  | "title"
+  | "studio"
+  | "summary"
+  | "release_date"
+  | "runtime_minutes"
+  | "director"
+  | "rating"
+  | "metadata_tags"
+  | "actors"
+
+export interface MovieFieldProvenanceDTO {
+  fieldName: MovieTrackedMetadataField
+  sourceKind: string
+  sourceDetail?: string
+  protected: boolean
+  valueCleared: boolean
+  revision: number
+  updatedAt?: string
+}
+
+export interface MovieFieldProtectionBody {
+  fieldName: MovieTrackedMetadataField
+  action: "confirm" | "unlock" | "clear"
+}
+
+export interface MetadataScrapeBatchDTO {
+  id: string
+  triggerKind: string
+  taskId?: string
+  provider?: string
+  movieCount: number
+  appliedCount: number
+  skippedCount: number
+  revertedCount: number
+  createdAt: string
+  finishedAt?: string
+}
+
+export interface MetadataScrapeChangeDTO {
+  id: string
+  batchId: string
+  movieId: string
+  movieCode?: string
+  movieTitle?: string
+  fieldName: MovieTrackedMetadataField
+  action: "applied" | "skipped_protected" | "unchanged"
+  beforeValue: string
+  afterValue: string
+  beforeSourceKind: string
+  beforeSourceDetail?: string
+  beforeProtected: boolean
+  beforeCleared: boolean
+  beforeRevision: number
+  afterSourceKind: string
+  afterSourceDetail?: string
+  afterRevision: number
+  skipReason?: string
+  revertedAt?: string
+  revertBatchId?: string
+  createdAt: string
+}
+
+export interface MetadataScrapeBatchDetailDTO {
+  batch: MetadataScrapeBatchDTO
+  changes: MetadataScrapeChangeDTO[]
+}
+
+export interface MetadataScrapeBatchListDTO {
+  items: MetadataScrapeBatchDTO[]
+  total: number
+}
+
+export interface RevertMetadataScrapeResultDTO {
+  batchId: string
+  revertBatchId?: string
+  revertedCount: number
+  conflictSkippedCount: number
+  alreadyRevertedCount: number
+  items: Array<{
+    changeId: string
+    movieId: string
+    fieldName: string
+    status: "reverted" | "conflict_skipped" | "already_reverted" | "not_applicable"
+    reason?: string
+  }>
+}
+
+export interface MovieFileRecoveryCandidateDTO {
+  id: string
+  vanishedFileId: string
+  movieId: string
+  movieCode?: string
+  movieTitle?: string
+  vanishedPath: string
+  vanishedPartIndex: number
+  vanishedSize: number
+  vanishedDurationSec?: number
+  vanishedResolution?: string
+  vanishedAt?: string
+  candidatePath: string
+  candidateFileId?: string
+  candidateSize: number
+  candidateDurationSec?: number
+  candidateResolution?: string
+  matchKind: string
+  status: "pending" | "accepted" | "rejected" | "expired"
+  createdAt: string
+  resolvedAt?: string
+}
+
+export interface FileRecoverySnapshotDTO {
+  vanishedFiles: import("@/domain/movie/types").MovieFile[]
+  candidates: MovieFileRecoveryCandidateDTO[]
 }
 
 /** 当前用户封面的来源，不含图片字节。 */
@@ -451,6 +571,8 @@ export interface PhotoPageDTO {
 }
 
 export interface PhotoBookDetailDTO extends PhotoBookListItemDTO {
+  /** 已确认的模特原名到唯一演员主名的只读匹配，仅详情返回。 */
+  modelActorMatches?: Record<string, string>
   pages: PhotoPageDTO[]
 }
 
@@ -538,13 +660,21 @@ export type HardwareEncoderPreference =
   | "auto"
   | "amf"
   | "qsv"
+  | "vaapi"
   | "nvenc"
   | "videotoolbox"
   | "software"
 
 export type NativePlayerPreset = "mpv" | "potplayer" | "custom"
 
+export interface EncoderStatusDTO {
+  platform: string
+  state: "disabled" | "checking" | "no_device" | "unavailable" | "ready"
+  available?: HardwareEncoderPreference[]
+}
+
 export interface PlayerSettingsDTO {
+  encoderStatus?: EncoderStatusDTO
   hardwareDecode: boolean
   hardwareEncoder?: HardwareEncoderPreference
   nativePlayerPreset?: NativePlayerPreset
@@ -1343,6 +1473,9 @@ export interface PatchMovieBody {
   userReleaseDate?: string | null
   /** 分钟；null 清除 user_runtime_minutes */
   userRuntimeMinutes?: number | null
+  director?: string | null
+  actors?: string[]
+  clearFields?: MovieTrackedMetadataField[]
 }
 
 /** GET /playback/progress */

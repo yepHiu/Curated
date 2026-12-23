@@ -163,6 +163,15 @@ func TestMovieFilesMigrationBindsOriginalProgress(t *testing.T) {
 	if _, err := store.db.Exec(string(migration)); err != nil {
 		t.Fatal(err)
 	}
+	// Apply 0075 and 0076 so current GetMovieDetail / ListMovieFiles queries succeed.
+	m75, _ := migrationFiles.ReadFile("migrations/0075_movie_field_ownership_and_scrape_changes.sql")
+	if _, err := store.db.Exec(string(m75)); err != nil {
+		t.Fatal(err)
+	}
+	m76, _ := migrationFiles.ReadFile("migrations/0076_movie_file_identity_and_vanished.sql")
+	if _, err := store.db.Exec(string(m76)); err != nil {
+		t.Fatal(err)
+	}
 	detail, err := store.GetMoviePlaybackDetail(context.Background(), "legacy")
 	if err != nil || detail.SelectedFileID != "legacy:primary" || detail.Files[0].PartIndex != 3 {
 		t.Fatalf("detail=%+v err=%v", detail, err)

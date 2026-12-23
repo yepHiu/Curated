@@ -131,6 +131,9 @@ vi.mock("@/components/jav-library/MovieDeleteConfirmDialog.vue", () => ({
 vi.mock("@/components/jav-library/MovieEditDialog.vue", () => ({
   default: { name: "MovieEditDialog", template: "<div />" },
 }))
+vi.mock("@/components/jav-library/MovieProvenanceDialog.vue", () => ({
+  default: { name: "MovieProvenanceDialog", template: "<div />" },
+}))
 
 vi.mock("@/components/jav-library/MovieMetadataRefreshConfirmDialog.vue", () => ({
   default: {

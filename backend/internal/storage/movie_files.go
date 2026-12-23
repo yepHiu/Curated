@@ -14,17 +14,32 @@ import (
 )
 
 // ListMovieFiles 返回作品的所有文件，数字分片顺序稳定，未标序号者按文件名排列。
+// For vanished files whose original path was reused by another version, Location exposes original_location.
 func (s *SQLiteStore) ListMovieFiles(ctx context.Context, movieID, code string) ([]contracts.MovieFileDTO, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, location, part_index FROM movie_files WHERE movie_id = ?`, movieID)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, location, original_location, part_index, status, vanished_at, vanished_reason, file_size, duration_sec, resolution
+		FROM movie_files
+		WHERE movie_id = ?`, movieID)
 	if err != nil {
 		return nil, err
 	}
 	files := make([]contracts.MovieFileDTO, 0)
 	for rows.Next() {
 		var file contracts.MovieFileDTO
-		if err := rows.Scan(&file.ID, &file.Location, &file.PartIndex); err != nil {
+		var origLoc string
+		if err := rows.Scan(
+			&file.ID, &file.Location, &origLoc, &file.PartIndex,
+			&file.Status, &file.VanishedAt, &file.VanishedReason,
+			&file.FileSize, &file.DurationSec, &file.Resolution,
+		); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if origLoc != "" {
+			file.Location = origLoc
+		}
+		if file.Status == "" {
+			file.Status = "present"
 		}
 		file.FileName = filepath.Base(file.Location)
 		if file.PartIndex == 0 {
@@ -47,43 +62,82 @@ func (s *SQLiteStore) ListMovieFiles(ctx context.Context, movieID, code string) 
 	return files, nil
 }
 
-// GetMoviePlaybackDetail 校验文件归属并选择视频；未指定时恢复上次分片或从首片开始。
+// GetMoviePlaybackDetail 校验文件归属并选择可播放视频；失联分片拒绝播放并优先回落到在线分片。
 func (s *SQLiteStore) GetMoviePlaybackDetail(ctx context.Context, movieID string) (contracts.MovieDetailDTO, error) {
 	detail, err := s.GetMovieDetail(ctx, movieID)
 	if err != nil {
 		return detail, err
 	}
 	selected := contracts.MovieFileSelection(ctx)
-	if selected == "" {
-		_ = s.db.QueryRowContext(ctx, `SELECT file_id FROM playback_progress WHERE movie_id = ?`, movieID).Scan(&selected)
+	if selected != "" {
+		for _, file := range detail.Files {
+			if file.ID == selected {
+				if file.Status == "vanished" {
+					return contracts.MovieDetailDTO{}, contracts.ErrMovieFileVanished
+				}
+				detail.Location = file.Location
+				detail.SelectedFileID = file.ID
+				return detail, nil
+			}
+		}
+		return contracts.MovieDetailDTO{}, sql.ErrNoRows
+	}
+
+	// No explicit selection: prefer saved playback_progress file if still present.
+	var savedFileID string
+	_ = s.db.QueryRowContext(ctx, `SELECT file_id FROM playback_progress WHERE movie_id = ?`, movieID).Scan(&savedFileID)
+	if savedFileID != "" {
+		for _, file := range detail.Files {
+			if file.ID == savedFileID && file.Status != "vanished" {
+				detail.Location = file.Location
+				detail.SelectedFileID = file.ID
+				return detail, nil
+			}
+		}
 	}
 	for _, file := range detail.Files {
-		if selected == file.ID || selected == "" {
+		if file.Status != "vanished" {
 			detail.Location = file.Location
 			detail.SelectedFileID = file.ID
 			return detail, nil
 		}
 	}
-	if selected != "" {
-		return contracts.MovieDetailDTO{}, sql.ErrNoRows
+	if len(detail.Files) > 0 {
+		return contracts.MovieDetailDTO{}, contracts.ErrMovieFileVanished
 	}
 	return detail, nil
+}
+
+// updateMoviePrimaryLocationTx keeps movies.location pointing at the first present part (or first part if all vanished).
+func updateMoviePrimaryLocationTx(ctx context.Context, tx *sql.Tx, movieID string) error {
+	_, err := tx.ExecContext(ctx, `
+		UPDATE movies SET
+			location = COALESCE((
+				SELECT location FROM movie_files
+				WHERE movie_id = ? AND status = 'present'
+				ORDER BY part_index, location LIMIT 1
+			), (
+				SELECT COALESCE(NULLIF(original_location, ''), location) FROM movie_files
+				WHERE movie_id = ?
+				ORDER BY part_index, location LIMIT 1
+			), location),
+			updated_at = ?
+		WHERE id = ?`, movieID, movieID, nowUTC(), movieID)
+	return err
 }
 
 // saveScanMovieFileTx 追加或重复识别同一作品文件，绝不覆盖另一分片路径。
 func saveScanMovieFileTx(ctx context.Context, tx *sql.Tx, movieID, code, path string) error {
 	sum := sha256.Sum256([]byte(movieID + "\x00" + filepath.Clean(path)))
 	id := fmt.Sprintf("file-%x", sum[:12])
-	_, err := tx.ExecContext(ctx, `INSERT INTO movie_files(id, movie_id, location, part_index)
- VALUES(?, ?, ?, ?) ON CONFLICT(location) DO UPDATE SET part_index=excluded.part_index
- WHERE movie_files.movie_id=excluded.movie_id`, id, movieID, path, moviecode.ExtractPartIndex(path, code))
+	_, err := tx.ExecContext(ctx, `INSERT INTO movie_files(id, movie_id, location, part_index, status, last_seen_at)
+ VALUES(?, ?, ?, ?, 'present', ?) ON CONFLICT(location) DO UPDATE SET part_index=excluded.part_index, status='present', vanished_at='', vanished_reason='', last_seen_at=excluded.last_seen_at
+ WHERE movie_files.movie_id=excluded.movie_id`, id, movieID, path, moviecode.ExtractPartIndex(path, code), nowUTC())
 	if err != nil {
 		return err
 	}
-	// location 仅作为旧客户端的首个文件投影；新播放器明确传递文件 ID。
-	_, err = tx.ExecContext(ctx, `UPDATE movies SET location=(SELECT location FROM movie_files
- WHERE movie_id=? ORDER BY part_index, location LIMIT 1), updated_at=? WHERE id=?`, movieID, nowUTC(), movieID)
-	return err
+	// location 仅作为旧客户端的首个在线文件投影；新播放器明确传递文件 ID。
+	return updateMoviePrimaryLocationTx(ctx, tx, movieID)
 }
 
 // RelocateMovieFile 在扫描整理改名后同步已登记的子路径和旧主路径投影，不改变文件 ID。
@@ -96,7 +150,7 @@ func (s *SQLiteStore) RelocateMovieFile(ctx context.Context, oldPath, newPath st
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE movie_files SET location=? WHERE location=?`, newPath, oldPath); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE movie_files SET location=?, original_location='', status='present', vanished_at='', vanished_reason='', last_seen_at=? WHERE location=?`, newPath, nowUTC(), oldPath); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE movies SET location=? WHERE location=?`, newPath, oldPath); err != nil {

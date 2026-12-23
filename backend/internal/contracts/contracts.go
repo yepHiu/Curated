@@ -240,10 +240,13 @@ type ListMoviesRequest struct {
 	Actor string `json:"actor,omitempty"`
 	// Studio is comma-separated effective studio names (OR).
 	Studio     string   `json:"studio,omitempty"`
-	PlayState  string   `json:"playState,omitempty"`
-	UserRating *float64 `json:"userRating,omitempty"`
-	Unrated    bool     `json:"unrated,omitempty"`
-	Resolution string   `json:"resolution,omitempty"`
+	PlayState     string   `json:"playState,omitempty"`
+	UserRating    *float64 `json:"userRating,omitempty"`
+	MaxUserRating *float64 `json:"maxUserRating,omitempty"`
+	Unrated       bool     `json:"unrated,omitempty"`
+	ExcludeTags   []string `json:"excludeTags,omitempty"`
+	Sort          string   `json:"sort,omitempty"`
+	Resolution    string   `json:"resolution,omitempty"`
 	AddedAfter string   `json:"addedAfter,omitempty"`
 	Year       string   `json:"year,omitempty"`
 	Runtime    string   `json:"runtime,omitempty"`
@@ -590,8 +593,12 @@ type MovieDetailDTO struct {
 	// MetadataProvider is the Metatube movie provider that produced the current scraped metadata.
 	// Empty when the title has not been scraped yet.
 	MetadataProvider string `json:"metadataProvider,omitempty"`
+	// Director is the scraped or user-edited director name (movies.director).
+	Director string `json:"director,omitempty"`
 	// Homepage is the scraped source-site URL (movies.homepage). Empty when not scraped.
 	Homepage string `json:"homepage,omitempty"`
+	// FieldProvenance exposes per-field source, protection, explicit-clear state, and revision.
+	FieldProvenance []MovieFieldProvenanceDTO `json:"fieldProvenance,omitempty"`
 	// UserCover is set when a user cover replaces scraped poster delivery. Scraped assets remain stored.
 	UserCover *MovieUserCoverDTO `json:"userCover,omitempty"`
 	// User*Override: in-memory seed only (json:"-"); SQLite applies overrides in SQL. EffectiveXXX for API = merge in EffectiveMovieDetailDTO.
@@ -686,6 +693,14 @@ type PatchMovieInput struct {
 	UserRuntimeMinutesSet   bool
 	UserRuntimeMinutesClear bool
 	UserRuntimeMinutes      int
+
+	DirectorSet   bool
+	DirectorClear bool
+	Director      string
+	ActorsSet     bool
+	Actors        []string
+	// ExplicitClearFields lists tracked fields the user intentionally cleared (protected empty).
+	ClearFields []string
 }
 
 // EffectiveMovieDetailDTO returns a copy with title/studio/summary/release/runtime/year merged from User*Override (in-memory library).
@@ -1416,19 +1431,27 @@ type MovieImportUploadDTO struct {
 // CreateMovieImportUploadResponse is returned after creating a resumable movie import upload.
 type CreateMovieImportUploadResponse = MovieImportUploadDTO
 
+// EncoderStatusDTO summarizes a test encode, without device paths or FFmpeg output.
+type EncoderStatusDTO struct {
+	Platform  string   `json:"platform"`
+	State     string   `json:"state"`
+	Available []string `json:"available,omitempty"`
+}
+
 // PlayerSettingsDTO holds player/playback preferences exposed to the Settings UI.
 type PlayerSettingsDTO struct {
-	HardwareDecode      bool   `json:"hardwareDecode"`
-	HardwareEncoder     string `json:"hardwareEncoder,omitempty"`
-	NativePlayerPreset  string `json:"nativePlayerPreset,omitempty"`
-	NativePlayerEnabled bool   `json:"nativePlayerEnabled"`
-	NativePlayerCommand string `json:"nativePlayerCommand,omitempty"`
-	StreamPushEnabled   bool   `json:"streamPushEnabled"`
-	ForceStreamPush     bool   `json:"forceStreamPush,omitempty"`
-	FFmpegCommand       string `json:"ffmpegCommand,omitempty"`
-	PreferNativePlayer  bool   `json:"preferNativePlayer"`
-	SeekForwardStepSec  int    `json:"seekForwardStepSec"`
-	SeekBackwardStepSec int    `json:"seekBackwardStepSec"`
+	EncoderStatus       *EncoderStatusDTO `json:"encoderStatus,omitempty"`
+	HardwareDecode      bool              `json:"hardwareDecode"`
+	HardwareEncoder     string            `json:"hardwareEncoder,omitempty"`
+	NativePlayerPreset  string            `json:"nativePlayerPreset,omitempty"`
+	NativePlayerEnabled bool              `json:"nativePlayerEnabled"`
+	NativePlayerCommand string            `json:"nativePlayerCommand,omitempty"`
+	StreamPushEnabled   bool              `json:"streamPushEnabled"`
+	ForceStreamPush     bool              `json:"forceStreamPush,omitempty"`
+	FFmpegCommand       string            `json:"ffmpegCommand,omitempty"`
+	PreferNativePlayer  bool              `json:"preferNativePlayer"`
+	SeekForwardStepSec  int               `json:"seekForwardStepSec"`
+	SeekBackwardStepSec int               `json:"seekBackwardStepSec"`
 }
 
 // PatchPlayerSettingsDTO is the partial-update body for player settings.

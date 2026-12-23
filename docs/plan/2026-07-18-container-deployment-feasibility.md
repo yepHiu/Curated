@@ -2,6 +2,190 @@
 
 状态：in-progress
 
+## NAS Docker 首次部署与升级（Intel x86-64）
+
+适用于单机、单实例。以下使用新项目名 `curated`、宿主机端口 `8081` 和示例媒体目录 `/mnt/library`。接管已有部署时先核对项目名、卷名和库路径，沿用原值。普通 Linux 压缩包不能用 `docker load` 导入。
+
+1. **准备离线包。** 等包含核显改动的提交在远端可用后，在 Actions 运行 **Linux Server and Docker**，选择 `amd64` 和 `docker`。将 `docker-server-amd64-*` 产物解压到 NAS 独立部署目录。尚未推送时也可按[维护者构建说明](../guide.md#维护者构建与验证)在 amd64 Linux 构建镜像。使用打包生成的 Compose 文件，镜像标签已经填好。
+2. **确认权限。** NAS 管理员运行以下命令。用已有 Docker 权限的账号可省略 `sudo`。Intel 模板要求 Compose 2.23.1 及以上。为容器 UID 10001 授予目标影片文件的读取权和目录的读取及遍历权，先用小型样例目录验证。容器不需要特权模式或 Docker 套接字。
+
+```bash
+sudo docker version
+sudo docker compose version
+grep -H 0x8086 /sys/class/drm/renderD*/device/vendor
+sha256sum -c DOCKER-SHA256SUMS.txt && sudo docker load -i Curated-Docker-*.tar.gz
+```
+
+3. **保存配置。** 在解压目录创建 `.env`。将示例路径改为实际绝对路径。根据上一步的 Intel 节点运行 `stat -c %g /dev/dri/renderD128`，把最后一行的示例数字换成实测的组 ID。已有部署保留原配置。校验失败或未找到 Intel 设备时先停下排查。
+
+```dotenv
+CURATED_MEDIA=/mnt/library
+CURATED_PORT=8081
+CURATED_INTEL_RENDER_NODE=/dev/dri/renderD128
+CURATED_RENDER_GID=105
+```
+
+4. **启动并验收。** 在该目录执行。下方函数仅在当前 shell 有效。首次启动会将只读的 `/media` 登记为影片目录，关闭自动整理。新卷使用 Intel 模板默认开启推流和硬件加速，已有播放设置优先。Docker 命名卷 `curated_curated-data` 挂载到 `/data`，保存数据库、服务标识、配置、缓存和日志。
+
+```bash
+curated_compose() {
+  sudo docker compose -p curated -f compose.yaml -f compose.intel.yaml "$@"
+}
+curated_compose config --quiet && curated_compose up -d --wait
+curated_compose ps
+curl -fsS http://127.0.0.1:8081/api/health
+curated_compose exec -T curated sh -ec '
+  test -r /media
+  test -x /media
+  test -w /data
+  test -r "$CURATED_INTEL_RENDER_NODE"
+  test -w "$CURATED_INTEL_RENDER_NODE"'
+```
+
+确认服务健康后扫描样例目录，分别验证直放和需要转码的影片。转码时检查播放统计中的 Intel QSV 或 Intel VA-API，并测试拖动。若为 libx264，检查设备、组权限、驱动及持久化播放设置。故障日志用 `curated_compose logs --tail 100 curated` 查看。没有渲染设备时可用 `sudo docker compose -p curated -f compose.yaml up -d --wait` 启动基础模板。基础模板的新卷默认未开启推流。
+
+5. **从电脑访问。** 默认端口仅在 NAS 回环地址可用。此前该 NAS 的 SSH 策略拒绝端口转发。管理员允许后，可在客户端用 `ssh -N -L 127.0.0.1:18081:127.0.0.1:8081 nas` 连接，再打开 `http://127.0.0.1:18081`。另一选择是在 NAS 宿主机配置带身份验证的 HTTPS 反向代理，保留 Range 和 SSE，限制在可信网络。不要将测试端口直接发布到公网。转发与代理不会获得本机管理权限。PIN 初始化、库路径变更和应用内备份等仍受限制。
+6. **升级与恢复。** 使用 `curated_compose stop` 停机，备份整个数据卷、原镜像包、模板和 `.env`。核对备份可恢复后，在新目录校验并加载新版镜像，沿用同一项目名、数据卷及配置，重新启动并验证服务 ID、资料和播放。若新版迁移过数据库，回滚时先停止新版，保留故障副本，用升级前的数据快照配合同期镜像恢复。避免两个实例同时写一个数据库。日常停机不使用 `down -v`。
+
+## 2026-12-22 · Curated 的 Intel HLS 实现与验收
+
+本节记录最新实现。后文保留早期调研与旧版本基线。启用方式见[操作手册](../guide.md#intel-核显转码)。
+
+| 运行环境 | 实现与验证 |
+|---|---|
+| Windows x64 | 用 Intel 厂商 ID 选择 D3D11 适配器并派生 QSV。混合显卡可显式优先 QSV。已检查参数构造并交叉编译 Server 与播放测试程序。仍需 Windows Intel 实机运行 `TestIntelHLSOnDevice`。 |
+| Linux x64 NAS | 在隔离数据目录使用开发版 Server 和宿主机 FFmpeg。自动选择 `h264_qsv`，指定 VA-API 时使用 `h264_vaapi`。两种编码器均验证首片和跳转。 |
+| Docker amd64 | 使用 Debian 测试镜像临时派生安装 iHD，挂载开发版 Server，以非 root 用户访问单个渲染节点。两种编码器得到与原生相同的选择结果。另行验证 Compose 覆盖文件，两段均选中 QSV。普通模板不映射设备。 |
+| 无渲染节点或权限 | 不映射设备的容器自动选择 `libx264`。临时授权撤销后，重新打包的 Linux x64 Server 在 NAS 上通过播放模块测试，设置 API 返回 `no_device`。关闭再开启硬件加速时依次为 `disabled` 和 `no_device`。指定 VA-API 仍可用 CPU 起播与跳转。 |
+
+硬件验证使用两段 14 秒合成的 720p24 HEVC，Main 从头播放，Main 10 从第 4 秒起播。原生与容器分别核对播放描述符、2 秒首片及初始化段和首片合并后的解码。未映射设备的容器也通过同样检查。授权到期后在 NAS 使用两段 360p 合成 HEVC 复查软件回退。测试资源已清理，未变更正式库或常驻服务。
+
+QSV 使用 `-forced_idr 1` 让强制关键帧形成独立分片，解决本机首片长达约 10.4 秒的问题。Linux QSV 使用低功耗 CQP。优先在显存内解码、转换和编码，驱动不支持 VPP 时可在系统内存转换 NV12 后硬编。硬解不支持时还可软解硬编。设置页报告试编码结果，会话报告实际编码器，两者都不证明每一步由 GPU 完成。
+
+本次重新构建并校验了 Linux amd64 和 arm64 原生归档。最终 Dockerfile 的镜像仍需在带核显的主机重建复测。发布前还需核对 Windows 实机、长时间播放及应用内 4K 负载。下文的 4K GPU 数据来自独立 FFmpeg 对照。当前实现不包含 HDR 色调映射和单独的 GPU 并发配额。
+
+## 2026-12-22 · NAS CPU 容量评估
+
+**这台 NAS 足够运行单人或家庭使用的 Curated Server。现有 CPU 可保留。优先直放和转封装，常规软件转码按单路 1080p 规划。频繁转码 4K 前先接入 Intel 核显。** 双路 1080p 在此次短测中有余量，暂不作为持续并发保证。
+
+测试使用 i7-10710U（6 核 12 线程）、约 16 GiB 内存、标准 amd64 Docker 测试镜像（Server 2.0.0，源码 8da8ce5d）。测试前约 12 GiB 内存可用。独立容器只开测试内网，启用推流，无 CPU 硬上限，降低竞争时的 CPU 权重，未挂载用户资料库。媒体为本机合成文件。测试结束已删除 NAS 测试资源。
+
+下表容器 CPU 包含 Server 和 FFmpeg，按 cgroup CPU 时间除以实际耗时及 12 个逻辑处理器计算，100% 代表整机。温度按 0.5 秒间隔采集 CPU 封装温度。转码取启动后窗口，HLS 输出为原分辨率 H.264，软件编码使用 libx264 veryfast CRF 22，应用设有 1.5 倍读取限速。1 倍表示每秒生成一秒视频。
+
+| 场景 | 平均容器 CPU | 封装温度峰值 | 结果 |
+|---|---:|---:|---|
+| 入库后空闲 12 秒 | 0.43% | 60°C | 匿名内存约 30 MiB |
+| 扫描 1,000 个小型占位文件 | 21.87% | 58°C | 3.68 秒入库，未变更重扫 0.76 秒。未计真实大文件读盘与联网刮削 |
+| 4 个客户端合计每秒 20 次列表、搜索和详情请求 | 1.27% | 49°C | 1,003 条记录，300 次请求 P95 为 49 毫秒 |
+| 4 路 MP4 Range 读取，合计约 80 Mbps | 0.43% | 48°C | 15.2 秒读取 152 MB，测试使用 NAS 本机客户端及热缓存 |
+| 单路 1080p30 HEVC，约 6.8 Mbps | 17.68% | 62°C | 60 秒窗口，约 1.50 倍 |
+| 两个独立会话转同一 1080p30 样本 | 38.03% | 76°C | 36 秒窗口，两路均约 1.5 倍。同期每秒两次分页请求 P95 为 6 毫秒 |
+| 单路 4K24 HEVC，约 21 Mbps | 46.34% | 88°C | 24 秒窗口，约 1.43 倍，已到片尾 |
+| 单路 4K30 HEVC Main 10，约 39 Mbps | 仅启动阶段 72.16% | 95°C | 测试脚本设置 92°C 停止阈值，采样达到 95°C 时停止测试容器。无完整稳态数据，无法据此承诺持续播放 |
+
+**大库基准**在 NAS 上运行同一源码的 BenchmarkHomepageLargeLibrary，每组测两次。1 万条合成记录按每页 500 条顺序读取并编码 JSON 共约 271–276 毫秒，首页题材查询约 326–697 毫秒。该基准不含海报加载、网络和浏览器渲染。
+
+**核显对照**在 NAS 宿主机单独执行 FFmpeg VAAPI 硬解和硬编，使用相同的两段 4K 输入，各取 30 秒。24 帧样本输出 720 帧，进程 CPU 折合整机 4.44%，峰值 50°C。30 帧 Main 10 样本输出 900 帧，折合 4.82%，峰值 56°C。两次均核对 HLS 解码帧数和 DRM 视频引擎活动。该对照使用宿主机 FFmpeg 及不同编码参数，仅用于评估硬件卸载潜力。该基线构建的 Linux 版 Curated 使用 CPU 软件转码。
+
+实际容量还受片源复杂度、字幕处理、散热、磁盘及同时进行的其他 NAS 任务影响。以上是短时样本，不包含长期满载、真实大库扫描、HDR 色调映射或后台 AI 推理。4K 直放只需传输原文件，软件转码的温度结论不适用于直放。
+
+### 2026-12-22 · Docker 与核显实机复测
+
+**Docker 部署和持久化通过。Intel 硬件编码在独立 FFmpeg 测试中通过，Curated 2.0.0 在 Linux 上仍使用软件转码。** 下文早期记录的权限问题在本次验证窗口中已通过定时 ACL 临时解决。测试沿用 8da8ce5d 的 amd64 产物，未改变用户组、系统驱动、Docker 配置或产品代码。测试容器、网络、卷、临时镜像标签和 NAS 工作目录已清理。
+
+| 项目 | 实测证据 |
+|---|---|
+| 构建与离线包 | Docker Engine 28.5.2、Compose 2.40.3。NAS 镜像代理获取基础镜像时返回 401。由 Mac 从 Docker Hub 获取官方 amd64 Debian bookworm-slim，核对清单和各层摘要后离线导入 NAS。测试副本仅替换基础镜像引用和 Compose 镜像名。构建、导出、校验、重新加载并比对镜像 ID 通过。 |
+| Compose | 分别使用空卷和 1.8.2 样例库启动。检查回环映射、健康状态、Web、非 root 用户、只读媒体、可写数据目录和 FFprobe 读取样本。两个项目强制重建后服务 ID 和保存视图均一致。 |
+| NAS 原生 | 实际加载 NAS 媒体运行库的 iHD 25.4.4，FFmpeg 7.1.3 的 VAAPI 与 QSV 各输出 90 帧 720p H.264。另测 1080p 各 60 帧，两个进程的 DRM 视频引擎计数均大于零。 |
+| 容器驱动对照 | 非 root 用户附加渲染设备组，仅透传 renderD128。标准镜像可读写设备但 VAAPI 初始化失败。在临时派生镜像中添加 intel-media-va-driver 和 vainfo 后，Debian FFmpeg 5.1.9 加载 iHD 23.1.1。 |
+| 容器编码 | 用上述派生镜像将 1080p HEVC 合成样本软解后硬编码为 H.264 fMP4 HLS。VAAPI 使用 NV12 和 hwupload，QSV 从 VAAPI 设备派生，使用 NV12 软件帧及 `-low_power 1 -q:v 24`。两份播放列表分别解码出全部 144 帧。QSV 的显式 hwupload 尝试报无效 surface，使用 `-global_quality 24` 时码率控制模式不受支持。此结果限于本机与本次驱动组合。 |
+| 应用选择 | 派生镜像开启推流、硬件解码及自动编码器后，Curated 对 MP4 返回直放，对同一 HEVC MKV 返回 HLS 和 `transcodeProfile=libx264`。该旧版尚无 Linux 硬件编码候选。 |
+
+## 2026-12-22 · x86-64 NAS 实测 · REQ-0070
+
+**Linux 原生 Server 在这台 NAS 上通过验证。Docker 通过了 Compose 配置检查和应用层隔离测试，尚未完成真实镜像验收。** 本轮使用已提交的 `8da8ce5d` 构建 Server 2.0.0，未包含工作区未提交的修改。目标为 Debian 12、定制 Linux 6.18 内核、amd64、FFmpeg / ffprobe 7.1.3。测试使用临时数据库、合成媒体和回环网络，结束后已清理 NAS 测试目录。未接入实际资料库，未验证 ARM64。
+
+| 验证项 | 实测结果 |
+|---|---|
+| 原生启动与 Web | Web API 构建和 `release,headless` 出包成功。NAS 校验 SHA-256 后解包，运行 `deploy/linux/smoke.py` 两次启动，健康检查、Web 静态资源、前端路由、服务 ID 持久化和正常退出均通过。 |
+| 数据与升级 | `deploy/linux/lifecycle_smoke.py` 从 1.8.2 基线升级到 2.0.0，核对收藏、评分、进度、SQLite 迁移及完整性。备份恢复、分块上传中断恢复、迁移换盘与回滚、只读 MCP 审计和字幕任务取消均通过。 |
+| 播放 | 从只读中文目录扫描两段 12 秒合成视频。H.264 MP4 直放的 HTTP 206 响应逐字节匹配指定范围。MPEG-4 Part 2 MKV 经 libx264 转成 HLS，取回初始化文件和全部 7 个分片。NAS 解码首片成功。本机 Chromium 离线回放下载的 MP4 和 HLS 至结束，分别报告 288 和 289 帧。未覆盖长片、多路并发或远程 Web 端到端播放。 |
+| 自动化测试 | 在 NAS 执行 Linux amd64 版 Go 测试程序，`app`、`server`、`config`、`processlock`、`storagehealth` 和 `webui` 六包通过。本机构建脚本的 4 项 Linux 测试通过。 |
+| Compose 与打包 | Compose v2.40.3 成功解析生成的模板，核对回环端口、只读 `/media` 和 `/data` 命名卷声明。原生压缩包与 Docker 构建目录共有的 322 个文件逐项校验一致，后者另含 `container.json`。 |
+| 容器配置下的应用行为 | 在独立 Linux 用户、挂载、进程和网络命名空间中使用原样的 `container.json` 和容器入口命令。仅启用隔离网络的回环接口，UID/GID 均为 10001，有效 capabilities 为空，启用 `no_new_privs`。实际写入 `/media` 返回只读错误，`/data` 可写。空库启动、扫描、播放描述和健康检查通过。另用 1.8.2 样例库完成升级，重建隔离环境后服务 ID 和新旧保存视图一致。这里使用宿主机运行依赖和临时目录。 |
+
+### 本机环境限制与剩余验收
+
+- Docker CLI 28.5.2 已安装，当前 SSH 账号访问 Docker socket 返回 `permission denied`，Rootless Docker 缺少 `newuidmap` 和 `newgidmap`。需在目标 NAS 上获得授权的 Docker 执行环境，按 `.github/workflows/linux-server.yml` 验证镜像构建、容器健康状态、桥接端口、命名卷初始化、旧库升级与强制重建。验证时使用独立项目和测试卷。
+- 当前 SSH 连接拒绝本地端口转发，返回 `administratively prohibited`。[手册](../guide.md#linux-server-and-docker)中的回环转发方式需 SSH 服务端和登录凭据允许。远程浏览仍待验证。
+- 当前账号无权读写渲染设备，`vainfo` 无法打开设备。播放结论仅覆盖 CPU 软件转码，未验证 VAAPI 或 QSV。
+
+### 2026-12-22 · Intel 核显复查与验证步骤
+
+宿主机是 i7-10710U 的 Comet Lake UHD，PCI 设备为 `8086:9bca`，内核已绑定 `i915`。已安装 iHD 驱动、libmfx1，FFmpeg 7.1.3 列出 `h264_qsv` 和 `h264_vaapi`。直接读写打开 `/dev/dri/renderD128` 返回 `EACCES`，设备为 `root:render 0660`，组 ID 为 105。当前 SSH 账号不含该组，VAAPI 初始化失败。尚未验证此驱动的实际编码能力。
+
+**宿主机一次性验证**可在支持指定运行组的 sudo 策略下执行下列命令。两个进程用当前 UID 和 render 组运行，不持久修改账号、设备或 Docker 权限。需要在本人的终端输入 sudo 密码。
+
+~~~bash
+ssh -t nas '
+  set -e
+  sudo -u "$(id -un)" -g render -- /usr/bin/vainfo --display drm --device /dev/dri/renderD128
+  sudo -u "$(id -un)" -g render -- /usr/bin/ffmpeg -nostdin -hide_banner -xerror \
+    -vaapi_device /dev/dri/renderD128 -f lavfi -i testsrc2=size=1280x720:rate=30 \
+    -vf format=nv12,hwupload -frames:v 90 -c:v h264_vaapi -f null -
+'
+~~~
+
+确认 VA 显示初始化成功、H.264 支持编码入口，且 FFmpeg 以 `h264_vaapi` 完成 90 帧并正常退出。此测试只覆盖硬件编码。若设备可访问但驱动不提供编码入口，需再检查用户态驱动的编码支持和 QSV 实测结果。原生长期运行时给实际 Server 进程附加 render 组，例如 systemd 服务使用 `SupplementaryGroups=render`。
+
+**Docker** 可直接给容器进程附加渲染设备组，SSH 登录账号无需永久加入 render 组。通过可选 Compose 覆盖文件只映射该设备，启动前执行 `export RENDER_GID=$(stat -c %g /dev/dri/renderD128)`。保留非 root 用户和现有权限限制。实际镜像需具备兼容的 Intel 用户态驱动，容器内另做编码验证。
+
+~~~yaml
+services:
+  curated:
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128:rw
+    group_add:
+      - "${RENDER_GID:?set RENDER_GID}"
+~~~
+
+**早期基线** 当时的 Linux 版没有硬件编码候选。原计划依第 10 节补 Linux QSV / VAAPI，使用相同设备、帧格式和上传参数做探测与实际转码，避免硬件输出被共享的 `-pix_fmt yuv420p` 覆盖。优先直放或转封装，硬件转码启动失败时保留 `libx264`。应用验收需检查 HLS 会话实际编码器、分片解码、核显视频引擎活动和无设备时的软件回退。
+
+### 在 NAS 上临时验证 Docker 权限
+
+本机 Docker 服务处于 active 状态，`/run/docker.sock` 为 `root:docker 0660`。当前 SSH 账号属于 NAS 管理员组，但不属于 `docker` 组。重新登录不会改变已配置的组成员。非交互式 sudo 需要密码。已在临时 Unix 套接字上验证 ACL 添加和撤销，未修改 Docker 套接字，未实际运行管理员定时任务。
+
+仅验证一次时，管理员可对单条命令使用 `sudo docker version`。若需让同一账号的其他 SSH 会话连续运行构建和 Compose 验收，可在可信账号上临时授予套接字访问权。授权期间该账号的所有进程都能控制 Docker，权限接近宿主机 root。只有在接受这一范围时才执行。以下示例假设本地 SSH 别名为 `nas`、NAS 支持 systemd 和 POSIX ACL。密码只在自己的终端输入。
+
+```bash
+ssh -t nas '
+  set -e
+  uid=$(id -u)
+  sock=/run/docker.sock
+  test -S "$sock"
+  if getfacl -cpn "$sock" | grep -q "^user:$uid:"; then
+    echo "Existing ACL for this user. Check before continuing."
+    exit 1
+  fi
+  sudo -v
+  sudo /usr/bin/systemd-run --unit="curated-docker-revoke-$uid" \
+    --on-active=30m --timer-property=AccuracySec=1s --collect \
+    /usr/bin/setfacl -x "u:$uid" "$sock"
+  sudo /usr/bin/setfacl -m "u:$uid:rw" "$sock"
+  docker version --format "{{.Server.Version}}"
+'
+```
+
+先创建 30 分钟后撤销授权的定时任务，成功后才写入 ACL。新连接执行 `ssh nas docker version`，确认输出包含 Server。测试完应先清理本次创建的测试容器、网络和卷，再提前撤销权限。撤销只限制新连接，已连接的客户端和已启动的容器不会自动停止。Docker 重建套接字时授权可能提前失效。定时器执行前不要重复授权。
+
+```bash
+ssh -t nas 'sudo /usr/bin/setfacl -x "u:$(id -u)" /run/docker.sock'
+ssh nas 'getfacl -cpn /run/docker.sock && docker version'
+```
+
+撤销后应看不到当前 UID 的单独授权条目，未通过其他方式授权的新连接应再次被拒绝。若需要长期运行测试，可由管理员评估专用账号的 Docker 组权限，或独立的 Rootless Docker 环境。无需放宽套接字的全局权限、开放 TCP 管理端口或重启现有 Docker 服务。
+
 ## 2026-12-18 实施记录 · REQ-0070
 
 分支 `codex/linux-docker-server-compat`。本轮实现平台构建隔离、包体裁剪与 CI 验收入口。构建与试用命令见[操作手册](../guide.md#linux-server-and-docker)。后文的管理员向导、局域网快速部署、硬件转码和镜像仓库分发仍属后续提案。
@@ -1292,10 +1476,10 @@ GPU 调试在同一个 dev container 中执行 `vainfo`、FFmpeg capability 和�
 - [ ] 非 root 生产用户能打开选定 render node，无需 privileged。
 - [ ] 容器内 `vainfo` 能针对 render node 返回能力。
 - [ ] 容器内 FFmpeg 构建包含计划使用的 QSV / VAAPI hwaccel、decoder 和 H.264 encoder。
-- [ ] Curated 主动测试真实通过，而不是只根据 encoder 列表报告可用。
+- [x] Curated 在 NAS 原生和临时派生镜像中执行短时试编码，并通过真实 HLS 起播检查。
 - [ ] 1080p HEVC 目标样本最终使用 `h264_qsv` 或 `h264_vaapi`，GPU video engine 有可观测利用率。
-- [ ] remux profile 不因开启硬件加速而加入不必要的 hwaccel 参数。
-- [ ] libx264 profile 不携带 QSV / VAAPI 设备参数。
+- [x] remux profile 不因开启硬件加速而加入不必要的 hwaccel 参数。
+- [x] libx264 profile 不携带 QSV / VAAPI 设备参数。
 - [ ] 设备未映射、组权限错误、驱动缺失和不支持 codec 时均产生稳定错误码并按设置回退。
 - [ ] 最大并发转码限制有效，超限行为明确，不会把主机拖入失控负载。
 - [ ] seek、首分片、长时间播放、容器停止和 FFmpeg 子进程清理通过验收。

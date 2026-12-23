@@ -20,11 +20,14 @@ const (
 	MCPSnapshotEntityMovieComment   = "movie_comment"
 	MCPSnapshotEntityTopic          = "topic"
 	MCPSnapshotEntitySavedView      = "saved_view"
-	MCPSnapshotEntityComicBook      = "comic_book"
-	MCPSnapshotEntityComicComment   = "comic_comment"
-	MCPSnapshotEntityPhotoBook      = "photo_book"
-	MCPSnapshotEntityPhotoComment   = "photo_comment"
-	MCPSnapshotEntityActorData      = "actor_profile_data"
+	MCPSnapshotEntityComicBook              = "comic_book"
+	MCPSnapshotEntityComicComment           = "comic_comment"
+	MCPSnapshotEntityPhotoBook              = "photo_book"
+	MCPSnapshotEntityPhotoComment           = "photo_comment"
+	MCPSnapshotEntityActorData              = "actor_profile_data"
+	MCPSnapshotEntityCuratedFrame           = "curated_frame"
+	MCPSnapshotEntityWishlistItem           = "wishlist_item"
+	MCPSnapshotEntityRecommendationFeedback = "recommendation_feedback"
 
 	MCPSnapshotBatchStatusOpen              = "open"
 	MCPSnapshotBatchStatusClosed            = "closed"
@@ -97,8 +100,32 @@ type mcpSavedViewState struct {
 }
 
 type mcpBookState struct {
-	UserTitle string                 `json:"userTitle"`
-	Metadata  contracts.BookMetadata `json:"metadata"`
+	UserTitle  string                 `json:"userTitle"`
+	Metadata   contracts.BookMetadata `json:"metadata"`
+	IsFavorite *bool                  `json:"isFavorite,omitempty"`
+	Rating     *float64               `json:"rating,omitempty"`
+	Tags       []string               `json:"tags,omitempty"`
+}
+
+type mcpCuratedFrameTagsState struct {
+	Tags []string `json:"tags"`
+}
+
+type mcpWishlistItemState struct {
+	Exists    bool   `json:"exists"`
+	Code      string `json:"code"`
+	Note      string `json:"note"`
+	Completed bool   `json:"completed"`
+}
+
+type mcpRecommendationFeedbackState struct {
+	Exists        bool   `json:"exists"`
+	ID            string `json:"id"`
+	Action        string `json:"action"`
+	TargetType    string `json:"targetType"`
+	TargetValue   string `json:"targetValue"`
+	SourceMovieID string `json:"sourceMovieId"`
+	ExpiresAt     string `json:"expiresAt"`
 }
 
 type mcpActorDataState struct {
@@ -618,6 +645,71 @@ func applySingleSnapshotRevertTx(ctx context.Context, tx *sql.Tx, entry snapshot
 		}
 		return "", restoreActorDataSnapshotTx(ctx, tx, actorID, before)
 
+	case MCPSnapshotEntityCuratedFrame:
+		current, _, err := readCuratedFrameTagsSnapshotTx(ctx, tx, entry.entityID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "entity_missing", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if !force && mustCanonicalJSON(current) != entry.afterJSON {
+			return "modified_after_snapshot", nil
+		}
+		var before mcpCuratedFrameTagsState
+		if err := json.Unmarshal([]byte(entry.beforeJSON), &before); err != nil {
+			return "", err
+		}
+		return "", restoreCuratedFrameTagsSnapshotTx(ctx, tx, entry.entityID, before)
+
+	case MCPSnapshotEntityWishlistItem:
+		current, err := readWishlistSnapshotTx(ctx, tx, entry.entityID)
+		if err != nil {
+			return "", err
+		}
+		if !current.Exists {
+			if entry.action == "create" {
+				return "", nil
+			}
+			return "entity_missing", nil
+		}
+		if !force && mustCanonicalJSON(current) != entry.afterJSON {
+			return "modified_after_snapshot", nil
+		}
+		var before mcpWishlistItemState
+		if err := json.Unmarshal([]byte(entry.beforeJSON), &before); err != nil {
+			return "", err
+		}
+		if !before.Exists {
+			_, err = tx.ExecContext(ctx, `DELETE FROM wishlist_items WHERE id = ?`, entry.entityID)
+			return "", err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE wishlist_items SET note = ?, completed = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+			before.Note, boolToInt(before.Completed), nowUTC(), entry.entityID,
+		)
+		return "", err
+
+	case MCPSnapshotEntityRecommendationFeedback:
+		current, err := readRecommendationFeedbackSnapshotTx(ctx, tx, entry.entityID)
+		if err != nil {
+			return "", err
+		}
+		if !current.Exists {
+			return "", nil
+		}
+		if !force && mustCanonicalJSON(current) != entry.afterJSON {
+			return "modified_after_snapshot", nil
+		}
+		var before mcpRecommendationFeedbackState
+		if err := json.Unmarshal([]byte(entry.beforeJSON), &before); err != nil {
+			return "", err
+		}
+		if !before.Exists {
+			_, err = tx.ExecContext(ctx, `DELETE FROM homepage_recommendation_feedback WHERE id = ?`, entry.entityID)
+			return "", err
+		}
+		return "", nil
+
 	default:
 		return "unsupported_entity_type", nil
 	}
@@ -632,7 +724,13 @@ func revertBookSnapshotTx(ctx context.Context, tx *sql.Tx, kind string, entry sn
 		return "", err
 	}
 	if !force && mustCanonicalJSON(current) != entry.afterJSON {
-		return "modified_after_snapshot", nil
+		// Backward-compatibility check for legacy snapshots written before favorite/rating/tags were captured.
+		var afterProbe map[string]any
+		_ = json.Unmarshal([]byte(entry.afterJSON), &afterProbe)
+		_, hasFav := afterProbe["isFavorite"]
+		if hasFav || mustCanonicalJSON(mcpBookState{UserTitle: current.UserTitle, Metadata: current.Metadata}) != entry.afterJSON {
+			return "modified_after_snapshot", nil
+		}
 	}
 	var before mcpBookState
 	if err := json.Unmarshal([]byte(entry.beforeJSON), &before); err != nil {
@@ -1095,16 +1193,32 @@ func restoreSavedViewSnapshotTx(ctx context.Context, tx *sql.Tx, target mcpSaved
 	return err
 }
 
+func bookTagTables(kind string) (dictTable, linkTable, idCol string, err error) {
+	if kind == "comic" {
+		return "comic_tags", "comic_book_tags", "comic_id", nil
+	}
+	if kind == "photo" {
+		return "photo_tags", "photo_book_tags", "photo_id", nil
+	}
+	return "", "", "", fmt.Errorf("invalid book kind %q", kind)
+}
+
 func readBookSnapshotTx(ctx context.Context, tx *sql.Tx, kind, bookID string) (mcpBookState, string, error) {
 	table, err := bookMetadataTable(kind)
+	if err != nil {
+		return mcpBookState{}, "", err
+	}
+	_, linkTable, idCol, err := bookTagTables(kind)
 	if err != nil {
 		return mcpBookState{}, "", err
 	}
 	var state mcpBookState
 	var title string
 	var userTitle sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT title, user_title, metadata_json FROM `+table+` WHERE id = ?`, bookID).Scan(
-		&title, &userTitle, &bookMetadataScanner{target: &state.Metadata},
+	var isFav int
+	var rating sql.NullFloat64
+	err = tx.QueryRowContext(ctx, `SELECT title, user_title, metadata_json, is_favorite, user_rating FROM `+table+` WHERE id = ?`, bookID).Scan(
+		&title, &userTitle, &bookMetadataScanner{target: &state.Metadata}, &isFav, &rating,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		if kind == "comic" {
@@ -1118,6 +1232,29 @@ func readBookSnapshotTx(ctx context.Context, tx *sql.Tx, kind, bookID string) (m
 	if userTitle.Valid {
 		state.UserTitle = userTitle.String
 	}
+	fav := isFav != 0
+	state.IsFavorite = &fav
+	if rating.Valid {
+		v := rating.Float64
+		state.Rating = &v
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT tag FROM `+linkTable+` WHERE `+idCol+` = ? ORDER BY tag ASC`, bookID)
+	if err != nil {
+		return state, "", err
+	}
+	defer rows.Close()
+	tags := []string{}
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return state, "", err
+		}
+		tags = append(tags, tag)
+	}
+	if err := rows.Err(); err != nil {
+		return state, "", err
+	}
+	state.Tags = sortedUniqueStrings(tags)
 	label := strings.TrimSpace(state.UserTitle)
 	if label == "" {
 		label = strings.TrimSpace(title)
@@ -1133,14 +1270,96 @@ func restoreBookSnapshotTx(ctx context.Context, tx *sql.Tx, kind, bookID string,
 	if err != nil {
 		return err
 	}
+	dictTable, linkTable, idCol, err := bookTagTables(kind)
+	if err != nil {
+		return err
+	}
 	raw, err := json.Marshal(target.Metadata)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE `+table+` SET user_title = ?, metadata_json = ?, updated_at = ? WHERE id = ?`,
-		target.UserTitle, string(raw), nowUTC(), bookID,
-	)
+	now := nowUTC()
+	if target.IsFavorite == nil {
+		// Legacy snapshot without favorite/rating/tags: restore only title and metadata.
+		_, err = tx.ExecContext(ctx, `UPDATE `+table+` SET user_title = ?, metadata_json = ?, updated_at = ? WHERE id = ?`,
+			target.UserTitle, string(raw), now, bookID,
+		)
+		return err
+	}
+	var ratingVal any
+	if target.Rating != nil {
+		ratingVal = *target.Rating
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET user_title = ?, metadata_json = ?, is_favorite = ?, user_rating = ?, updated_at = ? WHERE id = ?`,
+		target.UserTitle, string(raw), boolToInt(*target.IsFavorite), ratingVal, now, bookID,
+	); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM `+linkTable+` WHERE `+idCol+` = ?`, bookID); err != nil {
+		return err
+	}
+	for _, tag := range sortedUniqueStrings(target.Tags) {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO `+dictTable+` (name, created_at) VALUES (?, ?)`, tag, now); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO `+linkTable+` (`+idCol+`, tag, created_at) VALUES (?, ?, ?)`, bookID, tag, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func readCuratedFrameTagsSnapshotTx(ctx context.Context, tx *sql.Tx, frameID string) (mcpCuratedFrameTagsState, string, error) {
+	var tagsRaw, title string
+	err := tx.QueryRowContext(ctx, `SELECT tags_json, title FROM curated_frames WHERE id = ?`, frameID).Scan(&tagsRaw, &title)
+	if err != nil {
+		return mcpCuratedFrameTagsState{}, "", err
+	}
+	var tags []string
+	_ = json.Unmarshal([]byte(tagsRaw), &tags)
+	label := strings.TrimSpace(title)
+	if label == "" {
+		label = frameID
+	}
+	return mcpCuratedFrameTagsState{Tags: sortedUniqueStrings(tags)}, label, nil
+}
+
+func restoreCuratedFrameTagsSnapshotTx(ctx context.Context, tx *sql.Tx, frameID string, target mcpCuratedFrameTagsState) error {
+	raw, err := json.Marshal(sortedUniqueStrings(target.Tags))
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE curated_frames SET tags_json = ? WHERE id = ?`, string(raw), frameID)
 	return err
+}
+
+func readWishlistSnapshotTx(ctx context.Context, tx *sql.Tx, itemID string) (mcpWishlistItemState, error) {
+	var st mcpWishlistItemState
+	var completed int
+	err := tx.QueryRowContext(ctx, `SELECT code, note, completed FROM wishlist_items WHERE id = ?`, itemID).Scan(&st.Code, &st.Note, &completed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return mcpWishlistItemState{Exists: false}, nil
+	}
+	if err != nil {
+		return st, err
+	}
+	st.Exists = true
+	st.Completed = completed != 0
+	return st, nil
+}
+
+func readRecommendationFeedbackSnapshotTx(ctx context.Context, tx *sql.Tx, id string) (mcpRecommendationFeedbackState, error) {
+	var st mcpRecommendationFeedbackState
+	err := tx.QueryRowContext(ctx, `SELECT id, action, target_type, target_value, source_movie_id, expires_at FROM homepage_recommendation_feedback WHERE id = ?`, id).
+		Scan(&st.ID, &st.Action, &st.TargetType, &st.TargetValue, &st.SourceMovieID, &st.ExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return mcpRecommendationFeedbackState{Exists: false}, nil
+	}
+	if err != nil {
+		return st, err
+	}
+	st.Exists = true
+	return st, nil
 }
 
 func readActorDataSnapshotTx(ctx context.Context, tx *sql.Tx, actorName string) (mcpActorDataState, int64, error) {

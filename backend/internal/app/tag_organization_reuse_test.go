@@ -117,3 +117,24 @@ func TestTagOrganizationReusesOrdinaryUserLabelInSelectedScope(t *testing.T) {
 		t.Fatalf("undo=%+v", first)
 	}
 }
+
+func TestTopicBatchReuseValidatesWholeGroup(t *testing.T) {
+	candidates := []storage.TopicDefinition{{Name: "Travel"}, {Name: "Trip"}, {Name: "Hiking"}}
+	for _, raw := range []string{`{}`, `{"ambiguous":true,"matches":[]}`, `{"matches":[{"proposedName":"Trip","canonicalName":"Trip"}]}`, `{"matches":[{"proposedName":"Trip","canonicalName":"Hiking"}]}`, `{"matches":[{"proposedName":"Trip","canonicalName":"Other"}]}`, `{"matches":[{"proposedName":"Trip","canonicalName":"Travel"},{"proposedName":"Hiking","canonicalName":"Trip"}]}`} {
+		if _, ok := batchTopicDuplicates(raw, candidates); ok {
+			t.Fatal(raw)
+		}
+	}
+	a := governanceTestApp(t)
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": `{"matches":[{"proposedName":"Trip","canonicalName":"Travel"}]}`}}}})
+	}))
+	defer server.Close()
+	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: server.URL, Model: "test"}
+	got, fallback, err := a.compareNewTopics(context.Background(), candidates, nil)
+	if err != nil || fallback || calls != 1 || len(got) != 2 || got[0].Name != "Travel" || got[1].Name != "Hiking" {
+		t.Fatal(got, err)
+	}
+}

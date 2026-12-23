@@ -43,6 +43,12 @@ function fakeMedia(duration: number, bufferedEnd?: number) {
   }
 }
 
+describe("Intel HLS startup", () => {
+  it.each(["h264_qsv", "h264_vaapi"])("uses short hardware buffering for %s", (profile) => {
+    expect(hlsStartupBufferOptions(profile)).toEqual({ seconds: 4, timeoutMs: 2000 })
+  })
+})
+
 describe("getMediaWrittenEndSec", () => {
   it("uses the later of finite duration and the last buffered end", () => {
     expect(getMediaWrittenEndSec({ duration: Number.NaN })).toBe(0)

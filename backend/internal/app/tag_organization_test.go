@@ -63,7 +63,7 @@ func topicFixtureProvider(t *testing.T, a *App, before func(bool)) {
 	}))
 	t.Cleanup(server.Close)
 	a.cfg.AIProvider = config.AIProviderConfig{BaseURL: server.URL, Model: "synthetic-topic-fixture"}
-	// The production setting is limited to 60; this fixture avoids waiting for real-time quotas.
+	// This fixture avoids waiting for real-time quotas.
 	a.cfg.AIGovernance.WritePerMinute = 10000
 }
 
@@ -107,7 +107,7 @@ func TestTagOrganization600AndUndo(t *testing.T) {
 	if err != nil || job.Status != "completed" || job.Succeeded != 600 {
 		t.Fatalf("job=%+v err=%v", job, err)
 	}
-	if calls.Load() != 132 {
+	if calls.Load() != 72 {
 		t.Fatalf("unbounded or missing batch requests: %d", calls.Load())
 	}
 	for _, mid := range ids {
@@ -122,7 +122,7 @@ func TestTagOrganization600AndUndo(t *testing.T) {
 	}
 	// Re-entering a completed job must not call the provider again.
 	a.runTagOrganization(ctx, id)
-	if calls.Load() != 132 {
+	if calls.Load() != 72 {
 		t.Fatal("completed job reprocessed")
 	}
 	undo, err := a.UndoTagOrganization(ctx, id)

@@ -71,6 +71,8 @@ export function formatTranscodeProfileLabel(profile: string | null | undefined):
       return "FFmpeg Stream Copy"
     case "h264_amf":
       return "AMD AMF"
+    case "h264_vaapi":
+      return "Intel VA-API"
     case "h264_qsv":
       return "Intel QSV"
     case "h264_nvenc":

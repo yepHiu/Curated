@@ -6,13 +6,14 @@ import type { AcceptableValue } from "reka-ui"
 import type { MovieFile } from "@/domain/movie/types"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
-const props = defineProps<{ files: Pick<MovieFile, 'id' | 'partIndex' | 'fileName'>[]; id?: string; modelValue?: string; disabled?: boolean; portalTo?: HTMLElement; wrapFileName?: boolean }>()
+const props = defineProps<{ files: Pick<MovieFile, 'id' | 'partIndex' | 'fileName' | 'status'>[]; id?: string; modelValue?: string; disabled?: boolean; portalTo?: HTMLElement; wrapFileName?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [fileId: string] }>()
 const { t } = useI18n()
 const selectedFile = computed(() => props.files.find(file => file.id === props.modelValue))
 
-function fileLabel(file: Pick<MovieFile, 'id' | 'partIndex' | 'fileName'>, index: number) {
- return `${t('player.partLabel', { number: file.partIndex || index + 1 })} · ${file.fileName}`
+function fileLabel(file: Pick<MovieFile, 'id' | 'partIndex' | 'fileName' | 'status'>, index: number) {
+ const base = `${t('player.partLabel', { number: file.partIndex || index + 1 })} · ${file.fileName}`
+ return file.status === 'vanished' ? `${base} (${t('fileRecovery.vanishedBadge')})` : base
 }
 
 /** 只接受实际存在的分片，Reka 的空值不能发起播放请求。 */

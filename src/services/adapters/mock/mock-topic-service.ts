@@ -3,7 +3,7 @@ import type { Movie } from "@/domain/movie/types"
 import type { HomepageTopicGroup, LibraryTopic, TagOrganizationJob, TagOrganizationItem, TagOrganizationService, TopicLibraryService } from "@/services/contracts/topic-service"
 
 interface MockTopicBatch { before: Record<string, string[]>; after: Record<string, string[]>; items: TagOrganizationItem[] }
-interface MockTopicAnalysis { jobId: string; fingerprint: string; unresolved: boolean }
+interface MockTopicAnalysis { appliedTags?: string; jobId: string; fingerprint: string; unresolved: boolean }
 interface MockTopicState { deletedIds: string[]; issues: Record<string, TagOrganizationItem>; analysis: Record<string, MockTopicAnalysis>; jobs: TagOrganizationJob[]; topics: LibraryTopic[]; batches: Record<string, MockTopicBatch> }
 const key = "curated-mock-topic-organization-v2"
 
@@ -25,6 +25,15 @@ function analysisStatus(movie: Movie) {
   if (state.issues[movie.id]) return "issues"
   const analysis = state.analysis[movie.id]
   return !analysis ? "unorganized" : analysis.fingerprint === sourceFingerprint(movie) ? "organized" : "outdated"
+}
+
+function mockHits(movie: Movie) {
+  const fallback = movie.displayScrapeFallback
+  return {
+    tags: analysisStatus(movie) === "organized" && state.analysis[movie.id]?.appliedTags === JSON.stringify([...movie.userTags].sort()),
+    title: Boolean(fallback?.title && movie.title === "[Mock] " + fallback.title),
+    summary: Boolean(fallback?.summary && movie.summary === "[Mock] " + fallback.summary),
+  }
 }
 
 /** 提供确定性模拟，所有写入均经既有用户标签接口。 */
@@ -78,20 +87,32 @@ export function createMockTopicServices(movies: () => readonly Movie[], patch: (
     async setTopicHidden(id, hidden) { const topic = state.topics.find((t) => { /* 精确匹配。 */ return t.id === id }); if (topic) topic.hidden = hidden; saveState() },
     /** 返回副本避免界面误改持久状态。 */
     async listTagOrganizations() { return state.jobs.filter((j) => !state.deletedIds.includes(j.id)).map((j) => { /* 拷贝快照。 */ return { ...j } }) },
+    /** 预览仅统计选择范围。 */
+    async previewTagOrganization(movieIds) {
+      const counts = { tags: 0, title: 0, summary: 0 }
+      for (const movie of movies()) {
+        if (movie.trashedAt || !movieIds.includes(movie.id)) continue
+        const hits = mockHits(movie)
+        for (const kind of ["tags", "title", "summary"] as const) if (hits[kind]) counts[kind]++
+      }
+      return counts
+    },
     /** 模拟任务用源标签作为确定性题材样本，写入仅 userTags。 */
-    async startTagOrganization(scope, movieIds, tasks = ["tags"]) {
+    async startTagOrganization(scope, movieIds, tasks = ["tags"], forceRefresh = false) {
       const selected = movies().filter((m) => { /* 模拟范围快照。 */ return !m.trashedAt && (scope === "all" || (scope === "selected" ? movieIds?.includes(m.id) : analysisStatus(m) === scope)) })
       if (!selected.length) throw new Error("AI_ORGANIZATION_NO_MOVIES")
       const now = new Date().toISOString()
-      const job: TagOrganizationJob = { tasks: [...tasks], id: randomUuid(), taskId: "", status: "running", stage: "classifying", triggerReason: "manual", total: selected.length, processed: 0, succeeded: 0, unresolved: 0, failed: 0, revision: 1, createdAt: now, updatedAt: now }
+      const job: TagOrganizationJob = { forceRefresh, reusedTags: 0, reusedTranslations: 0, tasks: [...tasks], id: randomUuid(), taskId: "", status: "running", stage: "classifying", triggerReason: "manual", total: selected.length, processed: 0, succeeded: 0, unresolved: 0, failed: 0, revision: 1, createdAt: now, updatedAt: now }
       job.taskId = job.id; state.jobs.unshift(job)
       const batch: MockTopicBatch = { before: {}, after: {}, items: [] }; state.batches[job.id] = batch
       for (const movie of selected) {
+        const hits = scope === "selected" && !forceRefresh ? mockHits(movie) : undefined
         const translations: NonNullable<TagOrganizationItem["translations"]> = []
         for (const kind of tasks.filter(task => task !== "tags")) {
           const source = kind === "title" ? movie.displayScrapeFallback?.title ?? movie.title : movie.displayScrapeFallback?.summary ?? movie.summary
           const ok = Boolean(source?.trim() && patchDisplay)
-          if (ok) await patchDisplay!(movie.id, kind === "title" ? { userTitle: `[Mock] ${source}` } : { userSummary: `[Mock] ${source}` })
+          if (hits?.[kind]) job.reusedTranslations = (job.reusedTranslations ?? 0) + 1
+          else if (ok) await patchDisplay!(movie.id, kind === "title" ? { userTitle: `[Mock] ${source}` } : { userSummary: `[Mock] ${source}` })
           translations.push({ kind, status: ok ? "succeeded" : "failed", reason: ok ? "" : "TRANSLATION_SOURCE_EMPTY" })
         }
         if (!tasks.includes("tags")) {
@@ -109,12 +130,13 @@ export function createMockTopicServices(movies: () => readonly Movie[], patch: (
         const before = [...movie.userTags]
         const fingerprint = sourceFingerprint(movie)
         const after = [...new Set([...movie.userTags, ...names])]
-        if (JSON.stringify([...before].sort()) !== JSON.stringify([...after].sort())) {
+        if (!hits?.tags && JSON.stringify([...before].sort()) !== JSON.stringify([...after].sort())) {
           batch.before[movie.id] = before
           await patch(movie.id, after); batch.after[movie.id] = after
         }
         delete state.issues[movie.id]
-        state.analysis[movie.id] = { jobId: job.id, fingerprint, unresolved: names.length === 0 }
+        if (hits?.tags) job.reusedTags = (job.reusedTags ?? 0) + 1
+        else state.analysis[movie.id] = { jobId: job.id, fingerprint, appliedTags: JSON.stringify([...after].sort()), unresolved: names.length === 0 }
         for (const name of names) if (!state.topics.some((t) => { /* 复用规范名称。 */ return t.name === name })) state.topics.push({ id: `mock-topic-${encodeURIComponent(name)}`, name, description: "", movieCount: 0, hidden: false })
         batch.items.push({ movieId: movie.id, title: movie.title, status: names.length ? "succeeded" : "unresolved", reason: names.length ? "" : "INSUFFICIENT_EVIDENCE", translations, evidence: names.map((topic) => { /* 只引用实际源标签。 */ return { topic, field: "metadataTags", quote: topic } }) })
         job.processed++; if (names.length) job.succeeded++; else job.unresolved++

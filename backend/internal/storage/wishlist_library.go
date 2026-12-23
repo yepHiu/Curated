@@ -53,40 +53,95 @@ func (s *SQLiteStore) FillMovieFromWishlist(ctx context.Context, movieID string,
 	defer tx.Rollback()
 	var count int
 	relationsChanged := false
+	ownership, e := loadMovieOwnershipMapTx(ctx, tx, movieID)
+	if e != nil {
+		return e
+	}
+	isProtected := func(field string) bool {
+		r, ok := ownership[field]
+		return ok && r.Protected
+	}
+	ts := nowUTC()
 	if e = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM movie_actors WHERE movie_id=?`, movieID).Scan(&count); e != nil {
 		return e
 	}
-	if actors := stableUniqueValues(m.Actors); count == 0 && len(actors) > 0 {
+	if actors := stableUniqueValues(m.Actors); !isProtected("actors") && count == 0 && len(actors) > 0 {
 		relationsChanged = true
 		if e = replaceMovieActors(ctx, tx, movieID, actors); e != nil {
+			return e
+		}
+		if _, _, e = bumpFieldOwnershipTx(ctx, tx, movieID, "actors", "wishlist", m.Provider, false, false, ts); e != nil {
 			return e
 		}
 	}
 	if e = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM movie_tags WHERE movie_id=?`, movieID).Scan(&count); e != nil {
 		return e
 	}
-	if tags := stableUniqueValues(m.Tags); count == 0 && len(tags) > 0 {
+	if tags := stableUniqueValues(m.Tags); !isProtected("metadata_tags") && count == 0 && len(tags) > 0 {
 		relationsChanged = true
 		if e = replaceMovieTags(ctx, tx, movieID, tags); e != nil {
 			return e
 		}
+		if _, _, e = bumpFieldOwnershipTx(ctx, tx, movieID, "metadata_tags", "wishlist", m.Provider, false, false, ts); e != nil {
+			return e
+		}
+	}
+	var curCode, curTitle, curSummary, curStudio, curReleaseDate string
+	var curRuntime int
+	if e = tx.QueryRowContext(ctx, `SELECT code, title, summary, studio, runtime_minutes, release_date FROM movies WHERE id=? AND COALESCE(trashed_at,'')=''`, movieID).
+		Scan(&curCode, &curTitle, &curSummary, &curStudio, &curRuntime, &curReleaseDate); e != nil {
+		return e
+	}
+	fillTitle := ""
+	if !isProtected("title") && (curTitle == "" || curTitle == curCode) && m.Title != "" {
+		fillTitle = m.Title
+	}
+	fillSummary := ""
+	if !isProtected("summary") && (curSummary == "" || curSummary == "Metadata pending scrape.") && m.Summary != "" {
+		fillSummary = m.Summary
+	}
+	fillStudio := ""
+	if !isProtected("studio") && (curStudio == "" || curStudio == "Unknown") && m.Studio != "" {
+		fillStudio = m.Studio
+	}
+	fillRuntime := 0
+	if !isProtected("runtime_minutes") && curRuntime == 0 && m.RuntimeMinutes > 0 {
+		fillRuntime = m.RuntimeMinutes
+	}
+	fillReleaseDate := ""
+	if !isProtected("release_date") && curReleaseDate == "" && m.ReleaseDate != "" {
+		fillReleaseDate = m.ReleaseDate
 	}
 	_, e = tx.ExecContext(ctx, `UPDATE movies SET
- title=CASE WHEN title='' OR title=code THEN ?1 ELSE title END,
- summary=CASE WHEN summary='' OR summary='Metadata pending scrape.' THEN ?2 ELSE summary END,
- studio=CASE WHEN studio='' OR studio='Unknown' THEN ?3 ELSE studio END,
- runtime_minutes=CASE WHEN runtime_minutes=0 THEN ?4 ELSE runtime_minutes END,
- release_date=CASE WHEN release_date='' THEN ?5 ELSE release_date END,
+ title=CASE WHEN ?1!='' THEN ?1 ELSE title END,
+ summary=CASE WHEN ?2!='' THEN ?2 ELSE summary END,
+ studio=CASE WHEN ?3!='' THEN ?3 ELSE studio END,
+ runtime_minutes=CASE WHEN ?4>0 THEN ?4 ELSE runtime_minutes END,
+ release_date=CASE WHEN ?5!='' THEN ?5 ELSE release_date END,
+ year=CASE WHEN ?5!='' AND LENGTH(?5)>=4 AND CAST(SUBSTR(?5,1,4) AS INTEGER) BETWEEN 1800 AND 3000 THEN CAST(SUBSTR(?5,1,4) AS INTEGER) ELSE year END,
  provider=CASE WHEN provider='' THEN ?6 ELSE provider END,
  homepage=CASE WHEN homepage='' THEN ?7 ELSE homepage END,updated_at=?8 WHERE id=?9 AND COALESCE(trashed_at,'')='' AND (
- ?10 OR ((title='' OR title=code) AND title<>?1) OR
- ((summary='' OR summary='Metadata pending scrape.') AND summary<>?2) OR
- ((studio='' OR studio='Unknown') AND studio<>?3) OR
- (runtime_minutes=0 AND runtime_minutes<>?4) OR
- (release_date='' AND release_date<>?5) OR
- (provider='' AND provider<>?6) OR (homepage='' AND homepage<>?7))`, m.Title, m.Summary, m.Studio, m.RuntimeMinutes, m.ReleaseDate, m.Provider, m.Homepage, nowUTC(), movieID, relationsChanged)
+ ?10 OR ?1!='' OR ?2!='' OR ?3!='' OR ?4>0 OR ?5!='' OR
+ (provider='' AND provider<>?6) OR (homepage='' AND homepage<>?7))`,
+		fillTitle, fillSummary, fillStudio, fillRuntime, fillReleaseDate, m.Provider, m.Homepage, ts, movieID, relationsChanged)
 	if e != nil {
 		return e
+	}
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"title", fillTitle != ""},
+		{"summary", fillSummary != ""},
+		{"studio", fillStudio != ""},
+		{"runtime_minutes", fillRuntime > 0},
+		{"release_date", fillReleaseDate != ""},
+	} {
+		if f.set {
+			if _, _, e = bumpFieldOwnershipTx(ctx, tx, movieID, f.name, "wishlist", m.Provider, false, false, ts); e != nil {
+				return e
+			}
+		}
 	}
 	return tx.Commit()
 }

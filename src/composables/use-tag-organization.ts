@@ -150,13 +150,14 @@ async function operate(action: () => Promise<unknown>) {
 export function useTagOrganization() {
   return {
     jobs, error, busy, connected, dialogOpen, revision, quiet, selection, openAll, openSelected, stats, statsLoading, statsError, refreshStats,
-    startSelected: async (tasks: OrganizationTask[]) => {
+    previewSelected: (movieIds: string[]) => useAIService().previewTagOrganization(movieIds),
+    startSelected: async (tasks: OrganizationTask[], forceRefresh = false) => {
       const selected = selection.value
       if (busy.value || !selected || !tasks.length) return false
       if (!selected.movieIds.length || selected.movieIds.length > 600) { error.value = i18n.global.t("topics.selectionLimit"); return false }
       busy.value = true; error.value = ""
       try {
-        const job = await useAIService().startTagOrganization("selected", [...selected.movieIds], [...tasks])
+        const job = await useAIService().startTagOrganization("selected", [...selected.movieIds], [...tasks], forceRefresh)
         jobs.value = [job, ...jobs.value.filter(item => item.id !== job.id)]
         dialogOpen.value = false
         window.dispatchEvent(new Event("curated:task-center-updated"))

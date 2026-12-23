@@ -310,6 +310,13 @@ POST   /api/library/health/scan              # Read-only SQLite/storage/file/ass
 POST   /api/library/health/repairs           # Start an explicitly confirmed bounded metadata repair queue
 GET    /api/library/health/repairs/{repairId} # Read persisted parent/child repair progress and per-item results
 POST   /api/library/health/actions           # Start confirmed audited orphan-state or strict import-staging cleanup
+POST   /api/library/movies/{movieId}/field-protection # Local: confirm/unlock/clear one tracked scraped movie field
+GET    /api/metadata/scrape-batches          # List metadata scrape change batches for Library Health review
+GET    /api/metadata/scrape-batches/{batchId} # Read one scrape batch with per-field diffs and skips
+POST   /api/metadata/scrape-batches/{batchId}/revert # Local: revision-checked conflict-aware batch/partial undo
+GET    /api/maintenance/file-recovery/candidates # Read vanished movie files and recovery candidates
+POST   /api/maintenance/file-recovery/candidates/{candidateId}/confirm # Local: confirm relink keeping original file_id
+POST   /api/maintenance/file-recovery/candidates/{candidateId}/reject  # Local: reject candidate keeping records separate
 GET    /api/homepage/recommendations        # Persisted UTC-day homepage hero + recommendation snapshot
 POST   /api/homepage/recommendations/refresh # Force-regenerate the current UTC-day homepage recommendation snapshot; optional body preserveHeroMovieIds keeps the hero slate and excludeRecommendationMovieIds avoids the current rail
 GET    /api/homepage/recommendations/feedback # List active explicit recommendation feedback
@@ -367,7 +374,7 @@ GET    /api/import/movies/uploads/{id}      # Active ledger or compact committed
 PUT    /api/import/movies/uploads/{id}/files/{fileId}/chunks/{chunkIndex} # Raw chunk, 200 session JSON by default or 204 with ?ack=minimal (including retries)
 POST   /api/import/movies/uploads/{id}/commit # Optional ?async=1 returns original task after durable intent. Follow metadata.scanTaskId for indexing
 DELETE /api/import/movies/uploads/{id}      # Abort resumable upload and remove staging files
-GET    /api/settings                        # Get settings (includes backupDirectory / autoDownloadUpdates / launchAtLogin / launchAtLoginSupported / lanEnabled / lanListening / lanAccessUrls)
+GET    /api/settings                        # Get settings (includes read-only player.encoderStatus / backupDirectory / autoDownloadUpdates / launchAtLogin / launchAtLoginSupported / lanEnabled / lanListening / lanAccessUrls)
 PATCH  /api/settings                        # Partial update (persisted to config/library-config.cfg)
 POST   /api/settings/logs/reveal             # Open default Server log directory; direct loopback only, no path input
 POST   /api/proxy/ping-javbus               # Test proxy: GET https://www.javbus.com/ (body.proxy optional = use form draft; omit = use persisted proxy)
@@ -701,7 +708,7 @@ Both libraries default off. `GET/PATCH /api/settings` reads/persists independent
 | POST | `/api/import/comics` | Copy uploaded archives to default comic root; preserve source and reject overwrite |
 | POST | `/api/import/photos` | Upload ZIP/CBZ to default photo root; Beta required; preserve source; no overwrite; queue photo scan |
 | GET | `/api/library/comics`, `/api/library/photos` | List books |
-| GET | `/api/library/comics/{id}`, `/api/library/photos/{id}` | Book detail |
+| GET | `/api/library/comics/{id}`, `/api/library/photos/{id}` | Book detail. Photo detail may include `modelActorMatches` mapping confirmed model spellings to unique canonical actor names, including alias matches. Also returned on photo and tag updates. |
 | PATCH / DELETE | `/api/library/photos/{id}` | Photo display title (`title`), favorite (`favorite`), local rating (`ratingSet` / `ratingClear` / `rating` 0–5), or index deletion that preserves the source archive |
 | PATCH | `/api/library/photos/books/{id}/tags` | Replace photo tags with `{ tags: string[] }`; returns updated detail, requires photo Beta |
 | GET / PUT | `/api/library/comics/books/{id}/comment`, `/api/library/photos/books/{id}/comment` | Per-book personal notes (`{ body, updatedAt }`); empty body when none saved; 10000 Unicode scalars; Beta required |
@@ -783,7 +790,8 @@ All endpoints use the existing authenticated/unlocked API boundary. No endpoint 
 | GET | `/api/ai/tag-organizations` | Latest 50 persistent jobs `{items}` |
 | GET | `/api/ai/tag-organizations/issues?limit=25&offset=0` | Persistent live-movie problem queue `{items}`; read-only, no-store |
 | GET | `/api/ai/tag-organizations/stats` | Active library `{total,organized,unorganized,outdated,needsAttention,unresolved}`; unresolved is included in organized; source-fingerprint freshness, no-store |
-| POST | `/api/ai/tag-organizations` | `{scope:"all"|"selected"|"unorganized"|"outdated"|"issues",movieIds?:string[],requestId:string,locale?:"zh-CN"|"en"|"ja"}`; 202 job; selected 1–600 |
+| POST | `/api/ai/tag-organizations/preview` | Read-only `{scope:"selected",movieIds,locale?}` for 1–600 movies. Returns `{tags,title,summary}` counts without starting a job or contacting a model. Rechecked during execution. |
+| POST | `/api/ai/tag-organizations` | `{scope,movieIds?,requestId,locale?,tasks?,forceRefresh?}`. 202 job. Scopes include all, selected, unorganized, outdated and issues. Selected supports 1–600 IDs, tasks tags/title/summary and explicit persistent-cache bypass. Full reorganization always recomputes. Job counters `reusedTags` and `reusedTranslations` count movies and fields respectively. |
 | GET | `/api/ai/tag-organizations/{jobId}` | Persistent progress/counters; frozen `locale` (default zh-CN), `vocabularyProcessed`, `vocabularyReady`; stage includes `vocabulary`, `classifying`, `applying`, `waiting_quota` |
 | GET | `/api/ai/tag-organizations/{jobId}/items?limit=25&offset=0` | Paged result/evidence records `{items}` |
 | DELETE | `/api/ai/tag-organizations/{jobId}` | 204; remove inactive history, preserving tags/coverage/issues; active AI_ORGANIZATION_ACTIVE, missing/deleted 404; migration 0065 tombstone |

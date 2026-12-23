@@ -12,6 +12,7 @@ import (
 )
 
 type movieRow struct {
+	Director        string
 	FileCount       int
 	ID              string
 	Title           string
@@ -49,11 +50,39 @@ func (s *SQLiteStore) ListMovies(ctx context.Context, request contracts.ListMovi
 
 	whereClause, args := buildMovieFilters(request)
 
-	orderBy := "ORDER BY m.added_at DESC, m.created_at DESC, m.id ASC"
-	if strings.EqualFold(strings.TrimSpace(request.Mode), "trash") {
-		orderBy = "ORDER BY m.trashed_at DESC, m.id ASC"
-	}
+	orderBy := movieListOrderBy(request.Mode, request.Sort)
 	return s.listMoviePage(ctx, whereClause, args, orderBy, limit, offset)
+}
+
+func movieListOrderBy(mode, sortKey string) string {
+	if strings.EqualFold(strings.TrimSpace(mode), "trash") {
+		return "ORDER BY m.trashed_at DESC, m.id ASC"
+	}
+	const added = "julianday(m.added_at) DESC, m.added_at DESC, m.created_at DESC, m.id ASC"
+	const code = "trim(m.code)='', curated_sort_key(m.code), m.id ASC"
+	switch strings.ToLower(strings.TrimSpace(sortKey)) {
+	case "code":
+		return "ORDER BY " + code
+	case "studio":
+		const studio = "coalesce(nullif(trim(m.user_studio),''),m.studio)"
+		return "ORDER BY trim(" + studio + ")='', curated_sort_key(" + studio + "), " + code
+	case "actor":
+		const actor = "(SELECT min(a.name) FROM movie_actors ma JOIN actors a ON a.id=ma.actor_id WHERE ma.movie_id=m.id)"
+		return "ORDER BY " + actor + " IS NULL, curated_sort_key(" + actor + "), " + code
+	case "year":
+		return "ORDER BY CASE WHEN (" + sqlMovieEffectiveYear + ") BETWEEN 1800 AND 3000 THEN (" + sqlMovieEffectiveYear + ") END DESC, " + added
+	case "rating":
+		return "ORDER BY coalesce(m.user_rating, m.rating) DESC, " + added
+	case "release":
+		return "ORDER BY release_date DESC, " + added
+	case "runtime":
+		return "ORDER BY (" + sqlMovieEffectiveRuntime + ") DESC, " + added
+	case "title":
+		const title = "coalesce(nullif(trim(m.user_title),''),m.title)"
+		return "ORDER BY curated_sort_key(" + title + "), m.id ASC"
+	default:
+		return "ORDER BY m.added_at DESC, m.created_at DESC, m.id ASC"
+	}
 }
 
 // listMoviePage applies validated filters and ordering before hydrating a page of cards.
@@ -213,6 +242,10 @@ func (s *SQLiteStore) GetMovieDetail(ctx context.Context, movieID string) (contr
 	if err != nil {
 		return contracts.MovieDetailDTO{}, err
 	}
+	provenance, err := s.loadMovieFieldProvenance(ctx, movieID)
+	if err != nil {
+		return contracts.MovieDetailDTO{}, err
+	}
 	return contracts.MovieDetailDTO{
 		Files:            files,
 		MovieListItemDTO: listDTO,
@@ -223,7 +256,9 @@ func (s *SQLiteStore) GetMovieDetail(ctx context.Context, movieID string) (contr
 		UserRating:       userRatingPtr(row.UserRating),
 		ActorAvatarURLs:  actorAvatars,
 		MetadataProvider: strings.TrimSpace(row.Provider),
+		Director:         strings.TrimSpace(row.Director),
 		Homepage:         strings.TrimSpace(row.Homepage),
+		FieldProvenance:  provenance,
 	}, nil
 }
 
@@ -248,6 +283,7 @@ func scanMovieRow(scanner interface{ Scan(dest ...any) error }, row *movieRow) e
 		&row.ThumbURL,
 		&row.PreviewVideoURL,
 		&row.Provider,
+		&row.Director,
 		&row.TrashedAt,
 		&row.Homepage,
 		&row.FileCount,
@@ -287,21 +323,28 @@ func (s *SQLiteStore) lookupActorAvatarURLsByMovieID(ctx context.Context, movieI
 // release_date 同样 user 优先；trashed_at 用 IFNULL 归一为 ”，便于 Scan 与下游判断。
 const movieSelectEffectiveColumns = `
 SELECT m.id,
-	COALESCE(NULLIF(TRIM(m.user_title), ''), m.title) AS title,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'title' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN '' ELSE COALESCE(NULLIF(TRIM(m.user_title), ''), m.title) END AS title,
 	m.code,
-	COALESCE(NULLIF(TRIM(m.user_studio), ''), m.studio) AS studio,
-	COALESCE(NULLIF(TRIM(m.user_summary), ''), m.summary) AS summary,
-	COALESCE(m.user_runtime_minutes, m.runtime_minutes) AS runtime_minutes,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'studio' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN '' ELSE COALESCE(NULLIF(TRIM(m.user_studio), ''), m.studio) END AS studio,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'summary' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN '' ELSE COALESCE(NULLIF(TRIM(m.user_summary), ''), m.summary) END AS summary,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'runtime_minutes' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN 0 ELSE COALESCE(m.user_runtime_minutes, m.runtime_minutes) END AS runtime_minutes,
 	m.rating, m.user_rating, m.is_favorite, m.added_at, m.location, m.resolution,
 	CASE
+		WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'release_date' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN 0
 		WHEN NULLIF(TRIM(m.user_release_date), '') IS NOT NULL
 			AND LENGTH(TRIM(m.user_release_date)) >= 4
 			AND CAST(SUBSTR(TRIM(m.user_release_date), 1, 4) AS INTEGER) BETWEEN 1800 AND 3000
 		THEN CAST(SUBSTR(TRIM(m.user_release_date), 1, 4) AS INTEGER)
 		ELSE m.year
 	END AS year,
-	COALESCE(NULLIF(TRIM(m.user_release_date), ''), m.release_date) AS release_date,
-	m.cover_url, m.thumb_url, m.preview_video_url, m.provider,
+	CASE WHEN EXISTS (SELECT 1 FROM movie_field_ownership o WHERE o.movie_id = m.id AND o.field_name = 'release_date' AND o.protected = 1 AND o.value_cleared = 1)
+		THEN '' ELSE COALESCE(NULLIF(TRIM(m.user_release_date), ''), m.release_date) END AS release_date,
+	m.cover_url, m.thumb_url, m.preview_video_url, m.provider, m.director,
 	IFNULL(m.trashed_at, '') AS trashed_at,
 	IFNULL(m.homepage, '') AS homepage,
  (SELECT COUNT(*) FROM movie_files mf WHERE mf.movie_id=m.id) AS file_count`
@@ -426,21 +469,21 @@ func buildMovieFilters(request contracts.ListMoviesRequest) (string, []any) {
 	}
 
 	switch strings.ToLower(strings.TrimSpace(request.PlayState)) {
-	case "unwatched":
+	case "unwatched", "unplayed":
 		clauses = append(clauses, `NOT EXISTS (
 			SELECT 1 FROM library_played_movies played WHERE played.movie_id = m.id
 		) AND NOT EXISTS (
 			SELECT 1 FROM playback_progress progress
 			WHERE progress.movie_id = m.id AND progress.position_sec >= 5
 		)`)
-	case "in-progress":
+	case "in-progress", "playing":
 		clauses = append(clauses, `EXISTS (
 			SELECT 1 FROM playback_progress progress
 			WHERE progress.movie_id = m.id
 			  AND progress.position_sec >= 5
 			  AND (progress.duration_sec <= 0 OR progress.position_sec < progress.duration_sec * 0.95)
 		)`)
-	case "completed":
+	case "completed", "played":
 		clauses = append(clauses, `EXISTS (
 			SELECT 1 FROM playback_progress progress
 			WHERE progress.movie_id = m.id
@@ -451,9 +494,24 @@ func buildMovieFilters(request contracts.ListMoviesRequest) (string, []any) {
 
 	if request.Unrated {
 		clauses = append(clauses, "m.user_rating IS NULL")
-	} else if request.UserRating != nil {
-		clauses = append(clauses, "m.user_rating >= ?")
-		args = append(args, *request.UserRating)
+	} else {
+		if request.UserRating != nil {
+			clauses = append(clauses, "m.user_rating >= ?")
+			args = append(args, *request.UserRating)
+		}
+		if request.MaxUserRating != nil {
+			clauses = append(clauses, "m.user_rating IS NOT NULL AND m.user_rating <= ?")
+			args = append(args, *request.MaxUserRating)
+		}
+	}
+
+	for _, tag := range ParseMovieTagFilters(request.ExcludeTags...) {
+		clauses = append(clauses, `NOT EXISTS (
+			SELECT 1 FROM movie_tags mt
+			INNER JOIN tags tag_excl ON tag_excl.id = mt.tag_id
+			WHERE mt.movie_id = m.id AND LOWER(tag_excl.name) = LOWER(?)
+		)`)
+		args = append(args, tag)
 	}
 
 	if resolution := strings.ToLower(strings.TrimSpace(request.Resolution)); resolution != "" {

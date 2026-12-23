@@ -73,8 +73,8 @@ func (s *SQLiteStore) TagOrganizationStats(ctx context.Context) (contracts.TagOr
 }
 
 func recordTopicAnalysisTx(ctx context.Context, tx *sql.Tx, jobID string, input TopicMovieInput, outcome string) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO movie_topic_analysis(movie_id,job_id,input_fingerprint,outcome,analyzed_at) VALUES(?,?,?,?,?)
-	 ON CONFLICT(movie_id) DO UPDATE SET job_id=excluded.job_id,input_fingerprint=excluded.input_fingerprint,outcome=excluded.outcome,analyzed_at=excluded.analyzed_at`, input.MovieID, jobID, input.Fingerprint, outcome, nowUTC())
+	_, err := tx.ExecContext(ctx, `INSERT INTO movie_topic_analysis(movie_id,job_id,input_fingerprint,outcome,analyzed_at,analysis_key,tag_revision) VALUES(?,?,?,?,?,(SELECT analysis_key FROM ai_tag_organization_jobs WHERE id=?),COALESCE((SELECT revision FROM movie_tag_revisions WHERE movie_id=?),0))
+	 ON CONFLICT(movie_id) DO UPDATE SET job_id=excluded.job_id,input_fingerprint=excluded.input_fingerprint,outcome=excluded.outcome,analyzed_at=excluded.analyzed_at,analysis_key=excluded.analysis_key,tag_revision=excluded.tag_revision`, input.MovieID, jobID, input.Fingerprint, outcome, nowUTC(), jobID, input.MovieID)
 	if err != nil {
 		return err
 	}

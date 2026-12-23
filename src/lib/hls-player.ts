@@ -65,17 +65,26 @@ export function startHlsLoadingAtSessionOrigin(player: Pick<HlsInstance, "startL
 export function canPlayHlsNatively(video: HTMLVideoElement): boolean {
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : ""
   const vendor = typeof navigator !== "undefined" ? navigator.vendor : ""
+  const maxTouchPoints = typeof navigator !== "undefined" ? navigator.maxTouchPoints ?? 0 : 0
   const canPlay = video.canPlayType("application/vnd.apple.mpegurl")
-  const isApplePlatform = /iPad|iPhone|iPod|Macintosh/i.test(ua)
+  if (canPlay !== "probably" && canPlay !== "maybe") {
+    return false
+  }
+
+  // All iOS / iPadOS browsers (including CriOS, FxiOS, EdgiOS, and PWA WebViews)
+  // run Apple WebKit without MSE, so they must use native HLS playback.
+  const isIOS = /iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && maxTouchPoints > 1)
+  if (isIOS) {
+    return true
+  }
+
+  const isMac = /Macintosh/i.test(ua)
   const isSafariEngine = /Apple/i.test(vendor) && /Safari/i.test(ua)
   const isChromiumFamily = /Chrome|Chromium|Edg|OPR|Brave/i.test(ua)
   const isFirefox = /Firefox/i.test(ua)
 
   // Desktop Chrome/Edge may report HLS support loosely, but playback is not reliable there.
-  if (!isApplePlatform || !isSafariEngine || isChromiumFamily || isFirefox) {
-    return false
-  }
-  return canPlay === "probably" || canPlay === "maybe"
+  return isMac && isSafariEngine && !isChromiumFamily && !isFirefox
 }
 
 export async function loadHlsLibrary(): Promise<HlsCtor> {

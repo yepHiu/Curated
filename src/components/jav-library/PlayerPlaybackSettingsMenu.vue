@@ -23,11 +23,14 @@ const props = defineProps<{
   native?: boolean
   canSwitchToDirect?: boolean
   switchingMode?: boolean
+  showNativeBrowserControls?: boolean
+  preferNativeBrowserControls?: boolean
 }>()
 
 const emit = defineEmits<{
   "update:playbackRate": [value: number]
   "update:playbackMode": [value: PlaybackModeOption]
+  "update:preferNativeBrowserControls": [value: boolean]
   "update:open": [value: boolean]
 }>()
 
@@ -140,6 +143,35 @@ function selectPlaybackMode(value: PlaybackModeOption) {
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
       </div>
+
+      <template v-if="!native && showNativeBrowserControls">
+        <DropdownMenuSeparator class="bg-white/10" />
+        <div class="px-2 py-2">
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            data-mobile-native-controls-toggle
+            :aria-checked="Boolean(preferNativeBrowserControls)"
+            class="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-sm text-white/90 transition-colors hover:bg-white/10 focus-visible:bg-white/12 focus-visible:outline-none"
+            @click="emit('update:preferNativeBrowserControls', !preferNativeBrowserControls)"
+          >
+            <span class="min-w-0 flex-1">
+              <span class="block font-medium leading-snug">{{ t("player.mobileNativeControls") }}</span>
+              <span class="block text-xs text-white/55">{{ t("player.mobileNativeControlsHint") }}</span>
+            </span>
+            <span
+              aria-hidden="true"
+              class="inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors"
+              :class="preferNativeBrowserControls ? 'bg-primary' : 'bg-white/20'"
+            >
+              <span
+                class="size-4 rounded-full bg-white transition-transform"
+                :class="preferNativeBrowserControls ? 'translate-x-4' : 'translate-x-0'"
+              />
+            </span>
+          </button>
+        </div>
+      </template>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

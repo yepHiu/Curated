@@ -1,5 +1,17 @@
 export const MCP_WRITE_LIMIT_MAX = 999
 
+export const MCP_ALL_PACKS = [
+  "core.catalog",
+  "core.curation",
+  "discovery.wishlist",
+  "media.subtitles",
+  "media.visual",
+  "books.library",
+  "ops.control",
+] as const
+
+export type MCPCapabilityPack = (typeof MCP_ALL_PACKS)[number]
+
 export function clampMCPWriteLimit(value: number): number {
   return Math.min(MCP_WRITE_LIMIT_MAX, Math.max(1, Math.trunc(value)))
 }
@@ -8,6 +20,8 @@ export interface MCPToolSummary {
   name: string
   description: string
   permission: string
+  pack?: string
+  tier?: string
 }
 
 export type MCPPrivacyMode = "sanitized" | "minimal"
@@ -16,6 +30,9 @@ export interface MCPSettings {
   enabled: boolean
   readOnly: boolean
   writeEnabled: boolean
+  actionsEnabled: boolean
+  enabledPacks: string[]
+  availablePacks: string[]
   maxWritesPerMinute: number
   maxWritesPerBatch: number
   privacy: MCPPrivacyMode
@@ -33,6 +50,8 @@ export interface MCPSettings {
 export interface PatchMCPSettings {
   enabled?: boolean
   writeEnabled?: boolean
+  actionsEnabled?: boolean
+  enabledPacks?: string[]
   maxWritesPerMinute?: number
   maxWritesPerBatch?: number
   privacy?: MCPPrivacyMode
@@ -109,6 +128,9 @@ export const defaultMCPSettings = (): MCPSettings => ({
   enabled: false,
   readOnly: false,
   writeEnabled: true,
+  actionsEnabled: false,
+  enabledPacks: [...MCP_ALL_PACKS],
+  availablePacks: [...MCP_ALL_PACKS],
   maxWritesPerMinute: 60,
   maxWritesPerBatch: 200,
   privacy: "sanitized",

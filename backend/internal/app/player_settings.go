@@ -36,6 +36,7 @@ func (a *App) PlayerSettings() contracts.PlayerSettingsDTO {
 		forceStreamPush = false
 	}
 	return contracts.PlayerSettingsDTO{
+		EncoderStatus:       a.streams.EncoderStatus(),
 		HardwareDecode:      a.cfg.Player.HardwareDecode,
 		HardwareEncoder:     config.NormalizeHardwareEncoderPreference(a.cfg.Player.HardwareEncoder),
 		NativePlayerPreset:  nativePreset,

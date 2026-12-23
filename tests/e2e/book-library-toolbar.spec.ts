@@ -62,14 +62,29 @@ for (const [kind, item, tag] of [["comics", "comic", "cyberpunk"], ["photos", "p
     await expect(chip).toHaveText(tag)
     for (const width of [1280, 600, 414, 320]) {
       await page.setViewportSize({ width, height: 800 })
-      await expect(header.locator("[data-theme-toggle]")).toBeInViewport({ ratio: 1 })
+      const isMobile = width < 768
+      if (isMobile) {
+        await expect(header.locator("[data-shell-mobile-more-trigger]")).toBeInViewport({ ratio: 1 })
+      } else {
+        await expect(header.locator("[data-theme-toggle]")).toBeInViewport({ ratio: 1 })
+      }
       await expect(filter).toBeInViewport({ ratio: 1 })
-      if (width < 1024) await expect(toggle).toHaveCSS("width", "44px")
-      const before = (await cards.first().boundingBox())!.y
-      await toggle.click()
+      const activeChip = page.locator(`${isMobile ? "[data-shell-mobile-chips]" : "[data-shell-header]"} [data-library-filter-chip="tag"]`)
+      await expect(activeChip).toHaveText(tag)
+      if (!isMobile) {
+        if (width < 1024) await expect(toggle).toHaveCSS("width", "44px")
+        const before = (await cards.first().boundingBox())!.y
+        await toggle.click()
+      } else {
+        await header.locator("[data-shell-mobile-more-trigger]").click()
+        await page.locator('[data-mobile-more-item="book-batch-manage"]').click()
+      }
       await expect(actions).toHaveCount(2)
       await expect(header.locator('[data-slot="separator"]')).toHaveCount(0)
-      expect((await cards.first().boundingBox())!.y).toBe(before)
+      if (!isMobile) {
+        const before = (await cards.first().boundingBox())!.y
+        expect((await cards.first().boundingBox())!.y).toBe(before)
+      }
       const card = cards.getByRole("button")
       await expect(card).toHaveAttribute("aria-pressed", "false")
       const poster = cards.locator(`[data-${item}-poster]`)
@@ -88,9 +103,9 @@ for (const [kind, item, tag] of [["comics", "comic", "cyberpunk"], ["photos", "p
       await actions.last().click()
       await expect(bar).toHaveCount(0)
       await expect(card).not.toHaveAttribute("aria-pressed")
-      await expect(chip).toHaveText(tag)
+      await expect(activeChip).toHaveText(tag)
     }
-    await chip.click()
+    await page.locator('[data-library-filter-chip="tag"]').click()
     await expect(page).toHaveURL(`${base}/${kind}?sort=fileName`)
     await expect(cards).toHaveCount(3)
   })

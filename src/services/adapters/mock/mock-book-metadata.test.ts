@@ -21,3 +21,13 @@ it.each(["comic", "photo"] as const)("previews and persists confirmed %s metadat
   expect(readMockBookMetadata(kind, book.id)).toEqual(saved.metadata)
   await expect(ai.confirmTool(request)).rejects.toMatchObject({ code: "AI_WRITE_CONFLICT" })
 })
+
+// 检查已确认模特可以按完整姓名关联，不能用局部名字猜测演员。
+it("derives mock actor matches from confirmed photo credits", async () => {
+  const { mockPhotoLibraryService: photos, applyMockPhotoMetadata } = await import("./mock-photo-library-service")
+  await applyMockPhotoMetadata("mock-photo-1", {
+    cleanTitle: "Sample", translatedTitle: "示例",
+    models: [{ name: "Mina Kaze", evidence: "Mina Kaze" }, { name: "Mina", evidence: "Mina" }],
+  })
+  expect((await photos.loadPhotoDetail("mock-photo-1"))?.modelActorMatches).toEqual({ "Mina Kaze": "Mina Kaze" })
+})

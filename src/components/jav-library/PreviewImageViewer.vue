@@ -33,7 +33,7 @@ function setOpen(v: boolean) {
       minimal-motion
       :class="
         cn(
-          '!flex fixed top-[50%] left-[50%] z-50 h-[min(90dvh,940px)] max-h-[min(90dvh,940px)] w-[min(94vw,1600px)] max-w-[min(94vw,1600px)] translate-x-[-50%] translate-y-[-50%] flex-col gap-0 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 p-0 shadow-2xl ring-1 ring-zinc-800/60 sm:max-w-[min(94vw,1600px)]',
+          '!flex fixed top-[50%] left-[50%] z-50 h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-[-50%] translate-y-[-50%] flex-col gap-0 overflow-hidden rounded-none border-0 bg-zinc-950 p-0 shadow-2xl sm:h-[min(90dvh,940px)] sm:max-h-[min(90dvh,940px)] sm:w-[min(94vw,1600px)] sm:max-w-[min(94vw,1600px)] sm:rounded-2xl sm:border sm:border-zinc-800 sm:ring-1 sm:ring-zinc-800/60',
         )
       "
     >
