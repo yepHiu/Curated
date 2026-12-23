@@ -32,6 +32,7 @@ import (
 	"curated-backend/internal/localmedia"
 	"curated-backend/internal/logging"
 	"curated-backend/internal/movieimages"
+	"curated-backend/internal/photothumb"
 	"curated-backend/internal/proxyenv"
 	"curated-backend/internal/scraper"
 	"curated-backend/internal/shellopen"
@@ -315,6 +316,7 @@ type BackupProvider interface {
 
 // Handler holds all HTTP handler dependencies and implements the API route handlers.
 type Handler struct {
+	photoThumbnails                *photothumb.Service
 	localMedia                     *localmedia.Service
 	movieImages                    *movieimages.Cache
 	subtitles                      *subtitles.Service
@@ -464,6 +466,7 @@ func NewHandler(deps Deps) *Handler {
 		imageRoot = filepath.Join(deps.Cfg.CacheDir, "movie-images-v1")
 	}
 	h := &Handler{
+		photoThumbnails:                photothumb.New(),
 		movieImages:                    movieimages.New(deps.RuntimeContext, imageRoot),
 		comicScanStarter:               deps.ComicScanStarter,
 		photoScanStarter:               deps.PhotoScanStarter,
@@ -670,6 +673,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/library/photos/books/{photoId}/pages/{pageIndex}/image", h.handleGetPhotoPageImage)
 	mux.HandleFunc("GET /api/library/photos/books/{photoId}/pages/{pageIndex}/thumbnail", h.handleGetPhotoPageThumbnail)
 	mux.HandleFunc("POST /api/library/comics/scans", h.handleStartComicScan)
+	mux.HandleFunc("GET /api/library/images/cache/status", localServerManagement(h.handleImageCache))
+	mux.HandleFunc("POST /api/library/images/cache/cleanup", localServerManagement(h.handleImageCache))
 	mux.HandleFunc("GET /api/library/comics/cache/status", h.handleGetComicCacheStatus)
 	mux.HandleFunc("POST /api/library/comics/cache/cleanup", localServerManagement(h.handleCleanupComicCache))
 	mux.HandleFunc("GET /api/library/comics", h.handleListComics)

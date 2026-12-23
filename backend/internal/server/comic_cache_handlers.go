@@ -56,3 +56,27 @@ func (h *Handler) comicCacheSettings() contracts.ComicCacheSettingsDTO {
 	}
 	return comicCacheSettingsDTOFromConfig(config.NormalizeComicCacheConfig(h.cfg.ComicCache))
 }
+
+// handleImageCache manages derived thumbnails for both readers on the local server.
+func (h *Handler) handleImageCache(w http.ResponseWriter, r *http.Request) {
+	if !h.requireComicStore(w) {
+		return
+	}
+	svc := h.comicCacheService()
+	var status contracts.ImageCacheStatusDTO
+	var err error
+	if r.Method == http.MethodPost {
+		status.Disk, err = svc.Cleanup(r.Context())
+		if err == nil {
+			err = h.photoThumbnails.Clear(r.Context())
+		}
+	} else {
+		status.Disk, err = svc.Status(r.Context())
+	}
+	if err != nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to manage image cache")
+		return
+	}
+	status.Memory.UsedBytes, status.Memory.MaxBytes, status.Memory.EntryCount = h.photoThumbnails.Usage()
+	writeJSON(w, http.StatusOK, status)
+}

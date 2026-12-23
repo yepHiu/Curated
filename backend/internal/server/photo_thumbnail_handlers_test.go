@@ -3,20 +3,23 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"image"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"curated-backend/internal/config"
+	"curated-backend/internal/contracts"
 	"curated-backend/internal/storage"
 	"curated-backend/internal/tasks"
 	"go.uber.org/zap"
 )
 
-func TestPhotoThumbnailIsDerivedRevalidatedAndGated(t *testing.T) {
+func TestPhotoThumbnailRevalidationAndImageCacheCleanup(t *testing.T) {
 	root := t.TempDir()
 	store := newImportTestStore(t, root)
 	var source bytes.Buffer
@@ -36,7 +39,7 @@ func TestPhotoThumbnailIsDerivedRevalidatedAndGated(t *testing.T) {
 	if err := store.ReplacePhotoPages(context.Background(), book.ID, []storage.PhotoPageInput{{Index: 0, EntryPath: "001.png", FileName: "001.png", ImageExt: ".png"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(Deps{Cfg: config.Config{PhotoLibraryEnabled: true}, Store: store, Logger: zap.NewNop(), Tasks: tasks.NewManager()})
+	h := NewHandler(Deps{Cfg: config.Config{CacheDir: filepath.Join(root, "cache")}, Store: store, Logger: zap.NewNop(), Tasks: tasks.NewManager()})
 	url := "http://127.0.0.1/api/library/photos/books/" + book.ID + "/pages/0/thumbnail"
 	w := httptest.NewRecorder()
 	h.Routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, url, nil))
@@ -53,6 +56,32 @@ func TestPhotoThumbnailIsDerivedRevalidatedAndGated(t *testing.T) {
 	h.Routes().ServeHTTP(cached, request)
 	if cached.Code != http.StatusNotModified || cached.Body.Len() != 0 {
 		t.Fatal("not revalidated")
+	}
+	comicRoot := t.TempDir()
+	comic, sourcePath := indexComicFixture(t, store, comicRoot)
+	thumb := httptest.NewRecorder()
+	h.Routes().ServeHTTP(thumb, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/library/comics/books/"+comic.ID+"/pages/0/thumbnail", nil))
+	if thumb.Code != http.StatusOK {
+		t.Fatal(thumb.Body.String())
+	}
+	checkCache := func(method, action string, count int) {
+		t.Helper()
+		req := httptest.NewRequest(method, "http://127.0.0.1/api/library/images/cache/"+action, nil)
+		req.RemoteAddr = "127.0.0.1:1234"
+		resp := httptest.NewRecorder()
+		h.Routes().ServeHTTP(resp, req)
+		var status contracts.ImageCacheStatusDTO
+		if resp.Code != http.StatusOK || json.Unmarshal(resp.Body.Bytes(), &status) != nil ||
+			status.Disk.EntryCount != count || status.Memory.EntryCount != count || status.Memory.MaxBytes != 32<<20 ||
+			(status.Memory.UsedBytes > 0) != (count > 0) || (status.Disk.UsedBytes > 0) != (count > 0) {
+			t.Fatalf("image cache %s: %d %s", action, resp.Code, resp.Body.String())
+		}
+	}
+	checkCache(http.MethodGet, "status", 1)
+	checkCache(http.MethodPost, "cleanup", 0)
+	checkCache(http.MethodGet, "status", 0)
+	if _, err := os.Stat(sourcePath); err != nil {
+		t.Fatal(err)
 	}
 	original := httptest.NewRecorder()
 	h.Routes().ServeHTTP(original, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/library/photos/books/"+book.ID+"/pages/0/image", nil))

@@ -16,7 +16,6 @@ import (
 
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/photoarchive"
-	"curated-backend/internal/photothumb"
 	"curated-backend/internal/storage"
 )
 
@@ -172,8 +171,6 @@ func (h *Handler) handleGetPhotoPageImage(w http.ResponseWriter, r *http.Request
 	_, _ = io.Copy(w, body)
 }
 
-var photoThumbnails = photothumb.New()
-
 func (h *Handler) handleGetPhotoPageThumbnail(w http.ResponseWriter, r *http.Request) {
 	if !h.requirePhotoStore(w) {
 		return
@@ -182,7 +179,7 @@ func (h *Handler) handleGetPhotoPageThumbnail(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	body, etag, err := photoThumbnails.Get(r.Context(), detail.Location, page.EntryPath)
+	body, etag, err := h.photoThumbnails.Get(r.Context(), detail.Location, page.EntryPath)
 	if err != nil {
 		writeAppError(w, http.StatusUnprocessableEntity, contracts.ErrorCodePhotoArchiveReadFailed, "failed to create photo thumbnail")
 		return

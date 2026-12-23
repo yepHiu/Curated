@@ -79,3 +79,9 @@ func (s *SQLiteStore) DeleteComicCacheEntry(ctx context.Context, cacheKey string
 	_, err := s.db.ExecContext(ctx, `DELETE FROM comic_cache_entries WHERE cache_key = ?`, strings.TrimSpace(cacheKey))
 	return err
 }
+
+// ComicCacheUsage counts the full cache without loading every thumbnail path into memory.
+func (s *SQLiteStore) ComicCacheUsage(ctx context.Context) (count int, used int64, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM comic_cache_entries`).Scan(&count, &used)
+	return
+}

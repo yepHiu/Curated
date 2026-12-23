@@ -136,3 +136,26 @@ func encode(data []byte) ([]byte, error) {
 	}
 	return output.Bytes(), nil
 }
+
+// Usage returns a consistent snapshot of the in-memory thumbnail cache.
+func (s *Service) Usage() (used int64, limit int64, entries int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return int64(s.bytes), cacheBudget, s.recent.Len()
+}
+
+// Clear waits for an active decode so it cannot repopulate the cache after cleanup.
+func (s *Service) Clear(ctx context.Context) error {
+	select {
+	case s.gate <- struct{}{}:
+		defer func() { <-s.gate }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.entries)
+	s.recent.Init()
+	s.bytes = 0
+	return nil
+}

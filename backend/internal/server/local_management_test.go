@@ -159,6 +159,7 @@ func TestRemoteServerAdministrationRejected(t *testing.T) {
 		"POST /api/maintenance/backups", "POST /api/maintenance/backups/verify", "POST /api/maintenance/backups/preflight",
 		"POST /api/library/health/scan", "POST /api/library/health/repairs", "GET /api/library/health/repairs/repair",
 		"POST /api/library/health/actions", "POST /api/library/comics/cache/cleanup",
+		"GET /api/library/images/cache/status", "POST /api/library/images/cache/cleanup",
 		"POST /api/providers/ping", "POST /api/providers/ping-all", "POST /api/proxy/ping-javbus", "POST /api/proxy/ping-google",
 		"POST /api/ai/provider/test", "PATCH /api/ai/settings", "GET /api/ai/usage", "GET /api/ai/audit", "POST /api/ai/cleanup",
 	} {

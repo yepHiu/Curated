@@ -148,3 +148,9 @@ type ComicCacheEntryDTO struct {
 	CreatedAt      string `json:"createdAt"`
 	LastAccessedAt string `json:"lastAccessedAt"`
 }
+
+// ImageCacheStatusDTO separates persistent thumbnails from in-memory previews.
+type ImageCacheStatusDTO struct {
+	Disk   ComicCacheStatusDTO `json:"disk"`
+	Memory ComicCacheStatusDTO `json:"memory"`
+}

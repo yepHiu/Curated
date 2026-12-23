@@ -35,6 +35,7 @@ var (
 
 type Store interface {
 	SaveComicCacheEntry(context.Context, storage.ComicCacheEntryInput) error
+	ComicCacheUsage(context.Context) (int, int64, error)
 	ListComicCacheEntries(context.Context, int) ([]contracts.ComicCacheEntryDTO, error)
 	TouchComicCacheEntry(context.Context, string) error
 	DeleteComicCacheEntry(context.Context, string) error
@@ -130,35 +131,58 @@ func (s *Service) GetOrCreateThumbnail(ctx context.Context, comic contracts.Comi
 }
 
 func (s *Service) Status(ctx context.Context) (contracts.ComicCacheStatusDTO, error) {
-	entries, err := s.store.ListComicCacheEntries(ctx, 10000)
+	count, used, err := s.store.ComicCacheUsage(ctx)
 	if err != nil {
 		return contracts.ComicCacheStatusDTO{}, err
 	}
-	var used int64
-	for _, entry := range entries {
-		used += entry.SizeBytes
-	}
-	return contracts.ComicCacheStatusDTO{
-		MaxBytes:   s.maxBytes,
-		UsedBytes:  used,
-		EntryCount: len(entries),
-	}, nil
+	return contracts.ComicCacheStatusDTO{MaxBytes: s.maxBytes, UsedBytes: used, EntryCount: count}, nil
 }
 
 func (s *Service) Cleanup(ctx context.Context) (contracts.ComicCacheStatusDTO, error) {
-	entries, err := s.store.ListComicCacheEntries(ctx, 10000)
+	return s.trim(ctx, "", 0)
+}
+
+// Limit each pass to the initial count even if new thumbnails are generated concurrently.
+func (s *Service) trim(ctx context.Context, keepKey string, budget int64) (contracts.ComicCacheStatusDTO, error) {
+	status, err := s.Status(ctx)
 	if err != nil {
-		return contracts.ComicCacheStatusDTO{}, err
+		return status, err
 	}
-	for _, entry := range entries {
-		if s.isInsideRoot(entry.Path) {
-			if err := os.Remove(entry.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return contracts.ComicCacheStatusDTO{}, err
+	for remaining := status.EntryCount; remaining > 0; {
+		if keepKey != "" && status.UsedBytes <= budget {
+			return status, nil
+		}
+		entries, err := s.store.ListComicCacheEntries(ctx, min(remaining, 1000))
+		if err != nil {
+			return status, err
+		}
+		if len(entries) == 0 {
+			break
+		}
+		removed := 0
+		for _, entry := range entries {
+			if keepKey != "" && status.UsedBytes <= budget {
+				return status, nil
 			}
+			if entry.CacheKey == keepKey {
+				continue
+			}
+			if s.isInsideRoot(entry.Path) {
+				if err := os.Remove(entry.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return status, err
+				}
+			}
+			if err := s.store.DeleteComicCacheEntry(ctx, entry.CacheKey); err != nil {
+				return status, err
+			}
+			status.UsedBytes -= entry.SizeBytes
+			status.EntryCount--
+			removed++
 		}
-		if err := s.store.DeleteComicCacheEntry(ctx, entry.CacheKey); err != nil {
-			return contracts.ComicCacheStatusDTO{}, err
+		if removed == 0 {
+			break
 		}
+		remaining -= removed
 	}
 	return s.Status(ctx)
 }
@@ -168,32 +192,8 @@ func (s *Service) evictIfOverBudget(ctx context.Context, keepKey string) error {
 	if s.maxBytes < 0 {
 		return nil
 	}
-	entries, err := s.store.ListComicCacheEntries(ctx, 10000)
-	if err != nil {
-		return err
-	}
-	var used int64
-	for _, entry := range entries {
-		used += entry.SizeBytes
-	}
-	for _, entry := range entries {
-		if used <= s.maxBytes {
-			return nil
-		}
-		if entry.CacheKey == keepKey {
-			continue
-		}
-		if s.isInsideRoot(entry.Path) {
-			if err := os.Remove(entry.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-		}
-		if err := s.store.DeleteComicCacheEntry(ctx, entry.CacheKey); err != nil {
-			return err
-		}
-		used -= entry.SizeBytes
-	}
-	return nil
+	_, err := s.trim(ctx, keepKey, s.maxBytes)
+	return err
 }
 
 // decodeThumbnailSource 限制源字节和像素，过大拒绝而不回退原图。
