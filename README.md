@@ -27,7 +27,7 @@ On the Server computer, open `http://127.0.0.1:8081` (the installed default). Un
 - **Browse and organize.** Find movies by actor, tag, or favorite. Multi-part movies share one poster. You can choose a part and resume where you left off in that file.
 - **Play and capture.** Resume a movie in your browser or the desktop player. Save stills and GIFs and revisit them on the movie’s detail page. [Frame and clip capture](docs/guide.md#curated-capture-and-inspection)
 - **Use AI for metadata and subtitles.** Connect an AI service to organize tags, translate titles and descriptions, or generate subtitles from Japanese audio. You can also translate a subtitle track again using its existing timing. [Subtitles](docs/guide.md#ai-subtitle-recognition-and-translation) · [Task Center](docs/guide.md#task-center)
-- **Read comics and browse photo collections.** Add a Comic or Photo folder under **Settings → Media Manager → Storage Directories** and browse each work page by page. [Comic and photo libraries](docs/guide.md#comic-and-photo-directories)
+- **Read comics and browse photo collections.** Add a Comic or Photo folder under **Settings → Media Manager → Storage Directories** and use the shared **Image media** controls for scanning, reading and thumbnail cleanup. [Comic and photo libraries](docs/guide.md#comic-and-photo-directories)
 
 ## Run from source
 

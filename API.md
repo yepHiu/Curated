@@ -3693,10 +3693,14 @@ interface ActorMergeValuesSummaryDTO {
 | GET / PUT / DELETE | `/api/library/comics/books/{id}/progress` | Comic reading progress |
 | GET / PUT | `/api/library/comics/books/{id}/preferences` | Comic reading preferences |
 | GET / PUT | `/api/library/comics/books/{id}/comment`, `/api/library/photos/books/{id}/comment` | Per-book personal notes (`{ body, updatedAt }`); empty body when none saved; 10000 Unicode scalars |
+| GET | `/api/library/images/cache/status` | Local Server only. Return `disk` and `memory`, each with `maxBytes`, `usedBytes` and `entryCount` |
+| POST | `/api/library/images/cache/cleanup` | Local Server only. Clear comic disk thumbnails and photo memory previews, then return the same status shape. Original files and reading progress are preserved |
 | GET | `/api/library/comics/cache/status` | Independent comic cache usage |
 | POST | `/api/library/comics/cache/cleanup` | Delete derived comic cache only |
 
-Photo per-book progress/preferences APIs and concrete cache cleanup are not implemented. `photoCache.maxBytes` remains reserved. The default photo import target is used by the Add media photo Tab. Settings → Media Manager → Storage Directories shows preferences for each configured type. Turning off automatic watching leaves manual scans and browsing available.
+Settings → Media Manager → Storage Directories shows one Image media card when any comic or photo directory exists. Each change to automatic scanning or reader defaults sends one `PATCH /api/settings` with both watch flags or both complete reader objects. An edit preserves differences in unrelated fields. Turning off automatic watching leaves manual scans and browsing available.
+
+`comicCache.maxBytes` limits disk thumbnails. Photo previews use a separate 32 MiB memory cache. `photoCache.maxBytes` remains reserved. The default photo import target is used by the Add media photo tab. Photo per-book progress and preferences APIs are not implemented.
 
 ### Book comments
 
