@@ -89,11 +89,19 @@ func TestTagOrganizationPagesOversizedExistingVocabulary(t *testing.T) {
 func scaleTopicProvider(t *testing.T, a *App, reply func(bool, topicScaleRequest) (any, int)) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			// A concurrent worker may abort mid-body when a shutdown test cancels ctx.
+			return
+		}
 		var req struct {
 			Messages []llm.ChatMessage `json:"messages"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) != 2 {
-			t.Error("invalid completion request")
+		if err := json.Unmarshal(body, &req); err != nil || len(req.Messages) != 2 {
+			if r.Context().Err() != nil {
+				return
+			}
+			t.Errorf("invalid completion request: err=%v messages=%d", err, len(req.Messages))
 			http.Error(w, "fixture error", 400)
 			return
 		}
