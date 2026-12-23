@@ -126,7 +126,7 @@ function photoPatchToBody(patch: PhotoPatch): PatchPhotoBookBody {
 }
 
 /** 把设置 DTO 写入写真库前端状态，并标记设置已hydrate。 */
-function applySettingsFromDTO(settings: SettingsDTO) {
+export function applyPhotoSettings(settings: SettingsDTO) {
   autoPhotoLibraryWatchState.value = settings.autoPhotoLibraryWatch ?? true
   photoLibraryPathsState.value = (settings.photoLibraryPaths ?? []).map(mapPhotoLibraryPath)
   defaultPhotoImportLibraryPathIdState.value =
@@ -194,13 +194,13 @@ function createWebPhotoLibraryService(): PhotoLibraryService {
 
     async refreshSettings() {
       const settings = await photoApi.getSettings()
-      applySettingsFromDTO(settings)
+      applyPhotoSettings(settings)
     },
 
     async setAutoPhotoLibraryWatch(value: boolean) {
       autoPhotoLibraryWatchState.value = value
       const settings = await photoApi.patchPhotoSettings({ autoPhotoLibraryWatch: value })
-      applySettingsFromDTO(settings)
+      applyPhotoSettings(settings)
     },
 
     async addPhotoLibraryPath(path: string, title?: string): Promise<TaskDTO | null> {
@@ -249,21 +249,21 @@ function createWebPhotoLibraryService(): PhotoLibraryService {
       const settings = await photoApi.patchPhotoSettings({
         defaultPhotoImportLibraryPathId: trimmed,
       })
-      applySettingsFromDTO(settings)
+      applyPhotoSettings(settings)
     },
 
     async patchPhotoViewer(patch: Partial<PhotoViewerSettings>) {
       const next = { ...photoViewerState.value, ...patch }
       photoViewerState.value = next
       const settings = await photoApi.patchPhotoSettings({ photoViewer: next })
-      applySettingsFromDTO(settings)
+      applyPhotoSettings(settings)
     },
 
     async patchPhotoCache(patch: Partial<PhotoCacheSettings>) {
       const next = { ...photoCacheState.value, ...patch }
       photoCacheState.value = next
       const settings = await photoApi.patchPhotoSettings({ photoCache: next })
-      applySettingsFromDTO(settings)
+      applyPhotoSettings(settings)
     },
 
     /** 设置未hydrate时先拉设置；列表已完整则跳过，否则全量分页。 */

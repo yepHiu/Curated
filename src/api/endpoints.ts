@@ -116,6 +116,7 @@ import type {
   PatchMovieBody,
   StartLibraryHealthRepairBody,
   StartLibraryHealthActionBody,
+  ImageCacheStatusDTO,
   PatchSettingsBody,
   PlayedMoviesListDTO,
   PlaybackProgressListDTO,
@@ -674,6 +675,14 @@ export const api = {
 
   restoreMovie(movieId: string): Promise<void> {
     return httpClient.post<void>(`/library/movies/${encodeURIComponent(movieId)}/restore`)
+  },
+
+  getImageCacheStatus(): Promise<ImageCacheStatusDTO> {
+    return httpClient.get<ImageCacheStatusDTO>("/library/images/cache/status")
+  },
+
+  cleanupImageCache(): Promise<ImageCacheStatusDTO> {
+    return httpClient.post<ImageCacheStatusDTO>("/library/images/cache/cleanup", {})
   },
 
   getSettings(): Promise<SettingsDTO> {

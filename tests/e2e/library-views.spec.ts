@@ -154,6 +154,7 @@ test("comic and photo entries follow directories even with obsolete settings", a
       "library/movies": { items: [], limit: 500, offset: 0, total: 0 },
       "library/played-movies": { movieIds: [] },
       "curated-frames/stats": { total: 0 },
+      "library/images/cache/status": { disk: { usedBytes: 0, entryCount: 0 }, memory: { usedBytes: 0, entryCount: 0 } },
       settings: { ...settings, comicLibraryEnabled: false, photoLibraryEnabled: false },
       "library-views": { items: [], paths: [] },
       "tasks/recent": { tasks: [] },
@@ -174,15 +175,78 @@ test("comic and photo entries follow directories even with obsolete settings", a
     await page.reload()
     await expect(link).toBeVisible()
     await expect(storage).not.toContainText("启用" + label + "库")
+    await expect(storage.locator("[data-image-field=mode]")).toBeVisible()
+    await expect(storage.locator("[data-image-field=limit]")).toHaveCount(kind === "comic" ? 1 : 0)
     await page.locator("[data-import-trigger]:visible").first().click()
     await expect(page.getByRole("tab", { name: "添加" + label })).toBeVisible()
     await page.keyboard.press("Escape")
     await storage.locator("[data-" + kind + "-path-actions-trigger]").click()
     await page.locator("[data-remove-" + kind + "-path]").click()
     await expect(link).toHaveCount(0)
+    await expect(storage.locator("[data-image-settings]")).toHaveCount(0)
     await page.locator("[data-import-trigger]:visible").first().click()
     await expect(page.getByRole("tab", { name: "添加" + label })).toHaveCount(0)
     await page.keyboard.press("Escape")
   }
   expect(writes.join("")).not.toMatch(/(comic|photo)LibraryEnabled/)
+})
+
+test("one expanded image card updates both defaults without overwriting other preferences", async ({ page }) => {
+  const comicReader = { mode: "page", fit: "contain", direction: "rtl" }
+  const photoViewer = { mode: "page", fit: "width", direction: "ltr" }
+  const settings = {
+    libraryPaths: [], comicReader, photoViewer, autoComicLibraryWatch: false, autoPhotoLibraryWatch: true,
+    comicLibraryPaths: [{ id: "c", title: "Comics", path: "/Media/Comics" }],
+    photoLibraryPaths: [{ id: "p", title: "Photos", path: "/Media/Photos" }],
+  }
+  const writes: unknown[] = []
+  let cleared = false
+  await page.route("http://127.0.0.1:4174/api/**", async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.slice(5)
+    if (path === "settings" && request.method() === "PATCH") {
+      writes.push(request.postDataJSON())
+      Object.assign(settings, request.postDataJSON())
+    }
+    if (path === "library/images/cache/cleanup" && request.method() === "POST") cleared = true
+    const cache = { disk: { usedBytes: cleared ? 0 : 2048 }, memory: { usedBytes: cleared ? 0 : 1024 } }
+    const replies: Record<string, unknown> = {
+      "auth/status": { pinEnabled: false, unlocked: true, setupRequired: false, pinLength: 4, trustedForever: false, sessionTtlMinutes: 60, lanRequiresPin: true, lockOnRestart: true },
+      health: { name: "curated-dev", version: "test", channel: "dev", canManageLibraryPaths: true, transport: "http", databasePath: "test.db" },
+      "library/movies": { items: [], limit: 500, offset: 0, total: 0 },
+      "library/played-movies": { movieIds: [] },
+      "curated-frames/stats": { total: 0 },
+      "library/images/cache/status": cache, "library/images/cache/cleanup": cache,
+      settings, "library-views": { items: [], paths: [] }, "tasks/recent": { tasks: [] },
+    }
+    return route.fulfill({ json: replies[path] ?? { items: [], total: 0 } })
+  })
+  await page.goto("http://127.0.0.1:4174/#/settings?section=library")
+  const card = page.locator("[data-image-settings]")
+  await expect(card).toHaveCount(1)
+  await expect(card.locator("details")).toHaveCount(0)
+  await expect(card).toContainText("漫画从右到左 · 写真从左到右")
+  await expect(card).toContainText("磁盘 2 KB · 内存 1 KB")
+  expect(writes).toHaveLength(0)
+  async function choose(field: string, name: string) {
+    await card.locator(field).click()
+    await page.getByRole("option", { name, exact: true }).click()
+  }
+  await choose("[data-image-field=mode]", "上下滚动")
+  await expect(card.locator("[data-image-field=mode]")).toContainText("上下滚动")
+  expect(writes).toEqual([{ comicReader: { ...comicReader, mode: "scroll" }, photoViewer: { ...photoViewer, mode: "scroll" } }])
+  await choose("[data-image-watch]", "关闭")
+  await expect(card.locator("[data-image-watch]")).toHaveAttribute("aria-checked", "false")
+  expect(writes[1]).toEqual({ autoComicLibraryWatch: false, autoPhotoLibraryWatch: false })
+  await choose("[data-image-field=direction]", "从右到左")
+  await choose("[data-image-field=fit]", "完整页")
+  await choose("[data-image-field=limit]", "5 GB")
+  await expect(card.locator("[data-image-field=limit]")).toContainText("5 GB")
+  expect(settings.comicReader).toEqual({ mode: "scroll", fit: "contain", direction: "rtl" })
+  expect(settings.photoViewer).toEqual(settings.comicReader)
+  await card.locator("[data-image-cleanup]").click()
+  await expect(card).toContainText("已清理 · 磁盘 0 B · 内存 0 B")
+  await page.reload()
+  await expect(card.locator("[data-image-field=mode]")).toContainText("上下滚动")
+  await expect(card).not.toContainText("按类型")
 })

@@ -78,11 +78,8 @@ const SettingsWishlistSection = defineAsyncComponent(() => import("@/components/
 import SettingsServerConnectionsSection from "@/components/jav-library/settings/SettingsServerConnectionsSection.vue"
 import SettingsDesktopProxySection from "@/components/jav-library/settings/SettingsDesktopProxySection.vue"
 import SettingsNetworkSection from "@/components/jav-library/settings/SettingsNetworkSection.vue"
-const SettingsComicLibrarySection = defineAsyncComponent(
-  () => import("@/components/jav-library/settings/SettingsComicLibrarySection.vue"),
-)
-const SettingsPhotoLibrarySection = defineAsyncComponent(
-  () => import("@/components/jav-library/settings/SettingsPhotoLibrarySection.vue"),
+const SettingsImageMediaSection = defineAsyncComponent(
+  () => import("@/components/jav-library/settings/SettingsImageMediaSection.vue"),
 )
 const SettingsMCPSection = defineAsyncComponent(() => import("@/components/jav-library/settings/SettingsMCPSection.vue"))
 const SettingsAISection = defineAsyncComponent(() => import("@/components/jav-library/settings/SettingsAISection.vue"))
@@ -116,7 +113,7 @@ import {
  * DialogTrigger as-child 根节点为 dialog-trigger，需一并约束。
  */
 const SETTINGS_CONTROL_H32_CLASS =
-  "[&_[data-slot=button]:not([data-settings-comfortable-control])]:!h-8 [&_[data-slot=button]:not([data-settings-comfortable-control])]:!min-h-8 [&_[data-slot=button]:not([data-settings-comfortable-control])]:!max-h-8 [&_[data-slot=button][data-size=icon]]:!size-8 [&_[data-slot=button][data-size=icon-sm]]:!size-8 [&_[data-slot=button][data-size=icon-lg]]:!size-8 [&_[data-slot=dialog-trigger]:not([data-settings-comfortable-control])]:!h-8 [&_[data-slot=dialog-trigger]:not([data-settings-comfortable-control])]:!min-h-8 [&_[data-slot=dialog-trigger]:not([data-settings-comfortable-control])]:!max-h-8 [&_[data-slot=dialog-trigger][data-size=icon]]:!size-8 [&_[data-slot=dialog-trigger][data-size=icon-sm]]:!size-8 [&_[data-slot=dialog-trigger][data-size=icon-lg]]:!size-8 [&_[data-slot=select-trigger]]:!h-8 [&_[data-slot=select-trigger]]:!min-h-8 [&_[data-slot=select-trigger]]:!max-h-8 [&_[data-slot=select-trigger]]:!py-0 [&_[data-slot=tabs-trigger]]:!h-8 [&_[data-slot=tabs-trigger]]:!min-h-8 [&_[data-slot=tabs-trigger]]:!max-h-8 [&_[data-slot=tabs-trigger]]:!py-0"
+  "[&_[data-slot=button]:not([data-settings-comfortable-control])]:!h-8 [&_[data-slot=button]:not([data-settings-comfortable-control])]:!min-h-8 [&_[data-slot=button]:not([data-settings-comfortable-control])]:!max-h-8 [&_[data-slot=button][data-size=icon]]:!size-8 [&_[data-slot=button][data-size=icon-sm]]:!size-8 [&_[data-slot=button][data-size=icon-lg]]:!size-8 [&_[data-slot=dialog-trigger]:not([data-settings-comfortable-control])]:!h-8 [&_[data-slot=dialog-trigger]:not([data-settings-comfortable-control])]:!min-h-8 [&_[data-slot=dialog-trigger]:not([data-settings-comfortable-control])]:!max-h-8 [&_[data-slot=dialog-trigger][data-size=icon]]:!size-8 [&_[data-slot=dialog-trigger][data-size=icon-sm]]:!size-8 [&_[data-slot=dialog-trigger][data-size=icon-lg]]:!size-8 [&_[data-slot=select-trigger]:not([data-settings-comfortable-control])]:!h-8 [&_[data-slot=select-trigger]:not([data-settings-comfortable-control])]:!min-h-8 [&_[data-slot=select-trigger]:not([data-settings-comfortable-control])]:!max-h-8 [&_[data-slot=select-trigger]:not([data-settings-comfortable-control])]:!py-0 [&_[data-slot=tabs-trigger]]:!h-8 [&_[data-slot=tabs-trigger]]:!min-h-8 [&_[data-slot=tabs-trigger]]:!max-h-8 [&_[data-slot=tabs-trigger]]:!py-0"
 /** 资料库路径行：铅笔 / 扫描 / 移除 三枚图标按钮，统一 36×36 圆角矩形（覆盖上方全局 icon size-8） */
 /** 资料库路径行：除「更多 ⋮」外，其它图标按钮 36×36（更多菜单为 ghost 竖三点，不强制放大，见 `data-overflow-menu-trigger`） */
 const SETTINGS_LIBRARY_PATH_ACTION_ICONS_CLASS =
@@ -2135,8 +2132,7 @@ async function runFullScan() {
         <SettingsImagePaths kind="photo" />
       </SettingsLibraryPathsSection>
 
-      <SettingsComicLibrarySection />
-      <SettingsPhotoLibrarySection />
+      <SettingsImageMediaSection />
       <SettingsOrganizeSection
         v-if="isServerLocal"
         :organize-library="organizeLibrary"

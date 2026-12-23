@@ -98,7 +98,7 @@ const defaultComicImportLibraryPathIdMock = ref("")
 const comicReaderMock = ref<ComicReaderSettings>({
   mode: "page",
   fit: "contain",
-  direction: "rtl",
+  direction: "ltr",
 })
 const comicCacheMock = ref<ComicCacheSettings>({
   maxBytes: 2 * 1024 * 1024 * 1024,

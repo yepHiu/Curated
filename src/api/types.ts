@@ -479,6 +479,11 @@ export interface ComicCacheStatusDTO {
   entryCount: number
 }
 
+export interface ImageCacheStatusDTO {
+  disk: ComicCacheStatusDTO
+  memory: ComicCacheStatusDTO
+}
+
 export interface ComicReadingProgressDTO {
   comicId: string
   pageIndex: number

@@ -41,7 +41,7 @@ const defaultComicImportLibraryPathIdState = ref("")
 const comicReaderState = ref<ComicReaderSettings>({
   mode: "page",
   fit: "contain",
-  direction: "rtl",
+  direction: "ltr",
 })
 const comicCacheState = ref<ComicCacheSettings>({
   maxBytes: 2 * 1024 * 1024 * 1024,
@@ -108,7 +108,7 @@ function mapComicDetail(dto: ComicBookDetailDTO): ComicBook {
 }
 
 /** 把设置 DTO 写入漫画库前端状态，并标记设置已hydrate。 */
-function applySettingsFromDTO(settings: SettingsDTO) {
+export function applyComicSettings(settings: SettingsDTO) {
   autoComicLibraryWatchState.value = settings.autoComicLibraryWatch ?? true
   comicLibraryPathsState.value = (settings.comicLibraryPaths ?? []).map(mapComicLibraryPath)
   defaultComicImportLibraryPathIdState.value =
@@ -116,7 +116,7 @@ function applySettingsFromDTO(settings: SettingsDTO) {
   comicReaderState.value = {
     mode: settings.comicReader?.mode ?? "page",
     fit: settings.comicReader?.fit ?? "contain",
-    direction: settings.comicReader?.direction ?? "rtl",
+    direction: settings.comicReader?.direction ?? "ltr",
   }
   comicCacheState.value = {
     maxBytes: Number(settings.comicCache?.maxBytes ?? 2 * 1024 * 1024 * 1024),
@@ -237,7 +237,7 @@ function createWebComicLibraryService(): ComicLibraryService {
 
     async refreshSettings() {
       const settings = await comicApi.getSettings()
-      applySettingsFromDTO(settings)
+      applyComicSettings(settings)
     },
 
     async checkComicLibraryPathStorageStatus(libraryPathIds?: string[]) {
@@ -255,7 +255,7 @@ function createWebComicLibraryService(): ComicLibraryService {
     async setAutoComicLibraryWatch(value: boolean) {
       autoComicLibraryWatchState.value = value
       const settings = await comicApi.patchComicSettings({ autoComicLibraryWatch: value })
-      applySettingsFromDTO(settings)
+      applyComicSettings(settings)
     },
 
     async addComicLibraryPath(path: string, title?: string): Promise<TaskDTO | null> {
@@ -304,21 +304,21 @@ function createWebComicLibraryService(): ComicLibraryService {
       const settings = await comicApi.patchComicSettings({
         defaultComicImportLibraryPathId: trimmed,
       })
-      applySettingsFromDTO(settings)
+      applyComicSettings(settings)
     },
 
     async patchComicReader(patch: Partial<ComicReaderSettings>) {
       const next = { ...comicReaderState.value, ...patch }
       comicReaderState.value = next
       const settings = await comicApi.patchComicSettings({ comicReader: next })
-      applySettingsFromDTO(settings)
+      applyComicSettings(settings)
     },
 
     async patchComicCache(patch: Partial<ComicCacheSettings>) {
       const next = { ...comicCacheState.value, ...patch }
       comicCacheState.value = next
       const settings = await comicApi.patchComicSettings({ comicCache: next })
-      applySettingsFromDTO(settings)
+      applyComicSettings(settings)
     },
 
     /** 设置未hydrate时先拉设置；列表已完整则跳过，否则全量分页。 */
