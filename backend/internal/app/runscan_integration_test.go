@@ -195,10 +195,14 @@ func TestIntegration_RunScan_LegacyExtendedLibraryImportIgnoredForExternalLayout
 	}
 
 	a := newTestApp(t, store, cfg)
-	defer a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	scanCtx, cancelScan := context.WithCancel(ctx)
+	defer func() {
+		cancelScan()
+		a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	}()
 	taskID := startScanTask(a, store, ctx, []string{libRoot})
 	var buf bytes.Buffer
-	a.runScan(ctx, &buf, taskID, []string{libRoot})
+	a.runScan(scanCtx, &buf, taskID, []string{libRoot})
 
 	imported, _, skipped := decodeScanFileEvents(t, &buf)
 	if len(imported) != 1 || len(skipped) != 0 {
@@ -245,10 +249,14 @@ func TestIntegration_RunScan_NoImportLayoutWithoutLegacySetting(t *testing.T) {
 	cfg.OrganizeLibrary = false
 
 	a := newTestApp(t, store, cfg)
-	defer a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	scanCtx, cancelScan := context.WithCancel(ctx)
+	defer func() {
+		cancelScan()
+		a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	}()
 	taskID := startScanTask(a, store, ctx, []string{libRoot})
 	var buf bytes.Buffer
-	a.runScan(ctx, &buf, taskID, []string{libRoot})
+	a.runScan(scanCtx, &buf, taskID, []string{libRoot})
 
 	imported, _, _ := decodeScanFileEvents(t, &buf)
 	if len(imported) != 1 {
@@ -295,10 +303,14 @@ func TestIntegration_RunScan_SameMovieRootKeepsEveryFile(t *testing.T) {
 	cfg.OrganizeLibrary = false
 
 	a := newTestApp(t, store, cfg)
-	defer a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	scanCtx, cancelScan := context.WithCancel(ctx)
+	defer func() {
+		cancelScan()
+		a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	}()
 	taskID := startScanTask(a, store, ctx, []string{libRoot})
 	var buf bytes.Buffer
-	a.runScan(ctx, &buf, taskID, []string{libRoot})
+	a.runScan(scanCtx, &buf, taskID, []string{libRoot})
 
 	imported, updated, skipped := decodeScanFileEvents(t, &buf)
 	if len(imported) != 1 {
@@ -349,10 +361,14 @@ func TestIntegration_RunScan_MoreThan255MovieDirectories(t *testing.T) {
 	cfg.OrganizeLibrary = false
 
 	a := newTestApp(t, store, cfg)
-	defer a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	scanCtx, cancelScan := context.WithCancel(ctx)
+	defer func() {
+		cancelScan()
+		a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	}()
 	taskID := startScanTask(a, store, ctx, []string{libRoot})
 	var buf bytes.Buffer
-	a.runScan(ctx, &buf, taskID, []string{libRoot})
+	a.runScan(scanCtx, &buf, taskID, []string{libRoot})
 
 	imported, _, skipped := decodeScanFileEvents(t, &buf)
 	if len(skipped) != 0 {
@@ -424,10 +440,14 @@ func TestIntegration_RunScan_TrashedLocationDoesNotAbortLaterImports(t *testing.
 	cfg.OrganizeLibrary = false
 
 	a := newTestApp(t, store, cfg)
-	defer a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	scanCtx, cancelScan := context.WithCancel(ctx)
+	defer func() {
+		cancelScan()
+		a.Close() // Drain background tasks before closing SQLite and deleting the fixture.
+	}()
 	taskID := startScanTask(a, store, ctx, []string{libRoot})
 	var buf bytes.Buffer
-	a.runScan(ctx, &buf, taskID, []string{libRoot})
+	a.runScan(scanCtx, &buf, taskID, []string{libRoot})
 
 	imported, _, skipped := decodeScanFileEvents(t, &buf)
 	if len(imported) != 2 {

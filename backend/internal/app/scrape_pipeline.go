@@ -211,7 +211,7 @@ func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context,
 	if a.OrganizeLibrary() {
 		assetDest = filepath.Dir(result.Path)
 	}
-	go a.runAssetDownload(parentCtx, output, metadata, assetDest, task.TaskID)
+	a.scrapeWg.Go(func() { a.runAssetDownload(parentCtx, output, metadata, assetDest, task.TaskID) })
 }
 
 func (a *App) runScrape(parentCtx context.Context, output io.Writer, result contracts.ScanFileResultDTO, parentScanTaskID string) {
