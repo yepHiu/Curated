@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "kind": "anime",
+  "search": {
+    "path": "/v0/search/subjects",
+    "query": {
+      "limit": "12"
+    },
+    "keywordBodyType": 2,
+    "list": true,
+    "root": "data",
+    "fields": {
+      "id": "id",
+      "title": "name_cn|name",
+      "original": "name",
+      "date": "date",
+      "rating": "rating.score"
+    },
+    "require": {
+      "type": "2"
+    }
+  },
+  "details": {
+    "path": "/v0/subjects/{id}",
+    "fields": {
+      "id": "id",
+      "title": "name_cn|name",
+      "original": "name",
+      "date": "date",
+      "rating": "rating.score",
+      "summary": "summary",
+      "tags": "meta_tags",
+      "image": "images.medium"
+    },
+    "require": {
+      "type": "2"
+    }
+  },
+  "episode": {
+    "path": "/v0/episodes",
+    "query": {
+      "subject_id": "{id}",
+      "type": "0",
+      "limit": "200"
+    },
+    "list": true,
+    "root": "data",
+    "fields": {
+      "id": "id",
+      "title": "name_cn|name",
+      "date": "airdate",
+      "summary": "desc",
+      "episode": "ep|sort"
+    },
+    "require": {
+      "type": "0"
+    }
+  }
+}

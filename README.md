@@ -49,6 +49,8 @@ pnpm dev
 
 Open the address printed in the terminal, usually `http://localhost:5173`. To preview the interface with sample data, you can skip Server. Set `VITE_USE_WEB_API=false` in `.env` and start or restart `pnpm dev`.
 
+Development branch only · [Read-only metadata preview for movies, television and anime](docs/guide.md#metadata-lab).
+
 ## Documentation and license
 
 [Handbook](docs/guide.md) · [Media Manager and shared directories (development)](docs/guide.md#library-views) · [Database upgrades](docs/guide.md#library-upgrade) · [Local libraries, folder recovery and series (development)](docs/guide.md#local-movie-libraries) · [Library refresh](docs/guide.md#library-refresh-and-daily-recommendations) · [HTTP API](API.md) · [Desktop development and hot reload](docs/guide.md#desktop-test-runs-with-prebuilt-pages) · [Build and test guide](docs/ops/2026-04-08-agent-build-and-test.md)

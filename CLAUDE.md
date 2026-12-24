@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## Metadata preview · 2026-12-22
+
+Development only. With `metadata_lab,no_scraper` and no `release` tag, setting `CURATED_CATALOG_DIR` registers `GET /api/metadata-lab` (HTML), `GET /api/metadata-lab/ui.js` and same-origin form `POST /api/metadata-lab` for probe, search, details and episode. Direct local management and the PIN lock apply. No database writes by the preview, no Desktop or library-config changes. [Setup](docs/guide.md#metadata-lab)
+
 Current Server and Desktop versions, and whether macOS libmpv is bundled, are only in [docs/reference/component-versions.md](docs/reference/component-versions.md). Dated sections below are snapshots. Do not copy their version numbers forward.
 
 ## Agent chat execution — 2026-12-07

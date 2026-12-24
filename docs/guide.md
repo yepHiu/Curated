@@ -1,5 +1,26 @@
 # Curated Handbook
 
+<a id="metadata-lab"></a>
+
+## Metadata lab · 本机只读元数据预览
+
+仅适用于元数据研发分支。普通构建和带 `release` 的构建均不开放页面。下面的 macOS / Linux 示例从仓库根目录执行，使用单独工作目录、空数据库和回环监听，不读写日用资料库。测试结束用 Ctrl+C 停止。Windows 采用相同 Go 标签、独立目录与环境变量。
+
+```bash
+lab=$(mktemp -d)
+cp -R examples/metadata "$lab/profiles"
+go -C backend build -tags no_scraper,metadata_lab -o "$lab/curated" ./cmd/curated
+printf '%s\n' '{"httpAddr":"127.0.0.1:18941","databasePath":"preview.db","libraryPaths":[],"libraryWatchEnabled":false,"discoveryEnabled":false}' > "$lab/server.json"
+(cd "$lab" && CURATED_DATA_DIR="$lab" CURATED_CATALOG_DIR="$lab/profiles" ./curated -mode http -config "$lab/server.json")
+```
+
+打开 [本机预览](http://127.0.0.1:18941/api/metadata-lab)，选来源并提交片名或编号，手动选择候选后核对详情与主图。电视剧输入季和集，番剧先确认对应季度的条目，再按本篇集数查询。Bangumi v0 分集列表只读取第一页，最多 200 条。旧分集接口为可手选的对照，按条目 ID、本篇类型和 sort 校验，不自动切换。上游超时可重试。未声明探测路径时直接手动搜索。页面按请求重读配置，改变来源后重新查询。
+
+- 本机管理员在 `connections.json` 按连接设置唯一小写 ID、显示名、同目录描述名、服务源与可选图片源。地址不带路径、查询或尾斜线，使用 HTTPS 或本机回环 HTTP。受信配置目录应独立于 Web 资源和媒体目录。服务令牌由启动 Server 的环境变量 `CURATED_CATALOG_<大写连接ID>_TOKEN` 提供，不能写入描述文件。例如 TMDB 电影与剧集连接分别读取 `CURATED_CATALOG_TMDB_MOVIE_TOKEN` 和 `CURATED_CATALOG_TMDB_TV_TOKEN`，均使用 API Read Access Token。重启进程后凭据生效。仅向可信服务提供凭据。
+- [配置示例](../examples/metadata/) 中 `version` 为 1，`kind` 为 movie、tv 或 anime。`search` 返回候选数组，`details` 取单条详情，`episode` 可直接取单集或声明列表。`fields` 使用点分字段路径，`|` 选择非空候补，`[].name` 读取数组对象名称。`require` 限制响应类型，`containerId` 核验列表所属条目。相对路径支持 `{id}`、`{source}`、`{season}`、`{episode}`，关键词在 query 使用 `{keyword}`。仅搜索允许 `keywordBodyType` 指定条目类型并构造固定 keyword / filter.type JSON POST，其他请求均为 GET。禁止脚本、重定向和任意输入地址。每次请求限 30 秒，JSON 4 MiB，海报 5 MiB，搜索最多展示 20 项。
+- 本机直连与 PIN 锁仍然生效，POST 必须同源。只有用户手动提交才会查询。查询词会交给所选服务，详情可能请求其指定图片源。预览不写回，不按库授权，也不保证外部服务不记录查询。不要输入文件路径或私人信息。该开发构建仍包含原 Server 的其他功能，不能视为经过发行审计的 public 包。
+- 接口依据为 [Bangumi API](https://github.com/bangumi/api/blob/master/open-api/v0.yaml) 与 [TMDB OpenAPI](https://developer.themoviedb.org/openapi/tmdb-api.json)。本工具使用 TMDB API，未获 TMDB 认可或认证。真实发行前需复核各来源用途、归属声明和资源许可。
+
 ## Library refresh and daily recommendations
 
 Web 与连接 Server 的桌面端首次打开资料库时可以先浏览首批影片。后续刷新保留上一次结果，直到所有分页读取成功。若资料库出现错误提示，检查 Server 连接后点击“重试”。扫描期间影片顺序发生变化时会自动从头重读一次。导出需要成功读完全部分页。

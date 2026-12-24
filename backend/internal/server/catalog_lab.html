@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>元数据预览 · Curated</title>
+<style>
+:root{color-scheme:dark;--background:#0d0f1a;--card:#141826;--foreground:#f8f7fb;--muted-foreground:#b6b6bc;--primary:#fe628e;--primary-foreground:#1d0910;--border:rgb(255 255 255 / 10%);--accent:#252d43}
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.6 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:36px 24px}
+header,.row,.inline{display:flex;align-items:center;gap:12px}
+header,.row{justify-content:space-between}
+header{padding-bottom:24px;border-bottom:1px solid var(--border)}
+strong{letter-spacing:-1px;font-size:23px;color:var(--primary)}
+small,label,p,aside{color:var(--muted-foreground)}
+h1{margin:28px 0 4px;letter-spacing:-1px}
+h2{font-size:20px;margin:0 0 12px}
+p{margin:0 0 16px}
+section,aside{border:1px solid var(--border);background:var(--card);border-radius:16px;padding:22px;margin:18px 0}
+form{margin:0}
+.search{display:grid;grid-template-columns:minmax(186px,1fr) 1.5fr auto;gap:14px;align-items:end}
+label{font-size:13px;display:grid;gap:6px}
+button,select,input{min-width:0;width:100%;border:1px solid var(--border);background:var(--background);color:inherit;font:inherit;font-size:15px;padding:0 13px;height:44px;border-radius:10px}
+select,input{color:var(--foreground)}
+button{cursor:pointer;width:auto;font-weight:600;background:var(--primary);color:var(--primary-foreground);padding:0 22px;white-space:nowrap}
+button:disabled{opacity:.55}
+button:hover{filter:brightness(1.1)}
+:focus-visible{outline:2px solid var(--primary);outline-offset:4px}
+.secondary,span{background:var(--accent);color:var(--foreground)}
+.secondary{font-size:14px;padding:0 14px}
+.row{padding:14px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.row:last-child{padding-bottom:0}
+.inline{align-items:end;flex-wrap:wrap}
+.inline input{width:108px}
+span{display:inline-block;border-radius:8px;padding:3px 9px;margin:2px;font-size:13px}
+img{width:170px;max-height:265px;object-fit:contain;border-radius:10px}
+.detail{display:flex;align-items:flex-start;gap:24px;overflow-wrap:anywhere}
+.detail div{min-width:0}
+.summary{color:var(--foreground);white-space:pre-line;line-height:1.8}
+.error{color:var(--primary)}
+footer{margin-top:24px}
+a{color:inherit}
+#loading{color:var(--primary)}
+.tools{display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:10px}
+@media(max-width:650px){main{padding:20px 15px}
+.search{grid-template-columns:1fr}
+.detail{flex-direction:column;gap:14px}
+section{padding:16px}
+.row{align-items:start;flex-wrap:wrap}
+.tools{flex-wrap:wrap}
+img{width:118px}
+}
+</style><script defer src="/api/metadata-lab/ui.js"></script></head>
+<body><main>
+<header><strong>Curated</strong><small>Server 开发版　 /　 只读预览</small></header>
+<h1>元数据预览</h1><p>手动搜索并核对候选。不会扫描文件或写入资料库。</p>
+{{if .Options}}<section><form method="post" autocomplete="off">
+<div class="search">
+<label>元数据服务<select name="service">{{range .Options}}<option data-probe="{{.Probe}}" value="{{.ID}}" {{if eq .ID $.Selected}}selected{{end}}>{{.Name}}{{if not .Ready}} · 缺令牌{{end}}</option>{{end}}</select></label>
+<label>片名或外部编号<input name="keyword" maxlength="160" value="{{.Keyword}}" placeholder="输入片名或编号" required></label>
+<button name="action" value="search">搜索候选</button></div>
+<div class="tools"><small>只向所选服务发送搜索词。查看详情时可从指定图片源加载海报。</small>
+<button class="secondary" formnovalidate name="action" value="probe">检查连接</button></div>
+</form></section>{{end}}
+<aside role="status" hidden id="loading">正在向服务请求资料…</aside>
+<div id="result" data-service="{{.Selected}}">
+{{if .Error}}<aside class="error" role="alert">{{.Error}}</aside>{{end}}{{if .Message}}<aside role="status">{{.Message}}</aside>{{end}}
+{{if .Hits}}<section><h2>{{.Name}} · {{len .Hits}} 个候选</h2>
+{{range .Hits}}<form class="row" method="post"><div><b>{{.Title}}</b>{{if and .Original (ne .Original .Title)}}　{{.Original}}{{end}}<br><small>{{.Date}}　{{.Number}}　{{.Source}} ID {{.ID}}</small></div>
+<input type="hidden" name="id" value="{{.ID}}">
+<input type="hidden" name="service" value="{{$.Selected}}">
+<input type="hidden" name="keyword" value="{{$.Keyword}}">
+<button class="secondary" name="action" value="details">查看详情</button></form>{{end}}</section>{{end}}
+{{if .Item}}<section class="detail">{{if .Poster}}<img alt="条目海报" src="{{.Poster}}">{{end}}<div><small>{{.Name}}　{{.Item.Source}} ID {{.Item.ID}}</small>
+{{with .Item}}<h2>{{if .Episode}}{{if eq $.Kind "tv"}}第 {{.Season}} 季 · {{end}}第 {{.Episode}} 集　{{end}}{{.Title}}</h2>
+{{if and .Original (ne .Original .Title)}}<p>{{.Original}}</p>{{end}}
+<p>{{.Date}}　{{.Number}}　{{.Studio}}　{{if .Rating}}来源评分 {{.Rating}}{{end}}</p>
+{{if .Tags}}<p>{{range .Tags}}<span>{{.}}</span>{{end}}</p>{{end}}
+{{if .People}}<p>出演　{{range .People}}{{.}}　{{end}}</p>{{end}}
+{{if .Summary}}<div class="summary">{{.Summary}}</div>{{end}}{{end}}</div></section>{{end}}
+{{if and .ParentID .HasEpisodes}}<section><h2>分集核对</h2><p>{{.Name}}　条目 ID {{.ParentID}}</p>
+<form method="post" class="inline">
+<input type="hidden" name="id" value="{{.ParentID}}">
+<input type="hidden" name="service" value="{{.Selected}}">
+<input type="hidden" name="keyword" value="{{.Keyword}}">
+{{if eq .Kind "tv"}}<label>季<input type="number" name="season" min="0" max="999" value="{{if and .Item .Item.Episode}}{{.Item.Season}}{{else}}1{{end}}" required></label>{{end}}<label>集<input type="number" name="episode" min="1" max="99999" value="{{if and .Item .Item.Episode}}{{.Item.Episode}}{{else}}1{{end}}" required></label>
+<button name="action" value="episode">查询分集</button>
+{{if eq .Action "episode"}}<button class="secondary" name="action" value="details" formnovalidate>返回条目</button>{{end}}</form></section>{{end}}
+</div>
+<footer><small>来源及授权由本机管理员配置。查询结果仅用于联调。</small></footer>
+</main></body></html>
