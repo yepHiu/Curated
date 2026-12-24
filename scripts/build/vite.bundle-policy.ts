@@ -83,7 +83,7 @@ export function evaluateSize(current: Snapshot, policy: Policy, recent?: Snapsho
       if (!baseline || baseline.mode !== current.mode) continue
       const delta = value - baseline.metrics[key]
       if (delta > Math.max(baseline.metrics[key] * ratio, floor)) {
-        findings.push({ level: "warning", message: `${rule.label} 相比${label}增长 ${formatBytes(delta)}，超过增长观察线；请检查新增依赖或资源。` })
+        findings.push({ level: "warning", message: `${rule.label} 相比${label}增长 ${formatBytes(delta)}，超过增长观察线。请检查新增依赖或资源。` })
       }
     }
   }
@@ -105,24 +105,4 @@ export function collectAssets(directory: string, prefix = ""): AssetSize[] {
     // 大资源优先展示，帮助定位字体、图片和依赖占用。
     return right.rawBytes - left.rawBytes
   })
-}
-
-/** 展示绝对线与两种基线，提醒必须给出可采取的下一步。 */
-export function renderSummary(current: Snapshot, policy: Policy, findings: Finding[], assets: AssetSize[], recent?: Snapshot, reviewed?: Snapshot): string {
-  const lines = ["# Curated 构建体积报告", "", `构建模式：${current.mode}。仅严重超限阻断；增长提醒不阻断。`, "",
-    "| 指标 | 当前 | 最近主分支 | 人工确认基线 | 关注线 | 严重上限 |", "|---|---:|---:|---:|---:|---:|"]
-  for (const key of metricKeys) {
-    const rule = policy.metrics[key]
-    lines.push(`| ${rule.label} | ${formatBytes(current.metrics[key])} | ${recent ? formatBytes(recent.metrics[key]) : "不可用"} | ${reviewed ? formatBytes(reviewed.metrics[key]) : "不可用"} | ${formatBytes(rule.warn)} | ${formatBytes(rule.fail)} |`)
-  }
-  lines.push("", "## 检查结果", "")
-  if (!recent) lines.push("- 最近主分支基线不可用：本次仍检查绝对上限和人工确认基线。")
-  if (!reviewed) lines.push("- 同模式人工确认基线不可用：累计增长比较未执行。")
-  if (findings.length === 0) lines.push("- 体积处于允许范围，无需因本次体积增长进行优化。")
-  for (const finding of findings) lines.push(`- **${finding.level === "error" ? "阻断" : "提醒"}**：${finding.message}`)
-  lines.push("", "## 最大资源", "", "| 文件 | 原始大小 |", "|---|---:|")
-  for (const asset of assets.slice(0, 15)) lines.push(`| ${asset.fileName} | ${formatBytes(asset.rawBytes)} |`)
-  lines.push("", "完整分块与模块占用见 bundle-analysis.json。优先检查新增依赖、重复资源和首屏静态导入；合理功能增长无需立即压缩。人工基线只在审阅后运行 pnpm bundle:baseline 更新，CI 不会自动抬高严重上限。", "",
-    "范围：Vue 前端输出；gzip 是逐 JS 文件压缩估算，不代表真实网络传输。Electron、Go、FFmpeg 和安装包体积不包含在此报告中。", "")
-  return lines.join("\n")
 }

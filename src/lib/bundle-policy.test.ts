@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { build } from "vite"
+import { renderBundle } from "../../scripts/build/bundle-report"
 import { bundleBudgetPlugin } from "../../scripts/build/vite.bundle-budget"
 import { evaluateSize, loadPolicy, loadSnapshot, metricKeys } from "../../scripts/build/vite.bundle-policy"
 import type { Metrics, Snapshot } from "../../scripts/build/vite.bundle-policy"
@@ -109,6 +110,16 @@ describe("tiered bundle governance", () => {
     expect(report.metrics.cssRaw).toBeGreaterThan(0)
     expect(report.assets).toContainEqual({ fileName: "sample.bin", rawBytes: 5_000 })
     expect(report.metrics.initialRaw).toBeLessThan(report.metrics.jsRaw)
+    const summary = readFileSync(path.join(output, "bundle-report.md"), "utf8")
+    expect(summary).toContain("体积检查通过，1 项提醒（不阻断）")
+    expect(summary).toContain("最近主分支快照不可用")
+    expect(summary).toContain("sample.bin")
+    const recent = snapshot({ initialRaw: report.metrics.initialRaw, jsRaw: 0, initialGzip: 0 })
+    const comparison = renderBundle({ ...report, comparisons: { recent, reviewed: snapshot() } })
+    expect(comparison).toContain("持平")
+    expect(comparison).toContain("−")
+    expect(comparison).toMatch(/较最近主分支 \*\*\+\d+/)
+    expect(comparison).not.toMatch(/NaN|Infinity/)
     const strict = structuredClone(policy)
     strict.metrics.distRaw.warn = 100
     strict.metrics.distRaw.fail = 1_000
@@ -116,7 +127,7 @@ describe("tiered bundle governance", () => {
     await expect(build({ root, configFile: false, logLevel: "silent", plugins: [bundleBudgetPlugin()] })).rejects.toThrow("构建体积超过严重上限")
     const failedReport = JSON.parse(readFileSync(path.join(output, "bundle-analysis.json"), "utf8"))
     expect(failedReport.findings).toContainEqual(expect.objectContaining({ level: "error" }))
-    expect(readFileSync(path.join(output, "bundle-report.md"), "utf8")).toContain("阻断")
+    expect(readFileSync(path.join(output, "bundle-report.md"), "utf8")).toContain("1 项阻断")
     expect(failedReport.assets).not.toContainEqual(expect.objectContaining({ fileName: "bundle-analysis.json" }))
   })
 })

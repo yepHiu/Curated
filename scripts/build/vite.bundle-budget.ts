@@ -2,7 +2,8 @@ import path from "node:path"
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 import { gzipSync } from "node:zlib"
 import type { Plugin, ResolvedConfig } from "vite"
-import { collectAssets, evaluateSize, formatBytes, loadPolicy, loadSnapshot, renderSummary } from "./vite.bundle-policy.ts"
+import { collectAssets, evaluateSize, formatBytes, loadPolicy, loadSnapshot } from "./vite.bundle-policy.ts"
+import { renderBundle } from "./bundle-report.ts"
 import type { Snapshot } from "./vite.bundle-policy.ts"
 
 interface Size { rawBytes: number; gzipBytes: number }
@@ -128,12 +129,12 @@ export function bundleBudgetPlugin(): Plugin {
       const recent = loadSnapshot(path.join(config.root, ".workspace/bundle-baseline/bundle-analysis.json"), snapshot.mode)
       const findings = evaluateSize(snapshot, policy, recent, reviewed)
       for (const chunk of analysis.chunks) {
-        if (chunk.rawBytes > policy.chunkWarningBytes) findings.push({ level: "warning", message: `分块 ${chunk.name} 为 ${formatBytes(chunk.rawBytes)}；可评估懒加载，无逐文件硬限制。` })
+        if (chunk.rawBytes > policy.chunkWarningBytes) findings.push({ level: "warning", message: `分块 ${chunk.name} 为 ${formatBytes(chunk.rawBytes)}。可评估懒加载，无逐文件硬限制。` })
         if (chunk.name === "hls-player" && analysis.initialChunks.includes(chunk.fileName)) findings.push({ level: "warning", message: "HLS 播放器进入首屏静态依赖，请检查是否仍可延迟加载。" })
       }
-      const summary = renderSummary(snapshot, policy, findings, assets, recent, reviewed)
       const report = { ...snapshot, ...analysis, policy, assets, findings,
         comparisons: { recent: recent ?? null, reviewed: reviewed ?? null } }
+      const summary = `# Curated 构建体积报告\n\n${renderBundle(report)}`
       writeFileSync(path.join(directory, "bundle-analysis.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8")
       writeFileSync(path.join(directory, "bundle-report.md"), summary, "utf8")
       if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary, "utf8")
