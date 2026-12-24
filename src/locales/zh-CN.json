@@ -2023,6 +2023,8 @@
     "ariaPipExit": "退出画中画",
     "ariaFullscreenEnter": "进入全屏",
     "ariaFullscreenExit": "退出全屏",
+    "fullscreenUnsupported": "当前浏览器或页面不支持全屏播放。",
+    "fullscreenFailed": "无法切换全屏，请等视频加载后重试。",
     "playbackSettings": "播放设置",
     "playbackSettingsAria": "打开播放设置",
     "playbackSpeed": "播放速度",

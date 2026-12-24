@@ -2023,6 +2023,8 @@
     "ariaPipExit": "Exit picture-in-picture",
     "ariaFullscreenEnter": "Enter fullscreen",
     "ariaFullscreenExit": "Exit fullscreen",
+    "fullscreenUnsupported": "This browser or page does not support fullscreen playback.",
+    "fullscreenFailed": "Couldn’t switch fullscreen mode. Wait for the video to load and try again.",
     "playbackSettings": "Playback Settings",
     "playbackSettingsAria": "Open playback settings",
     "playbackSpeed": "Playback Speed",

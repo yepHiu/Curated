@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { provide, computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { useElementSize, useMediaQuery } from "@vueuse/core"
+import { refAutoReset, useElementSize, useMediaQuery, useTimeoutFn } from "@vueuse/core"
 import PlaybackInfoPanel from "@/components/jav-library/PlaybackInfoPanel.vue"
 import PlayerGlassHeader from "./PlayerGlassHeader.vue"
 import PlayerControlPanel from "./PlayerControlPanel.vue"
@@ -307,6 +307,17 @@ watch(() => props.foreground, (foreground) => {
 })
 
 const isNativeVideoFullscreen = ref(false)
+const fullscreenError = refAutoReset<string>("", 4500)
+// WebKit 的全屏方法没有返回值，部分版本拒绝请求时也不会抛错。
+const { start: checkNativeFullscreen, stop: stopFullscreenCheck } = useTimeoutFn((expected: boolean) => {
+  const video = videoRef.value as WebKitHTMLVideoElement | null
+  if (!video || !props.foreground) return
+  if (typeof video.webkitDisplayingFullscreen === "boolean") {
+    isNativeVideoFullscreen.value = video.webkitDisplayingFullscreen
+    syncSurfaceFullscreenFromDocument()
+  }
+  if (isNativeVideoFullscreen.value !== expected) fullscreenError.value = t("player.fullscreenFailed")
+}, 2000, { immediate: false })
 const isMobilePlaybackViewport = useMediaQuery("(max-width: 1023px)")
 const preferNativeBrowserControls = ref(readMobileNativeControlsPref())
 const useNativeBrowserControls = computed(
@@ -332,26 +343,14 @@ function syncSurfaceFullscreenFromDocument() {
   isSurfaceFullscreen.value = Boolean((el && document.fullscreenElement === el) || isNativeVideoFullscreen.value)
 }
 
-function onWebKitBeginFullscreen() {
-  isNativeVideoFullscreen.value = true
+function setNativeFullscreen(active: boolean) {
+  stopFullscreenCheck()
+  fullscreenError.value = ""
+  isNativeVideoFullscreen.value = active
   syncSurfaceFullscreenFromDocument()
 }
 
-function onWebKitEndFullscreen() {
-  isNativeVideoFullscreen.value = false
-  syncSurfaceFullscreenFromDocument()
-}
-
-watch(videoRef, (next, prev) => {
-  if (prev) {
-    prev.removeEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
-    prev.removeEventListener("webkitendfullscreen", onWebKitEndFullscreen)
-  }
-  if (next) {
-    next.addEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
-    next.addEventListener("webkitendfullscreen", onWebKitEndFullscreen)
-  }
-})
+watch(videoRef, () => setNativeFullscreen(false))
 
 function onDocumentFullscreenChange() {
   syncSurfaceFullscreenFromDocument()
@@ -700,10 +699,6 @@ onUnmounted(() => {
   clearIdleHideTimer()
   immersiveChrome.dispose()
   onVideoStageTouchCancel()
-  if (videoRef.value) {
-    videoRef.value.removeEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
-    videoRef.value.removeEventListener("webkitendfullscreen", onWebKitEndFullscreen)
-  }
   stopFpsTracking()
   closePlayerContextMenu()
 })
@@ -816,25 +811,41 @@ const {
 async function toggleFullscreen() {
   const el = surfaceRef.value
   const video = videoRef.value as WebKitHTMLVideoElement | null
-  if (!el) return
+  if (!el || !video) return
+  fullscreenError.value = ""
+  stopFullscreenCheck()
   try {
-    if (isNativeVideoFullscreen.value && typeof video?.webkitExitFullscreen === "function") {
+    if (isNativeVideoFullscreen.value) {
+      if (!video.webkitExitFullscreen) {
+        fullscreenError.value = t("player.fullscreenUnsupported")
+        return
+      }
+      checkNativeFullscreen(false)
       video.webkitExitFullscreen()
-    } else if (document.fullscreenElement) {
+      return
+    }
+    if (document.fullscreenElement) {
       await document.exitFullscreen()
-    } else if (typeof el.requestFullscreen === "function") {
+      return
+    }
+    if (typeof el.requestFullscreen === "function" && document.fullscreenEnabled !== false) {
       try {
         await el.requestFullscreen()
-      } catch {
-        if (typeof video?.webkitEnterFullscreen === "function") {
-          video.webkitEnterFullscreen()
-        }
+        return
+      } catch (error) {
+        if (videoRef.value !== video || !props.foreground) return
+        if (!video.webkitEnterFullscreen) throw error
       }
-    } else if (typeof video?.webkitEnterFullscreen === "function") {
-      video.webkitEnterFullscreen()
     }
+    if (!video.webkitEnterFullscreen) {
+      fullscreenError.value = t("player.fullscreenUnsupported")
+      return
+    }
+    checkNativeFullscreen(true)
+    video.webkitEnterFullscreen()
   } catch {
-    // ignore
+    stopFullscreenCheck()
+    if (videoRef.value === video && props.foreground) fullscreenError.value = t("player.fullscreenFailed")
   } finally {
     syncSurfaceFullscreenFromDocument()
   }
@@ -1132,6 +1143,8 @@ const videoPreloadMode = computed(() =>
           @click.stop="onVideoSurfaceClick"
           @timeupdate="onTimeUpdate"
           @ratechange="onVideoRateChange"
+          @webkitbeginfullscreen="setNativeFullscreen(true)"
+          @webkitendfullscreen="setNativeFullscreen(false)"
           @progress="onVideoProgress"
           @loadedmetadata="onLoadedMetadata"
           @resize="syncVideoAspectRatio"
@@ -1168,6 +1181,16 @@ const videoPreloadMode = computed(() =>
         </div>
         <div v-if="playbackSrc && playerSubtitles.text.value && !useNativeTrackSubtitles" data-player-subtitle class="pointer-events-none absolute inset-x-4 text-center" :style="{ bottom: `${playerSubtitles.preferences.value.position}%`, fontSize: `${playerSubtitles.preferences.value.size}px`, zIndex: 6 }" aria-live="off">
           <span class="inline whitespace-pre-line rounded px-2 py-1 text-white" :style="{ background: playerSubtitles.preferences.value.background ? 'rgba(0,0,0,.72)' : 'transparent', textShadow: '0 1px 3px black', lineHeight: '1.5' }">{{ playerSubtitles.text.value }}</span>
+        </div>
+
+        <div
+          v-if="fullscreenError"
+          role="alert"
+          data-player-fullscreen-error
+          class="player-glass glass-media pointer-events-none absolute inset-x-6 z-[21] mx-auto w-fit rounded-2xl px-4 py-3 text-center text-sm text-white"
+          :style="{ bottom: feedbackBottom }"
+        >
+          {{ fullscreenError }}
         </div>
 
         <div

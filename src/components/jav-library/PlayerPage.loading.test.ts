@@ -246,6 +246,57 @@ describe("PlayerPage touch controls", () => {
 })
 
 describe("PlayerPage glass controls", () => {
+  it("falls back after a rejected fullscreen request and follows WebKit entry and exit", async () => {
+    const wrapper = await mountDirectPlayer()
+    try {
+      vi.useFakeTimers()
+      const button = wrapper.get('[aria-label="player.ariaFullscreenEnter"]')
+      const video = wrapper.get("video")
+      const request = vi.fn().mockRejectedValue(new Error("blocked"))
+      const enter = vi.fn(), exit = vi.fn()
+      Object.assign(wrapper.get("[data-web-player-surface]").element, { requestFullscreen: request })
+      Object.assign(video.element, { webkitEnterFullscreen: enter, webkitExitFullscreen: exit })
+      await button.trigger("click")
+      expect(request).toHaveBeenCalledOnce()
+      expect(enter).toHaveBeenCalledOnce()
+      await video.trigger("webkitbeginfullscreen")
+      expect(button.attributes("aria-pressed")).toBe("true")
+      await button.trigger("click")
+      expect(exit).toHaveBeenCalledOnce()
+      await video.trigger("webkitendfullscreen")
+      expect(button.attributes("aria-pressed")).toBe("false")
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(wrapper.find("[data-player-fullscreen-error]").exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(["unsupported", "rejected", "throws", "silent"])("reports a fullscreen failure when the API is %s", async (failure) => {
+    const wrapper = await mountDirectPlayer()
+    try {
+      vi.useFakeTimers()
+      const requestFullscreen = failure === "rejected" ? vi.fn().mockRejectedValue(new Error("blocked")) : undefined
+      Object.assign(wrapper.get("[data-web-player-surface]").element, { requestFullscreen })
+      if (failure === "silent" || failure === "throws") {
+        Object.assign(wrapper.get("video").element, { webkitEnterFullscreen() {
+          if (failure === "throws") throw new Error("not ready")
+        } })
+      }
+      await wrapper.get('[aria-label="player.ariaFullscreenEnter"]').trigger("click")
+      await vi.advanceTimersByTimeAsync(2100)
+      expect(wrapper.get("[data-player-fullscreen-error]").text()).toBe(
+        failure === "unsupported" ? "player.fullscreenUnsupported" : "player.fullscreenFailed",
+      )
+      await vi.advanceTimersByTimeAsync(4500)
+      expect(wrapper.find("[data-player-fullscreen-error]").exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it("keeps native rate changes through a temporary boost and accepts a return to 1x", async () => {
     const wrapper = await mountDirectPlayer()
     try {

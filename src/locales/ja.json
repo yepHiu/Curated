@@ -2023,6 +2023,8 @@
     "ariaPipExit": "ピクチャーインピクチャーを終了",
     "ariaFullscreenEnter": "全画面表示に入る",
     "ariaFullscreenExit": "全画面表示を終了",
+    "fullscreenUnsupported": "このブラウザーまたはページでは全画面再生に対応していません。",
+    "fullscreenFailed": "全画面表示を切り替えられませんでした。動画の読み込み後にもう一度お試しください。",
     "playbackSettings": "再生設定",
     "playbackSettingsAria": "再生設定を開く",
     "playbackSpeed": "再生速度",
