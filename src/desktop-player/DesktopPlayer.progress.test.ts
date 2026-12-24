@@ -1,3 +1,4 @@
+import { stubPlayerResize } from "@/test-utils/player-resize"
 import { flushPromises, shallowMount } from "@vue/test-utils"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createI18n } from "vue-i18n"
@@ -7,7 +8,7 @@ import { projectPlaybackDiagnostics } from "../../electron/native-playback-diagn
 import type { DesktopPlaybackSnapshot } from "../../electron/playback-contract"
 import DesktopPlayer from "./DesktopPlayer.vue"
 
-afterEach(() => { delete window.curatedPlayer; vi.useRealTimers() })
+afterEach(() => { delete window.curatedPlayer; vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe("native player progress", () => {
   function mountPlayer() {
@@ -37,6 +38,28 @@ describe("native player progress", () => {
     function receive(next: DesktopPlaybackSnapshot) { current = next; subscriber(next) }
     return { wrapper, command, receive, unsubscribe, initial: snapshot }
   }
+
+  it("pins both bars only when the centered mpv image leaves enough room on each side", async () => {
+    const resize = stubPlayerResize()
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const { wrapper, receive, initial } = mountPlayer()
+    try {
+      await flushPromises()
+      resize(wrapper.element, 800, 680)
+      resize(wrapper.get("header").element, 800, 80)
+      resize(wrapper.get("footer").element, 800, 120)
+      const setAspect = (revision: number, aspect: number) => receive({ ...initial, revision,
+        state: { ...initial.state, diagnostics: projectPlaybackDiagnostics({ "video-params": { aspect } }) } })
+      // 115px above and below is insufficient for the 120px footer.
+      setAspect(2, 16 / 9)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(wrapper.get("footer").classes()).toContain("opacity-0")
+      setAspect(3, 2)
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(wrapper.get("header").classes()).toContain("opacity-100")
+      expect(wrapper.get("footer").classes()).toContain("opacity-100")
+    } finally { wrapper.unmount() }
+  })
 
   it("restores hidden controls on black at EOF and allows replay without enabling seek", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })

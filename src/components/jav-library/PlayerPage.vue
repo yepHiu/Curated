@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { provide, computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { refAutoReset, useElementSize, useMediaQuery, useTimeoutFn } from "@vueuse/core"
+import { refAutoReset, useEventListener, useMediaQuery, useTimeoutFn } from "@vueuse/core"
 import PlaybackInfoPanel from "@/components/jav-library/PlaybackInfoPanel.vue"
 import PlayerGlassHeader from "./PlayerGlassHeader.vue"
 import PlayerControlPanel from "./PlayerControlPanel.vue"
@@ -64,6 +64,7 @@ import {
   buildPlayerRouteFromBrowseIntent,
 } from "@/lib/navigation-intent"
 import { usePlayerImmersiveChrome } from "@/lib/player-immersive-chrome"
+import { usePlayerChromeLayout } from "@/composables/use-player-chrome-layout"
 import { getPlayerPlaylistActorName, resolvePlayerPlaylistSource } from "@/lib/player-playlist"
 import { usePictureInPicture } from "@/composables/use-picture-in-picture"
 import { usePlayerMediaSession } from "@/composables/use-player-media-session"
@@ -189,9 +190,6 @@ type PlayerContextMenuState = {
 }
 
 const playerContextMenu = ref<PlayerContextMenuState | null>(null)
-const playbackFooterRef = ref<HTMLElement>()
-const { height: playbackFooterHeight } = useElementSize(playbackFooterRef, { width: 0, height: 0 }, { box: "border-box" })
-const feedbackBottom = computed(() => `${playbackFooterHeight.value + 12}px`)
 const frameStepper = createPlaybackFrameStepper()
 
 const playbackSrc = ref<string | null>(null)
@@ -323,6 +321,12 @@ const preferNativeBrowserControls = ref(readMobileNativeControlsPref())
 const useNativeBrowserControls = computed(
   () => isMobilePlaybackViewport.value && preferNativeBrowserControls.value,
 )
+const viewportRef = ref<HTMLElement | null>(null)
+const { outside, headerHeight, footerHeight } = usePlayerChromeLayout(
+  computed(() => isSurfaceFullscreen.value ? surfaceRef.value : viewportRef.value),
+  computed(() => useNativeBrowserControls.value ? undefined : videoAspectRatio.value),
+)
+const feedbackBottom = computed(() => outside.value ? "12px" : `${footerHeight.value + 12}px`)
 const useNativeTrackSubtitles = computed(
   () => Boolean(playerSubtitles.vttUrl.value) && (isNativeVideoFullscreen.value || useNativeBrowserControls.value),
 )
@@ -378,7 +382,7 @@ const {
   chromeVisible: computed({
     get: () => chromeVisible.value,
     set: (value: boolean) => {
-      chromeVisible.value = value
+      chromeVisible.value = outside.value || value
     },
   }),
   scheduleChromeIdleHide: () => scheduleChromeIdleHide(),
@@ -434,12 +438,10 @@ const {
   seekToAbsolutePlaybackTime: (targetSec) => seekToAbsolutePlaybackTime(targetSec),
 })
 
-/** 播放中整页鼠标静止一段时间后隐藏控件与指针；只有再次移动鼠标才恢复 */
-const IDLE_HIDE_MS = 5000
 const immersiveChrome = usePlayerImmersiveChrome({
   hasPlayback: computed(() => Boolean(playbackSrc.value)),
   isPlaying,
-  hideDelayMs: IDLE_HIDE_MS,
+  outside,
 })
 const chromeVisible = immersiveChrome.chromeVisible
 const immersiveFeedback = immersiveChrome.feedback
@@ -480,12 +482,9 @@ const videoAreaCursorClass = computed(() => {
   return "cursor-pointer"
 })
 
-watch(isPlaying, (playing) => {
-  if (!playing) {
-    clearIdleHideTimer()
-  } else if (playbackSrc.value) {
-    scheduleChromeIdleHide()
-  }
+// 快捷键延后已显示控件的隐藏时间，隐藏时仍只显示操作反馈。
+useEventListener(window, "keydown", () => {
+  if (props.foreground && chromeVisible.value) scheduleChromeIdleHide()
 })
 
 const {
@@ -936,20 +935,30 @@ const videoPreloadMode = computed(() =>
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 items-center justify-center p-0 [container-type:size] sm:px-(--app-page-gutter) sm:pt-2 sm:pb-[var(--app-page-py)] lg:pb-[var(--app-page-py-lg)]">
+  <div ref="viewportRef" class="flex h-full min-h-0 items-center justify-center p-0 [container-type:size] sm:px-(--app-page-gutter) sm:pt-2 sm:pb-[var(--app-page-py)] lg:pb-[var(--app-page-py-lg)]">
     <div
       ref="surfaceRef"
       data-web-player-surface
       class="dark relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-black"
-      :style="{ '--video-aspect': videoAspectRatio }"
+      :style="{
+        '--video-aspect': videoAspectRatio,
+        '--player-bars': outside ? `${headerHeight + footerHeight}px` : undefined,
+        '--player-gap': outside ? '0.75rem' : undefined,
+      }"
       :class="[surfaceCursorClass, {
         'sm:rounded-3xl sm:shadow-card sm:ring-1 sm:ring-border md:rounded-[2rem]': !isSurfaceFullscreen,
         'player-embedded': !isSurfaceFullscreen && videoAspectRatio,
       }]"
       @contextmenu="onPlayerContextMenu"
+      @pointerdown.capture="onPagePointerMove"
+      @wheel.passive.capture="immersiveChrome.revealChrome"
     >
-      <div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div
+        class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        :style="outside ? { paddingTop: `${headerHeight}px`, paddingBottom: `${footerHeight}px` } : undefined"
+      >
       <PlayerGlassHeader
+        ref="playerHeader"
         class="z-[17]"
         :title="movie.title"
         :code="movie.code"
@@ -1020,7 +1029,7 @@ const videoPreloadMode = computed(() =>
         v-if="detailedStatsVisible"
         data-web-playback-info
         class="z-[18]"
-        :style="{ bottom: feedbackBottom }"
+        :style="{ bottom: `${footerHeight + 12}px` }"
         :labels="statsLabels"
         :groups="playbackStatsGroups"
         :busy="statsExportBusy"
@@ -1224,7 +1233,7 @@ const videoPreloadMode = computed(() =>
 
       <div
         v-show="!useNativeBrowserControls"
-        ref="playbackFooterRef"
+        ref="playerFooter"
         class="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-[70rem] bg-gradient-to-t from-black/70 via-black/30 to-transparent px-2 pt-8 pb-[max(0.5rem,var(--safe-area-bottom))] sm:bg-none sm:px-5 sm:pt-0 sm:pb-5"
         :class="[CHROME_LAYER_TRANSITION, chromeLayerVisibleClass]"
       >
@@ -1480,7 +1489,8 @@ const videoPreloadMode = computed(() =>
 /* 画幅和工作区比例不同时，将多余空间留给页面。窄窗和竖片仍为控件保留空间。 */
 .player-embedded {
   width: clamp(min(100%, 40rem), 100cqh * var(--video-aspect), 100%);
-  height: clamp(min(100%, 22rem), 100cqw / var(--video-aspect), 100%);
+  /* 余量充足时让两栏与画面各留一段间距，临界高度下先收掉间距。 */
+  height: clamp(min(100%, 22rem), 100cqw / var(--video-aspect) + var(--player-bars, 0px) + 2 * var(--player-gap, 0px), 100%);
 }
 
 .curated-shutter-ring {

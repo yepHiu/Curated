@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { provide, computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef } from "vue"
 import { useI18n } from "vue-i18n"
-import { useElementSize } from "@vueuse/core"
+import { usePlayerChromeLayout } from "@/composables/use-player-chrome-layout"
 import { Camera, Film, Info, Loader2, Maximize2, Minimize2, Monitor, Repeat2, RotateCcw, SkipBack, SkipForward, X } from "lucide-vue-next"
 import Button from "@/components/jav-library/PlayerButton.vue"
 import { Slider } from "@/components/ui/slider"
@@ -38,13 +38,14 @@ const infoBusy = ref(false)
 const infoFeedback = ref("")
 const settings = ref(false)
 const subtitleSettings = ref(false)
-const focusedControl = ref(false)
 const draft = ref<number>()
 const surface = ref<HTMLElement>()
 provide("playerTooltipPortal", surface)
-const footer = ref<HTMLElement>()
-const { height: footerHeight } = useElementSize(footer, { width: 0, height: 0 }, { box: "border-box" })
-const { width: surfaceWidth } = useElementSize(surface)
+const videoAspect = computed(() => {
+  const info = snapshot.value?.state.diagnostics
+  return info?.displayAspect ?? (info?.width && info.height ? info.width / info.height : undefined)
+})
+const { outside, width: surfaceWidth, footerHeight } = usePlayerChromeLayout(surface, videoAspect, true)
 // 时间已并入进度条，整个浮动控制栏（含底部间距和报错）都需要避让。
 const feedbackClearance = computed(() => footerHeight.value + 12)
 const receiptBottom = computed(() => Math.max(surfaceWidth.value >= 640 ? 96 : 176, feedbackClearance.value))
@@ -76,8 +77,8 @@ const bufferedAheadStyle = computed(() => {
   if (end <= start) return undefined
   return { left: `${start / total * 100}%`, width: `${(end - start) / total * 100}%` }
 })
-const immersive = usePlayerImmersiveChrome({ hasPlayback: active, isPlaying: playing })
-const chromeShown = computed(() => immersive.chromeVisible.value || diagnostics.value || settings.value || subtitleSettings.value || focusedControl.value || busy.value || capture.busy.value || Boolean(clipFeedback.value) || Boolean(capture.receipt.value) || capture.previewOpen.value || Boolean(error.value))
+const immersive = usePlayerImmersiveChrome({ hasPlayback: active, isPlaying: playing, outside })
+const chromeShown = computed(() => immersive.chromeVisible.value || diagnostics.value || settings.value || subtitleSettings.value || busy.value || capture.busy.value || Boolean(clipFeedback.value) || Boolean(capture.receipt.value) || capture.previewOpen.value || Boolean(error.value))
 const files = computed(() => snapshot.value?.movie?.files.map((file, index) => ({ ...file, partIndex: index + 1 })) ?? [])
 const queueIndex = computed(() => snapshot.value?.queue.indexOf(snapshot.value?.movie?.id ?? "") ?? -1)
 const labels = computed(() => ({ play: t(replayable.value ? "replay" : "resume"), pause: t("pause"), seekBack: t("seekBack"), seekForward: t("seekForward"),
@@ -165,8 +166,6 @@ function click() {
   clickTimer = setTimeout(() => { void toggle() }, 220)
 }
 function doubleClick() { clearTimeout(clickTimer); void command({ action: "fullscreen" }) }
-function focusIn(event: FocusEvent) { focusedControl.value = event.target instanceof HTMLElement && event.target.tabIndex >= 0; immersive.revealChrome() }
-function focusOut(event: FocusEvent) { focusedControl.value = event.relatedTarget instanceof HTMLElement && event.relatedTarget.tabIndex >= 0 }
 function keydown(event: KeyboardEvent) {
   if (event.defaultPrevented || settings.value || subtitleSettings.value) return
   if (event.key === "Escape" && diagnostics.value && !capture.previewOpen.value) { event.preventDefault(); closeDiagnostics(); return }
@@ -228,10 +227,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main ref="surface" class="dark relative h-screen overflow-hidden text-white" :class="active ? 'native-player-surface' : 'bg-black'" @pointermove="immersive.revealChrome" @focusin="focusIn" @focusout="focusOut">
+  <main
+    ref="surface" class="dark relative h-screen overflow-hidden text-white"
+    :class="active ? 'native-player-surface' : 'bg-black'"
+    @pointermove="immersive.revealChrome" @pointerdown.capture="immersive.revealChrome"
+    @wheel.passive.capture="immersive.revealChrome" @focusin="immersive.revealChrome"
+  >
     <div v-if="macChrome" class="mac-player-drag absolute inset-x-0 top-0 z-20 h-9" aria-hidden="true" />
     <button type="button" tabindex="-1" class="absolute inset-0 outline-none" :disabled="!active && !replayable" :aria-label="playing ? labels.pause : labels.play" @click="click" @dblclick="doubleClick" />
     <PlayerGlassHeader
+      ref="playerHeader"
       :title="snapshot?.movie?.title" :code="snapshot?.movie?.code" :files="files" :file-id="state?.fileId"
       :visible="chromeShown" :mac-chrome="macChrome" :diagnostics="diagnostics" :disabled="busy"
       @select="command({ action: 'part', fileId: $event })"
@@ -263,7 +268,7 @@ onBeforeUnmount(() => {
         <div class="h-[75vh]"><FrameImageViewer :src="capture.receipt.value?.preview ?? ''" :alt="capture.receipt.value?.movie.code ?? ''" /></div>
       </DialogContent>
     </Dialog>
-    <footer ref="footer" class="absolute inset-x-0 bottom-0 mx-auto flex max-w-[70rem] flex-col gap-3 px-4 pb-4 transition-opacity motion-reduce:transition-none sm:px-5 sm:pb-5" :class="chromeShown ? 'opacity-100' : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'">
+    <footer ref="playerFooter" class="absolute inset-x-0 bottom-0 mx-auto flex max-w-[70rem] flex-col gap-3 px-4 pb-4 transition-opacity motion-reduce:transition-none sm:px-5 sm:pb-5" :class="chromeShown ? 'opacity-100' : 'pointer-events-none opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100'">
       <Alert v-if="error || state?.error || state?.progressError" variant="destructive" class="rounded-2xl"><AlertTitle>{{ error || state?.error || t('saveFailed') }}</AlertTitle></Alert>
       <PlayerControlPanel :elapsed="time(timelineSec)" :duration="time(state?.durationSec ?? 0)">
         <template #timeline>

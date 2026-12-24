@@ -13,6 +13,12 @@ describe("native diagnostic projection", () => {
     expect(JSON.stringify(result)).not.toContain("hidden")
     expect(JSON.stringify(result)).not.toContain("reader-pts")
   })
+  it("uses the display aspect and rotation for layout while retaining encoded dimensions", () => {
+    const video = { w: 720, h: 576, aspect: 16 / 9 }
+    expect(projectPlaybackDiagnostics({ "video-params": video }).displayAspect).toBe(16 / 9)
+    expect(projectPlaybackDiagnostics({ "video-params": { ...video, rotate: 90 } }))
+      .toMatchObject({ width: 720, height: 576, displayAspect: 9 / 16 })
+  })
   it("clears unsupported and invalid values instead of carrying values from another file", () => {
     const result = projectPlaybackDiagnostics({ "video-params": [], "audio-params": null, "video-bitrate": NaN,
       "audio-bitrate": Infinity, avsync: "0", "container-fps": -1, "paused-for-cache": "false", "file-format": "bad\nvalue" })

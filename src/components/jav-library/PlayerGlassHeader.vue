@@ -27,7 +27,7 @@ const details = computed(() => {
   <header
     class="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-3 px-3 transition-opacity motion-reduce:transition-none sm:px-5"
     :class="[
-      visible ? 'opacity-100' : 'opacity-0 focus-within:opacity-100',
+      visible ? 'opacity-100' : 'opacity-0 has-[:focus-visible]:opacity-100',
       macChrome ? 'pt-12' : 'bg-gradient-to-b from-black/55 via-black/20 to-transparent pb-4 pt-[calc(var(--app-header-min-height)+0.25rem)] sm:bg-none sm:pb-0 sm:pt-5',
     ]"
   >
@@ -38,7 +38,7 @@ const details = computed(() => {
     <div
       v-if="files && files.length > 1"
       class="player-glass glass-media w-64 max-w-[45%] shrink-0 rounded-full border border-white/15 text-white"
-      :class="visible ? 'pointer-events-auto' : 'focus-within:pointer-events-auto'"
+      :class="visible ? 'pointer-events-auto' : 'has-[:focus-visible]:pointer-events-auto'"
     >
       <MoviePartSelect :files="files" :model-value="fileId" :portal-to="portalTo" :disabled="disabled" @update:model-value="emit('select', $event)" />
     </div>

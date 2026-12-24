@@ -14,6 +14,7 @@ export interface NativePlaybackDiagnostics {
   container: string | null
   width: number | null
   height: number | null
+  displayAspect?: number | null
   sourceFps: number | null
   displayFps: number | null
   pixelFormat: string | null

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { ref } from "vue"
+import { nextTick, ref } from "vue"
 import {
   formatImmersiveSeekFeedbackLabel,
   formatImmersiveVolumeFeedbackLabel,
@@ -20,29 +20,33 @@ describe("player immersive chrome", () => {
     expect(formatImmersiveVolumeFeedbackLabel(140)).toBe("100%")
   })
 
-  it("hides chrome after page idle while playback is active", () => {
+  it("only hides overlays after three uninterrupted seconds, including after a layout change", async () => {
     vi.useFakeTimers()
-
-    const hasPlayback = ref(true)
-    const isPlaying = ref(true)
-    const immersiveChrome = usePlayerImmersiveChrome({
-      hasPlayback,
-      isPlaying,
-      hideDelayMs: 5000,
-      feedbackDurationMs: 650,
-    })
-
-    immersiveChrome.onPageMouseMove()
-    expect(immersiveChrome.chromeVisible.value).toBe(true)
-
-    vi.advanceTimersByTime(4999)
-    expect(immersiveChrome.chromeVisible.value).toBe(true)
-
-    vi.advanceTimersByTime(1)
-    expect(immersiveChrome.chromeVisible.value).toBe(false)
-
-    immersiveChrome.dispose()
-    vi.useRealTimers()
+    const outside = ref(false)
+    const chrome = usePlayerImmersiveChrome({ hasPlayback: ref(true), isPlaying: ref(true), outside })
+    try {
+      vi.advanceTimersByTime(2500)
+      chrome.onPageMouseMove()
+      vi.advanceTimersByTime(2999)
+      expect(chrome.chromeVisible.value).toBe(true)
+      vi.advanceTimersByTime(1)
+      expect(chrome.chromeVisible.value).toBe(false)
+      outside.value = true
+      await nextTick()
+      expect(chrome.chromeVisible.value).toBe(true)
+      chrome.onPageMouseMove()
+      vi.advanceTimersByTime(10000)
+      expect(chrome.chromeVisible.value).toBe(true)
+      outside.value = false
+      await nextTick()
+      vi.advanceTimersByTime(2999)
+      expect(chrome.chromeVisible.value).toBe(true)
+      vi.advanceTimersByTime(1)
+      expect(chrome.chromeVisible.value).toBe(false)
+    } finally {
+      chrome.dispose()
+      vi.useRealTimers()
+    }
   })
 
   it("keeps chrome hidden while showing transient seek feedback", () => {

@@ -1,3 +1,4 @@
+import { stubPlayerResize } from "@/test-utils/player-resize"
 import { flushPromises, mount } from "@vue/test-utils"
 import { nextTick } from "vue"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -180,6 +181,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
 
@@ -319,6 +321,30 @@ describe("PlayerPage glass controls", () => {
       wrapper.unmount()
       vi.useRealTimers()
     }
+  })
+
+  it("reserves the measured bars outside a wide video and overlays them when the source becomes tall", async () => {
+    const resize = stubPlayerResize()
+    const wrapper = await mountDirectPlayer()
+    try {
+      const surface = wrapper.get("[data-web-player-surface]")
+      const video = wrapper.get("video")
+      resize(surface.element.parentElement!, 720, 900)
+      resize(surface.get("header").element, 720, 80)
+      resize(surface.get("[data-player-controls]").element.parentElement!, 720, 120)
+      Object.defineProperties(video.element, {
+        videoWidth: { value: 1920, configurable: true },
+        videoHeight: { value: 1080, configurable: true },
+      })
+      await video.trigger("resize")
+      expect(surface.attributes("style")).toContain("--player-bars: 200px")
+      expect(surface.get("header").element.parentElement?.style.paddingTop).toBe("80px")
+      expect(surface.get("header").element.parentElement?.style.paddingBottom).toBe("120px")
+      Object.defineProperty(video.element, "videoWidth", { value: 720 })
+      await video.trigger("resize")
+      expect(surface.attributes("style")).not.toContain("--player-bars")
+      expect(surface.get("header").element.parentElement?.style.paddingTop).toBe("")
+    } finally { wrapper.unmount() }
   })
 
   it("fits the embedded frame to video changes and keeps the same video across fullscreen transitions", async () => {

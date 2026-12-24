@@ -16,7 +16,10 @@ function node(value: unknown): Record<string, unknown> {
 /** 仅投影已知属性；不可用值明确清空，保留零值与有符号 A/V 偏差。 */
 export function projectPlaybackDiagnostics(values: Record<string, unknown>): NativePlaybackDiagnostics {
   const video = node(values["video-params"]), audio = node(values["audio-params"]), cache = node(values["demuxer-cache-state"])
+  const aspect = number(video.aspect)
+  const rotate = number(video.rotate)
   return {
+    displayAspect: aspect ? (rotate === 90 || rotate === 270 ? 1 / aspect : aspect) : null,
     engineVersion: text(values["mpv-version"]), container: text(values["file-format"]), width: number(video.w), height: number(video.h),
     sourceFps: number(values["container-fps"]), displayFps: number(values["display-fps"]), pixelFormat: text(video.pixelformat),
     videoBitrate: number(values["video-bitrate"]), audioCodec: text(values["audio-codec-name"]),
@@ -31,7 +34,7 @@ export function projectPlaybackDiagnostics(values: Record<string, unknown>): Nat
 export function playbackDiagnosticsReport(state: NativePlayerState, now = new Date()): string {
   const d = state.diagnostics
   const metrics = d ? projectPlaybackDiagnostics({
-    "mpv-version": d.engineVersion, "file-format": d.container, "video-params": { w: d.width, h: d.height, pixelformat: d.pixelFormat },
+    "mpv-version": d.engineVersion, "file-format": d.container, "video-params": { w: d.width, h: d.height, aspect: d.displayAspect, pixelformat: d.pixelFormat },
     "container-fps": d.sourceFps, "display-fps": d.displayFps, "video-bitrate": d.videoBitrate, "audio-codec-name": d.audioCodec,
     "audio-params": { samplerate: d.audioSampleRate, "hr-channels": d.audioChannels }, "audio-bitrate": d.audioBitrate, "current-vo": d.videoOutput,
     avsync: d.avSyncSec, "estimated-frame-count": d.estimatedFrames, "demuxer-cache-duration": d.cacheDurationSec,

@@ -40,10 +40,11 @@ export function formatImmersiveVolumeFeedbackLabel(percent: number): string {
 export function usePlayerImmersiveChrome(options: {
   hasPlayback: Ref<boolean>
   isPlaying: Ref<boolean>
+  outside?: Ref<boolean>
   hideDelayMs?: number
   feedbackDurationMs?: number
 }) {
-  const hideDelayMs = options.hideDelayMs ?? 5000
+  const hideDelayMs = options.hideDelayMs ?? 3000
   const feedbackDurationMs = options.feedbackDurationMs ?? 650
 
   const chromeVisible = ref(true)
@@ -67,7 +68,7 @@ export function usePlayerImmersiveChrome(options: {
   }
 
   function shouldAutoHide(): boolean {
-    return options.hasPlayback.value && options.isPlaying.value
+    return options.hasPlayback.value && options.isPlaying.value && !options.outside?.value
   }
 
   function scheduleChromeIdleHide() {
@@ -149,9 +150,9 @@ export function usePlayerImmersiveChrome(options: {
   }
 
   watch(
-    [options.hasPlayback, options.isPlaying],
-    ([hasPlayback, isPlaying]) => {
-      if (!hasPlayback) {
+    [options.hasPlayback, options.isPlaying, () => options.outside?.value],
+    ([hasPlayback, isPlaying, outside]) => {
+      if (!hasPlayback || outside) {
         clearIdleHideTimer()
         chromeVisible.value = true
         return
