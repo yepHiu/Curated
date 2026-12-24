@@ -143,7 +143,11 @@ test("batch sheet preserves selection and destructive confirmation", async ({ pa
 // 影片菜单与整卡跳转互斥，收藏直接生效，编辑长表单可滚动到末尾。
 test("movie actions stay on the library and keep editing visible", async ({ page }) => {
   await page.goto(library)
-  const more = page.locator("[data-movie-card-id] [data-card-more]:visible").first()
+  // 虚拟列表滚动后会复用 DOM 节点。两次都定位同一个首行影片。
+  const card = page.locator('[data-movie-scroll-region] [data-index="0"] [data-movie-card-id]').first()
+  await expect(card).toBeInViewport()
+  const movieId = await card.getAttribute("data-movie-card-id")
+  const more = page.locator('[data-movie-card-id="' + movieId + '"] [data-card-more]')
   await expect(more).toHaveCSS("width", "44px")
   await more.tap()
   await expectSheet(page, "[data-card-actions]")
@@ -182,17 +186,37 @@ for (const kind of ["comics", "photos"]) {
 }
 
 // 从 Mock 存储放入一张测试帧，校验菜单权限与批量选择互斥。
-test("frame actions preserve export restrictions and disappear in batch mode", async ({ page }) => {
+test("frame actions preserve export restrictions and disappear in batch mode", async ({ page, browserName }) => {
   await page.goto("http://127.0.0.1:4173/#/curated-frames")
   await expect(page.locator('[data-empty-kind="collection"]')).toBeVisible()
-  // 仅在隔离的浏览器上下文中创建空白帧。
-  await page.evaluate(async () => {
+  // 在隔离浏览器中写入合成帧。WebKit 临时会话无法持久化 Blob，只放入菜单需要的元数据。
+  await page.evaluate(async metadataOnly => {
+    const frame = { id: "test-frame", movieId: "sample", title: "Sample", code: "DEMO-001", actors: [], positionSec: 30, capturedAt: new Date().toISOString(), tags: [] }
+    if (metadataOnly) {
+      // 复用图库已经建立的数据库，等待写入提交后再刷新。
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("jav-curated-frames")
+        // 报告打开失败。
+        request.onerror = () => reject(request.error)
+        // 只写一条测试记录，成功或中止后自动关闭连接。
+        request.onsuccess = () => {
+          const db = request.result
+          const tx = db.transaction("frames", "readwrite")
+          tx.oncomplete = resolve.bind(null, undefined)
+          // 向测试报告写入失败的原因。
+          tx.onabort = () => reject(tx.error)
+          tx.objectStore("frames").put(frame)
+          db.close()
+        }
+      })
+      return
+    }
     const store = "/src/lib/curated-frames/db.ts"
     const { putCuratedFrame } = await import(store)
     // 生成供图库加载的最小空白画布。
     const imageBlob = await new Promise<Blob | null>(resolve => document.createElement("canvas").toBlob(resolve))
-    await putCuratedFrame({ id: "test-frame", movieId: "sample", title: "Sample", code: "DEMO-001", actors: [], positionSec: 30, capturedAt: new Date().toISOString(), tags: [], imageBlob })
-  })
+    await putCuratedFrame({ ...frame, imageBlob })
+  }, browserName === "webkit")
   await page.reload()
   await page.locator("[data-card-more]").tap()
   await expectSheet(page, "[data-card-actions]")
