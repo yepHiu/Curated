@@ -935,7 +935,7 @@ const videoPreloadMode = computed(() =>
 </script>
 
 <template>
-  <div ref="viewportRef" class="flex h-full min-h-0 items-center justify-center p-0 [container-type:size] sm:px-(--app-page-gutter) sm:pt-2 sm:pb-[var(--app-page-py)] lg:pb-[var(--app-page-py-lg)]">
+  <div ref="viewportRef" class="player-viewport flex h-full min-h-0 items-center justify-center p-0 [container-type:size] sm:px-(--app-page-gutter) sm:pt-2 sm:pb-[var(--app-page-py)] lg:pb-[var(--app-page-py-lg)]">
     <div
       ref="surfaceRef"
       data-web-player-surface
@@ -1234,6 +1234,7 @@ const videoPreloadMode = computed(() =>
       <div
         v-show="!useNativeBrowserControls"
         ref="playerFooter"
+        data-web-player-footer
         class="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-[70rem] bg-gradient-to-t from-black/70 via-black/30 to-transparent px-2 pt-8 pb-[max(0.5rem,var(--safe-area-bottom))] sm:bg-none sm:px-5 sm:pt-0 sm:pb-5"
         :class="[CHROME_LAYER_TRANSITION, chromeLayerVisibleClass]"
       >
@@ -1486,6 +1487,23 @@ const videoPreloadMode = computed(() =>
 </template>
 
 <style scoped>
+/* 手机横屏时顶栏覆盖画面，标题下移避开返回键。全屏没有壳层顶栏。 */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 512px) and (pointer: coarse) {
+  .player-viewport { padding: 0; }
+  [data-web-player-surface] { border-radius: 0; }
+  [data-web-player-surface] header {
+    padding-top: calc(var(--app-header-min-height) + 0.25rem);
+    padding-left: max(0.75rem, var(--safe-area-left));
+    padding-right: max(0.75rem, var(--safe-area-right));
+  }
+  [data-web-player-surface]:fullscreen header { padding-top: max(0.75rem, var(--safe-area-top)); }
+  [data-web-player-footer] {
+    padding-left: max(0.5rem, var(--safe-area-left));
+    padding-right: max(0.5rem, var(--safe-area-right));
+    padding-bottom: max(0.5rem, var(--safe-area-bottom));
+  }
+}
+
 /* 画幅和工作区比例不同时，将多余空间留给页面。窄窗和竖片仍为控件保留空间。 */
 .player-embedded {
   width: clamp(min(100%, 40rem), 100cqh * var(--video-aspect), 100%);

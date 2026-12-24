@@ -204,3 +204,21 @@ test("frame actions preserve export restrictions and disappear in batch mode", a
   await expect(page.locator("[data-frame-batch-toggle]")).toBeVisible()
   await expect(page.locator("[data-card-more]")).toHaveCount(0)
 })
+
+// 横屏时模拟刘海和底部手势区，检查播放器标题、返回键和控制栏的占位。
+test("landscape player clears the shell header and safe areas", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.goto("http://127.0.0.1:4173/#/player/mkb-100")
+  await page.addStyleTag({ content: ":root { --safe-area-left: 48px; --safe-area-right: 48px; --safe-area-bottom: 21px; }" })
+  const controls = page.locator("[data-player-controls]")
+  await expect(controls).toBeVisible()
+  const back = (await page.locator("[data-header-back]").boundingBox())!
+  const title = (await page.locator("[data-player-heading-title]").boundingBox())!
+  const panel = (await controls.boundingBox())!
+  expect(title.y).toBeGreaterThanOrEqual(back.y + back.height)
+  expect(panel.x).toBeGreaterThanOrEqual(48)
+  expect(panel.x + panel.width).toBeLessThanOrEqual(844 - 48)
+  expect(panel.y + panel.height).toBeLessThanOrEqual(390 - 21)
+  // 控件不能把播放器横向撑开。
+  expect(await controls.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
