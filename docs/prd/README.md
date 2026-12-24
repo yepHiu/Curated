@@ -100,3 +100,12 @@ For unit tests:
 ```powershell
 python -m unittest discover scripts/prd/tests -v
 ```
+
+## HTML Dashboard
+
+Generate the standalone offline requirements viewer (`docs/prd/requirements.html`) from `docs/prd/requirements.csv` (the CSV stays the single source of truth):
+
+```powershell
+python scripts/prd/render_requirements_html.py
+python scripts/prd/render_requirements_html.py --check
+```

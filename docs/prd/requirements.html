@@ -1,0 +1,1235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Curated 需求台账 / Requirements</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-2: #f1f3f6;
+    --surface-hover: #f7f9fc;
+    --border: #e3e7ee;
+    --border-strong: #cdd4e0;
+    --text: #161922;
+    --text-muted: #5a6375;
+    --text-subtle: #858fa3;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.10);
+    --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
+    --shadow-lg: -12px 0 36px rgba(15, 23, 42, 0.14);
+
+    --st-verified: #15803d;
+    --st-verified-bg: #dcfce7;
+    --st-implemented: #0369a1;
+    --st-implemented-bg: #e0f2fe;
+    --st-in_progress: #b45309;
+    --st-in_progress-bg: #fef3c7;
+    --st-planned: #6d28d9;
+    --st-planned-bg: #ede9fe;
+    --st-specified: #4338ca;
+    --st-specified-bg: #e0e7ff;
+    --st-idea: #475569;
+    --st-idea-bg: #e2e8f0;
+    --st-blocked: #b91c1c;
+    --st-blocked-bg: #fee2e2;
+    --st-released: #047857;
+    --st-released-bg: #d1fae5;
+    --st-deferred: #64748b;
+    --st-deferred-bg: #f1f5f9;
+    --st-superseded: #71717a;
+    --st-superseded-bg: #f4f4f5;
+
+    --p0: #b91c1c;
+    --p0-bg: #fee2e2;
+    --p1: #c2410c;
+    --p1-bg: #ffedd5;
+    --p2: #1d4ed8;
+    --p2-bg: #dbeafe;
+    --p3: #475569;
+    --p3-bg: #e2e8f0;
+  }
+
+  [data-theme="dark"] {
+    --bg: #0f1116;
+    --surface: #161922;
+    --surface-2: #1d212d;
+    --surface-hover: #212635;
+    --border: #262c3b;
+    --border-strong: #374056;
+    --text: #eef1f7;
+    --text-muted: #a2acc2;
+    --text-subtle: #6f7a91;
+    --accent: #60a5fa;
+    --accent-soft: rgba(96, 165, 250, 0.14);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow-lg: -12px 0 40px rgba(0, 0, 0, 0.55);
+
+    --st-verified: #4ade80;
+    --st-verified-bg: rgba(34, 197, 94, 0.16);
+    --st-implemented: #38bdf8;
+    --st-implemented-bg: rgba(14, 165, 233, 0.16);
+    --st-in_progress: #fbbf24;
+    --st-in_progress-bg: rgba(245, 158, 11, 0.18);
+    --st-planned: #a78bfa;
+    --st-planned-bg: rgba(139, 92, 246, 0.18);
+    --st-specified: #818cf8;
+    --st-specified-bg: rgba(99, 102, 241, 0.18);
+    --st-idea: #cbd5e1;
+    --st-idea-bg: rgba(148, 163, 184, 0.16);
+    --st-blocked: #f87171;
+    --st-blocked-bg: rgba(239, 68, 68, 0.18);
+    --st-released: #34d399;
+    --st-released-bg: rgba(16, 185, 129, 0.16);
+    --st-deferred: #94a3b8;
+    --st-deferred-bg: rgba(100, 116, 139, 0.16);
+    --st-superseded: #a1a1aa;
+    --st-superseded-bg: rgba(113, 113, 122, 0.18);
+
+    --p0: #fca5a5;
+    --p0-bg: rgba(239, 68, 68, 0.20);
+    --p1: #fdba74;
+    --p1-bg: rgba(249, 115, 22, 0.18);
+    --p2: #93c5fd;
+    --p2-bg: rgba(59, 130, 246, 0.18);
+    --p3: #cbd5e1;
+    --p3-bg: rgba(148, 163, 184, 0.16);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  .container {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 20px 24px 48px;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin-bottom: 18px;
+  }
+  .header-left h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .header-meta {
+    margin-top: 4px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .segmented {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    box-shadow: var(--shadow-sm);
+  }
+  .segmented button {
+    border: 0;
+    background: transparent;
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .segmented button.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .icon-btn {
+    height: 33px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    font-size: 13px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .icon-btn:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 1080px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi-card {
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    transition: border-color 0.12s, background-color 0.12s, transform 0.12s;
+  }
+  .kpi-card:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+  .kpi-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .kpi-label { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+  .kpi-dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
+  .kpi-value { margin-top: 4px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .kpi-sub { margin-top: 2px; font-size: 11px; color: var(--text-subtle); }
+
+  /* Stacked status bar */
+  .dist-bar {
+    height: 8px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    gap: 2px;
+    margin-bottom: 16px;
+    background: var(--surface-2);
+  }
+  .dist-seg { height: 100%; transition: width 0.2s ease; }
+
+  /* Toolbar */
+  .toolbar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .toolbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .search-wrap {
+    position: relative;
+    flex: 1 1 260px;
+    min-width: 220px;
+  }
+  .search-wrap input {
+    width: 100%;
+    height: 34px;
+    padding: 0 38px 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    outline: none;
+    font-size: 13px;
+  }
+  .search-wrap input:focus { border-color: var(--accent); background: var(--surface); }
+  .search-kbd {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    color: var(--text-subtle);
+    pointer-events: none;
+  }
+  select.filter-select {
+    height: 34px;
+    padding: 0 26px 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+  }
+  select.filter-select:focus { border-color: var(--accent); }
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .pill-btn {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .pill-btn:hover { border-color: var(--border-strong); color: var(--text); }
+  .pill-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .pill-count { opacity: 0.72; font-size: 11px; }
+  .toolbar-spacer { flex: 1 1 auto; }
+  .result-info { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+  .reset-btn {
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+  .reset-btn:hover { background: var(--accent-soft); }
+  .reset-btn[hidden] { display: none; }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge-neutral {
+    background: var(--surface-2);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    font-weight: 500;
+  }
+  .st-verified { color: var(--st-verified); background: var(--st-verified-bg); }
+  .st-implemented { color: var(--st-implemented); background: var(--st-implemented-bg); }
+  .st-in_progress { color: var(--st-in_progress); background: var(--st-in_progress-bg); }
+  .st-planned { color: var(--st-planned); background: var(--st-planned-bg); }
+  .st-specified { color: var(--st-specified); background: var(--st-specified-bg); }
+  .st-triaged { color: var(--st-planned); background: var(--st-planned-bg); }
+  .st-idea { color: var(--st-idea); background: var(--st-idea-bg); }
+  .st-blocked { color: var(--st-blocked); background: var(--st-blocked-bg); }
+  .st-released { color: var(--st-released); background: var(--st-released-bg); }
+  .st-deferred { color: var(--st-deferred); background: var(--st-deferred-bg); }
+  .st-rejected { color: var(--st-blocked); background: var(--st-blocked-bg); }
+  .st-superseded { color: var(--st-superseded); background: var(--st-superseded-bg); }
+  .pri-P0 { color: var(--p0); background: var(--p0-bg); }
+  .pri-P1 { color: var(--p1); background: var(--p1-bg); }
+  .pri-P2 { color: var(--p2); background: var(--p2-bg); }
+  .pri-P3 { color: var(--p3); background: var(--p3-bg); }
+
+  /* Table view */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .table-scroll { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 820px;
+  }
+  thead th {
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    padding: 9px 12px;
+    white-space: nowrap;
+  }
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background-color 0.08s;
+  }
+  tbody tr:last-child { border-bottom: 0; }
+  tbody tr:hover { background: var(--surface-hover); }
+  tbody tr.selected { background: var(--accent-soft); }
+  tbody td {
+    padding: 10px 12px;
+    vertical-align: middle;
+  }
+  .cell-title {
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.35;
+  }
+  .cell-sub {
+    margin-top: 4px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  .prog-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 108px;
+  }
+  .prog-track {
+    flex: 1;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .prog-fill { height: 100%; border-radius: 999px; }
+  .prog-num { font-size: 12px; color: var(--text-muted); width: 34px; text-align: right; }
+  .muted { color: var(--text-muted); font-size: 12.5px; }
+  .empty-state {
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--text-muted);
+  }
+
+  /* Kanban view */
+  .kanban {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(290px, 1fr);
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 10px;
+    align-items: start;
+  }
+  .kanban-col {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 76vh;
+  }
+  .kanban-col-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .kanban-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .k-card {
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .k-card:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+  .k-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .k-card-title { font-weight: 600; font-size: 13px; line-height: 1.38; color: var(--text); }
+  .k-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  /* Drawer */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 14, 24, 0.42);
+    z-index: 40;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease;
+  }
+  .backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(640px, 100vw);
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .drawer-id-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .drawer-title { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; }
+  .drawer-nav { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 20px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .kv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+  }
+  .kv-label { color: var(--text-subtle); font-size: 11px; margin-bottom: 2px; }
+  .kv-val { color: var(--text); font-weight: 500; word-break: break-word; }
+  .section h3 {
+    margin: 0 0 8px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+  .section-box {
+    margin: 0;
+    padding: 11px 13px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.55;
+    font-size: 13.5px;
+  }
+  .ac-list {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 12px;
+    word-break: break-all;
+  }
+  .chip-link {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .chip-link:hover { filter: brightness(0.95); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header class="header">
+    <div class="header-left">
+      <h1>Curated 需求台账</h1>
+      <div class="header-meta">
+        <span class="meta-pill mono">docs/prd/requirements.csv</span>
+        <span class="meta-pill tabular" id="meta-count"></span>
+        <span class="meta-pill tabular" id="meta-updated"></span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <div class="segmented" role="tablist" aria-label="视图切换">
+        <button type="button" id="view-table" class="active">表格</button>
+        <button type="button" id="view-kanban">看板</button>
+      </div>
+      <button type="button" class="icon-btn" id="theme-toggle" title="切换主题">🌓 主题</button>
+    </div>
+  </header>
+
+  <section class="kpi-grid" id="kpi-grid"></section>
+  <div class="dist-bar" id="dist-bar" aria-label="状态分布"></div>
+
+  <section class="toolbar">
+    <div class="toolbar-row">
+      <div class="search-wrap">
+        <input id="search-input" type="search" placeholder="搜索 ID、标题、问题、方案、领域、实现路径…" autocomplete="off" />
+        <span class="search-kbd mono">/</span>
+      </div>
+      <select class="filter-select" id="area-select" aria-label="领域筛选">
+        <option value="">全部领域</option>
+      </select>
+      <select class="filter-select" id="type-select" aria-label="类型筛选">
+        <option value="">全部类型</option>
+      </select>
+      <select class="filter-select" id="sort-select" aria-label="排序">
+        <option value="id-desc">最新 ID 优先</option>
+        <option value="id-asc">ID 升序</option>
+        <option value="priority">优先级 P0→P3</option>
+        <option value="progress-desc">进度高→低</option>
+        <option value="progress-asc">进度低→高</option>
+        <option value="updated-desc">最近更新</option>
+      </select>
+      <span class="toolbar-spacer"></span>
+      <span class="result-info tabular" id="result-info"></span>
+      <button type="button" class="reset-btn" id="reset-btn" hidden>重置筛选</button>
+    </div>
+    <div class="toolbar-row">
+      <div class="pills" id="status-pills" aria-label="状态筛选"></div>
+      <span class="toolbar-spacer"></span>
+      <div class="pills" id="priority-pills" aria-label="优先级筛选"></div>
+    </div>
+  </section>
+
+  <main id="view-root"></main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+  <div class="drawer-head">
+    <div style="min-width:0">
+      <div class="drawer-id-row" id="drawer-badges"></div>
+      <h2 class="drawer-title" id="drawer-title"></h2>
+    </div>
+    <div class="drawer-nav">
+      <button type="button" class="icon-btn" id="prev-btn" title="上一条 (←)">↑</button>
+      <button type="button" class="icon-btn" id="next-btn" title="下一条 (→)">↓</button>
+      <button type="button" class="icon-btn" id="close-btn" title="关闭 (Esc)">✕</button>
+    </div>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script id="requirements-data" type="application/json">[{"id":"REQ-0001","title":"Establish repo-local PRD CSV workflow","type":"ops","area":"product-process","priority":"P1","status":"specified","progress":0,"source":"user-idea","problem":"Loose requirements are hard to track and refine consistently","proposal":"Use a git-tracked CSV ledger plus a repo-local Codex skill","acceptance_criteria":"PRD CSV exists; PRD README documents the workflow; PRD lint passes","dependencies":"","owner":"maintainer","target_version":"prd-bootstrap","implementation_refs":"","test_refs":"","detail_doc":"docs/plan/2026-04-21-prd-csv-skill-proposal.md","updated_at":"2026-04-22","notes":"Bootstrap row for the PRD management workflow itself"},{"id":"REQ-0002","title":"Export active movie library to CSV","type":"feature","area":"settings-library","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"Users need a portable spreadsheet of current active library movie metadata","proposal":"Add a Settings -> Video storage action that downloads a UTF-8 CSV with code actors title release date and studio","acceptance_criteria":"Settings Video storage shows export action; Export downloads CSV with headers 番号 演员 标题 影片发布日期 影片片商; CSV includes all active non-trash movies with effective metadata; Actor cells join names with semicolon; Empty fields stay blank; Export works in Web API and Mock; Failure shows user-visible error","dependencies":"REQ-0001","owner":"maintainer","target_version":"next","implementation_refs":"src/lib/movie-csv-export.ts; src/services/contracts/library-service.ts; src/services/adapters/web/web-library-service.ts; src/services/adapters/mock/mock-library-service.ts; src/components/jav-library/settings/SettingsLibraryPathsSection.vue; src/components/jav-library/SettingsPage.vue; src/locales/zh-CN.json; src/locales/en.json; src/locales/ja.json","test_refs":"pnpm test -- src/lib/movie-csv-export.test.ts src/services/adapters/web/web-library-service.test.ts src/services/adapters/mock/mock-library-service.test.ts src/components/jav-library/settings/SettingsLibraryPathsSection.test.ts src/components/jav-library/SettingsPage.test.ts src/i18n/locales.test.ts","detail_doc":"docs/plan/2026-06-21-library-movie-csv-export-prd-and-plan.md","updated_at":"2026-06-21","notes":"Implemented and targeted tests pass"},{"id":"REQ-0003","title":"Sanitize release configuration","type":"ops","area":"release-security","priority":"P0","status":"verified","progress":100,"source":"project-audit","problem":"Release artifacts could disclose machine-local paths proxy and provider state","proposal":"Stage only the tracked safe example and reject sensitive values","acceptance_criteria":"Release never copies local library-config.cfg; Example matches the safe baseline; Release tests reject sensitive examples","dependencies":"","owner":"maintainer","target_version":"Milestone A","implementation_refs":"config/library-config.example.cfg; scripts/release/release_lib/build_steps.py; commit 8b00e69c","test_refs":"python -m unittest discover scripts/release/tests -v","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Verified locally and included in CI"},{"id":"REQ-0004","title":"Secure listener and browser-origin defaults","type":"ops","area":"network-security","priority":"P0","status":"verified","progress":100,"source":"project-audit","problem":"Default network exposure and permissive browser origins could expose a local library","proposal":"Use loopback defaults explicit LAN opt-in and exact Origin Host checks","acceptance_criteria":"Dev and release default to loopback; Non-loopback requires lanEnabled; PIN lock is optional and independent; Browser origins and hosts are allowlisted","dependencies":"REQ-0003","owner":"maintainer","target_version":"Milestone A","implementation_refs":"backend/internal/config; backend/internal/server; commits 30b54b94 and 0741b54b","test_refs":"cd backend and go test ./...; cd backend and go vet ./...","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-09-20","notes":"LAN access no longer requires PIN; loopback default and Host/CORS allowlists remain"},{"id":"REQ-0005","title":"Throttle invalid PIN attempts","type":"feature","area":"auth-security","priority":"P0","status":"verified","progress":100,"source":"project-audit","problem":"Unlimited PIN retries allow local or LAN brute-force attempts","proposal":"Apply per-source exponential backoff after repeated failures","acceptance_criteria":"Five consecutive failures activate backoff; Response is 429 AUTH_RATE_LIMITED with Retry-After; Success clears counters","dependencies":"REQ-0004","owner":"maintainer","target_version":"Milestone A","implementation_refs":"backend/internal/server/auth_rate_limit.go; commit 68ae71f5","test_refs":"cd backend and go test ./...","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Verified by auth handler tests"},{"id":"REQ-0006","title":"Manage trusted authentication sessions","type":"feature","area":"auth-security","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"Permanent trusted sessions need visibility and revocation without exposing bearer tokens","proposal":"Add safe public session IDs and Settings controls for list revoke and revoke-others","acceptance_criteria":"Trusted sessions survive restart cleanup; API never returns cookie tokens; Current and other devices are distinguishable; Revocation is confirmed and tested","dependencies":"REQ-0005","owner":"maintainer","target_version":"Milestone A","implementation_refs":"backend/internal/server/auth_sessions_handlers.go; backend/internal/storage/security_repository.go; src/components/jav-library/settings/SettingsSecuritySection.vue; commits eebe3f68 and b1483fa4","test_refs":"cd backend and go test ./...; pnpm test; pnpm test:e2e","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Backend and frontend management are verified"},{"id":"REQ-0007","title":"Block high production dependency advisories","type":"ops","area":"dependency-security","priority":"P0","status":"verified","progress":100,"source":"project-audit","problem":"Known high-severity frontend dependency advisories make releases unsafe","proposal":"Upgrade affected dependency chains and enforce production audit","acceptance_criteria":"Production audit reports no known vulnerabilities; CI blocks high advisories","dependencies":"REQ-0003","owner":"maintainer","target_version":"Milestone A","implementation_refs":"package.json; pnpm-lock.yaml; commit 08f95f1c","test_refs":"pnpm audit --prod --audit-level=high; pnpm test; pnpm build","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Vite reka-ui picomatch defu postcss and yaml chains patched"},{"id":"REQ-0008","title":"Enforce SQLite referential integrity","type":"bug","area":"data-integrity","priority":"P0","status":"verified","progress":100,"source":"project-audit","problem":"Disabled foreign keys allowed orphaned user-state rows","proposal":"Enable and verify foreign keys quarantine historical orphan rows and fail on remaining violations","acceptance_criteria":"Every application connection has foreign_keys ON; Historical orphan rows are quarantined before cleanup; foreign_key_check passes after migrations","dependencies":"","owner":"maintainer","target_version":"Milestone A","implementation_refs":"backend/internal/storage/sqlite.go; backend/internal/storage/migrations/0026_quarantine_orphaned_foreign_keys.sql; commit 49fbf1c6","test_refs":"cd backend and go test ./...; cd backend and go vet ./...","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Verified by storage migration tests"},{"id":"REQ-0009","title":"Start only the active library adapter","type":"bug","area":"frontend-runtime","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"Importing the inactive Web adapter triggered backend requests in Mock mode","proposal":"Make Web adapter startup explicit and call it only when VITE_USE_WEB_API is true","acceptance_criteria":"Mock navigation performs zero backend requests; Web mode still starts the Web adapter exactly once","dependencies":"","owner":"maintainer","target_version":"Milestone B","implementation_refs":"src/services/adapters/web/web-library-service.ts; src/services/library-service.ts; commit a60a630b","test_refs":"pnpm test; pnpm test:e2e","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Unit and Chromium e2e coverage"},{"id":"REQ-0010","title":"Hydrate protected Web state only after unlock","type":"bug","area":"frontend-auth","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"Locked startup fetched protected progress state and produced avoidable 423 errors","proposal":"Wait for authoritative auth status and hydrate once after a successful unlock","acceptance_criteria":"Locked startup requests only auth status; Progress and played state hydrate once after unlock; Mock mode does not start the bootstrap","dependencies":"REQ-0009","owner":"maintainer","target_version":"Milestone B","implementation_refs":"src/services/protected-web-state-bootstrap.ts; commit 68f83960","test_refs":"pnpm test -- src/services/protected-web-state-bootstrap.test.ts; pnpm test:e2e","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Unit and Chromium e2e coverage"},{"id":"REQ-0011","title":"Automate frontend backend build audit and runtime gates","type":"ops","area":"continuous-integration","priority":"P1","status":"implemented","progress":90,"source":"project-audit","problem":"Local-only checks allow regressions to reach shared branches","proposal":"Add CI jobs for frontend quality backend quality dependency audit builds release tests and Chromium e2e","acceptance_criteria":"Workflow exists and validates locally; Pull requests and master pushes run all jobs; Failed e2e uploads diagnostics","dependencies":"REQ-0007; REQ-0009; REQ-0010","owner":"maintainer","target_version":"Milestone B","implementation_refs":".github/workflows/ci.yml; playwright.e2e.config.ts; tests/e2e/runtime-bootstrap.spec.ts; commits b054cb1e and fc264956","test_refs":"pnpm typecheck; pnpm lint; pnpm test; pnpm test:electron; pnpm test:e2e; pnpm build; cd backend and go test ./...; cd backend and go vet ./...","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Remote GitHub execution remains pending until an authorized push"},{"id":"REQ-0012","title":"Make the mobile library touch-safe","type":"ux","area":"mobile-library","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"Phone controls and movie-card actions were undersized or clipped","proposal":"Use stable three-column tabs 44px targets and clipping-safe tag layout","acceptance_criteria":"375px has no page overflow; Primary controls are at least 44 by 44 CSS px; Tag count is not clipped; Route has one semantic h1","dependencies":"","owner":"maintainer","target_version":"Milestone B","implementation_refs":"src/components/jav-library/LibraryPage.vue; src/components/jav-library/MovieCard.vue; src/layouts/AppShell.vue; commit f792870e","test_refs":"pnpm test; pnpm test:e2e","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Verified in real Chromium at 375x812"},{"id":"REQ-0013","title":"Enforce frontend bundle budgets","type":"ops","area":"frontend-performance","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"A catch-all vendor chunk forced HLS and search dependencies into startup","proposal":"Split expensive media and search dependencies lazily and fail builds that exceed explicit budgets","acceptance_criteria":"Initial JS is at most 500k raw and 165k gzip; Total JS is at most 2250k raw and 750k gzip; HLS pinyin and Settings stay outside the initial closure; Build emits a sanitized analysis report","dependencies":"REQ-0009","owner":"maintainer","target_version":"Milestone B","implementation_refs":"vite.bundle-budget.ts; vite.config.ts; src/components/jav-library/PreviewImageViewer.vue; commit dba73822","test_refs":"pnpm typecheck; pnpm lint; pnpm test; pnpm test:electron; pnpm test:e2e; pnpm build; pnpm build:electron:main","detail_doc":"docs/plan/2026-07-19-project-feature-quality-audit.md","updated_at":"2026-07-20","notes":"Measured initial JS 448553 raw and 156004 gzip"},{"id":"REQ-0014","title":"Back up validate and restore a Curated library","type":"feature","area":"data-longevity","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"Users cannot yet prove that accumulated SQLite and configuration state is recoverable","proposal":"Create consistent backup manifests integrity verification restore preflight and explicit restore flow","acceptance_criteria":"Backup is transactionally consistent; Manifest identifies schema and files; Verification detects corruption or mismatch; Restore requires preflight and preserves rollback evidence","dependencies":"REQ-0008","owner":"maintainer","target_version":"Milestone C","implementation_refs":"backend/internal/backup; backend/internal/maintenance; backend/internal/storage/backup.go; backend/internal/server/backup_handlers.go; backend/cmd/curated/main.go; src/components/jav-library/settings/SettingsBackupSection.vue; commits bd2e9b59 4d0fd1f0 and e7958490","test_refs":"cd backend and go test ./...; cd backend and go vet ./...; pnpm typecheck; pnpm lint; pnpm test (167 files 684 tests); pnpm test:electron (4 files 28 tests); pnpm test:e2e (4 Chromium tests); pnpm build; pnpm build:electron:main","detail_doc":"docs/plan/2026-07-20-data-longevity-implementation-plan.md","updated_at":"2026-07-20","notes":"Verified backup create validate preflight and offline restore flow; Settings exposes no online restore"},{"id":"REQ-0015","title":"Migrate stored library paths safely","type":"feature","area":"data-longevity","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"Drive letters mount points and library roots change over time without a safe bulk migration","proposal":"Provide dry-run and apply CLI for path-prefix migration with collision and scope checks","acceptance_criteria":"Dry-run reports every affected row and conflict; Apply is transactional; New paths are validated; Unrelated paths remain unchanged","dependencies":"REQ-0014","owner":"maintainer","target_version":"Milestone C","implementation_refs":"backend/internal/pathmigration; backend/internal/storage/path_migration.go; backend/internal/storage/migrations/0028_path_migration_audits.sql; backend/internal/maintenance/path_migration.go; backend/cmd/curated/main.go; commit 1d9b2070","test_refs":"cd backend and go test ./...; cd backend and go vet ./...; temporary SQLite CLI plan apply backup-verify audit quick_check and foreign_key_check rehearsal","detail_doc":"docs/plan/2026-07-20-data-longevity-implementation-plan.md","updated_at":"2026-07-20","notes":"Verified read-only plan and seven-column whitelist with Windows UNC Unix cross-platform semantics target and conflict blocking automatic verified backup atomic apply plus audit binding reset and rollback evidence"},{"id":"REQ-0016","title":"Persist resumable upload sessions across restart","type":"feature","area":"movie-import","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"Large imports lose in-memory session state when the backend restarts","proposal":"Store upload session and chunk state in SQLite and reconcile staging files on startup","acceptance_criteria":"Restart preserves valid sessions; Status and commit resume correctly; Expired sessions and orphan staging files are cleaned safely; Source files are never overwritten","dependencies":"REQ-0014","owner":"maintainer","target_version":"Milestone C","implementation_refs":"backend/internal/storage/migrations/0029_movie_import_upload_sessions.sql; backend/internal/storage/movie_import_upload_repository.go; backend/internal/server/movie_import_upload_runtime.go; backend/internal/server/movie_import_upload_handlers.go; backend/internal/server/movie_import_upload_recovery_test.go; backend/internal/tasks/manager.go; backend/internal/contracts/contracts.go; src/api/types.ts; commit 3e77766e","test_refs":"cd backend and go test ./...; cd backend and go vet ./...; pnpm typecheck; pnpm lint; pnpm test (167 files 684 tests); pnpm test:electron (4 files 28 tests); pnpm test:e2e (4 Chromium tests); pnpm build; pnpm build:electron:main","detail_doc":"docs/plan/2026-07-20-data-longevity-implementation-plan.md","updated_at":"2026-07-20","notes":"Restart and interrupted-commit recovery verified; offline targets defer cleanup; janitor never deletes final files; race detector not claimed because local Go requires CGO"},{"id":"REQ-0017","title":"Expose unified Library Health","type":"feature","area":"data-longevity","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"Missing files duplicate records broken assets and storage problems lack one actionable view","proposal":"Add read-only health scan with categorized findings and safe targeted actions","acceptance_criteria":"Health scan reports stable categories and counts; Findings link to affected entities; Destructive actions require confirmation; Scan is safe on offline storage","dependencies":"REQ-0014; REQ-0015","owner":"maintainer","target_version":"Milestone C","implementation_refs":"backend/internal/contracts/contracts.go; backend/internal/storage/library_health.go; backend/internal/storage/library_health_cleanup.go; backend/internal/storage/migrations/0030_library_health_repairs.sql; backend/internal/storage/migrations/0031_library_health_cleanup_audits.sql; backend/internal/server/library_health_handlers.go; backend/internal/server/library_health_action_handlers.go; src/components/jav-library/settings/SettingsLibraryHealthSection.vue; src/api/types.ts; src/api/endpoints.ts; src/services/contracts/library-service.ts; commits 19056f99 01f1ffd6 2348c566 dd6b4bea f34073b2","test_refs":"go test ./...; go vet ./...; pnpm typecheck; pnpm lint; pnpm test 168 files 694 tests; pnpm test:electron 4 files 28 tests; pnpm test:e2e 4 Chromium tests; pnpm build; pnpm build:electron:main; isolated Playwright desktop and 375px Library Health scan confirmation cleanup and console QA","detail_doc":"docs/plan/2026-07-20-data-longevity-implementation-plan.md","updated_at":"2026-07-20","notes":"Verified stable categories complete counts entity and path evidence read-only scan offline-root skip explicit destructive confirmation fresh-finding revalidation cleanup audits and invariant that final movie files are never candidates"},{"id":"REQ-0018","title":"Queue metadata repair by failure category","type":"feature","area":"metadata-repair","priority":"P1","status":"verified","progress":100,"source":"project-audit","problem":"Users must retry failed or missing metadata one movie at a time","proposal":"Aggregate missing and failed metadata and enqueue bounded batch retries by category","acceptance_criteria":"Queue supports missing and failed filters; Retry is task-tracked and bounded; Per-item results remain visible; Existing good metadata is not overwritten unexpectedly","dependencies":"REQ-0017","owner":"maintainer","target_version":"Milestone C","implementation_refs":"backend/internal/storage/metadata_scrape_attempts.go; backend/internal/storage/library_health_repairs.go; backend/internal/storage/migrations/0030_library_health_repairs.sql; backend/internal/app/app.go; backend/internal/server/library_health_repair_handlers.go; src/components/jav-library/settings/SettingsLibraryHealthSection.vue; src/api/types.ts; src/api/endpoints.ts; src/services/contracts/library-service.ts; commits 24b9fceb 2348c566 f34073b2","test_refs":"go test ./...; go vet ./...; pnpm typecheck; pnpm lint; pnpm test 168 files 694 tests; pnpm test:electron 4 files 28 tests; pnpm test:e2e 4 Chromium tests; pnpm build; pnpm build:electron:main; isolated Playwright metadata confirmation and task progress QA","detail_doc":"docs/plan/2026-07-20-data-longevity-implementation-plan.md","updated_at":"2026-07-20","notes":"Verified missing and failed filters backend limit 100 Settings limit 25 child task tracking persisted per-item results explicit restart cancellation success-attempt ordering healthy metadata exclusion and required confirmation"},{"id":"REQ-0019","title":"Persist and apply Saved Views","type":"feature","area":"personalization","priority":"P1","status":"implemented","progress":90,"source":"project-audit","problem":"Users cannot reuse meaningful multi-filter library views without rebuilding them","proposal":"Add versioned canonical saved filters with SQLite and Mock persistence plus ordered library controls","acceptance_criteria":"Users can save apply rename reorder and delete views; Unwatched five-star actor tag recent-import and 4K examples are expressible; Transient navigation fields are excluded; Web and Mock survive refresh; Invalid duplicate or over-limit definitions fail safely; Applying a view produces a canonical route","dependencies":"REQ-0012; REQ-0013","owner":"maintainer","target_version":"Milestone D","implementation_refs":"backend/internal/storage/migrations/0032_library_saved_views.sql; backend/internal/storage/saved_views.go; backend/internal/server/saved_views_handlers.go; backend/internal/storage/library_repository.go; backend/internal/contracts/contracts.go; src/lib/library-query.ts; src/lib/saved-view-model.ts; src/lib/library-saved-view-filter.ts; src/lib/saved-views-local-storage.ts; src/components/jav-library/LibrarySavedViewsControls.vue; src/views/LibraryView.vue; src/services/contracts/library-service.ts; src/services/adapters/web/web-library-service.ts; src/services/adapters/mock/mock-library-service.ts","test_refs":"go test ./...; go vet ./...; pnpm typecheck; pnpm lint; pnpm test 171 files 707 tests; pnpm test:electron 4 files 28 tests; pnpm build; pnpm build:electron:main; saved view storage server codec localStorage adapter and component tests","detail_doc":"docs/plan/2026-07-20-personalization-implementation-plan.md","updated_at":"2026-07-21","notes":"Implementation and automated gates pass; real Chromium e2e and 1280x900 plus 375x812 interaction QA remain pending because the current sandbox fails browser launch with spawn EPERM"},{"id":"REQ-0020","title":"Explain recommendations and persist negative feedback","type":"feature","area":"personalization","priority":"P1","status":"implemented","progress":90,"source":"project-audit","problem":"Daily recommendations do not explain why an item appears and users cannot shape future results","proposal":"Return truthful reason codes and persist movie snooze plus actor studio and tag feedback with undo and management","acceptance_criteria":"Every recommendation exposes a reason backed by generation signals; Explicit feedback changes later generation; Refresh alone never creates feedback; Duplicate feedback is idempotent; Users can undo or remove feedback; Web and Mock persistence plus three-language responsive UI are verified","dependencies":"REQ-0019","owner":"maintainer","target_version":"Milestone D","implementation_refs":"backend/internal/storage/migrations/0033_homepage_recommendation_feedback.sql; backend/internal/storage/migrations/0034_homepage_recommendation_explanations.sql; backend/internal/storage/homepage_recommendation_feedback.go; backend/internal/storage/homepage_daily_recommendations.go; backend/internal/app/homepage_recommendation_feedback.go; backend/internal/app/homepage_daily_recommendations.go; backend/internal/server/homepage_recommendation_feedback_handlers.go; backend/internal/contracts/contracts.go; src/api/types.ts; src/api/guards.ts; src/api/endpoints.ts; src/services/contracts/library-service.ts; src/services/adapters/web/web-library-service.ts; src/services/adapters/mock/mock-library-service.ts; src/lib/recommendation-feedback-local-storage.ts; src/lib/homepage-portal.ts; src/components/jav-library/HomeRecommendationCard.vue; src/components/jav-library/HomepagePortal.vue; src/views/HomeView.vue","test_refs":"pnpm typecheck; pnpm lint; pnpm test 173 files 715 tests; pnpm test:electron 4 files 28 tests; pnpm build; pnpm build:electron:main; go test ./...; go vet ./...; PRD lint and Python tests 6 of 6; git diff --check","detail_doc":"docs/plan/2026-07-20-personalization-implementation-plan.md","updated_at":"2026-07-21","notes":"Implementation and all non-browser full gates pass; in-app Browser has no available instance and Playwright fails Chromium launch with spawn EPERM so desktop plus 375px QA remain pending"},{"id":"REQ-0021","title":"Merge actor aliases into canonical identities","type":"feature","area":"personalization","priority":"P1","status":"implemented","progress":90,"source":"project-audit","problem":"One actor can be split across multiple display names and fragment associations profiles and insights","proposal":"Add globally normalized aliases with read-only merge preview explicit confirmation transactional apply conflict rules and audit","acceptance_criteria":"Preview is read-only and reports every affected association and conflict; Apply is one transaction and rejects stale previews self-merge cycles and name collisions; Movie links tags external links and profile fields follow documented preservation rules; Old names resolve to the canonical actor; Merge audit remains queryable","dependencies":"REQ-0019","owner":"maintainer","target_version":"Milestone D","implementation_refs":"backend/internal/storage/migrations/0035_actor_canonical_merges.sql; backend/internal/storage/migrations/0036_actor_merge_audits_detach_actor_lifecycle.sql; backend/internal/storage/actor_identity.go; backend/internal/storage/actor_merge.go; backend/internal/app/actor_merge.go; backend/internal/server/actor_merge_handlers.go; backend/internal/contracts/contracts.go; src/lib/actor-identity.ts; src/lib/actor-merge-local-storage.ts; src/components/jav-library/ActorMergeDialog.vue; src/components/jav-library/ActorDetailPage.vue; src/views/LibraryView.vue; src/api/types.ts; src/api/guards.ts; src/api/endpoints.ts; src/services/contracts/library-service.ts; src/services/adapters/web/web-library-service.ts; src/services/adapters/mock/mock-library-service.ts","test_refs":"go test ./...; go vet ./...; pnpm typecheck; pnpm lint; pnpm test 177 files 730 tests; pnpm test:electron 4 files 28 tests; pnpm build; pnpm build:electron:main; PRD lint and Python tests 6 of 6; git diff --check; D3 focused Vitest 9 files 75 tests; actor merge migration repository handler adapter component localStorage identity and route tests","detail_doc":"docs/plan/2026-07-20-personalization-implementation-plan.md","updated_at":"2026-07-21","notes":"Implementation and all non-browser full gates pass; in-app Browser has no available instance and Playwright fails Chromium launch with spawn EPERM so desktop plus 375px QA remain pending"},{"id":"REQ-0022","title":"Expose local Personal Insights","type":"feature","area":"personalization","priority":"P1","status":"implemented","progress":90,"source":"project-audit","problem":"Existing watch rating and metadata signals are not summarized into understandable personal patterns","proposal":"Add bounded backend aggregates and a lazy-loaded Insights view for explicit time ranges and documented metric denominators","acceptance_criteria":"30 90 365 day and all-time ranges return explicit boundaries; Watch time started completed completion rate and user-rating denominators are documented; Actor studio and tag breakdowns are stable and bounded; Empty data never produces NaN Infinity or misleading percentages; Raw history is not sent to the frontend; Desktop and 375px UI are verified","dependencies":"REQ-0020; REQ-0021","owner":"maintainer","target_version":"Milestone D","implementation_refs":"backend/internal/contracts/contracts.go; backend/internal/storage/personal_insights.go; backend/internal/app/personal_insights.go; backend/internal/server/personal_insights_handlers.go; backend/internal/server/server.go; src/api/types.ts; src/api/guards.ts; src/api/endpoints.ts; src/services/contracts/library-service.ts; src/services/adapters/web/web-library-service.ts; src/services/adapters/mock/mock-library-service.ts; src/lib/personal-insights.ts; src/lib/playback-watch-time-storage.ts; src/components/jav-library/PersonalInsightsPage.vue; src/components/jav-library/AppSidebar.vue; src/views/InsightsView.vue; src/router/index.ts; src/locales/zh-CN.json; src/locales/en.json; src/locales/ja.json; tests/e2e/personal-insights.spec.ts","test_refs":"go test ./...; go vet ./...; pnpm typecheck; pnpm lint; pnpm test 180 files 745 tests; pnpm test:electron 4 files 28 tests; pnpm build; pnpm build:electron:main; Playwright e2e list discovers 5 tests in 2 files including Personal Insights desktop and 375px flow; personal insights storage app handler aggregate endpoint adapter page sidebar route and localStorage tests","detail_doc":"docs/plan/2026-07-20-personalization-implementation-plan.md","updated_at":"2026-07-21","notes":"Implementation and all non-browser gates pass; explicit metric semantics null denominators bounded full attribution stable tie-break stale-response protection and lazy route are covered; in-app Browser has no available instance and Playwright fails to spawn Chromium with EPERM so desktop plus 375px interaction QA remains pending"},{"id":"REQ-0023","title":"Govern metadata scrape concurrency and provider scheduling","type":"feature","area":"metadata-scrape","priority":"P1","status":"in_progress","progress":35,"source":"user-request","problem":"Batch refresh and auto-global search can fan out unbounded provider and download requests so the library stalls or fails","proposal":"Route all scrape and asset work through bounded coordinators and make health chain fallback and limited racing affect real scheduling","acceptance_criteria":"All scrape.movie and scrape.actor entries share scraper.maxConcurrent; Batch refresh does not spawn one unconstrained goroutine per movie; An in-flight movie refresh is reused instead of duplicated; Asset downloads have a process-wide cap; Provider chain continues after detail failure; Cooldown skips providers in auto and chain modes; auto-global does not fan out to every registered provider by default","dependencies":"","owner":"maintainer","target_version":"next","implementation_refs":"docs/plan/2026-08-14-scrape-governance-implementation-plan.md; backend/internal/app/scrape_queue.go; backend/internal/assets/service.go","test_refs":"go test ./internal/app/ -run TestStartAsyncMovieMetadataScrape_; go test ./internal/assets/ -run 'TestDownloadSlotsAreProcessWide|TestDownloadPrefersCoverBeforePreviews|TestDownloadSlotWaitCanBeCancelled'","detail_doc":"docs/plan/2026-08-14-scrape-governance-implementation-plan.md","updated_at":"2026-11-25","notes":"G1 scrape slots and in-flight movie dedupe; G2 process-wide asset download cap with cover before previews. G3-G6 remain: chain cooldown skip; limited auto-global racing; scraper proxy; singleflight cache. SFW rewrite remains out of scope"},{"id":"REQ-0024","title":"Turn message center into system awareness and judged alerts","type":"ux","area":"message-center","priority":"P1","status":"in_progress","progress":60,"source":"user-request","problem":"The message center mostly archives toast terminals so users cannot see how the library is working or what Curated thinks they need to know","proposal":"Keep Settings as the home for ops results; split messages into live Now, needs-you, and notify-only Recent; red badge counts only needs-you; catalog IDs in docs/prd/message-catalog.csv drive the policy","acceptance_criteria":"Red badge counts only needs-you items; Opening the panel does not clear needs-you; Settings ops such as backup health-scan provider-ping proxy-test CSV-export and storage rebind success never become needs-you; Scan started and zero-change successes do not create unread messages; App update available is notify-only with install remaining in Settings About; Storage offline remains needs-you until the path is online or rebound; Live scan import and scrape-queue state can appear in Now without copying ScanProgressDock; Burst scan or scrape terminals collapse into one Recent digest; No backend notifications table in this requirement","dependencies":"REQ-0023","owner":"maintainer","target_version":"","implementation_refs":"docs/plan/2026-08-14-message-center-repair-plan.md; src/lib/message-policy.ts; src/composables/use-notification-center.ts; src/composables/use-message-center-now.ts; src/components/notification-center/NotificationCenter.vue","test_refs":"pnpm test -- src/lib/message-policy.test.ts src/composables/use-notification-center.test.ts src/composables/use-message-center-now.test.ts src/components/notification-center/NotificationCenter.test.ts","detail_doc":"docs/plan/2026-08-14-message-center-repair-plan.md","updated_at":"2026-08-14","notes":"M1 policy badge and M2 Now plus M3 watch grouping and M4 storage resolve are in progress; scrape-queue Now waits on REQ-0023"},{"id":"REQ-0025","title":"Maintain a message policy catalog","type":"ops","area":"product-process","priority":"P1","status":"implemented","progress":100,"source":"user-request","problem":"Product decisions about how each message is prompted displayed and badged were scattered across call sites","proposal":"Keep a git-tracked CSV ledger of message IDs levels toast center badge and until plus a runtime policy map that must stay in sync","acceptance_criteria":"docs/prd/message-catalog.csv exists with stable MSG ids; README documents how to add a row; lint rejects invalid level center badge combinations; src/lib/message-policy.ts IDs match the CSV; new user-visible messages should get a catalog row before code","dependencies":"REQ-0024","owner":"maintainer","target_version":"","implementation_refs":"docs/prd/message-catalog.csv; docs/prd/message-catalog.md; scripts/prd/message_catalog_lint.py; src/lib/message-policy.ts","test_refs":"python -m unittest scripts.prd.tests.test_message_catalog_lint -v; python scripts/prd/message_catalog_lint.py docs/prd/message-catalog.csv; pnpm test -- src/lib/message-policy.test.ts","detail_doc":"docs/prd/message-catalog.md","updated_at":"2026-08-14","notes":"PM ledger for message treatment; runtime code must not invent a prompt path that is missing from the catalog"},{"id":"REQ-0026","title":"Strengthen library filters beyond exact-match extras","type":"feature","area":"library-browse","priority":"P1","status":"implemented","progress":100,"source":"user-request","problem":"Library filters feel weak: exact rating only, no year/runtime/unscraped, and active conditions are hard to see or edit","proposal":"Treat userRating as a minimum, add unrated year runtime catalog filters, expose multi-select user/INFO tags (AND), actors (AND) and studios (OR) in a side-by-side picker, and show dismissible chips","acceptance_criteria":"Rating >= N includes higher scores; Unrated excludes locally rated movies; Year runtime and catalog filters work in the library grid and Saved Views; Filter popover can multi-select tags and actors with AND and studios with OR; Active filters appear as dismissible chips; Existing saved views remain readable; Web and Mock stay aligned","dependencies":"REQ-0019","owner":"maintainer","target_version":"next","implementation_refs":"docs/plan/2026-08-14-library-filter-strengthening.md; src/lib/library-query.ts; src/lib/library-saved-view-filter.ts; src/components/jav-library/LibrarySavedViewsControls.vue; src/components/jav-library/LibraryTagFilterControl.vue; src/components/jav-library/LibraryFacetPickerPanel.vue; backend/internal/storage/library_repository.go; backend/internal/server/saved_views_handlers.go; API.md","test_refs":"pnpm test -- src/lib/library-query.test.ts src/lib/library-saved-view-filter.test.ts src/components/jav-library/LibrarySavedViewsControls.test.ts src/components/jav-library/LibraryTagFilterControl.test.ts; go test ./internal/storage/ -run TestListMoviesSavedViewFilters","detail_doc":"docs/plan/2026-08-14-library-filter-strengthening.md","updated_at":"2026-08-14","notes":"userRating semantic change from exact match to minimum is intentional; old exactly-4 saved views become 4 and up"},{"id":"REQ-0027","title":"Auto-scrape missing actor avatars","type":"feature","area":"metadata-scrape","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Actors with biographies but no photo were skipped and cooling actors could block later batches","proposal":"Use the existing opt-in setting to backfill missing photos while preserving existing fields","acceptance_criteria":"Movie scrapes and background checks include actors with biographies but no avatar; Remote or local avatars are skipped; Disabled setting queues none; Exclude pending actors and 24h cooldowns before selecting up to 50 actors; Movie-triggered retries remain immediate; Actor-page lazy scrape still works","dependencies":"REQ-0023","owner":"maintainer","target_version":"next","implementation_refs":"docs/plan/2026-08-16-actor-missing-profile-auto-scrape.md; backend/internal/app/auto_actor_scrape.go; backend/internal/app/app.go; backend/internal/storage/actor_repository.go; backend/cmd/curated/main.go","test_refs":"go test ./internal/storage/ -run TestListActorsNeedingProfileScrape; go test ./internal/app/ -run TestAutoQueueMissingActorProfileScrapes_; go test ./internal/app/ -run TestMissingLibraryActorProfileSweep_","detail_doc":"docs/plan/2026-08-16-actor-missing-profile-auto-scrape.md","updated_at":"2026-12-16","notes":"Reuses autoActorProfileScrape; default remains off; shares scraper.maxConcurrent"},{"id":"REQ-0028","title":"Retire library tags browse page","type":"ux","area":"library-browse","priority":"P2","status":"implemented","progress":100,"source":"user-request","problem":"Sidebar Tags and the /tags cloud duplicate the library filter picker after multi-select tags shipped","proposal":"Remove the Tags nav item and tags browse layout; redirect /tags to library while keeping tag=; map Saved Views mode=tags onto library without a schema bump","acceptance_criteria":"Sidebar has no Tags item; /tags redirects to library and preserves tag query; Home and detail tag clicks open library filters; Saved Views with mode=tags still apply; Movie INFO/user tags and curated-frame/actor tags stay; No replacement tag cloud above the library grid","dependencies":"REQ-0026","owner":"maintainer","target_version":"next","implementation_refs":"docs/plan/2026-08-16-retire-tags-browse-page.md; src/router/index.ts; src/components/jav-library/AppSidebar.vue; src/components/jav-library/LibraryPage.vue; src/views/LibraryView.vue; src/views/HomeView.vue; src/lib/library-query.ts","test_refs":"pnpm test -- src/lib/library-query.test.ts src/components/jav-library/LibraryPage.test.ts src/components/jav-library/AppSidebar.test.ts src/views/HomeView.test.ts src/layouts/AppShell.test.ts","detail_doc":"docs/plan/2026-08-16-retire-tags-browse-page.md","updated_at":"2026-08-16","notes":"Frontend navigation canonicalizes tags to library; Saved Views and GET /api/library/movies still accept mode=tags as an alias"},{"id":"REQ-0029","title":"AI movie comment polish","type":"feature","area":"ai-agent","priority":"P0","status":"in_progress","progress":90,"source":"user-request","problem":"Movie notes are casual free text and users must polish them by hand","proposal":"Add a polish action on the detail comment box with diff preview before writeback; expand and translate stay out of scope","acceptance_criteria":"Diff preview before apply; Original note preserved until confirmed; No fabricated facts; Same-language polish only; Unconfigured provider degrades to guidance; Three-language UI","dependencies":"REQ-0039; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"E3","implementation_refs":"backend/internal/agent/tools/write.go; backend/internal/app/agent_actions.go; backend/internal/server/ai_handlers.go; src/components/jav-library/MovieCommentSection.vue; src/components/agent-window/AgentChatConfirm.vue","test_refs":"go test ./internal/agent/... ./internal/app/ ./internal/server/; pnpm test -- src/components/jav-library/MovieCommentSection.test.ts src/services/adapters/mock/mock-ai-service.test.ts","detail_doc":"docs/plan/2026-08-21-agent-e3-comment-actions.md","updated_at":"2026-09-05","notes":"E3.1 polish via preview then confirm; 2026-08-21 product decision: no expand or translate on notes (title/summary translate remain REQ-0041/0030); 2026-09-05: real-provider synthetic polish preview passed; atomic receipt recovery and manual-edit protection tested; see milestone plan section 14"},{"id":"REQ-0030","title":"One-click scraped summary translation","type":"feature","area":"ai-agent","priority":"P0","status":"in_progress","progress":90,"source":"user-request","problem":"Scraped synopses are often in another language and users retype them by hand","proposal":"Add an in-place AI translate-summary action that writes user_summary and never touches scraped columns or the title","acceptance_criteria":"Diff preview before apply; Scraped summary column stays untouched; Clearing the override restores it; Title translate stays independent; Already-localized summaries are reported as no-op","dependencies":"REQ-0039; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"E3","implementation_refs":"backend/internal/agent/tools/write.go; backend/internal/app/agent_actions.go; src/components/jav-library/MovieEditDialog.vue","test_refs":"go test ./internal/agent/tools/; pnpm test -- src/components/jav-library/MovieEditDialog.test.ts","detail_doc":"docs/plan/2026-08-21-agent-e3-write-actions.md","updated_at":"2026-09-05","notes":"E3.2 translate_summary writes user_summary independently of translate_title; batch form still REQ-0036; 2026-09-05: real-provider synthetic summary translation preview passed; replay reloads current display; see milestone plan section 14"},{"id":"REQ-0031","title":"AI narrative for Personal Insights","type":"feature","area":"ai-agent","priority":"P0","status":"in_progress","progress":90,"source":"user-request","problem":"Insight cards show numbers but users cannot read trends or actions out of them","proposal":"Generate a natural-language readout of the selected range overview and breakdowns with one or two actionable hints","acceptance_criteria":"Read-only with no confirm card; Grounded in real aggregates with stated caveats; Follows interface language; Lazy-loaded UI","dependencies":"REQ-0039; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"E3","implementation_refs":"backend/internal/app/agent_actions.go; backend/internal/agent/prompts/actions.go; src/components/jav-library/PersonalInsightsPage.vue","test_refs":"go test ./internal/agent/prompts/; pnpm test -- src/components/jav-library/PersonalInsightsPage.test.ts src/services/adapters/mock/mock-ai-service.test.ts","detail_doc":"docs/plan/2026-08-21-agent-e3-write-actions.md","updated_at":"2026-08-21","notes":"E3.3 insights_narrative is read-only and gated by the experimental switch"},{"id":"REQ-0032","title":"Copilot library assistant chat","type":"feature","area":"ai-agent","priority":"P1","status":"in_progress","progress":80,"source":"user-request","problem":"Users cannot ask questions or find movies or decide what to watch in natural language","proposal":"Floating Agent Window with streaming multi-turn chat over read-only tools with page-context injection and persistent sessions","acceptance_criteria":"Entities in answers link to routes; Lists show hit counts and truncation; Step limit ends with explicit status; PIN lock applies; Mock fake streaming works","dependencies":"REQ-0039; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"E2","implementation_refs":"backend/internal/agent/; backend/internal/app/agent_runtime.go; backend/internal/server/ai_handlers.go; src/components/agent-window/AgentWindow.vue; src/services/contracts/ai-service.ts","test_refs":"go test ./internal/agent/... ./internal/llm/; pnpm test -- src/components/agent-window/AgentWindow.test.ts src/services/adapters/mock/mock-ai-service.test.ts; go test ./internal/agent/run/ -run 'TestLoopClassifiesProviderFailures|TestLoopEmptyAnswer|TestPickerCannotApply'; pnpm test -- src/components/agent-window/AgentChatOutcome.test.ts src/services/adapters/web/web-ai-service.test.ts","detail_doc":"","updated_at":"2026-11-25","notes":"E2 Agent Window read-only tools + sessions; entity route linking still thin; experimental gate unchanged; 2026-09-05: cursor history pagination and bounded context implemented; 22 real-provider synthetic scenarios have pass evidence; full R1 gate pending; see milestone plan section 14 2026-11-25: provider timeout, missing config, authentication, rate limit, broken stream and empty answer now end with stable reason codes and localized copy; fake-provider tests cover them. Real-provider conversational acceptance remains manual."},{"id":"REQ-0033","title":"Create saved views from one sentence","type":"feature","area":"ai-agent","priority":"P1","status":"in_progress","progress":90,"source":"user-request","problem":"Expressing a multi-filter view means clicking the filter panel many times","proposal":"Parse natural language into filters and show a confirmation card of parsed conditions before creating the saved view","acceptance_criteria":"Parse result shown before creation; Failure explains what is missing; Transient navigation fields never saved; View appears in existing controls and is deletable","dependencies":"REQ-0032; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"E3","implementation_refs":"backend/internal/agent/tools/write.go; backend/internal/agent/prompts/system.go; backend/internal/storage/saved_view_normalize.go","test_refs":"go test ./internal/agent/tools/ -run TestCreateSavedView","detail_doc":"docs/plan/2026-08-21-agent-e3-write-actions.md","updated_at":"2026-09-05","notes":"E3.4 create_saved_view normalizes missing schemaVersion minute runtimes and extra navigation fields; confirmation card renders filters as JSON; 2026-09-05: real-provider saved-view preview passed without writes; durable receipt concurrency/restart/rollback tests passed; see milestone plan section 14"},{"id":"REQ-0034","title":"Tag normalization steward","type":"feature","area":"ai-agent","priority":"P2","status":"in_progress","progress":70,"source":"user-request","problem":"The same concept exists as several tag spellings and fixing them movie by movie is impossible","proposal":"Explicit background organization writes user tags only; source NFO tags and files are immutable; homepage offers subject groups","acceptance_criteria":"User-only scoped transactions; recoverable tasks; manual corrections win; inspect evidence and undo; real provider quality pending","dependencies":"REQ-0032; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"M3","implementation_refs":"backend/internal/app/tag_organization.go; backend/internal/storage/topic_organization.go; src/components/jav-library/HomeTopicSection.vue","test_refs":"go test ./...; synthetic 600-movie runner and NFO isolation tests","detail_doc":"docs/plan/2026-08-19-agent-user-prd.md","updated_at":"2026-10-01","notes":"Manual organization implemented; old source-tag write idea superseded; chat start and automatic incremental scheduling pending"},{"id":"REQ-0035","title":"Actor merge suggestions","type":"feature","area":"ai-agent","priority":"P2","status":"idea","progress":0,"source":"user-request","problem":"The same actor is split across name variants fragmenting movies avatars and stats","proposal":"Discover likely same-person candidates and route each into the existing merge dialog flow","acceptance_criteria":"AI only proposes and ranks; Merging reuses existing preview token transaction and audit; Old names route to canonical; Never auto-merges","dependencies":"REQ-0032; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"M3","implementation_refs":"","test_refs":"","detail_doc":"docs/plan/2026-08-19-agent-user-prd.md","updated_at":"2026-08-19","notes":""},{"id":"REQ-0036","title":"Batch maintenance agent","type":"feature","area":"ai-agent","priority":"P2","status":"idea","progress":0,"source":"user-request","problem":"Operations like re-scraping every movie without a cover require manual health-page work","proposal":"Let the copilot locate targets and show a plan card then trigger tasks and report terminal results","acceptance_criteria":"Plan card shows scope before trigger; Batches over 25 become tasks; The loop never polls long tasks; Terminal report lists successes and failures; Shares scrape concurrency governance","dependencies":"REQ-0032; REQ-0023; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"M3","implementation_refs":"","test_refs":"","detail_doc":"docs/plan/2026-08-19-agent-user-prd.md","updated_at":"2026-08-19","notes":""},{"id":"REQ-0037","title":"Weekly library report","type":"feature","area":"ai-agent","priority":"P2","status":"idea","progress":0,"source":"user-request","problem":"Users want a weekly digest of watching and library changes without opening Insights","proposal":"Generate a weekly report in the background and deliver it through the notification center with history","acceptance_criteria":"Generation is a background task and failures stay silent; Content from existing aggregates only; Message routing registered in the message catalog; History viewable","dependencies":"REQ-0031; REQ-0024; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"M4","implementation_refs":"","test_refs":"","detail_doc":"docs/plan/2026-08-19-agent-user-prd.md","updated_at":"2026-08-19","notes":""},{"id":"REQ-0038","title":"Expose Curated to external agents over MCP","type":"feature","area":"ai-agent","priority":"P1","status":"idea","progress":0,"source":"user-request","problem":"Users living in Claude Desktop or Cursor cannot query their library without switching apps","proposal":"Run Curated as an MCP server over stdio and streamable HTTP with snapshot-backed writes enabled by default","acceptance_criteria":"Tools discoverable by MCP clients; HTTP transport under PIN and CORS checks; Users can disable writes for all MCP clients; Works without a configured provider","dependencies":"docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"M4","implementation_refs":"","test_refs":"","detail_doc":"docs/plan/2026-08-19-agent-user-prd.md","updated_at":"2026-08-19","notes":""},{"id":"REQ-0039","title":"AI settings and privacy governance panel","type":"ux","area":"ai-agent","priority":"P0","status":"implemented","progress":90,"source":"user-request","problem":"Users need one place to configure providers and see what AI did to their library","proposal":"Add a Settings AI section for provider privacy permissions limits usage and a read-only audit view","acceptance_criteria":"Unconfigured provider degrades all AI entries to guidance; API keys never enter release sample config or logs; Audit covers every tool call including rejected ones; Settings take effect immediately and are never agent-writable","dependencies":"docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"E4-governance","implementation_refs":"backend/internal/app/ai_governance.go; backend/internal/llm/observation.go; backend/internal/storage/ai_governance_repository.go; backend/internal/server/ai_governance_handlers.go; src/components/jav-library/settings/SettingsAISection.vue","test_refs":"go test ./internal/app ./internal/llm ./internal/server ./internal/storage ./internal/agent/...; pnpm test -- src/components/jav-library/settings/SettingsAISection.test.ts","detail_doc":"docs/plan/2026-08-19-agent-milestone-plan.md","updated_at":"2026-09-06","notes":"2026-09-06: formal AI panel with backend global enable/read-only/privacy/limits; measured token coverage timing failures and paginated metadata-only audit; expiry cleanup for standalone receipts; PIN and permission tests passed. Mock browser desktop/mobile verified. Full R1/live-provider governance acceptance and release gates remain pending; no cost estimation or OS credential vault."},{"id":"REQ-0040","title":"Conversational movie picker","type":"feature","area":"ai-agent","priority":"P1","status":"in_progress","progress":65,"source":"user-request","problem":"Deciding what to watch tonight is hard and rule-based daily recommendations cannot follow a mood or time budget","proposal":"Copilot session that negotiates conditions retrieves real candidates and presents reason cards users can iterate on","acceptance_criteria":"Candidates come from real retrievals with visible criteria; Reasons grounded in real fields; Session feedback adjusts the next round; Nothing is written to the library; Complements rule-based daily recommendations","dependencies":"REQ-0032; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"E2","implementation_refs":"backend/internal/agent/tools/movie.go; backend/internal/agent/tools/insight.go; backend/internal/agent/run/loop.go; src/components/agent-window/AgentWindow.vue","test_refs":"go test ./internal/agent/tools/ ./internal/agent/run/; pnpm test -- src/components/agent-window/AgentWindow.test.ts; go test ./internal/agent/run/ -run TestPickerCannotApplyAnUnregisteredWrite","detail_doc":"","updated_at":"2026-11-25","notes":"Conversational picker uses search_movies and insights via Agent Window; no write path; dedicated reason cards now use present_movies; 2026-09-05: dedicated present_movies cards and local references implemented; selected-card synthetic live case passed; full conversational picker acceptance pending 2026-11-25: a picker session that only has read tools rejects an unregistered write and writes nothing; covered by fake-provider loop test. Full mood/time conversational acceptance with a real provider remains manual."},{"id":"REQ-0041","title":"AI title translation and localization","type":"feature","area":"ai-agent","priority":"P1","status":"in_progress","progress":90,"source":"user-request","problem":"Scraped titles are often romanized or awkwardly translated and users want localized display titles","proposal":"Add an in-place AI translate-title action that writes user_title while the scraped title stays untouched","acceptance_criteria":"Diff preview before apply; Original title never modified; Clearing the override restores it; Target language explicit; Batch form follows the batch maintenance agent","dependencies":"REQ-0039; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"E3","implementation_refs":"backend/internal/agent/tools/write.go; backend/internal/app/agent_actions.go; src/components/jav-library/MovieEditDialog.vue","test_refs":"go test ./internal/agent/tools/; pnpm test -- src/components/jav-library/MovieEditDialog.test.ts","detail_doc":"docs/plan/2026-08-21-agent-e3-write-actions.md","updated_at":"2026-09-05","notes":"E3.2 translate_title follows UI locale; batch form still REQ-0036; 2026-09-05: real-provider synthetic title translation preview passed; durable apply recovery implemented; see milestone plan section 14"},{"id":"REQ-0042","title":"AI user tags and preference profiling","type":"feature","area":"ai-agent","priority":"P1","status":"idea","progress":0,"source":"user-request","problem":"Manual user tagging is hard to keep consistent and users cannot see taste patterns across a large library","proposal":"Propose user tags for selections or the whole library with batch preview and add a read-only preference profile that can seed tags","acceptance_criteria":"Only user tags are written and scraped INFO tags stay untouched; Suggestions dedupe against existing tags; Batches above 25 become tasks; AI-applied tags carry a source marker for cleanup; Profile built from real aggregates","dependencies":"REQ-0032; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"M3","implementation_refs":"","test_refs":"","detail_doc":"docs/plan/2026-08-19-agent-user-prd.md","updated_at":"2026-08-19","notes":""},{"id":"REQ-0043","title":"Experimental agent gate and floating agent window","type":"ux","area":"ai-agent","priority":"P0","status":"in_progress","progress":85,"source":"user-request","problem":"Agent UI should stay hidden while ideas are being validated and heavy UI work is premature","proposal":"Add an experimental features settings category with an enable-agent toggle and a Cursor-style draggable floating chat window shown only when enabled","acceptance_criteria":"Toggle defaults off and hides every agent UI surface; Enabling reveals the top-bar entry and floating window with drag close escape and position memory; Closing the toggle aborts in-flight streams; Backend endpoints stay PIN-protected regardless of toggle","dependencies":"docs/plan/2026-08-18-agent-charter.md; docs/plan/2026-08-19-agent-milestone-plan.md","owner":"maintainer","target_version":"E1","implementation_refs":"src/lib/experimental-agent.ts; src/composables/use-agent-window.ts; src/components/agent-window/AgentWindow.vue; src/components/jav-library/settings/SettingsExperimentalSection.vue; src/lib/settings-nav.ts; src/layouts/AppShell.vue","test_refs":"pnpm test -- src/lib/experimental-agent.test.ts src/components/agent-window/AgentWindow.test.ts src/components/jav-library/settings/SettingsExperimentalSection.test.ts","detail_doc":"docs/plan/2026-08-19-agent-user-prd.md","updated_at":"2026-09-05","notes":"E2 adds session switcher and inline tool cards inside the gated Agent Window; backend endpoints remain PIN-protected regardless of toggle; 2026-09-05: older-history pagination and terminal empty-answer cleanup implemented with component regression tests; full mobile and focus acceptance pending"},{"id":"REQ-0044","title":"Agent provider-sourced related lookup","type":"feature","area":"ai-agent","priority":"P1","status":"in_progress","progress":90,"source":"user-request","problem":"Reviews actor bios and an actor's other titles are missing from the local library while Metatube already returns source URLs and search hits","proposal":"Expose scraped homepages and site scores on agent get tools; add search_provider_titles via Metatube and optional get_source_page for this-turn known HTTPS URLs; do not add general search_web","acceptance_criteria":"Scraped homepage and site score appear on agent movie/actor tools when present; search_provider_titles requires this-turn movieId or actorName; Off-library titles never get movieId or present_movies; No search_web; get_source_page rejects URLs outside the allowlist; Mock covers related-title chat; Failures stay in the tool result","dependencies":"REQ-0032; docs/plan/2026-08-18-agent-charter.md","owner":"maintainer","target_version":"E5","implementation_refs":"backend/internal/agent/tools/provider.go; backend/internal/agent/tools/source_page.go; backend/internal/scraper/metatube/search_titles.go; backend/internal/storage/library_repository.go; src/lib/agent-tool-labels.ts; src/services/adapters/mock/mock-ai-service.ts","test_refs":"go test ./internal/agent/... ./internal/app/; pnpm test -- src/lib/agent-tool-labels.test.ts src/services/adapters/mock/mock-ai-service.test.ts","detail_doc":"docs/plan/2026-08-21-agent-provider-related-lookup.md","updated_at":"2026-08-21","notes":"E5.A/B/C shipped: homepage/score get tools search_provider_titles and allowlisted get_source_page; still experimental-gated"},{"id":"REQ-0045","title":"Check similar catalog codes before movie import","type":"feature","area":"movie-import","priority":"P1","status":"implemented","progress":100,"source":"user-request","problem":"Users can import movies whose catalog numbers already exist under different filenames","proposal":"After file selection in the existing import dialog, automatically check catalog codes and badge files already in the library","acceptance_criteria":"Selecting files auto-checks catalog codes in the same dialog; Matching files show 影片已导入，请勿重复导入; Start import remains the only primary action; No second window or extra check step; Exact and similar codes are flagged; Check failure does not block import; Web API and Mock both check; Three-language UI","dependencies":"REQ-0016","owner":"maintainer","target_version":"next","implementation_refs":"docs/plan/2026-08-23-import-code-check.md; backend/internal/library/importcheck; src/components/jav-library/MovieImportDialog.vue; src/lib/movie-number.ts","test_refs":"go test ./internal/library/moviecode/ ./internal/library/importcheck/ ./internal/server/ -run TestHandleCheckImportMovieCodes; pnpm test -- src/lib/movie-number.test.ts src/components/jav-library/MovieImportDialog.test.ts src/services/adapters/mock/mock-library-service.test.ts src/services/adapters/web/web-library-service.test.ts","detail_doc":"docs/plan/2026-08-23-import-code-check.md","updated_at":"2026-08-23","notes":"Inline warning only; import is not blocked"},{"id":"REQ-0046","title":"Merge comic library as opt-in Beta","type":"feature","area":"comic-library","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"Experimental media worktree is not available on master","proposal":"Integrate existing worktree behind independent default-off switch in Experimental settings","acceptance_criteria":"Switch under Experimental; Configuration visible only when enabled; Disabled routes gated; Web settings survive refresh and restart; Existing data preserved; AI Agent queries operations and conclusions exclude this library","dependencies":"","owner":"maintainer","target_version":"next-beta","implementation_refs":"src/components/jav-library/settings/SettingsComicLibrarySection.vue; backend/internal/server/comic_library_handlers.go","test_refs":"pnpm test; pnpm test:e2e; go test ./...; docs/plan/2026-09-10-comic-photo-beta-integration.md","detail_doc":"docs/plan/2026-09-10-comic-photo-beta-integration.md","updated_at":"2026-09-10","notes":"Beta scope only; existing source worktree and user changes preserved; Movie-only Agent scope enforced independently of Beta switches"},{"id":"REQ-0047","title":"Merge photo library as opt-in Beta","type":"feature","area":"photo-library","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"Experimental media worktree is not available on master","proposal":"Integrate existing worktree behind independent default-off switch in Experimental settings","acceptance_criteria":"Switch under Experimental; Configuration visible only when enabled; Disabled routes gated; Web settings survive refresh and restart; Existing data preserved; AI Agent queries operations and conclusions exclude this library","dependencies":"","owner":"maintainer","target_version":"next-beta","implementation_refs":"src/components/jav-library/settings/SettingsPhotoLibrarySection.vue; backend/internal/server/photo_library_handlers.go","test_refs":"pnpm test; pnpm test:e2e; go test ./...; docs/plan/2026-09-10-comic-photo-beta-integration.md","detail_doc":"docs/plan/2026-09-10-comic-photo-beta-integration.md","updated_at":"2026-09-10","notes":"Beta scope only; existing source worktree and user changes preserved; Movie-only Agent scope enforced independently of Beta switches"},{"id":"REQ-0048","title":"Unified Add media dialog with gated media tabs","type":"feature","area":"media-import","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"Separate import entries make choosing media inconsistent","proposal":"One Add media dialog with movie comic and photo tabs; independent Beta gates; photo archive upload","acceptance_criteria":"Movie tab always visible; Comic and photo tabs follow independent Beta switches; Switching preserves selection; Upload locks tab switching and closing; Photo ZIP/CBZ copies then scans; No overwrite; Agent book access is REQ-0052","dependencies":"REQ-0046; REQ-0047","owner":"maintainer","target_version":"next-beta","implementation_refs":"src/components/jav-library/ImportMenu.vue; src/components/jav-library/PhotoImportPanel.vue; backend/internal/server/photo_import_handlers.go","test_refs":"pnpm build; pnpm lint; 56 targeted Vitest tests; go test ./internal/server/... ./internal/agent/...; pnpm test:e2e --workers=1 --timeout=60000; synthetic CBZ browser upload","detail_doc":"docs/plan/2026-09-11-add-media-tabs.md","updated_at":"2026-09-11","notes":"Real upload verified with 3 synthetic pages and matching source/target hashes; desktop and 375px inspected"},{"id":"REQ-0049","title":"Align comic and photo browsing with movie UI and adaptive previews","type":"ux","area":"book-libraries","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"Book library UI trails the movie library and fixed twelve-page previews limit browsing","proposal":"Unified sort menu and detail hierarchy; two adaptive rows with paging and page jumps; bounded photo thumbnails","acceptance_criteria":"Library toolbar and states align with movie UI; Full book accessible through preview batches; 4 to 20 tiles; Images defer until near viewport; Source images preserved; Photo thumbnail cache bounded and invalidated by source revision","dependencies":"REQ-0046; REQ-0047; REQ-0048","owner":"maintainer","target_version":"next-beta","implementation_refs":"src/components/jav-library/books; backend/internal/photothumb; src/views/PhotoDetailView.vue; src/views/ComicDetailView.vue","test_refs":"69 related Vitest tests; pnpm build; pnpm lint; go test ./internal/photothumb/ ./internal/server/; isolated 80-page browser QA","detail_doc":"docs/plan/2026-09-11-book-library-ui-preview.md","updated_at":"2026-09-11","notes":"Photo unsupported management actions hidden; disk cache configuration remains reserved; full scaling suite not run"},{"id":"REQ-0050","title":"Comic and photo personal notes","type":"feature","area":"book-libraries","priority":"P1","status":"implemented","progress":100,"source":"user-request","problem":"Comic and photo detail pages cannot keep per-book personal notes the way movie details can","proposal":"Add movie-like autosaved notes on comic and photo detail pages using independent tables and APIs","acceptance_criteria":"Detail pages show the same notes card as movies; Autosave and 10000-rune limit; Independent comic/photo tables and GET/PUT; Beta-disabled returns COMIC/PHOTO_LIBRARY_DISABLED; Missing book is 404; Mock persists localStorage; Deleting a comic removes its note; Agent note tools and polish are REQ-0052; Three-language UI","dependencies":"REQ-0046; REQ-0047; REQ-0049","owner":"maintainer","target_version":"next-beta","implementation_refs":"docs/plan/2026-09-12-comic-photo-comments.md; backend/internal/storage/migrations/0049_comic_photo_comments.sql; src/components/jav-library/books/BookCommentSection.vue; src/views/ComicDetailView.vue; src/views/PhotoDetailView.vue","test_refs":"pnpm test -- src/components/jav-library/books/BookCommentSection.test.ts src/lib/book-comment-local-storage.test.ts src/views/ComicDetailView.test.ts src/views/PhotoDetailView.test.ts; go test ./internal/storage ./internal/server; go test ./...; go vet ./...","detail_doc":"docs/plan/2026-09-12-comic-photo-comments.md","updated_at":"2026-09-12","notes":"Same single notes surface as movies; Chinese title remains 我的评论; no AI polish; live Web UI not unlocked because PIN App Lock was active"},{"id":"REQ-0051","title":"Comic and photo ratings","type":"feature","area":"book-libraries","priority":"P1","status":"implemented","progress":100,"source":"user-request","problem":"Comic and photo detail pages cannot set a local rating the way movie details can","proposal":"Add the movie detail rating card in the comic and photo title columns using independent user_rating fields; omit site scores","acceptance_criteria":"Detail pages show the movie-like rating card in the title column; Half-star 0-5 local rating; Clear restores unrated; Comic reuses existing PATCH; Photo adds PATCH /api/library/photos/{id}; Beta-disabled and missing book errors match other book APIs; Mock persists ratings; Agent has no rating tools; Three-language UI","dependencies":"REQ-0046; REQ-0047","owner":"maintainer","target_version":"next-beta","implementation_refs":"docs/plan/2026-09-12-comic-photo-ratings.md; backend/internal/server/photo_library_handlers.go; backend/internal/storage/photo_books_repository.go; src/components/jav-library/books/BookRatingCard.vue; src/components/jav-library/comics/ComicDetailPanel.vue; src/components/jav-library/photos/PhotoDetailPanel.vue; src/views/ComicDetailView.vue; src/views/PhotoDetailView.vue","test_refs":"pnpm test -- src/components/jav-library/books/BookRatingCard.test.ts src/components/jav-library/comics/ComicDetailPanel.test.ts src/components/jav-library/photos/PhotoDetailPanel.test.ts src/views/ComicDetailView.test.ts src/views/PhotoDetailView.test.ts src/api/photo-endpoints.test.ts src/services/adapters/web/web-comic-library-service.test.ts src/services/adapters/web/web-photo-library-service.test.ts src/services/adapters/mock/mock-photo-library-service.test.ts; go test ./internal/storage ./internal/server; go test ./...; go vet ./...","detail_doc":"docs/plan/2026-09-12-comic-photo-ratings.md","updated_at":"2026-09-12","notes":"Reuse MovieRatingStars; no metadata/site rating track; no new SQLite migration"},{"id":"REQ-0052","title":"Enable Agent for comic and photo libraries","type":"feature","area":"ai-agent","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Comic and photo Beta libraries were excluded from Agent even after enablement","proposal":"When a book library Beta is on, Agent gets movie-like page context mentions search detail cards and comment polish/write preview; disabled libraries stay out of scope","acceptance_criteria":"Enabled comic or photo library can be queried and presented in Agent Window; Page context is collected on book routes; Mentions include loaded books; Comments use preview confirmation and polish_comment; Disabled Beta returns COMIC/PHOTO_LIBRARY_DISABLED; Movie-only tools stay movie-only; Mixed requests handle enabled libraries only; Mock covers book chat","dependencies":"REQ-0046; REQ-0047; REQ-0050","owner":"maintainer","target_version":"next-beta","implementation_refs":"docs/plan/2026-09-12-comic-photo-agent.md; backend/internal/agent/tools/book.go; src/lib/agent-page-context.ts; src/components/agent-window/AgentChatBookCard.vue; src/components/jav-library/books/BookCommentSection.vue","test_refs":"pnpm test -- src/lib/agent-page-context.test.ts src/lib/agent-mentions.test.ts src/lib/agent-book-cards.test.ts src/services/adapters/mock/mock-ai-service.test.ts src/components/agent-window src/components/jav-library/books/BookCommentSection.test.ts src/i18n/locales.test.ts; go test ./internal/agent/... ./internal/app/ ./internal/server/","detail_doc":"docs/plan/2026-09-12-comic-photo-agent.md","updated_at":"2026-09-14","notes":"First slice mirrors movie search/detail/cards/comments; scrape insights frames saved-views remain movie-only; book display-title edit and translate_title are REQ-0053"},{"id":"REQ-0053","title":"Editable comic and photo display titles with translation","type":"feature","area":"book-libraries","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Media info titles are read-only; photos cannot rename; comic title edits are overwritten by rescan; Agent title translation is movie-only","proposal":"Add independent user_title overlays; make media-info titles editable; persist photo titles via PATCH; reuse translate_title with comicId or photoId","acceptance_criteria":"Media info can save a non-empty display title; Scan updates source filename title without clearing the overlay; Photo PATCH accepts title; Empty or overlong titles are rejected; Agent translate_title accepts movieId XOR comicId XOR photoId; Confirmation writes user_title; Mock photo titles persist; Three-language UI","dependencies":"REQ-0046; REQ-0047; REQ-0052","owner":"maintainer","target_version":"next-beta","implementation_refs":"docs/plan/2026-09-14-comic-photo-title-edit.md; backend/internal/storage/migrations/0050_comic_photo_user_title.sql; backend/internal/agent/tools/book.go; src/components/jav-library/books/BookMediaInfoDialog.vue","test_refs":"go test ./internal/storage ./internal/server ./internal/agent/... ./internal/app ./internal/agent/prompts; pnpm test -- src/components/jav-library/books/BookMediaInfoDialog.test.ts src/views/PhotoDetailView.test.ts src/api/photo-endpoints.test.ts src/services/adapters/web/web-photo-library-service.test.ts src/services/adapters/mock/mock-photo-library-service.test.ts src/lib/agent-confirm-copy.test.ts","detail_doc":"docs/plan/2026-09-14-comic-photo-title-edit.md","updated_at":"2026-09-14","notes":"Media info stays a source-inspect dialog; comic Edit dialog can still change the same overlay without a second translate button"},{"id":"REQ-0054","title":"Code-only wishlist with server-side enrichment","type":"feature","area":"wishlist","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Keep desired films without local video files","proposal":"Accept catalog code from browser plugins and enrich metadata and persistent images in Curated","acceptance_criteria":"Code-only idempotent intake; Restart-safe enrichment; Independent poster wall and details; Automatic library matching; Local image reuse; Scoped plugin credentials; Asset backup restore","dependencies":"","owner":"maintainer","target_version":"next","implementation_refs":"backend/internal/app/wishlist.go; src/views/WishlistView.vue; migration 0053 and 0054; commits 339e1a8f to 390846ee","test_refs":"go test ./...; go vet ./...; pnpm test -- --maxWorkers=4; pnpm test:e2e --workers=1; pnpm build; plugin npm run test:wishlist","detail_doc":"docs/plan/2026-09-22-wishlist.md","updated_at":"2026-09-22","notes":"Implemented and local suites pass; live extension and provider integration acceptance pending"},{"id":"REQ-0055","title":"Windows installer directory and upgrade confirmation flow","type":"ux","area":"installer","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Installed versions and running applications are not clearly handled by the installer","proposal":"Dedicated destination page; version and overwrite confirmation; conditional graceful shutdown; retry and independent launch choices","acceptance_criteria":"Fresh directory selection; upgrade shows old and new versions; preserve existing path; running-only shutdown consent; stopped installs skip shutdown; same-version reinstall; downgrade block; data preserved; Chinese and English","dependencies":"","owner":"maintainer","target_version":"Server 1.7.4; Desktop 0.2.2","implementation_refs":"scripts/release/windows/Component.iss.tpl; backend/internal/installmigration","test_refs":"scripts/release/tests/test_installer_flow.py; backend/internal/installmigration/stop_windows_test.go","detail_doc":"docs/plan/2026-03-31-production-packaging-and-config-strategy.md","updated_at":"2026-09-29","notes":"Local isolated Windows installer lifecycle and Go checks passed; production CD acceptance pending; directory relocation remains unsupported"},{"id":"REQ-0056","title":"Separate FC2 browsing while sharing movie resources","type":"feature","area":"movie-library","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"FC2 titles mix with other movies although users want a dedicated browsing area","proposal":"Keep the Movies entry and add FC2; classify by normalized catalog code and retain shared storage and tags","acceptance_criteria":"Movies excludes FC2; FC2 contains only FC2; Existing FC2 records appear without moving files; Browse search filters counts and return navigation retain category; Storage pools and tag vocabulary remain shared; User tags cannot change category","dependencies":"","owner":"maintainer","target_version":"","implementation_refs":"src/lib/movie-category.ts; src/views/LibraryView.vue; backend/internal/storage/library_repository.go","test_refs":"backend/internal/storage/movie_category_test.go; src/lib/homepage-portal.test.ts; src/lib/library-query.test.ts; local Chromium synthetic API check","detail_doc":"docs/plan/2026-10-04-multipart-movies-and-fc2-library.md","updated_at":"2026-10-04","notes":"User confirmed same-code files; local source checks passed; no production publication; compliance work remains paused"},{"id":"REQ-0057","title":"Support multiple ordered video parts for a movie","type":"feature","area":"movie-playback","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"Scanning another file with the same catalog code replaces the only location; FC2 and some other movies have several parts","proposal":"Keep one movie per normalized code with all video files; file selection and progress use stable file IDs","acceptance_criteria":"Non-FC2 and FC2 files supported; Every same-code file retained and numeric parts ordered; Rescan idempotent; No path replacement; File-specific play and resume; Captures and clips reference selected file; Existing IDs and preferences preserved; Organize delete migrate and backup cover all files","dependencies":"","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/storage/movie_files.go; backend/internal/storage/migrations/0064_movie_files.sql; src/components/jav-library/MoviePartSelect.vue; src/components/jav-library/PlayerPage.vue","test_refs":"backend/internal/storage/movie_files_test.go; backend/internal/server/movie_files_test.go; backend/internal/app/runscan_integration_test.go; src/components/jav-library/ActivePlaybackHost.test.ts; src/lib/playback-progress-storage.test.ts","detail_doc":"docs/plan/2026-10-04-multipart-movies-and-fc2-library.md","updated_at":"2026-10-04","notes":"User confirmed same-code files; local source checks passed; no production publication; compliance work remains paused"},{"id":"REQ-0058","title":"Windows native playback prototype for browser-unfriendly MP4","type":"feature","area":"desktop-playback","priority":"P1","status":"in_progress","progress":80,"source":"user-request","problem":"Some MP4 files stutter on Chromium direct playback and transcoding adds latency","proposal":"Isolated Windows native host and transparent Curated player UI with raw Server media and controlled IPC","acceptance_criteria":"Native raw playback; Pause seek speed volume and stop; Scoped PIN authentication; File-specific progress; Process cleanup; Known problematic file comparison; Native video and shared Curated controls in one player window; Window lifecycle and per-part speed/volume retention","dependencies":"REQ-0057","owner":"maintainer","target_version":"Windows prototype","implementation_refs":"docs/plan/2026-10-05-windows-native-player-prototype.md; electron/native-player-prototype.ts; electron/native-player-lab.ts; electron/native-mpv-player.ts; electron/native-media-proxy.ts; src/native-player-prototype/; b725a9b5; 6390692e; electron/native-player-host.c; electron/native-player-window.ts; src/components/jav-library/PlayerTransportControls.vue; 014de668; 45113d70; 73d406ed; d231d1e1","test_refs":"pnpm typecheck; targeted src ESLint; native prototype build; 97 Electron tests including real mpv and Win32 host; 40 related Web player tests; actual native/Web composition and authenticated per-file UI fixture; plan section 12; user CD1 five-minute native/Chromium comparison; plan section 14.10 (sanitized comparison); plan section 14.10; pnpm test:electron -- electron/native-playback-acceptance.test.ts electron/playback-engine-missing.test.ts","detail_doc":"docs/plan/2026-10-05-windows-native-player-prototype.md","updated_at":"2026-11-25","notes":"P0-P2 prototype plus native video/Web UI composition implemented on codex/windows-native-player-prototype; shared Curated controls; actual host/fullscreen/minimize/seek/part-switch validation; production default unchanged; user CD1 five-minute comparison completed within recorded scope; more files mixed-DPI movement capture/PiP/HDR distribution and macOS remain pending; formal production routing/session integration tracked in REQ-0059 2026-11-25: Linux acceptance report marks real mpv, HWND, extra sources, full-length sync, mixed DPI and installer lifecycle as skipped or manual-windows. This environment did not run Windows."},{"id":"REQ-0059","title":"Integrate optional Windows native playback into Desktop","type":"feature","area":"desktop-playback","priority":"P1","status":"in_progress","progress":70,"source":"user-request","problem":"The isolated native prototype is separate from current login playback entries and sidebar business controls","proposal":"Desktop-owned dedicated native window using current Session existing playback routes and single progress/history/watch writer; optional prepared engine bundle","acceptance_criteria":"Current-login direct playback; Engine choice before HLS prefetch; Shared round controls; Frozen source queue and file resume; Sidebar control and page reload recovery; Single progress/history/watch writer; Auth/server/quit cleanup; Web fallback; Complete runtime source build license bundle; Clean Windows install upgrade uninstall; Problem MP4 and mixed-DPI comparison","dependencies":"REQ-0057; REQ-0058","owner":"maintainer","target_version":"Windows Desktop integration","implementation_refs":"electron/playback-coordinator.ts; electron/playback-desktop.ts; electron/playback-contract.ts; src/services/desktop-playback-service.ts; src/desktop-player/DesktopPlayer.vue; scripts/release/release_lib/native_player.py; 3477256c; 24804aeb; 32eaf26e; f17661a0","test_refs":"109 Electron tests with real mpv; pnpm build; pnpm build:electron:main; targeted frontend playback/auth/settings/watch tests; 21 packaging tests; actual formal-main authenticated part-2 hardware decode watch-time duplicate-focus lock fixture; plan section 14.9; actual user CD1 five-minute per-engine native zero drops versus Chromium 2498/9037; plan section 14.10 (sanitized comparison); pnpm test:electron -- electron/native-playback-acceptance.test.ts electron/playback-engine-missing.test.ts","detail_doc":"docs/plan/2026-10-05-windows-native-player-prototype.md","updated_at":"2026-11-25","notes":"M1-M3 source and local evidence exist; M4 staging only until corresponding sources licenses and native installer acceptance; M5 later; default Web; no push release or version changes; user sample comparison passed within recorded scope; broader runtime gates pending 2026-11-25: Linux acceptance report marks real mpv, HWND, extra sources, full-length sync, mixed DPI and installer lifecycle as skipped or manual-windows. This environment did not run Windows."},{"id":"REQ-0060","title":"Improve Agent prompt cache reuse and reduce repeated input","type":"refactor","area":"ai-agent","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Low DeepSeek cache hit rate makes Agent usage expensive","proposal":"Keep stable rules and history before page data; separate action rules from source; log measured cache usage","acceptance_criteria":"Stable prefix across page changes; source sent once; compaction preserves page; missing counts distinct from zero; existing permissions and reports preserved","dependencies":"REQ-0032; REQ-0039","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/agent/run/loop.go; backend/internal/agent/prompts/; backend/internal/llm/observation.go; backend/internal/app/ai_governance.go","test_refs":"go test ./internal/agent/... ./internal/llm/... ./internal/app/...; go test ./...; go vet ./...","detail_doc":"docs/plan/2026-10-07-agent-prompt-cache-optimization.md","updated_at":"2026-10-07","notes":"Source and deterministic checks implemented; real provider hit rate and cost comparison pending; rebuild and restart Server; no publication or paid model calls"},{"id":"REQ-0061","title":"Adapt Desktop native playback to macOS","type":"feature","area":"desktop-playback","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Desktop native playback depends on Windows named pipes and Win32 window embedding","proposal":"Add a Cocoa libmpv Render API view with private Unix IPC and reuse authenticated playback coordination","acceptance_criteria":"Video and shared controls in one Mac window; native buttons and fullscreen; Retina rendering; controls and file progress; hardware frame capture; bounded cleanup; Web fallback when unavailable","dependencies":"REQ-0059","owner":"maintainer","target_version":"","implementation_refs":"electron/native-player-macos.mm; electron/native-player-macos.ts; electron/playback-desktop.ts; electron/native-mpv-player.ts","test_refs":"143 Electron tests; self-contained DMG signatures/layout; installed authenticated playback and PNG capture with Homebrew reads denied; standalone startup; release script tests","detail_doc":"docs/plan/2026-10-09-macos-native-player.md","updated_at":"2026-10-09","notes":"Apple Silicon macOS 15+ self-contained DMG/ZIP verified with Homebrew denied; new Mac profiles default native; user MPV install unnecessary; Developer ID notarization and broader hardware/full-film acceptance pending; not released"},{"id":"REQ-0062","title":"AI subtitle transcription translation and playback","type":"feature","area":"movie-playback","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"No integrated Japanese ASR translated subtitle generation or playback","proposal":"Qwen 3.1 file transcription with configured AI or Qwen Flash/Plus; resumable jobs; SRT/TXT in sub; Web and native playback","acceptance_criteria":"File scoped resumable generation; No permanent dialogue table; sub artifacts; Translation-only retry; Web HLS and native subtitle settings; Local configuration and reveal; Remote playback and download","dependencies":"REQ-0057; REQ-0059; REQ-0061","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/subtitles/; src/components/jav-library/SubtitleJobDialog.vue; electron/playback-coordinator.ts","test_refs":"1747 frontend tests; 151 Electron tests; 9 e2e; Go test/vet; live short Qwen sample; real Windows mpv","detail_doc":"docs/plan/2026-10-16-subtitle-implementation-plan.md","updated_at":"2026-10-16","notes":"Source implemented; full-film quality and macOS subtitle visuals pending; same-session live refresh and cross-platform restore acceptance pending; no release"},{"id":"REQ-0063","title":"Unified task center for subtitles and AI organization","type":"feature","area":"task-center","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Long-running AI work has separate entries and lacks a shared detail view","proposal":"Project existing durable jobs into a common list and typed details","acceptance_criteria":"Unified sidebar; true stage counts; filtered paged history; result details; permission-aware confirmed actions; stale-response isolation","dependencies":"REQ-0062","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/storage/task_center.go; backend/internal/server/task_center_handlers.go; src/views/TaskCenterView.vue; src/views/TaskDetailView.vue","test_refs":"72 related frontend cases; targeted ESLint/typecheck/build; Go test and vet storage/server/subtitles/app; desktop and narrow browser checks","detail_doc":"docs/plan/2026-10-16-ai-task-center-requirements.md","updated_at":"2026-10-17","notes":"Source and local checks complete; no paid AI calls or release; packaged cross-platform and Server-switch acceptance pending; P5 excluded"},{"id":"REQ-0064","title":"Show AI translation badge on movie cards","type":"ux","area":"movie-library","priority":"P2","status":"idea","progress":0,"source":"user-request","problem":"Movie cards do not show whether we have already applied our own AI translation to that film","proposal":"Show a small badge under the catalog code on movie cards when that film has an applied AI translation","acceptance_criteria":"Badge sits under the catalog code; Chinese label is AI 翻译; Visible only after our own AI translation is applied; Hidden when no AI translation has been applied","dependencies":"REQ-0030; REQ-0041","owner":"maintainer","target_version":"","implementation_refs":"","test_refs":"","detail_doc":"","updated_at":"2026-11-30","notes":"Recorded only and not scheduled. Open: title translation summary translation or either; manual display-title or summary edits do not count; subtitle jobs stay out of scope"},{"id":"REQ-0065","title":"Configurable movie collection achievements","type":"feature","area":"movie-library","priority":"P2","status":"idea","progress":0,"source":"user-request","problem":"Growing a movie library has no visible milestones for how many films or tagged films have been collected","proposal":"Add declarative achievements for total movie count and tagged movie count so new milestones are configured without changing the evaluator","acceptance_criteria":"New count and tagged-count achievements come from definitions; Unlock shows completion; Locked achievements show progress; Trash and extra parts do not increase progress; Metadata and user tags follow the definition; Invalid definitions are skipped; Web API and Mock share definitions","dependencies":"","owner":"maintainer","target_version":"","implementation_refs":"","test_refs":"","detail_doc":"docs/prd/details/REQ-0065.md","updated_at":"2026-11-30","notes":"Idea refined only and not scheduled. Detail doc holds the configuration model and open decisions; separate from REQ-0064"},{"id":"REQ-0066","title":"Set an FC2 cover from curated frames","type":"feature","area":"movie-library","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"FC2 scraped covers are often square or landscape stills and cannot be replaced with captured frames","proposal":"Let an FC2 detail cover use one or more existing curated frames; keep the scraped original and bake a real 2:3 wall image","acceptance_criteria":"FC2 detail cover offers set-from-frames; empty library tells the user to capture in the player; one frame uses a manual 2:3 crop while detail shows the full frame; many frames are arranged freely then baked and cropped to 2:3; wall cards and detail use the user cover; scraped assets remain; metadata refresh does not overwrite; restore returns the scraped cover; one cover per work including frames from any part; non-FC2 titles do not show the entry; the stored model is not FC2-only","dependencies":"REQ-0057","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/storage/migrations/0072_movie_user_covers.sql; backend/internal/usercover; backend/internal/server/user_cover_handlers.go; src/components/jav-library/UserCoverDialog.vue; docs/plan/2026-12-01-fc2-user-cover-from-frames.md","test_refs":"cd backend && go test ./internal/usercover/ ./internal/storage/ ./internal/server/; pnpm exec vitest run src/lib/user-cover.test.ts src/components/jav-library/DetailPanel.test.ts src/components/jav-library/UserCoverDialog.test.ts","detail_doc":"docs/plan/2026-12-01-fc2-user-cover-from-frames.md","updated_at":"2026-12-01","notes":"Verified by focused Go and frontend tests. Live drag of the crop and freeform board was not exercised in a running browser. Entry is FC2-only; API and table are reusable."},{"id":"REQ-0067","title":"Use bundled OpenCode as the Curated Server chat engine","type":"feature","area":"ai-agent","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"The current chat engine can finish before publishing the requested facts","proposal":"Run OpenCode as the sole Server chat engine with a private per-turn tool and provider bridge","acceptance_criteria":"Verify the pinned executable and advertised tools; compare repeated same-model tasks with grounded answers and bounded calls; evaluate follow-up and cancellation before enabling the chat path","dependencies":"","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/opencode/; backend/internal/agent/run/opencode_chat.go; scripts/release/release_lib/opencode.py","test_refs":"TestOpenCodeChatPreview; TestOpenCodeChatCancellation; TestChatFollowUpReadsSecondDisplayedBook; TestOpenCodeDeepSeek","detail_doc":"docs/plan/2026-12-07-embedded-opencode-mcp-research.md","updated_at":"2026-12-07","notes":"Source integrated; Windows installer acceptance and bundled dependency notices review pending"},{"id":"REQ-0068","title":"Preserve all existing user data through multi-library upgrades","type":"refactor","area":"data-longevity","priority":"P0","status":"implemented","progress":90,"source":"user-request","problem":"Changing library ownership and global settings can lose records or make existing data inaccessible","proposal":"Require recoverable upgrades with full data reconciliation before accepting writes","acceptance_criteria":"Every valid legacy upgrade path completes without reimport or rescraping; All existing user data and relationships remain intact and usable; No source media changes or unexplained differences; Interrupted upgrades recover and succeed on retry; Rollback preserves subsequent writes; Release requires end-to-end upgrade and recovery evidence","dependencies":"REQ-0014; REQ-0057","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/upgrade/manifest.go; backend/internal/upgrade/reconcile.go; backend/internal/upgrade/runner.go; backend/internal/upgrade/disk_unix.go; backend/internal/upgrade/disk_windows.go; backend/internal/storage/sqlite.go; backend/cmd/curated/upgrade.go; backend/cmd/curated/main.go","test_refs":"cd backend && go test -v ./internal/upgrade/...; 6 anti-tests (swapped progress, corrupted/dropped cover BLOB, altered rating, dropped part, orphan FK); fault injection (disk space, corrupt DB, mid-chain failure + retry, idempotent noop, post-upgrade rollback guard); end-to-end 0074->0076 upgrade","detail_doc":"docs/plan/2026-07-18-curated-compliance-and-metadata-source-decoupling.md","updated_at":"2026-12-21","notes":"Universal copy-based upgrade guard, VACUUM INTO snapshot, full row/BLOB reconciler, and offline CLI verified on master. Multi-library branch upgrade matrix remains gated when codex/library-migration merges."},{"id":"REQ-0069","title":"Move conversational AI to external MCP clients","type":"refactor","area":"ai-agent","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Maintaining a general chat engine duplicates external clients","proposal":"Retire embedded chat and keep specialist tasks independent of MCP","acceptance_criteria":"No chat routes or UI; MCP works without a model; organization and subtitles work with MCP off; preserve historical data","dependencies":"REQ-0038; REQ-0062; REQ-0063","owner":"","target_version":"","implementation_refs":"backend/internal/app/ai_runtime.go; backend/internal/maintenance/chat_archive.go; src/components/jav-library/settings/SettingsAISection.vue","test_refs":"tests/e2e/ai-migration.spec.ts; backend/internal/app/subtitles_test.go; backend/internal/app/mcp_snapshots_test.go; backend/internal/maintenance/chat_archive_test.go","detail_doc":"docs/plan/2026-08-18-agent-charter.md","updated_at":"2026-12-18","notes":"Replaces the internal chat scope of REQ-0032 REQ-0040 REQ-0043 and REQ-0052"},{"id":"REQ-0070","title":"Isolate Linux Docker Windows and Mac release builds","type":"ops","area":"release","priority":"P1","status":"in_progress","progress":70,"source":"user-request","problem":"Platform packaging compiles or ships unnecessary inputs","proposal":"Build headless Server per architecture and share Web assets across packages","acceptance_criteria":"Verify Linux archives and Docker persistence on both architectures; exclude desktop integrations from headless; retain platform-specific Desktop playback and upgrades","dependencies":"","owner":"","target_version":"","implementation_refs":".github/workflows/linux-server.yml; deploy/linux; scripts/release/release_lib/linux_server.py; scripts/build/desktop-main.mjs","test_refs":"scripts/release/tests/test_linux_server.py; deploy/linux/smoke.py","detail_doc":"docs/plan/2026-07-18-container-deployment-feasibility.md","updated_at":"2026-12-18","notes":"Local builds verified. Linux Docker and full packaged CD runs pending."},{"id":"REQ-0071","title":"Track movie metadata provenance and protect user decisions","type":"feature","area":"metadata","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"Automatic refresh can overwrite a corrected value or refill an intentionally cleared field","proposal":"Expose field source and time and protect manual or confirmed values until explicitly unlocked","acceptance_criteria":"Show unknown provenance honestly; Protect edited and explicitly cleared values on every scrape path; Refresh other fields independently; Unlocking one field leaves others protected; Preserve protection across restart","dependencies":"REQ-0018; REQ-0023","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/storage/migrations/0075_movie_field_ownership_and_scrape_changes.sql; backend/internal/contracts/metadata_ownership.go; backend/internal/storage/metadata_ownership.go; backend/internal/storage/metadata_repository.go; backend/internal/storage/movie_user_prefs_repository.go; backend/internal/storage/library_repository.go; backend/internal/storage/wishlist_library.go; backend/internal/storage/mcp_snapshot_writes.go; backend/internal/storage/organization_translations.go; backend/internal/server/metadata_review_handlers.go; src/components/jav-library/MovieEditDialog.vue; src/components/jav-library/MovieProvenanceDialog.vue; src/components/jav-library/DetailPanel.vue","test_refs":"go test ./internal/storage/ -run TestMetadataOwnership; pnpm exec vitest run src/components/jav-library/MovieProvenanceDialog.test.ts src/components/jav-library/MovieEditDialog.test.ts src/components/jav-library/DetailPanel.test.ts","detail_doc":"docs/plan/2026-12-20-peach-design-review.md","updated_at":"2026-12-21","notes":"Expanded per user decision to protect and version all 9 scraped movie fields (title, studio, summary, release_date, runtime_minutes, director, rating, metadata_tags, actors). Dirty-field edit dialog prevents unintended locking; PATCH null preserves revert-to-scraped compatibility while field-protection clear enforces protected empty."},{"id":"REQ-0072","title":"Review and undo automatic movie scrape changes","type":"feature","area":"metadata","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"A batch scrape can introduce incorrect values that are hard to identify and undo safely","proposal":"Review field differences by task and undo selected changes or a batch with conflict detection","acceptance_criteria":"Show before and after values with source and time; Restore prior values and provenance; Skip subsequent edits and report conflicts; Repeating undo is safe; Interrupted writes never separate changes from history","dependencies":"REQ-0071","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/storage/metadata_review.go; backend/internal/server/metadata_review_handlers.go; backend/internal/app/scrape_pipeline.go; src/components/jav-library/settings/LibraryHealthScrapeReviewCard.vue; src/components/jav-library/settings/SettingsLibraryHealthSection.vue","test_refs":"go test ./internal/storage/ -run TestMetadataScrapeUndo; pnpm exec vitest run src/components/jav-library/settings/LibraryHealthScrapeReviewCard.test.ts src/components/jav-library/settings/SettingsLibraryHealthSection.test.ts","detail_doc":"docs/plan/2026-12-20-peach-design-review.md","updated_at":"2026-12-21","notes":"Placed inside Settings -> Library Health (not AI Task Center) per user decision. Revision-checked undo detects A->B->A edits and is idempotent. Scope covers database metadata fields only."},{"id":"REQ-0073","title":"Preserve vanished movie files as a recoverable state","type":"feature","area":"data-longevity","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"A missing path can represent a disconnected volume or a missing part of a movie","proposal":"Track vanished per file after confirming absence on the expected accessible storage","acceptance_criteria":"Offline or uncertain storage never establishes absence; Keep personal records and file references across restart; Report missing parts separately and keep other parts playable; Exclude vanished files from playback and automatic cleanup; Respect explicit trash actions","dependencies":"REQ-0017; REQ-0057","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/storage/migrations/0076_movie_file_identity_and_vanished.sql; backend/internal/contracts/movie_files.go; backend/internal/storage/movie_files.go; backend/internal/storage/movie_file_recovery.go; backend/internal/storagehealth/probe_other.go; backend/internal/server/library_health_handlers.go; src/components/jav-library/MoviePartSelect.vue","test_refs":"go test ./internal/storage/ -run TestFileRecovery_AllFourADR0003Scenarios; go test ./internal/storagehealth/...; pnpm exec vitest run src/components/jav-library/settings/LibraryHealthFileRecoveryCard.test.ts","detail_doc":"docs/plan/2026-12-20-peach-design-review.md","updated_at":"2026-12-21","notes":"Offline/volume-mismatch/incomplete walks never mark vanished. Vanished playback returns 409 MOVIE_FILE_VANISHED while other parts stay playable. Library Health stays read-only and reports vanished_file."},{"id":"REQ-0074","title":"Recover missing movie files after external moves and renames","type":"feature","area":"data-longevity","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"External moves can leave stale paths or attach playback state to the wrong cut","proposal":"Automatically reconnect only uniquely identified files and offer ambiguous candidates for review","acceptance_criteria":"Restore the same file ID and progress for confirmed moves; Recheck before applying; Never auto-link by code or path alone; Separate versions and parts; Repeated scans produce no duplicate links; Preserve user data on rejection","dependencies":"REQ-0073; REQ-0057; REQ-0062","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/storagehealth/fileid_unix.go; backend/internal/storagehealth/fileid_windows.go; backend/internal/storagehealth/partial_hash.go; backend/internal/storage/movie_file_recovery.go; backend/internal/app/library_scan.go; backend/internal/server/file_recovery_handlers.go; src/components/jav-library/settings/LibraryHealthFileRecoveryCard.vue","test_refs":"go test -bench=BenchmarkComputePartialHash -benchmem ./internal/storagehealth/; go test ./internal/storage/ -run TestFileRecovery_AllFourADR0003Scenarios; GOOS=windows GOARCH=amd64 go build ./...; pnpm exec vitest run src/components/jav-library/settings/LibraryHealthFileRecoveryCard.test.ts","detail_doc":"docs/plan/2026-12-20-peach-design-review.md","updated_at":"2026-12-21","notes":"Partial hash (size + head/mid/tail 64 KiB) measured ~0.068-0.069 ms/file on Apple M6 (1/10/100 MiB). Scan uses cache-first lookup on unchanged files and lazy remote hashing. Ambiguous/same-path-changed/cross-volume candidates enter manual confirm/reject flow; original_location preserves FK records without dropping movie_files."},{"id":"REQ-0075","title":"Use capture metadata for insights and optional daily recommendations","type":"feature","area":"personalization","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"Playback alone misses active frame selection","proposal":"Aggregate retained capture positions and current film credits locally","acceptance_criteria":"No media reads or AI calls. Group bursts per file. Exclude self and honor feedback. Default off and local-only changes.","dependencies":"REQ-0020","owner":"maintainer","target_version":"backlog","implementation_refs":"backend/internal/app/capture_insights.go;backend/internal/app/capture_recommendations.go;src/components/jav-library/CaptureInsightsPanel.vue","test_refs":"backend/internal/storage/capture_insights_test.go;backend/internal/app/capture_recommendations_test.go;tests/e2e/personal-insights.spec.ts","detail_doc":"docs/plan/2026-07-20-personalization-implementation-plan.md","updated_at":"2026-12-20","notes":"Mock statistics only. Ranking quality requires real usage feedback."},{"id":"REQ-0076","title":"Move an existing library with its media disk across hosts and platforms","type":"feature","area":"data-longevity","priority":"P1","status":"in_progress","progress":75,"source":"user-request","problem":"Moving a media disk to a new Server can strand the catalog and personal data behind host-specific paths and missing external assets","proposal":"Prepare a portable library snapshot and asset inventory; recognize or select media roots on the destination and validate mappings before switching","acceptance_criteria":"Windows to Windows and Windows to Linux restore offline with zero rescrapes; Docker resolves container-visible roots; Preserve movie and part IDs and personal history; Reuse on-disk media without duplicating it; Validate external assets or identify each gap; Report offline roots and ambiguous mappings; Interrupted and repeated imports preserve both source and prior target state","dependencies":"REQ-0014; REQ-0015; REQ-0017; REQ-0057; REQ-0070","owner":"maintainer","target_version":"","implementation_refs":"backend/internal/portable; backend/cmd/curated; src/components/jav-library/settings/SettingsPortableLibrary.vue","test_refs":"backend/internal/portable/package_test.go; local Server and browser rehearsal","detail_doc":"docs/plan/2026-07-20-data-longevity-implementation-plan.md","updated_at":"2026-12-21","notes":"Working export and verified candidate activation with rollback and deferred-root reconnection. Physical Windows to Linux and Docker acceptance pending. ADR-0004 proposed."},{"id":"REQ-0077","title":"Mobile single-row floating header, overflow menu, and edge-to-edge gradient viewport","type":"ux","area":"mobile-ui","priority":"P0","status":"verified","progress":100,"source":"user-request","problem":"On mobile browsers the header wraps to two opaque rows, Safari safe areas remain unused, and bottom/top edges lack content extension","proposal":"Add viewport-fit=cover, 100dvh, dynamic theme-color, minimal PWA manifest, strict single-row mobile header with More overflow menu, floating chips strip, and top/bottom gradient overlays across browse, detail, and player pages","acceptance_criteria":"viewport-fit=cover and 100dvh enabled; theme-color follows dark and light themes; manifest.webmanifest served; mobile header (<768px) stays strictly single-row with no wrapping across 320-430px; secondary controls fold into More menu with >=44px targets and unread badge passthrough; active filter chips render in a dedicated scrollable strip without expanding header rows; content extends under top and bottom gradient overlays with safe-area bottom padding; mobile player header floats cleanly over edge-to-edge video; desktop layout unchanged","dependencies":"","owner":"maintainer","target_version":"next","implementation_refs":"index.html; public/manifest.webmanifest; src/lib/theme-storage.ts; src/style.css; src/composables/use-mobile-header-overflow.ts; src/layouts/AppShell.vue; src/components/jav-library/ImportMenu.vue; src/components/notification-center/NotificationCenter.vue; src/components/jav-library/LibraryPage.vue; src/components/jav-library/LibrarySavedViewsControls.vue; src/components/jav-library/books/BookLibraryToolbar.vue; src/components/jav-library/CuratedFrameLibraryToolbar.vue; src/components/jav-library/CuratedFramesLibrary.vue; src/components/jav-library/ActorsPage.vue; src/components/jav-library/PlayerGlassHeader.vue; src/components/jav-library/PlayerPage.vue; src/locales/zh-CN.json; src/locales/en.json; src/locales/ja.json","test_refs":"pnpm build; pnpm exec vitest run (9 files, 69 tests via NODE_PATH vue@3.5.42); tests/e2e/mobile-adaptation.spec.ts (12/12); tests/e2e/book-library-toolbar.spec.ts (5/5); tests/e2e/library-spotlight.spec.ts (15/15); tests/e2e/page-layout.spec.ts (24/24); tests/e2e/surface-materials.spec.ts (6/6); tests/e2e/runtime-bootstrap.spec.ts -g \"375px library controls\" (1/1)","detail_doc":"docs/plan/2026-12-22-mobile-adaptation-plan.md","updated_at":"2026-12-22","notes":"M1 verified in headless Chromium (63/63 targeted E2E + 69/69 Vitest + pnpm build). Physical iOS Safari/PWA and Android Chrome visual acceptance remains manual."},{"id":"REQ-0078","title":"Mobile horizontal preview gallery and global swipe gestures","type":"ux","area":"mobile-ui","priority":"P1","status":"verified","progress":100,"source":"user-request","problem":"Detail preview images stack into a long single column on phones and swipe gestures are inconsistent across carousels, drawers, and viewers","proposal":"Switch mobile detail previews to horizontal snap carousel with count badge; remove arrow chrome in mobile lightbox and add pinch/double-tap zoom and drag-down close; add touch swipe to HomeHeroCarousel and mobile nav drawer while reserving the left 24-30px edge for OS back gesture","acceptance_criteria":"Mobile detail previews scroll horizontally with snap and 1/N indicator; desktop preview grid unchanged; mobile preview lightbox hides arrow buttons and supports pinch/double-tap zoom plus drag-down dismiss; hero carousel and drawer support swipe without intercepting the left 24-30px screen edge","dependencies":"REQ-0077","owner":"maintainer","target_version":"next","implementation_refs":"src/lib/touch-gestures.ts; src/components/jav-library/DetailPage.vue; src/components/jav-library/PreviewImageViewer.vue; src/components/jav-library/PreviewImageViewerInner.vue; src/components/jav-library/HomeHeroCarousel.vue; src/layouts/AppShell.vue; src/components/jav-library/CuratedFrameDetailDialog.vue","test_refs":"pnpm build; src/lib/touch-gestures.test.ts (3/3); src/components/jav-library/DetailPage.test.ts (5/5); src/components/jav-library/HomeHeroCarousel.test.ts (5/5); src/components/jav-library/PreviewImageViewerInner.test.ts (4/4); src/components/jav-library/CuratedFrameDetailDialog.test.ts (5/5); src/layouts/AppShell.test.ts (24/24); tests/e2e/mobile-adaptation.spec.ts (16/16); tests/e2e/surface-materials.spec.ts (6/6); tests/e2e/page-layout.spec.ts (24/24)","detail_doc":"docs/plan/2026-12-22-mobile-adaptation-plan.md","updated_at":"2026-12-23","notes":"M2 verified in headless Chromium (46/46 Playwright E2E + 46/46 Vitest + pnpm build). Physical iOS/Android pinch-zoom and OS edge-back feel remain manual."},{"id":"REQ-0079","title":"Mobile touch playback gestures and iOS native player integration","type":"feature","area":"mobile-playback","priority":"P1","status":"implemented","progress":90,"source":"user-request","problem":"iPhone Safari cannot fullscreen the player container, third-party iOS WebKit browsers may misdetect HLS, DOM subtitles vanish in native fullscreen, and inline playback lacks touch gestures","proposal":"Add video.webkitEnterFullscreen fallback and state sync; fix canPlayHlsNatively for iOS CriOS/FxiOS/EdgiOS; expose WebVTT track subtitles and MediaSession metadata; add inline touch gestures (tap chrome, double-tap seek, drag seek preview, hold 2x); offer an optional mobile native-controls preference","acceptance_criteria":"iPhone fullscreen triggers webkitEnterFullscreen and syncs exit; iOS third-party WebKit browsers use native HLS; AI subtitles remain visible in iOS native fullscreen via WebVTT track; lock screen and Dynamic Island show MediaSession controls; inline player supports tap/double-tap/drag/long-press gestures; optional native controls toggle persists per device","dependencies":"REQ-0077; REQ-0062","owner":"maintainer","target_version":"next","implementation_refs":"src/lib/hls-player.ts; src/lib/subtitle-vtt.ts; src/lib/player-touch-gestures.ts; src/lib/mobile-playback-prefs.ts; src/composables/use-player-subtitles.ts; src/composables/use-player-media-session.ts; src/components/jav-library/PlayerPlaybackSettingsMenu.vue; src/components/jav-library/PlayerPage.vue; src/locales/zh-CN.json; src/locales/en.json; src/locales/ja.json","test_refs":"pnpm build; vitest (12 files, 66 tests via NODE_OPTIONS=--no-experimental-webstorage & NODE_PATH vue@3.5.42); tests/e2e/mobile-adaptation.spec.ts (18/18)","detail_doc":"docs/plan/2026-12-22-mobile-adaptation-plan.md","updated_at":"2026-12-23","notes":"All unit, build, and headless Chromium E2E checks pass; physical iPhone Safari webkitEnterFullscreen, native WebVTT subtitles, AirPlay, and real HLS seek acceptance remain manual."},{"id":"REQ-0080","title":"Mobile bottom-sheet overlays, touch actions, and keyboard avoidance","type":"ux","area":"mobile-ui","priority":"P2","status":"planned","progress":0,"source":"user-request","problem":"Desktop popovers, hover/context-menu actions, sub-16px inputs, and soft keyboards degrade usability on narrow phones and landscape devices","proposal":"Convert mobile filter/sort/menu popovers to bottom sheets; add non-hover/long-press alternatives for card context actions; enforce >=16px input font size and visualViewport keyboard avoidance; tune landscape phone and portrait tablet breakpoints and run real-device matrix","acceptance_criteria":"Mobile popovers render as thumb-friendly bottom sheets without clipping; card actions reachable without hover or right-click; inputs avoid iOS auto-zoom (>=16px) and stay visible above software keyboard; landscape phones (844x390) and portrait tablets (768px) verified without crushed headers or controls","dependencies":"REQ-0077","owner":"maintainer","target_version":"next","implementation_refs":"","test_refs":"","detail_doc":"docs/plan/2026-12-22-mobile-adaptation-plan.md","updated_at":"2026-12-22","notes":"M4 of mobile adaptation roadmap"}]</script>
+<script>
+(() => {
+  const DATA = JSON.parse(document.getElementById("requirements-data").textContent || "[]");
+  const BY_ID = new Map(DATA.map((r) => [r.id, r]));
+
+  const STATUS_META = {
+    in_progress: { label: "进行中", color: "var(--st-in_progress)" },
+    implemented: { label: "已实现", color: "var(--st-implemented)" },
+    verified: { label: "已验收", color: "var(--st-verified)" },
+    released: { label: "已发布", color: "var(--st-released)" },
+    planned: { label: "已规划", color: "var(--st-planned)" },
+    specified: { label: "已细化", color: "var(--st-specified)" },
+    triaged: { label: "已分诊", color: "var(--st-planned)" },
+    idea: { label: "想法", color: "var(--st-idea)" },
+    blocked: { label: "阻塞", color: "var(--st-blocked)" },
+    deferred: { label: "暂缓", color: "var(--st-deferred)" },
+    rejected: { label: "已拒绝", color: "var(--st-blocked)" },
+    superseded: { label: "已替代", color: "var(--st-superseded)" },
+  };
+  const STATUS_ORDER = [
+    "in_progress",
+    "implemented",
+    "planned",
+    "specified",
+    "triaged",
+    "idea",
+    "blocked",
+    "verified",
+    "released",
+    "deferred",
+    "superseded",
+    "rejected",
+  ];
+  const PRIORITY_ORDER = ["P0", "P1", "P2", "P3"];
+  const PRIORITY_RANK = { P0: 0, P1: 1, P2: 2, P3: 3 };
+
+  const state = {
+    view: "table",
+    q: "",
+    status: "",
+    statusGroup: "",
+    priority: "",
+    area: "",
+    type: "",
+    sort: "id-desc",
+    selectedId: null,
+  };
+
+  const els = {
+    metaCount: document.getElementById("meta-count"),
+    metaUpdated: document.getElementById("meta-updated"),
+    kpiGrid: document.getElementById("kpi-grid"),
+    distBar: document.getElementById("dist-bar"),
+    search: document.getElementById("search-input"),
+    areaSelect: document.getElementById("area-select"),
+    typeSelect: document.getElementById("type-select"),
+    sortSelect: document.getElementById("sort-select"),
+    statusPills: document.getElementById("status-pills"),
+    priorityPills: document.getElementById("priority-pills"),
+    resultInfo: document.getElementById("result-info"),
+    resetBtn: document.getElementById("reset-btn"),
+    viewRoot: document.getElementById("view-root"),
+    viewTable: document.getElementById("view-table"),
+    viewKanban: document.getElementById("view-kanban"),
+    themeToggle: document.getElementById("theme-toggle"),
+    backdrop: document.getElementById("backdrop"),
+    drawer: document.getElementById("drawer"),
+    drawerBadges: document.getElementById("drawer-badges"),
+    drawerTitle: document.getElementById("drawer-title"),
+    drawerBody: document.getElementById("drawer-body"),
+    prevBtn: document.getElementById("prev-btn"),
+    nextBtn: document.getElementById("next-btn"),
+    closeBtn: document.getElementById("close-btn"),
+  };
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function statusLabel(status) {
+    return STATUS_META[status]?.label || status || "未知";
+  }
+
+  function statusColor(status) {
+    return STATUS_META[status]?.color || "var(--text-muted)";
+  }
+
+  function idNumber(id) {
+    const m = /(\d+)/.exec(id || "");
+    return m ? Number(m[1]) : 0;
+  }
+
+  function splitSemicolon(value) {
+    return String(value || "")
+      .split(";")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("curated-prd-theme", theme);
+    els.themeToggle.textContent = theme === "dark" ? "☀️ 浅色" : "🌙 深色";
+  }
+
+  const savedTheme = localStorage.getItem("curated-prd-theme");
+  const initialTheme = savedTheme || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  applyTheme(initialTheme);
+
+  const countsByStatus = {};
+  const countsByPriority = {};
+  const areas = new Set();
+  const types = new Set();
+  let maxUpdated = "";
+  let totalProgress = 0;
+
+  for (const row of DATA) {
+    countsByStatus[row.status] = (countsByStatus[row.status] || 0) + 1;
+    countsByPriority[row.priority] = (countsByPriority[row.priority] || 0) + 1;
+    if (row.area) areas.add(row.area);
+    if (row.type) types.add(row.type);
+    if (row.updated_at && row.updated_at > maxUpdated) maxUpdated = row.updated_at;
+    totalProgress += Number(row.progress) || 0;
+  }
+
+  const avgProgress = DATA.length ? Math.round(totalProgress / DATA.length) : 0;
+  els.metaCount.textContent = `共 ${DATA.length} 条`;
+  els.metaUpdated.textContent = maxUpdated ? `最近更新 ${maxUpdated}` : "无日期";
+
+  for (const area of [...areas].sort()) {
+    const opt = document.createElement("option");
+    opt.value = area;
+    opt.textContent = area;
+    els.areaSelect.appendChild(opt);
+  }
+  for (const type of [...types].sort()) {
+    const opt = document.createElement("option");
+    opt.value = type;
+    opt.textContent = type;
+    els.typeSelect.appendChild(opt);
+  }
+
+  function renderKPIs() {
+    const backlogCount = (countsByStatus.planned || 0) + (countsByStatus.specified || 0) + (countsByStatus.triaged || 0) + (countsByStatus.idea || 0);
+    const cards = [
+      { key: "all", label: "全部需求", value: DATA.length, sub: `P0: ${countsByPriority.P0 || 0} · P1: ${countsByPriority.P1 || 0}`, dot: "var(--accent)", active: !state.status && !state.statusGroup },
+      { key: "verified", label: "已验收 verified", value: (countsByStatus.verified || 0) + (countsByStatus.released || 0), sub: "含 released", dot: "var(--st-verified)", active: state.status === "verified" },
+      { key: "implemented", label: "已实现 implemented", value: countsByStatus.implemented || 0, sub: "待验收 / 真机测试", dot: "var(--st-implemented)", active: state.status === "implemented" },
+      { key: "in_progress", label: "进行中 in_progress", value: countsByStatus.in_progress || 0, sub: "当前推进中", dot: "var(--st-in_progress)", active: state.status === "in_progress" },
+      { key: "backlog", label: "待开工 / 想法", value: backlogCount, sub: `planned ${countsByStatus.planned || 0} · idea ${countsByStatus.idea || 0}`, dot: "var(--st-planned)", active: state.statusGroup === "backlog" },
+      { key: "avg", label: "平均进度", value: `${avgProgress}%`, sub: `已验收占比 ${DATA.length ? Math.round(((countsByStatus.verified || 0) / DATA.length) * 100) : 0}%`, dot: "var(--text-subtle)", active: false },
+    ];
+    els.kpiGrid.innerHTML = cards
+      .map(
+        (c) => `
+        <button type="button" class="kpi-card ${c.active ? "active" : ""}" data-kpi="${escapeHtml(c.key)}">
+          <div class="kpi-label"><span class="kpi-dot" style="background:${c.dot}"></span>${escapeHtml(c.label)}</div>
+          <div class="kpi-value tabular">${escapeHtml(c.value)}</div>
+          <div class="kpi-sub">${escapeHtml(c.sub)}</div>
+        </button>`,
+      )
+      .join("");
+
+    els.kpiGrid.querySelectorAll("[data-kpi]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-kpi");
+        if (key === "avg") return;
+        const prevGroup = state.statusGroup;
+        state.statusGroup = "";
+        if (key === "all") {
+          state.status = "";
+        } else if (key === "backlog") {
+          state.status = "";
+          state.statusGroup = prevGroup === "backlog" ? "" : "backlog";
+        } else {
+          state.status = state.status === key ? "" : key;
+        }
+        render();
+      });
+    });
+
+    const ordered = STATUS_ORDER.filter((s) => countsByStatus[s]);
+    els.distBar.innerHTML = ordered
+      .map((s) => {
+        const pct = (countsByStatus[s] / Math.max(DATA.length, 1)) * 100;
+        return `<div class="dist-seg" style="width:${pct.toFixed(2)}%;background:${statusColor(s)}" title="${escapeHtml(statusLabel(s))} (${s}): ${countsByStatus[s]}"></div>`;
+      })
+      .join("");
+  }
+
+  function renderFilterPills() {
+    const presentStatuses = STATUS_ORDER.filter((s) => countsByStatus[s]);
+    els.statusPills.innerHTML = [
+      `<button type="button" class="pill-btn ${!state.status && !state.statusGroup ? "active" : ""}" data-status="">全部 <span class="pill-count">${DATA.length}</span></button>`,
+      ...presentStatuses.map(
+        (s) =>
+          `<button type="button" class="pill-btn ${state.status === s ? "active" : ""}" data-status="${escapeHtml(s)}">${escapeHtml(statusLabel(s))} <span class="pill-count">${countsByStatus[s]}</span></button>`,
+      ),
+    ].join("");
+    els.statusPills.querySelectorAll("[data-status]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.statusGroup = "";
+        state.status = btn.getAttribute("data-status") || "";
+        render();
+      });
+    });
+
+    const presentPriorities = PRIORITY_ORDER.filter((p) => countsByPriority[p]);
+    els.priorityPills.innerHTML = [
+      `<button type="button" class="pill-btn ${!state.priority ? "active" : ""}" data-priority="">全部级别</button>`,
+      ...presentPriorities.map(
+        (p) =>
+          `<button type="button" class="pill-btn ${state.priority === p ? "active" : ""}" data-priority="${escapeHtml(p)}">${escapeHtml(p)} <span class="pill-count">${countsByPriority[p]}</span></button>`,
+      ),
+    ].join("");
+    els.priorityPills.querySelectorAll("[data-priority]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.getAttribute("data-priority") || "";
+        state.priority = state.priority === next ? "" : next;
+        render();
+      });
+    });
+  }
+
+  function getFiltered() {
+    const q = state.q.trim().toLowerCase();
+    const list = DATA.filter((r) => {
+      if (state.status && r.status !== state.status) return false;
+      if (state.statusGroup === "backlog" && !["planned", "specified", "triaged", "idea"].includes(r.status)) return false;
+      if (state.priority && r.priority !== state.priority) return false;
+      if (state.area && r.area !== state.area) return false;
+      if (state.type && r.type !== state.type) return false;
+      if (q) {
+        const hay = [
+          r.id,
+          r.title,
+          r.area,
+          r.type,
+          r.status,
+          r.priority,
+          r.problem,
+          r.proposal,
+          r.notes,
+          r.target_version,
+          r.implementation_refs,
+          r.detail_doc,
+        ]
+          .join("\n")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    list.sort((a, b) => {
+      switch (state.sort) {
+        case "id-asc":
+          return idNumber(a.id) - idNumber(b.id);
+        case "priority":
+          return (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9) || idNumber(b.id) - idNumber(a.id);
+        case "progress-desc":
+          return b.progress - a.progress || idNumber(b.id) - idNumber(a.id);
+        case "progress-asc":
+          return a.progress - b.progress || idNumber(b.id) - idNumber(a.id);
+        case "updated-desc":
+          return String(b.updated_at || "").localeCompare(String(a.updated_at || "")) || idNumber(b.id) - idNumber(a.id);
+        case "id-desc":
+        default:
+          return idNumber(b.id) - idNumber(a.id);
+      }
+    });
+    return list;
+  }
+
+  function renderTable(rows) {
+    if (!rows.length) {
+      els.viewRoot.innerHTML = `<div class="table-wrap empty-state">没有匹配筛选条件的需求</div>`;
+      return;
+    }
+    const body = rows
+      .map(
+        (r) => `
+        <tr data-req-id="${escapeHtml(r.id)}" class="${state.selectedId === r.id ? "selected" : ""}">
+          <td class="mono" style="white-space:nowrap;font-weight:600">${escapeHtml(r.id)}</td>
+          <td>
+            <div class="cell-title">${escapeHtml(r.title)}</div>
+            <div class="cell-sub">
+              ${r.area ? `<span class="badge badge-neutral">${escapeHtml(r.area)}</span>` : ""}
+              ${r.type ? `<span class="badge badge-neutral">${escapeHtml(r.type)}</span>` : ""}
+              ${r.detail_doc ? `<span class="muted mono">${escapeHtml(r.detail_doc.split("/").pop())}</span>` : ""}
+            </div>
+          </td>
+          <td><span class="badge pri-${escapeHtml(r.priority)}">${escapeHtml(r.priority)}</span></td>
+          <td><span class="badge st-${escapeHtml(r.status)}">${escapeHtml(statusLabel(r.status))}</span></td>
+          <td>
+            <div class="prog-cell">
+              <div class="prog-track"><div class="prog-fill" style="width:${r.progress}%;background:${statusColor(r.status)}"></div></div>
+              <span class="prog-num tabular">${r.progress}%</span>
+            </div>
+          </td>
+          <td class="muted">${escapeHtml(r.target_version || "—")}</td>
+          <td class="muted mono" style="white-space:nowrap">${escapeHtml(r.updated_at || "—")}</td>
+        </tr>`,
+      )
+      .join("");
+    els.viewRoot.innerHTML = `
+      <div class="table-wrap">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>标题 / 领域</th>
+                <th>级别</th>
+                <th>状态</th>
+                <th>进度</th>
+                <th>目标版本</th>
+                <th>更新日期</th>
+              </tr>
+            </thead>
+            <tbody>${body}</tbody>
+          </table>
+        </div>
+      </div>`;
+    els.viewRoot.querySelectorAll("[data-req-id]").forEach((rowEl) => {
+      rowEl.addEventListener("click", () => openDrawer(rowEl.getAttribute("data-req-id")));
+    });
+  }
+
+  function renderKanban(rows) {
+    if (!rows.length) {
+      els.viewRoot.innerHTML = `<div class="table-wrap empty-state">没有匹配筛选条件的需求</div>`;
+      return;
+    }
+    const grouped = new Map();
+    for (const s of STATUS_ORDER) grouped.set(s, []);
+    for (const r of rows) {
+      if (!grouped.has(r.status)) grouped.set(r.status, []);
+      grouped.get(r.status).push(r);
+    }
+    const cols = [...grouped.entries()].filter(([, items]) => items.length > 0);
+    els.viewRoot.innerHTML = `<div class="kanban">${cols
+      .map(
+        ([status, items]) => `
+        <div class="kanban-col">
+          <div class="kanban-col-head">
+            <span class="badge st-${escapeHtml(status)}">${escapeHtml(statusLabel(status))}</span>
+            <span class="muted tabular">${items.length}</span>
+          </div>
+          <div class="kanban-list">
+            ${items
+              .map(
+                (r) => `
+              <button type="button" class="k-card" data-req-id="${escapeHtml(r.id)}">
+                <div class="k-card-top">
+                  <span class="mono" style="font-size:12px;font-weight:600;color:var(--text-muted)">${escapeHtml(r.id)}</span>
+                  <span class="badge pri-${escapeHtml(r.priority)}">${escapeHtml(r.priority)}</span>
+                </div>
+                <div class="k-card-title">${escapeHtml(r.title)}</div>
+                <div class="prog-track"><div class="prog-fill" style="width:${r.progress}%;background:${statusColor(r.status)}"></div></div>
+                <div class="k-card-foot">
+                  <span>${escapeHtml(r.area || "—")}</span>
+                  <span class="tabular">${r.progress}%</span>
+                </div>
+              </button>`,
+              )
+              .join("")}
+          </div>
+        </div>`,
+      )
+      .join("")}</div>`;
+    els.viewRoot.querySelectorAll("[data-req-id]").forEach((card) => {
+      card.addEventListener("click", () => openDrawer(card.getAttribute("data-req-id")));
+    });
+  }
+
+  let currentFiltered = [];
+
+  function openDrawer(id) {
+    const req = BY_ID.get(id);
+    if (!req) return;
+    state.selectedId = id;
+    els.drawerBadges.innerHTML = `
+      <span class="badge badge-neutral mono">${escapeHtml(req.id)}</span>
+      <span class="badge st-${escapeHtml(req.status)}">${escapeHtml(statusLabel(req.status))} · ${escapeHtml(req.status)}</span>
+      <span class="badge pri-${escapeHtml(req.priority)}">${escapeHtml(req.priority)}</span>
+      ${req.type ? `<span class="badge badge-neutral">${escapeHtml(req.type)}</span>` : ""}
+      ${req.area ? `<span class="badge badge-neutral">${escapeHtml(req.area)}</span>` : ""}
+    `;
+    els.drawerTitle.textContent = req.title;
+
+    const acItems = splitSemicolon(req.acceptance_criteria);
+    const depItems = splitSemicolon(req.dependencies);
+    const implItems = splitSemicolon(req.implementation_refs);
+    const testItems = splitSemicolon(req.test_refs);
+
+    const sections = [];
+    sections.push(`
+      <div class="kv-grid">
+        <div><div class="kv-label">进度</div><div class="kv-val tabular">${req.progress}%</div></div>
+        <div><div class="kv-label">目标版本</div><div class="kv-val">${escapeHtml(req.target_version || "—")}</div></div>
+        <div><div class="kv-label">来源</div><div class="kv-val">${escapeHtml(req.source || "—")}</div></div>
+        <div><div class="kv-label">更新日期</div><div class="kv-val mono">${escapeHtml(req.updated_at || "—")}</div></div>
+        <div><div class="kv-label">负责人</div><div class="kv-val">${escapeHtml(req.owner || "—")}</div></div>
+        <div><div class="kv-label">详情文档</div><div class="kv-val mono">${escapeHtml(req.detail_doc || "—")}</div></div>
+      </div>`);
+    if (req.problem) {
+      sections.push(`<div class="section"><h3>背景问题</h3><p class="section-box">${escapeHtml(req.problem)}</p></div>`);
+    }
+    if (req.proposal) {
+      sections.push(`<div class="section"><h3>方案摘要</h3><p class="section-box">${escapeHtml(req.proposal)}</p></div>`);
+    }
+    if (acItems.length) {
+      sections.push(`<div class="section"><h3>验收标准 (${acItems.length})</h3><ul class="ac-list">${acItems.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul></div>`);
+    }
+    if (depItems.length) {
+      sections.push(
+        `<div class="section"><h3>依赖项</h3><div class="chip-list">${depItems
+          .map((d) =>
+            BY_ID.has(d)
+              ? `<button type="button" class="chip chip-link mono" data-jump-id="${escapeHtml(d)}">${escapeHtml(d)}</button>`
+              : `<span class="chip mono">${escapeHtml(d)}</span>`,
+          )
+          .join("")}</div></div>`,
+      );
+    }
+    if (implItems.length) {
+      sections.push(`<div class="section"><h3>实现引用 (${implItems.length})</h3><div class="chip-list">${implItems.map((i) => `<span class="chip mono">${escapeHtml(i)}</span>`).join("")}</div></div>`);
+    }
+    if (testItems.length) {
+      sections.push(`<div class="section"><h3>测试验证</h3><div class="chip-list">${testItems.map((i) => `<span class="chip mono">${escapeHtml(i)}</span>`).join("")}</div></div>`);
+    }
+    if (req.notes) {
+      sections.push(`<div class="section"><h3>备注</h3><p class="section-box">${escapeHtml(req.notes)}</p></div>`);
+    }
+
+    els.drawerBody.innerHTML = sections.join("");
+    els.drawerBody.querySelectorAll("[data-jump-id]").forEach((btn) => {
+      btn.addEventListener("click", () => openDrawer(btn.getAttribute("data-jump-id")));
+    });
+
+    const idx = currentFiltered.findIndex((r) => r.id === id);
+    els.prevBtn.disabled = idx <= 0;
+    els.nextBtn.disabled = idx < 0 || idx >= currentFiltered.length - 1;
+
+    els.backdrop.classList.add("open");
+    els.drawer.classList.add("open");
+    els.drawerBody.scrollTop = 0;
+    renderSelectionHighlight();
+  }
+
+  function closeDrawer() {
+    state.selectedId = null;
+    els.backdrop.classList.remove("open");
+    els.drawer.classList.remove("open");
+    renderSelectionHighlight();
+  }
+
+  function renderSelectionHighlight() {
+    els.viewRoot.querySelectorAll("tbody tr[data-req-id]").forEach((tr) => {
+      tr.classList.toggle("selected", tr.getAttribute("data-req-id") === state.selectedId);
+    });
+  }
+
+  function navigateDrawer(delta) {
+    if (!state.selectedId) return;
+    const idx = currentFiltered.findIndex((r) => r.id === state.selectedId);
+    const next = currentFiltered[idx + delta];
+    if (next) openDrawer(next.id);
+  }
+
+  function render() {
+    renderKPIs();
+    renderFilterPills();
+    currentFiltered = getFiltered();
+    els.resultInfo.textContent = `显示 ${currentFiltered.length} / ${DATA.length} 条`;
+    const dirty = Boolean(state.q || state.status || state.statusGroup || state.priority || state.area || state.type);
+    els.resetBtn.hidden = !dirty;
+    els.viewTable.classList.toggle("active", state.view === "table");
+    els.viewKanban.classList.toggle("active", state.view === "kanban");
+    if (state.view === "table") renderTable(currentFiltered);
+    else renderKanban(currentFiltered);
+  }
+
+  els.search.addEventListener("input", (e) => {
+    state.q = e.target.value;
+    render();
+  });
+  els.areaSelect.addEventListener("change", (e) => {
+    state.area = e.target.value;
+    render();
+  });
+  els.typeSelect.addEventListener("change", (e) => {
+    state.type = e.target.value;
+    render();
+  });
+  els.sortSelect.addEventListener("change", (e) => {
+    state.sort = e.target.value;
+    render();
+  });
+  els.resetBtn.addEventListener("click", () => {
+    state.q = "";
+    state.status = "";
+    state.statusGroup = "";
+    state.priority = "";
+    state.area = "";
+    state.type = "";
+    els.search.value = "";
+    els.areaSelect.value = "";
+    els.typeSelect.value = "";
+    render();
+  });
+  els.viewTable.addEventListener("click", () => { state.view = "table"; render(); });
+  els.viewKanban.addEventListener("click", () => { state.view = "kanban"; render(); });
+  els.themeToggle.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+    applyTheme(cur === "dark" ? "light" : "dark");
+  });
+  els.backdrop.addEventListener("click", closeDrawer);
+  els.closeBtn.addEventListener("click", closeDrawer);
+  els.prevBtn.addEventListener("click", () => navigateDrawer(-1));
+  els.nextBtn.addEventListener("click", () => navigateDrawer(1));
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement !== els.search && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      els.search.focus();
+      return;
+    }
+    if (!state.selectedId) return;
+    if (e.key === "Escape") closeDrawer();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      if (document.activeElement?.tagName !== "INPUT") navigateDrawer(-1);
+    } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      if (document.activeElement?.tagName !== "INPUT") navigateDrawer(1);
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
