@@ -78,6 +78,9 @@ jobs:
         run: python scripts/release/component_cd.py check --tag "$RELEASE_TAG"
 
   quality:
+    permissions:
+      contents: read
+      actions: read
     name: Check the exact release commit
     needs: prepare
     uses: ./.github/workflows/ci.yml

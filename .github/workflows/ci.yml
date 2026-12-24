@@ -30,6 +30,9 @@ jobs:
     name: Frontend, Electron, and release scripts
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      frontend: ${{ steps.counts.outputs.frontend }}
+      electron: ${{ steps.counts.outputs.electron }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -80,10 +83,26 @@ jobs:
       - name: Run frontend unit tests
         env:
           NODE_OPTIONS: --no-experimental-webstorage
-        run: pnpm test
+        run: |
+          unset GITHUB_STEP_SUMMARY
+          pnpm test --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$RUNNER_TEMP/frontend.json"
 
       - name: Run Electron unit tests
-        run: pnpm test:electron
+        run: |
+          unset GITHUB_STEP_SUMMARY
+          pnpm test:electron --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$RUNNER_TEMP/electron.json"
+
+      - name: Collect unit test counts
+        id: counts
+        if: always()
+        continue-on-error: true
+        run: |
+          for suite in frontend electron; do
+            file="$RUNNER_TEMP/$suite.json"
+            if [[ -s "$file" ]]; then
+              jq -cr --arg suite "$suite" '$suite + "=" + ({passed: .numPassedTests, failed: .numFailedTests, skipped: (.numTotalTests - .numPassedTests - .numFailedTests)} | tojson)' "$file" >> "$GITHUB_OUTPUT"
+            fi
+          done
 
       - name: Build Electron main process
         if: inputs.component != 'server'
@@ -111,7 +130,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       web_artifact: ${{ steps.web.outputs.name }}
-      report: bundle-size-${{ inputs.source_ref || github.sha }}-${{ github.run_attempt }}
+      report: ${{ steps.reports.outputs.artifact-id && format('bundle-size-{0}-{1}', inputs.source_ref || github.sha, github.run_attempt) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,7 +159,8 @@ jobs:
         env:
           VITE_USE_WEB_API: "true"
         # frontend-quality runs the typecheck for every component.
-        run: pnpm exec vite build --configLoader native
+        # The final CI report renders this build once, alongside the other checks.
+        run: GITHUB_STEP_SUMMARY='' pnpm exec vite build --configLoader native
 
       - name: Identify the tested Server Web build
         id: web
@@ -155,6 +175,7 @@ jobs:
           retention-days: ${{ github.event_name == 'pull_request' && 3 || (github.event_name == 'push' && github.ref == 'refs/heads/master' && 7 || 14) }}
 
       - name: Upload bundle size reports
+        id: reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -234,6 +255,8 @@ jobs:
 
   runtime-e2e:
     name: Runtime browser e2e
+    outputs:
+      browser: ${{ steps.counts.outputs.browser }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -261,7 +284,18 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run runtime e2e
-        run: pnpm test:e2e
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/browser.json
+        run: pnpm test:e2e --reporter=list,json
+
+      - name: Collect browser test counts
+        id: counts
+        if: always()
+        continue-on-error: true
+        run: |
+          if [[ -s "$RUNNER_TEMP/browser.json" ]]; then
+            jq -cr '"browser=" + (.stats | {passed: .expected, failed: .unexpected, skipped, flaky} | tojson)' "$RUNNER_TEMP/browser.json" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload Playwright diagnostics
         if: failure()
@@ -271,3 +305,43 @@ jobs:
           path: .workspace/test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  summary:
+    name: Curated CI report
+    needs: [frontend-quality, web-build, backend-quality, runtime-e2e, linux-server, bundle-snapshot]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          sparse-checkout: scripts/build
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        if: needs.web-build.outputs.report != ''
+        continue-on-error: true
+        with:
+          name: ${{ needs.web-build.outputs.report }}
+          path: ${{ runner.temp }}/report
+      - name: Read job timings, failed steps and artifact links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          for resource in jobs artifacts; do
+            gh api "$run/$resource?per_page=100" > "$RUNNER_TEMP/$resource.json" || echo "Missing $resource metadata"
+          done
+      - name: Summarize CI checks
+        env:
+          CI_CHECKS: ${{ toJSON(needs) }}
+          CI_SOURCE: ${{ inputs.source_ref || github.sha }}
+          CI_COMPONENT: ${{ inputs.component || 'both' }}
+        run: node scripts/build/ci-summary.ts >> "$GITHUB_STEP_SUMMARY"
