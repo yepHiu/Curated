@@ -341,6 +341,12 @@ Home and All Movies keep scrolling within the current page. Continuing to scroll
 
 Movie details show the release date (`YYYY-MM-DD`) next to the studio below the title when available; otherwise the existing year is shown. Dates come from scraped metadata, with a manually edited release date taking priority. Use **More actions → Refresh metadata** to try to fill a missing date, or **Edit movie information** to enter it. Provider data may omit dates; Mock dates are demonstration data. See [release date display](plan/2026-09-27-movie-release-date-display.md).
 
+## CI build overview
+
+Open **GitHub → Actions → CI → a run → Summary** and find **Curated 构建总览** under **Curated CI report**. The first section shows the checked commit, elapsed time and failed steps. Follow a job name for logs or a failed step for its exact location. The test table covers frontend, Electron and browser cases. Go and Python results are in the job logs. Web size details distinguish changes since the latest master snapshot from cumulative growth since review. Artifact links point to downloads for this attempt.
+
+The overview runs after the CI checks, including on failures. A Desktop-only run skips the Server builds. Missing job metadata falls back to workflow results with one combined Linux row. An unavailable report or test count is marked as missing. During CD the overview covers the CI stage only.
+
 ## Build size monitoring
 
 Builds allow reasonable feature growth. `scripts/build/bundle-policy.json` defines warning levels and generous absolute failure limits for initial JavaScript, all JavaScript, CSS, and the complete frontend output. A spike relative to the latest successful master frontend-quality job or cumulative growth since the reviewed `scripts/build/bundle-baseline.json` produces a warning, not a failure. Only an absolute severe limit blocks a build; named chunks no longer have individual hard caps.
