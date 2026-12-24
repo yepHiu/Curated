@@ -321,6 +321,12 @@ function setPreferNativeBrowserControls(next: boolean) {
   writeMobileNativeControlsPref(next)
 }
 
+function onVideoRateChange() {
+  const rate = videoRef.value?.playbackRate
+  if (isTouchBoosting.value || rate == null || !Number.isFinite(rate) || rate <= 0) return
+  if (rate !== playbackRate.value) playbackRate.value = rate
+}
+
 function syncSurfaceFullscreenFromDocument() {
   const el = surfaceRef.value
   isSurfaceFullscreen.value = Boolean((el && document.fullscreenElement === el) || isNativeVideoFullscreen.value)
@@ -1125,6 +1131,7 @@ const videoPreloadMode = computed(() =>
           :preload="videoPreloadMode"
           @click.stop="onVideoSurfaceClick"
           @timeupdate="onTimeUpdate"
+          @ratechange="onVideoRateChange"
           @progress="onVideoProgress"
           @loadedmetadata="onLoadedMetadata"
           @resize="syncVideoAspectRatio"

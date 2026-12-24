@@ -107,6 +107,7 @@ vi.mock("@/components/ui/slider", () => ({
 vi.mock("@/components/jav-library/PlayerPlaybackSettingsMenu.vue", () => ({
   default: {
     name: "PlayerPlaybackSettingsMenu",
+    props: ["playbackRate"],
     template: "<div data-playback-settings-menu />",
   },
 }))
@@ -245,6 +246,30 @@ describe("PlayerPage touch controls", () => {
 })
 
 describe("PlayerPage glass controls", () => {
+  it("keeps native rate changes through a temporary boost and accepts a return to 1x", async () => {
+    const wrapper = await mountDirectPlayer()
+    try {
+      vi.useFakeTimers()
+      const video = wrapper.get("video")
+      const menu = wrapper.getComponent({ name: "PlayerPlaybackSettingsMenu" })
+      video.element.playbackRate = 1.5
+      await video.trigger("ratechange")
+      expect(menu.props("playbackRate")).toBe(1.5)
+      const finger = { clientX: 130, clientY: 200 }
+      await video.trigger("touchstart", { touches: [finger] })
+      await vi.advanceTimersByTimeAsync(400)
+      expect(video.element.playbackRate).toBe(2)
+      await video.trigger("touchend", { touches: [], changedTouches: [finger] })
+      expect(video.element.playbackRate).toBe(1.5)
+      menu.vm.$emit("update:playbackRate", 1)
+      await nextTick()
+      expect(video.element.playbackRate).toBe(1)
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it("fits the embedded frame to video changes and keeps the same video across fullscreen transitions", async () => {
     serviceMocks.getMoviePlayback.mockResolvedValueOnce({ movieId: "movie-1", mode: "direct", url: "/movie.mp4", durationSec: 120 })
     const wrapper = await mountPlayerPage()
