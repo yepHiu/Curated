@@ -290,7 +290,7 @@ watch(isPlaying, (playing) => {
 watch(() => props.foreground, (foreground) => {
   // 隐藏播放面后收起局部菜单，取消采集手势，避免遮挡其它路由。
   if (!foreground) {
-    cancelCuratedPress()
+    cancelPlayerGestures()
     closePlayerContextMenu()
     closePlaylistPanel()
     capturePreviewOpen.value = false
@@ -357,7 +357,6 @@ const {
   onVideoStageTouchEnd,
   onVideoStageTouchCancel,
   wasRecentlyHandledByTouch,
-  cleanupTouchGestures,
 } = usePlayerTouchGestures({
   surfaceRef,
   useNativeBrowserControls,
@@ -377,6 +376,8 @@ const {
   seekDelta: (deltaSec) => seekDelta(deltaSec),
   togglePlayPause: () => togglePlayPause(),
 })
+
+watch([playbackSrc, useNativeBrowserControls, isNativeVideoFullscreen], onVideoStageTouchCancel)
 
 const {
   curatedShutterActive,
@@ -633,9 +634,19 @@ const {
 
 startWatchers()
 
+function cancelPlayerGestures() {
+  cancelCuratedPress()
+  onVideoStageTouchCancel()
+}
+
+// 触摸结束后浏览器会合成 mousemove，只有实际移动指针才唤醒控件。
+function onPagePointerMove(event: PointerEvent) {
+  if (event.pointerType !== "touch") immersiveChrome.onPageMouseMove()
+}
+
 function onVisibilityChange() {
-  if (document.visibilityState === "hidden") cancelCuratedPress()
   if (document.visibilityState === "hidden") {
+    cancelPlayerGestures()
     flushPlaybackProgress()
   }
 }
@@ -652,10 +663,10 @@ onMounted(() => {
   document.addEventListener("fullscreenchange", onDocumentFullscreenChange)
   window.addEventListener("keydown", onPlaybackKeydown)
   window.addEventListener("keyup", onPlaybackKeyup)
-  window.addEventListener("mousemove", immersiveChrome.onPageMouseMove, { passive: true })
+  window.addEventListener("pointermove", onPagePointerMove, { passive: true })
   document.addEventListener("visibilitychange", onVisibilityChange)
   window.addEventListener("beforeunload", onWindowBeforeUnload)
-  window.addEventListener("blur", cancelCuratedPress)
+  window.addEventListener("blur", cancelPlayerGestures)
 })
 
 onBeforeUnmount(() => {
@@ -668,16 +679,16 @@ onUnmounted(() => {
   document.removeEventListener("fullscreenchange", onDocumentFullscreenChange)
   window.removeEventListener("keydown", onPlaybackKeydown)
   window.removeEventListener("keyup", onPlaybackKeyup)
-  window.removeEventListener("mousemove", immersiveChrome.onPageMouseMove)
+  window.removeEventListener("pointermove", onPagePointerMove)
   document.removeEventListener("visibilitychange", onVisibilityChange)
   window.removeEventListener("beforeunload", onWindowBeforeUnload)
-  window.removeEventListener("blur", cancelCuratedPress)
+  window.removeEventListener("blur", cancelPlayerGestures)
   stopSessionDiagnosticsPoll()
   cleanupCuratedCapture()
   cleanupProgressClock()
   clearIdleHideTimer()
   immersiveChrome.dispose()
-  cleanupTouchGestures()
+  onVideoStageTouchCancel()
   if (videoRef.value) {
     videoRef.value.removeEventListener("webkitbeginfullscreen", onWebKitBeginFullscreen)
     videoRef.value.removeEventListener("webkitendfullscreen", onWebKitEndFullscreen)

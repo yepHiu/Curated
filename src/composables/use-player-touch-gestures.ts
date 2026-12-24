@@ -71,8 +71,7 @@ export function usePlayerTouchGestures(options: UsePlayerTouchGesturesOptions) {
   function onVideoStageTouchStart(event: TouchEvent) {
     if (options.useNativeBrowserControls.value || !options.playbackSrc.value) return
     if (event.touches.length !== 1) {
-      clearTouchLongPressTimer()
-      touchGestureActive = false
+      onVideoStageTouchCancel()
       return
     }
     if (isInteractiveTouchTarget(event.target)) return
@@ -99,7 +98,8 @@ export function usePlayerTouchGestures(options: UsePlayerTouchGesturesOptions) {
   }
 
   function onVideoStageTouchMove(event: TouchEvent) {
-    if (!touchGestureActive || event.touches.length !== 1) return
+    if (!touchGestureActive) return
+    if (event.touches.length !== 1) return onVideoStageTouchCancel()
     const touch = event.touches[0]!
     const dx = touch.clientX - touchStartX
     const dy = touch.clientY - touchStartY
@@ -121,6 +121,7 @@ export function usePlayerTouchGestures(options: UsePlayerTouchGesturesOptions) {
   function onVideoStageTouchEnd(event: TouchEvent) {
     clearTouchLongPressTimer()
     if (!touchGestureActive) return
+    if (event.touches.length) return onVideoStageTouchCancel()
     touchGestureActive = false
     touchLastHandledAt = Date.now()
 
@@ -181,6 +182,7 @@ export function usePlayerTouchGestures(options: UsePlayerTouchGesturesOptions) {
 
   function onVideoStageTouchCancel() {
     clearTouchLongPressTimer()
+    if (touchGestureActive) touchLastHandledAt = Date.now()
     touchGestureActive = false
     if (isTouchBoosting.value) {
       isTouchBoosting.value = false
@@ -188,14 +190,8 @@ export function usePlayerTouchGestures(options: UsePlayerTouchGesturesOptions) {
     }
     isTouchScrubbing.value = false
     touchScrubDeltaSec.value = 0
-  }
-
-  function wasRecentlyHandledByTouch(windowMs = 450): boolean {
-    return Date.now() - touchLastHandledAt < windowMs
-  }
-
-  function cleanupTouchGestures() {
-    clearTouchLongPressTimer()
+    touchLastTapAt = 0
+    touchTapSeekLabel.value = ""
     if (touchSingleTapTimer !== null) {
       clearTimeout(touchSingleTapTimer)
       touchSingleTapTimer = null
@@ -204,6 +200,10 @@ export function usePlayerTouchGestures(options: UsePlayerTouchGesturesOptions) {
       clearTimeout(touchTapHudTimer)
       touchTapHudTimer = null
     }
+  }
+
+  function wasRecentlyHandledByTouch(windowMs = 450): boolean {
+    return Date.now() - touchLastHandledAt < windowMs
   }
 
   return {
@@ -217,6 +217,5 @@ export function usePlayerTouchGestures(options: UsePlayerTouchGesturesOptions) {
     onVideoStageTouchEnd,
     onVideoStageTouchCancel,
     wasRecentlyHandledByTouch,
-    cleanupTouchGestures,
   }
 }

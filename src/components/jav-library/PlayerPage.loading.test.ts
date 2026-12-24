@@ -182,6 +182,68 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+async function mountDirectPlayer() {
+  serviceMocks.getMoviePlayback.mockResolvedValueOnce({ movieId: "movie-1", mode: "direct", url: "/movie.mp4", durationSec: 120 })
+  const wrapper = await mountPlayerPage()
+  await flushPromises()
+  return wrapper
+}
+
+describe("PlayerPage touch controls", () => {
+  afterEach(() => vi.useRealTimers())
+
+  it("toggles controls once per tap despite compatibility mouse events and still responds to a mouse", async () => {
+    const wrapper = await mountDirectPlayer()
+    try {
+      vi.useFakeTimers()
+      const video = wrapper.get("video")
+      const footer = wrapper.get("[data-player-controls]").element.parentElement!
+      const finger = { clientX: 130, clientY: 200 }
+      for (const visible of [false, true, false]) {
+        await video.trigger("touchstart", { touches: [finger] })
+        await video.trigger("touchend", { touches: [], changedTouches: [finger] })
+        window.dispatchEvent(new MouseEvent("mousemove"))
+        await video.trigger("click")
+        await vi.advanceTimersByTimeAsync(300)
+        expect(footer.classList.contains("opacity-100")).toBe(visible)
+      }
+      window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "touch" }))
+      await nextTick()
+      expect(footer.classList.contains("opacity-100")).toBe(false)
+      window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse" }))
+      await nextTick()
+      expect(footer.classList.contains("opacity-100")).toBe(true)
+    } finally { wrapper.unmount() }
+  })
+
+  it.each(["second finger", "blur", "touchcancel"])("restores speed and discards a pending seek on %s", async (reason) => {
+    const wrapper = await mountDirectPlayer()
+    try {
+      vi.useFakeTimers()
+      const video = wrapper.get("video")
+      const finger = { clientX: 100, clientY: 200 }
+      const second = { clientX: 200, clientY: 200 }
+      async function interrupt() {
+        if (reason === "second finger") await video.trigger("touchstart", { touches: [finger, second] })
+        else if (reason === "blur") window.dispatchEvent(new Event("blur"))
+        else await video.trigger("touchcancel")
+        await video.trigger("touchend", { touches: [], changedTouches: [finger] })
+        expect(wrapper.find("[data-player-touch-hud]").exists()).toBe(false)
+      }
+      await video.trigger("touchstart", { touches: [finger] })
+      await vi.advanceTimersByTimeAsync(400)
+      expect(video.element.playbackRate).toBe(2)
+      await interrupt()
+      expect(video.element.playbackRate).toBe(1)
+      await video.trigger("touchstart", { touches: [finger] })
+      await video.trigger("touchmove", { touches: [second] })
+      expect(wrapper.find('[data-player-touch-hud="seek"]').exists()).toBe(true)
+      await interrupt()
+      expect(video.element.currentTime).toBe(0)
+    } finally { wrapper.unmount() }
+  })
+})
+
 describe("PlayerPage glass controls", () => {
   it("fits the embedded frame to video changes and keeps the same video across fullscreen transitions", async () => {
     serviceMocks.getMoviePlayback.mockResolvedValueOnce({ movieId: "movie-1", mode: "direct", url: "/movie.mp4", durationSec: 120 })
