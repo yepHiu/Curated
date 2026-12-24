@@ -4,7 +4,7 @@
 
 ## Metadata lab · 本机只读元数据预览
 
-仅适用于元数据研发分支。普通构建和带 `release` 的构建均不开放页面。下面的 macOS / Linux 示例从仓库根目录执行，使用单独工作目录、空数据库和回环监听，不读写日用资料库。测试结束用 Ctrl+C 停止。Windows 采用相同 Go 标签、独立目录与环境变量。
+在 `codex/library-migration` 上使用 `no_scraper,metadata_lab` 标签构建 Server，并设置 `CURATED_CATALOG_DIR` 启用预览。普通构建和带 `release` 的构建均不开放页面。下面的 macOS / Linux 示例从仓库根目录执行，使用单独工作目录、空数据库和回环监听，不读写日用资料库。测试结束用 Ctrl+C 停止。Windows 采用相同 Go 标签、独立目录与环境变量。
 
 ```bash
 lab=$(mktemp -d)
