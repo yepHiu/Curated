@@ -150,7 +150,7 @@ useMobileHeaderOverflowItems("book-library", () => {
             </Badge>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-64 max-w-[calc(100vw-1rem)] border-border/70" data-book-filter-menu>
+        <DropdownMenuContent data-mobile-sheet align="end" class="w-64 max-w-[calc(100vw-1rem)] border-border/70" data-book-filter-menu>
           <DropdownMenuLabel class="flex items-center justify-between font-normal text-muted-foreground">
             {{ t("library.savedViewFilters") }}
             <span data-page-count class="text-xs tabular-nums">{{ t("bookBrowser.bookCount", { count }) }}</span>
@@ -219,7 +219,7 @@ useMobileHeaderOverflowItems("book-library", () => {
             <ArrowUpDown class="size-5" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-56 border-border/70" data-book-sort-menu>
+        <DropdownMenuContent data-mobile-sheet align="end" class="w-56 border-border/70" data-book-sort-menu>
           <DropdownMenuLabel class="flex items-center justify-between font-normal text-muted-foreground">
             {{ t("library.savedViewSort") }}
             <span data-page-count class="text-xs tabular-nums">{{ t("bookBrowser.bookCount", { count }) }}</span>

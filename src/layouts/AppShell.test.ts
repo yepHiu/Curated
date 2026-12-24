@@ -26,7 +26,7 @@ vi.mock("@vueuse/core", async () => {
   return {
     ...actual,
     useMediaQuery: (query: string) =>
-      query === "(max-width: 767px)" ? mobileHeaderMatches : mediaQueryMatches,
+      query.startsWith("(max-width: 767px)") ? mobileHeaderMatches : mediaQueryMatches,
   }
 })
 

@@ -257,7 +257,7 @@ function commitRating(value: number | null) {
               <MoreVertical />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="min-w-[11rem]" @close-auto-focus="bookAI?.isOpen && $event.preventDefault()">
+          <DropdownMenuContent data-mobile-sheet align="end" class="min-w-[11rem]" @close-auto-focus="bookAI?.isOpen && $event.preventDefault()">
             <DropdownMenuGroup>
               <DropdownMenuItem v-if="bookAI?.canSubmit" data-book-ai-organize @select="bookAI?.openFor([comic])"><Sparkles aria-hidden="true" />{{ t('topics.action') }}</DropdownMenuItem>
               <DropdownMenuItem data-comic-media-info @click="mediaInfoOpen = true">

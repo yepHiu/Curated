@@ -26,6 +26,7 @@ const disabled = computed(() => props.selectedCount === 0 || props.exportBusy ||
 
 <template>
   <BatchActionToolbar
+    compact-actions
     :label="t('curated.batchToolbarAria')"
     :selection="t('curated.exportSelectedCount', { n: selectedCount, max: 20 })"
     :clear-label="t('curated.clearSelection')"

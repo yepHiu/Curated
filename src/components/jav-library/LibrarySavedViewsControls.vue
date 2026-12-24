@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue"
-import { useMediaQuery } from "@vueuse/core"
+import { createReusableTemplate, useMediaQuery } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
 import {
+  ArrowLeft,
   ArrowUpDown,
   Bookmark,
   Building2,
   Check,
+  ChevronRight,
   Filter,
   ListChecks,
   LoaderCircle,
@@ -106,7 +108,16 @@ const createPanelOpen = ref(false)
 const createNameDraft = ref("")
 const createFormRef = ref<InstanceType<typeof SavedViewCreateForm> | null>(null)
 const savedViewsTriggerRef = ref<{ $el?: HTMLElement } | null>(null)
-const canShowCreateSubmenu = useMediaQuery("(min-width: 640px)")
+const wideEnough = useMediaQuery("(min-width: 640px)")
+/** 横屏手机仍使用独立命名窗，避免并排弹层超出安全区。 */
+const canShowCreateSubmenu = computed(() => wideEnough.value && !isMobileHeader.value)
+const mobileBookmark = ref<SavedViewDTO | null>(null)
+const [DefineBookmarkActions, BookmarkActions] = createReusableTemplate<{ item: SavedViewDTO }>()
+
+// 重新打开或切换到平板布局时回到书签列表。
+watch([savedViewsMenuOpen, isMobileHeader], () => {
+  mobileBookmark.value = null
+})
 const createDialogOpen = ref(false)
 const renameDialogOpen = ref(false)
 const deleteDialogOpen = ref(false)
@@ -516,9 +527,17 @@ function closeCreate() {
   savedViewsMenuOpen.value = false
 }
 
+/** 让正在打开的表单自己接管焦点，关闭菜单时跳过隐藏的定位锚点。 */
+function onBookmarkMenuClose(event: Event) {
+  if (createDialogOpen.value || renameDialogOpen.value || deleteDialogOpen.value) event.preventDefault()
+  else if (isMobileHeader.value) restoreSavedViewsFocus(event)
+}
+
+/** 手机端从更多菜单进入，返回真实可见的按钮。 */
 function restoreSavedViewsFocus(event: Event) {
   event.preventDefault()
-  savedViewsTriggerRef.value?.$el?.focus()
+  if (isMobileHeader.value) document.querySelector<HTMLElement>("[data-shell-mobile-more-trigger]")?.focus()
+  else savedViewsTriggerRef.value?.$el?.focus()
 }
 
 // Preserve a draft if the viewport changes while the user is naming a bookmark.
@@ -639,6 +658,36 @@ useMobileHeaderOverflowItems("movie-library", () => {
 </script>
 
 <template>
+  <DefineBookmarkActions v-slot="{ item }">
+    <DropdownMenuLabel class="flex flex-col gap-1">
+      <span class="truncate text-foreground">{{ item.name }}</span>
+      <span class="line-clamp-2 font-normal text-muted-foreground">
+        {{ filterSummary(item.filters) }}
+      </span>
+    </DropdownMenuLabel>
+    <DropdownMenuSeparator />
+    <DropdownMenuGroup>
+      <DropdownMenuItem @click="applySavedView(item)">
+        <Check aria-hidden="true" />
+        {{ t("library.savedViewApply") }}
+      </DropdownMenuItem>
+      <DropdownMenuItem :disabled="busy" @click="updateSavedViewFilters(item)">
+        <RefreshCw aria-hidden="true" />
+        {{ t("library.savedViewUpdateFilters") }}
+      </DropdownMenuItem>
+      <DropdownMenuItem @click="openRenameDialog(item)">
+        <Pencil aria-hidden="true" />
+        {{ t("library.savedViewRename") }}
+      </DropdownMenuItem>
+    </DropdownMenuGroup>
+    <DropdownMenuSeparator />
+    <DropdownMenuGroup>
+      <DropdownMenuItem variant="destructive" @click="openDeleteDialog(item)">
+        <Trash2 aria-hidden="true" />
+        {{ t("library.savedViewDelete") }}
+      </DropdownMenuItem>
+    </DropdownMenuGroup>
+  </DefineBookmarkActions>
   <Teleport v-if="isMobileHeader && mode !== 'trash' && activeFilterChips.length" defer to="[data-shell-mobile-chips]">
     <LibraryFilterChips :chips="activeFilterChips" />
   </Teleport>
@@ -646,7 +695,7 @@ useMobileHeaderOverflowItems("movie-library", () => {
 
   <Teleport defer to="[data-shell-movie-actions]">
     <div data-library-saved-view-actions class="flex shrink-0 items-center gap-[inherit]">
-    <Popover v-if="mode !== 'trash'" v-model:open="filterOpen">
+    <Popover v-if="mode !== 'trash'" v-model:open="filterOpen" :modal="isMobileHeader">
       <PopoverTrigger as-child>
         <Button
           type="button"
@@ -664,9 +713,20 @@ useMobileHeaderOverflowItems("movie-library", () => {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        class="w-auto max-w-[calc(100vw-2rem)] rounded-2xl border-border/70 p-3"
+        class="max-h-[calc(100dvh-2rem)] w-auto max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border-border/70 p-3"
+        data-mobile-sheet
+        :aria-label="t('library.savedViewFiltersTitle')"
         data-library-filter-menu
       >
+        <div v-if="isMobileHeader" class="sticky top-0 z-10 mb-2 flex items-center justify-between gap-2 bg-popover">
+          <Button v-if="activeFacet" variant="ghost" data-filter-back @click="activeFacet = null">
+            <ArrowLeft aria-hidden="true" />{{ t('library.savedViewFiltersTitle') }}
+          </Button>
+          <span v-else class="pl-2 text-sm font-semibold">{{ t('library.savedViewFiltersTitle') }}</span>
+          <Button variant="ghost" size="icon" class="size-11 rounded-full" :aria-label="t('common.close')" @click="filterOpen = false">
+            <X aria-hidden="true" />
+          </Button>
+        </div>
         <div class="flex flex-wrap items-start gap-3" data-library-filter-popover>
           <LibraryTagFilterControl
             v-if="activeFacet === 'tag'"
@@ -698,13 +758,13 @@ useMobileHeaderOverflowItems("movie-library", () => {
             @clear="clearStudioFilters"
             @toggle="toggleStudioFilter"
           />
-          <div class="flex w-[min(28rem,calc(100vw-2rem))] shrink-0 flex-col gap-4">
+          <div v-show="!isMobileHeader || !activeFacet" class="flex w-[min(28rem,calc(100vw-2rem))] shrink-0 flex-col gap-4">
             <div class="flex max-h-[min(32rem,70vh)] flex-col gap-4 overflow-y-auto">
-          <p class="text-sm font-semibold text-foreground">
+          <p v-if="!isMobileHeader" class="text-sm font-semibold text-foreground">
             {{ t("library.savedViewFiltersTitle") }}
           </p>
 
-          <div class="grid gap-3 sm:grid-cols-2">
+          <div class="grid gap-3 min-[360px]:grid-cols-2">
             <label class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground">
               {{ t("library.savedViewPlayState") }}
                 <Select :model-value="playState" @update:model-value="onPlayStateChange">
@@ -824,7 +884,7 @@ useMobileHeaderOverflowItems("movie-library", () => {
               </Select>
             </label>
 
-            <label class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground sm:col-span-2">
+            <label class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground min-[360px]:col-span-2">
               {{ t("library.savedViewCatalog") }}
               <Select
                 :model-value="catalog || 'any'"
@@ -844,7 +904,7 @@ useMobileHeaderOverflowItems("movie-library", () => {
               </Select>
             </label>
 
-            <label class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground sm:col-span-2">
+            <label class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground min-[360px]:col-span-2">
               {{ t("library.savedViewTag") }}
               <Button
                 type="button"
@@ -939,6 +999,7 @@ useMobileHeaderOverflowItems("movie-library", () => {
       <DropdownMenuContent
         align="end"
         class="w-56 rounded-2xl border-border/70"
+        data-mobile-sheet
         data-library-sort-menu
       >
         <DropdownMenuLabel class="font-normal text-muted-foreground">
@@ -990,10 +1051,17 @@ useMobileHeaderOverflowItems("movie-library", () => {
       <DropdownMenuContent
         align="end"
         class="w-64 rounded-2xl border-border/70"
+        data-mobile-sheet
         data-library-saved-views-menu
-        @close-auto-focus="createDialogOpen && $event.preventDefault()"
+        @close-auto-focus="onBookmarkMenuClose"
       >
-        <DropdownMenuGroup>
+        <template v-if="mobileBookmark">
+          <DropdownMenuItem data-bookmark-back @select.prevent="mobileBookmark = null">
+            <ArrowLeft aria-hidden="true" />{{ t('library.savedViews') }}
+          </DropdownMenuItem>
+          <BookmarkActions :item="mobileBookmark" />
+        </template>
+        <DropdownMenuGroup v-if="!mobileBookmark">
           <DropdownMenuSub v-if="canShowCreateSubmenu" v-model:open="createPanelOpen">
             <DropdownMenuSubTrigger
               :disabled="savedViews.length >= 50 || busy"
@@ -1032,11 +1100,19 @@ useMobileHeaderOverflowItems("movie-library", () => {
             {{ t("library.savedViewSaveCurrent") }}
           </DropdownMenuItem>
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel v-if="savedViews.length === 0" class="font-normal text-muted-foreground">
+        <DropdownMenuSeparator v-if="!mobileBookmark" />
+        <DropdownMenuLabel v-if="!mobileBookmark && savedViews.length === 0" class="font-normal text-muted-foreground">
           {{ t("library.savedViewEmpty") }}
         </DropdownMenuLabel>
-        <DropdownMenuGroup v-else>
+        <DropdownMenuGroup v-else-if="isMobileHeader && !mobileBookmark">
+          <DropdownMenuItem v-for="item in savedViews" :key="item.id" :data-library-saved-view-item="item.id" @select.prevent="mobileBookmark = item">
+            <Check v-if="activeSavedViewId === item.id" aria-hidden="true" />
+            <Bookmark v-else aria-hidden="true" />
+            <span class="min-w-0 flex-1 truncate">{{ item.name }}</span>
+            <ChevronRight aria-hidden="true" />
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuGroup v-else-if="!isMobileHeader">
           <DropdownMenuSub v-for="item in savedViews" :key="item.id">
             <DropdownMenuSubTrigger
               :data-library-saved-view-item="item.id"
@@ -1047,34 +1123,7 @@ useMobileHeaderOverflowItems("movie-library", () => {
               <span class="min-w-0 flex-1 truncate">{{ item.name }}</span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent class="w-60 rounded-2xl border-border/70" data-library-saved-view-item-menu>
-              <DropdownMenuLabel class="flex flex-col gap-1">
-                <span class="truncate text-foreground">{{ item.name }}</span>
-                <span class="line-clamp-2 font-normal text-muted-foreground">
-                  {{ filterSummary(item.filters) }}
-                </span>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem @click="applySavedView(item)">
-                  <Check aria-hidden="true" />
-                  {{ t("library.savedViewApply") }}
-                </DropdownMenuItem>
-                <DropdownMenuItem :disabled="busy" @click="updateSavedViewFilters(item)">
-                  <RefreshCw aria-hidden="true" />
-                  {{ t("library.savedViewUpdateFilters") }}
-                </DropdownMenuItem>
-                <DropdownMenuItem @click="openRenameDialog(item)">
-                  <Pencil aria-hidden="true" />
-                  {{ t("library.savedViewRename") }}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem variant="destructive" @click="openDeleteDialog(item)">
-                  <Trash2 aria-hidden="true" />
-                  {{ t("library.savedViewDelete") }}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
+              <BookmarkActions :item="item" />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         </DropdownMenuGroup>

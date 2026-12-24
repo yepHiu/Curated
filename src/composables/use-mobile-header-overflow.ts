@@ -12,8 +12,8 @@ import {
 } from "vue"
 import { useMediaQuery } from "@vueuse/core"
 
-/** Matches Tailwind `< md` so phones use the strict single-row header while tablets/desktop keep full controls. */
-export const MOBILE_HEADER_MEDIA_QUERY = "(max-width: 767px)"
+/** Matches Tailwind `< md` and short landscape phones. Portrait tablets retain the full toolbar. */
+export const MOBILE_HEADER_MEDIA_QUERY = "(max-width: 767px), (max-width: 1023px) and (max-height: 512px) and (pointer: coarse)"
 
 export interface MobileHeaderOverflowAction {
   id: string

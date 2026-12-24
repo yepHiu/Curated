@@ -191,7 +191,7 @@ onBeforeUnmount(() => {
               <ArrowUpDown class="size-5" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-48 rounded-2xl border-border/70">
+          <DropdownMenuContent data-mobile-sheet align="end" class="w-48 rounded-2xl border-border/70">
             <DropdownMenuLabel class="font-normal text-muted-foreground">
               {{ t("actors.sortLabel") }}
             </DropdownMenuLabel>

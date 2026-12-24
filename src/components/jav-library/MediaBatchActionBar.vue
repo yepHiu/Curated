@@ -82,6 +82,7 @@ function confirmDelete() {
 
 <template>
   <BatchActionToolbar
+    compact-actions
     :label="label('batchToolbarAria')"
     :selection="t('bookBrowser.selectedCount', { selected: selectedCount, total: totalCount })"
     :clear-label="label('batchClearSelection')"

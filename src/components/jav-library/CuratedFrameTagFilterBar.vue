@@ -101,6 +101,7 @@ function isSelected(tag: string): boolean {
     <DropdownMenuContent
       align="end"
       class="w-64 max-w-[calc(100vw-1rem)] border-border/70"
+      data-mobile-sheet
       data-curated-tag-filter-menu
     >
       <DropdownMenuLabel class="font-normal text-muted-foreground">

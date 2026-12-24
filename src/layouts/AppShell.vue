@@ -471,6 +471,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                     <DropdownMenuContent
                       align="end"
                       :side-offset="10"
+                      data-mobile-sheet
                       data-shell-mobile-more-menu
                       class="w-56 rounded-2xl border-border/70 p-1.5"
                     >
@@ -866,6 +867,10 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 @media (max-width: 1023px) {
   [data-shell-header] {
     padding-top: calc(var(--app-header-py) + var(--safe-area-top));
+    padding-right: max(var(--app-header-px), var(--safe-area-right));
+    @media (width >= 40rem) {
+      padding-right: max(1rem, var(--safe-area-right));
+    }
   }
 
   [data-shell-workspace]:has(.shell-scroll, [data-page-overlay]):not(.player-mobile-workspace)::after {

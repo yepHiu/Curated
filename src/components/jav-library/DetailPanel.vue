@@ -491,7 +491,7 @@ watch(
                 <MoreVertical />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="min-w-[11rem]">
+            <DropdownMenuContent data-mobile-sheet align="end" class="min-w-[11rem]">
               <DropdownMenuGroup>
                 <DropdownMenuItem data-ai-subtitles @select="subtitleOpen = true"><Languages />{{ t("subtitles.title") }}</DropdownMenuItem>
                 <DropdownMenuItem v-if="aiEnabled" data-ai-organize-movie :disabled="tagOrganization.busy.value || Boolean(tagOrganization.active.value)" @click="tagOrganization.openSelected([movie.id], movie.title)">
@@ -570,7 +570,7 @@ watch(
                 <MoreVertical />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="min-w-[11rem]">
+            <DropdownMenuContent data-mobile-sheet align="end" class="min-w-[11rem]">
               <DropdownMenuGroup>
                 <DropdownMenuItem @click="emit('restoreMovie', movie.id)">
                   {{ t("detailPanel.restoreMovie") }}
