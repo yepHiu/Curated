@@ -68,4 +68,38 @@ describe("file-bound subtitles on the absolute video timeline", () => {
     createSpy.mockRestore()
     revokeSpy.mockRestore()
   })
+  it("rebases native cues on HLS session changes without shifting inline subtitles or direct playback", async () => {
+    const blobs: Blob[] = []
+    const create = vi.spyOn(URL, "createObjectURL").mockImplementation(blob => {
+      if (blob instanceof Blob) blobs.push(blob)
+      return `blob:track-${blobs.length}`
+    })
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    service.assets.mockResolvedValue([{ id: "v1", language: "zh-CN", format: "srt" }])
+    service.content.mockResolvedValue(subtitle)
+    const start = ref(600)
+    let player!: ReturnType<typeof usePlayerSubtitles>
+    const wrapper = mount(defineComponent({ setup() {
+      player = usePlayerSubtitles(ref("movie"), ref("part-1"), ref(601.5), start)
+      return () => null
+    } }))
+    try {
+      await flushPromises()
+      player.preferences.value.offset = 1
+      await flushPromises()
+      expect(await blobs.at(-1)!.text()).toContain("00:00:01.000 --> 00:00:03.000")
+      expect(player.text.value).toBe("中文")
+      start.value = 601.5
+      await flushPromises()
+      expect(await blobs.at(-1)!.text()).toContain("00:00:00.000 --> 00:00:01.500")
+      start.value = 0
+      await flushPromises()
+      expect(await blobs.at(-1)!.text()).toContain("00:10:01.000 --> 00:10:03.000")
+      expect(player.text.value).toBe("中文")
+    } finally {
+      wrapper.unmount()
+      create.mockRestore()
+      revoke.mockRestore()
+    }
+  })
 })

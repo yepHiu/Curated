@@ -4,7 +4,12 @@ import { readSubtitlePreferences, saveSubtitlePreferences } from "@/lib/subtitle
 import { activeSubtitleText, parseSRT, type SubtitleCue } from "../../electron/subtitle-format"
 import { formatWebVTT } from "@/lib/subtitle-vtt"
 import { resolveApiBaseUrl } from "@/api/http-client"
-export function usePlayerSubtitles(movieId: Ref<string>, fileId: Ref<string | undefined>, time: Ref<number>) {
+export function usePlayerSubtitles(
+  movieId: Ref<string>,
+  fileId: Ref<string | undefined>,
+  time: Ref<number>,
+  timelineOffsetSec?: Ref<number>,
+) {
   const service = useSubtitleService()
   const preferences = ref(readSubtitlePreferences())
   const zh = shallowRef<SubtitleCue[]>([]), ja = shallowRef<SubtitleCue[]>([])
@@ -25,9 +30,11 @@ export function usePlayerSubtitles(movieId: Ref<string>, fileId: Ref<string | un
     } catch (e) { if (seq === revision) error.value = e instanceof Error ? e.message : String(e) }
   }, { immediate: true })
   watch(preferences, value => saveSubtitlePreferences(value, preferenceScope), { deep: true })
-  const vttText = computed(() =>
-    formatWebVTT(zh.value, ja.value, preferences.value.mode, preferences.value.offset),
-  )
+  // Native tracks follow video.currentTime, which starts at zero for every HLS session.
+  const vttText = computed(() => {
+    const { mode, offset } = preferences.value
+    return formatWebVTT(zh.value, ja.value, mode, offset - (timelineOffsetSec?.value ?? 0))
+  })
   const vttUrl = ref("")
   function revokeVttUrl() {
     if (vttUrl.value && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {

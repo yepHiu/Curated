@@ -50,7 +50,7 @@ import { createPlaybackFrameStepper } from "@/lib/player-frame-step"
 import { canDirectPlaySource } from "@/lib/player-hls-recovery"
 import { resolvePlaybackCapabilities } from "@/lib/playback-capabilities"
 import { shouldEnterSeekWaitingState } from "@/lib/player-playback-clock"
-import { formatPlaybackClock as formatClock } from "@/lib/player-playback-timeline"
+import { formatPlaybackClock as formatClock, getPlaybackTimelineOffsetSec } from "@/lib/player-playback-timeline"
 import { usePlayerStatsDiagnostics } from "@/composables/use-player-stats-diagnostics"
 import { usePlayerCuratedCapture } from "@/composables/use-player-curated-capture"
 import { usePlayerVolume } from "@/composables/use-player-volume"
@@ -211,7 +211,12 @@ const isSwitchingPlaybackSession = ref(false)
 const isPlaybackWaiting = ref(false)
 const isPlaying = ref(false)
 const currentTime = ref(0)
-const playerSubtitles = usePlayerSubtitles(computed(() => props.movie.id), selectedFileId, currentTime)
+const playerSubtitles = usePlayerSubtitles(
+  computed(() => props.movie.id),
+  selectedFileId,
+  currentTime,
+  computed(() => getPlaybackTimelineOffsetSec(playbackDescriptor.value)),
+)
 const {
   duration,
   bufferedUntilSec,
