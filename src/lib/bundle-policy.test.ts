@@ -92,6 +92,9 @@ describe("tiered bundle governance", () => {
 
   /** 实际构建统计 public/CSS/动态块；严重超限仍先留下两个报告。 */
   it("writes diagnostics before failing a real oversized Vite build", async () => {
+    // 故意触发的提醒和阻断只在临时项目中验证，避免写入 Actions 摘要和注解。
+    vi.stubEnv("GITHUB_STEP_SUMMARY", undefined)
+    vi.stubEnv("GITHUB_ACTIONS", undefined)
     vi.stubEnv("VITE_USE_WEB_API", "true")
     const root = fixture()
     const warningPolicy = structuredClone(policy)
