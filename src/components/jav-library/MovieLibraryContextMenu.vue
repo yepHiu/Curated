@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onClickOutside, useEventListener } from "@vueuse/core"
-import { computed, nextTick, ref, watch } from "vue"
+import CardActionMenu from "./CardActionMenu.vue"
+import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { FolderOpen, Pencil, RefreshCw, Sparkles, Trash2 } from "lucide-vue-next"
+import { FolderOpen, Heart, HeartOff, Pencil, Play, RefreshCw, Sparkles, Trash2 } from "lucide-vue-next"
 import type { Movie } from "@/domain/movie/types"
 import { cn } from "@/lib/utils"
 import { useAIPermissions } from "@/lib/ai-permissions"
@@ -17,6 +17,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
+  play: [movieId: string]
+  toggleFavorite: [payload: { movieId: string; nextValue: boolean }]
   edit: []
   refreshMetadata: []
   revealInFileManager: []
@@ -28,8 +30,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { writeEnabled: aiEnabled } = useAIPermissions()
 const tagOrganization = useTagOrganization()
-
-const menuRef = ref<HTMLElement | null>(null)
 
 const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
 const isTrashed = computed(() => Boolean(props.movie.trashedAt?.trim()))
@@ -52,6 +52,7 @@ const destructiveItemClass = cn(
   "[&_svg]:!text-destructive",
 )
 
+/** 由父页面释放当前卡片引用。 */
 function close() {
   emit("close")
 }
@@ -87,130 +88,104 @@ function onPermanent() {
   emit("deletePermanently")
   close()
 }
-
-onClickOutside(menuRef, () => close())
-
-useEventListener(
-  typeof window !== "undefined" ? window : null,
-  "scroll",
-  () => close(),
-  true,
-)
-
-useEventListener("keydown", (e: KeyboardEvent) => {
-  if (e.key === "Escape") {
-    close()
-  }
-})
-
-watch(
-  () => [props.x, props.y, props.movie.id] as const,
-  () => {
-    void nextTick(() => {
-      menuRef.value?.focus?.()
-    })
-  },
-  { immediate: true },
-)
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      ref="menuRef"
-      role="menu"
-      tabindex="-1"
-      class="glass-panel text-popover-foreground fixed z-[100] min-w-[11rem] rounded-2xl border p-1 outline-none"
-      :style="{ left: `${x}px`, top: `${y}px` }"
-      @contextmenu.prevent
-      @mouseleave="close"
-    >
-      <template v-if="!isTrashed">
-        <button v-if="aiEnabled" type="button" role="menuitem" data-ai-organize-movie :class="itemClass" :disabled="tagOrganization.busy.value || Boolean(tagOrganization.active.value)" @click="tagOrganization.openSelected([movie.id], movie.title); close()">
-          <Sparkles aria-hidden="true" />
-          {{ t("topics.action") }}
+  <CardActionMenu v-slot="{ touch }" :title="movie.code" :x="x" :y="y" close-on-leave @close="close">
+    <template v-if="!isTrashed">
+      <template v-if="touch">
+        <button type="button" role="menuitem" :class="itemClass" @click="emit('play', movie.id); close()">
+          <Play aria-hidden="true" />{{ t('detailPanel.play') }}
         </button>
-        <button
-          type="button"
-          role="menuitem"
-          :class="itemClass"
-          @click="onEdit"
-        >
-          <Pencil
-            class="size-4 shrink-0"
-            aria-hidden="true"
-          />
-          {{ t("detailPanel.editMovie") }}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          :class="itemClass"
-          :disabled="metadataRefreshBusy"
-          @click="onRefresh"
-        >
-          <RefreshCw
-            class="size-4 shrink-0"
-            :class="metadataRefreshBusy ? 'animate-spin' : ''"
-            aria-hidden="true"
-          />
-          {{
-            metadataRefreshBusy
-              ? t("detailPanel.scrapeSubmitting")
-              : t("detailPanel.refreshMetadata")
-          }}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          :class="itemClass"
-          :disabled="!canRevealInFileManager"
-          :title="
-            !useWebApi
-              ? t('detailPanel.revealInFileManagerMockHint')
-              : !movie.location?.trim()
-                ? t('detailPanel.revealInFileManagerNoPath')
-                : undefined
-          "
-          @click="onReveal"
-        >
-          <FolderOpen
-            class="size-4 shrink-0"
-            aria-hidden="true"
-          />
-          {{ t("detailPanel.revealInFileManager") }}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          :class="destructiveItemClass"
-          @click="onTrash"
-        >
-          <Trash2
-            class="size-4 shrink-0"
-            aria-hidden="true"
-          />
-          {{ t("detailPanel.moveToTrash") }}
+        <button type="button" role="menuitem" data-card-favorite :class="itemClass" @click="emit('toggleFavorite', { movieId: movie.id, nextValue: !movie.isFavorite }); close()">
+          <HeartOff v-if="movie.isFavorite" aria-hidden="true" /><Heart v-else aria-hidden="true" />
+          {{ t(movie.isFavorite ? 'library.batchRemoveFavorite' : 'library.batchAddFavorite') }}
         </button>
       </template>
-      <template v-else>
-        <button
-          type="button"
-          role="menuitem"
-          :class="itemClass"
-          @click="onRestore"
-        >
-          {{ t("detailPanel.restoreMovie") }}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          :class="destructiveItemClass"
-          @click="onPermanent"
-        >
-          {{ t("detailPanel.deleteMoviePermanently") }}
-        </button>
-      </template>
-    </div>
-  </Teleport>
+      <button v-if="aiEnabled" type="button" role="menuitem" data-ai-organize-movie :class="itemClass" :disabled="tagOrganization.busy.value || Boolean(tagOrganization.active.value)" @click="tagOrganization.openSelected([movie.id], movie.title); close()">
+        <Sparkles aria-hidden="true" />
+        {{ t("topics.action") }}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        :class="itemClass"
+        @click="onEdit"
+      >
+        <Pencil
+          class="size-4 shrink-0"
+          aria-hidden="true"
+        />
+        {{ t("detailPanel.editMovie") }}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        :class="itemClass"
+        :disabled="metadataRefreshBusy"
+        @click="onRefresh"
+      >
+        <RefreshCw
+          class="size-4 shrink-0"
+          :class="metadataRefreshBusy ? 'animate-spin' : ''"
+          aria-hidden="true"
+        />
+        {{
+          metadataRefreshBusy
+            ? t("detailPanel.scrapeSubmitting")
+            : t("detailPanel.refreshMetadata")
+        }}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        :class="itemClass"
+        :disabled="!canRevealInFileManager"
+        :title="
+          !useWebApi
+            ? t('detailPanel.revealInFileManagerMockHint')
+            : !movie.location?.trim()
+              ? t('detailPanel.revealInFileManagerNoPath')
+              : undefined
+        "
+        @click="onReveal"
+      >
+        <FolderOpen
+          class="size-4 shrink-0"
+          aria-hidden="true"
+        />
+        {{ t("detailPanel.revealInFileManager") }}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        :class="destructiveItemClass"
+        @click="onTrash"
+      >
+        <Trash2
+          class="size-4 shrink-0"
+          aria-hidden="true"
+        />
+        {{ t("detailPanel.moveToTrash") }}
+      </button>
+    </template>
+    <template v-else>
+      <button
+        type="button"
+        role="menuitem"
+        :class="itemClass"
+        @click="onRestore"
+      >
+        {{ t("detailPanel.restoreMovie") }}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        :class="destructiveItemClass"
+        @click="onPermanent"
+      >
+        {{ t("detailPanel.deleteMoviePermanently") }}
+      </button>
+    </template>
+  </CardActionMenu>
 </template>

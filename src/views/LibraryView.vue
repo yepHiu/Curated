@@ -814,6 +814,8 @@ const useLibraryOverlay = computed(() =>
       :y="libraryContextMenu.y"
       :metadata-refresh-busy="metadataRefreshBusy"
       @close="closeLibraryContextMenu"
+      @play="openPlayer"
+      @toggle-favorite="toggleFavorite"
       @edit="onContextEdit"
       @refresh-metadata="handleContextRefreshMetadata"
       @reveal-in-file-manager="handleContextRevealInFileManager"

@@ -13,6 +13,7 @@ export type CuratedFrameGridItem = {
 
 const props = defineProps<{
   items: readonly CuratedFrameGridItem[]
+  showCardActions?: boolean
   batchMode: boolean
   selectedIds: readonly string[]
   nearDuplicateIds: readonly string[]
@@ -52,6 +53,7 @@ function formatClock(seconds: number): string {
       v-for="item in row"
       :key="item.row.id"
       :row="item.row"
+      :show-card-actions="showCardActions"
       :image-url="item.url"
       :position-label="formatClock(item.row.positionSec)"
       :batch-mode="batchMode"

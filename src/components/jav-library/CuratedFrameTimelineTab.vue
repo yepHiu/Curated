@@ -31,7 +31,7 @@ function forwardContextMenu(
 </script>
 
 <template>
-  <CuratedFrameGrid
+  <CuratedFrameGrid show-card-actions
     :items="items"
     :batch-mode="batchMode"
     :selected-ids="selectedIds"

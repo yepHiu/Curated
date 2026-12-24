@@ -89,6 +89,7 @@ const pageTitleKey = computed(/* 为当前浏览类别选择标题及空态文�
       class="min-h-0 flex-1"
     >
       <VirtualMovieMasonry
+        show-card-actions
         scroll-class="page-scroll-inset"
         :movies="props.visibleMovies"
         :batch-mode="batchModeOn"

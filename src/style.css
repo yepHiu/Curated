@@ -667,6 +667,14 @@ html[data-window-chrome="macos"] [data-shell-mobile-drawer] {
     border-radius: 1.5rem 1.5rem 0 0;
   }
 
+  [data-card-actions][data-mobile-sheet] {
+    inset: auto 0 0;
+    margin-inline: auto;
+    width: min(100%, 36rem);
+    translate: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   [data-mobile-sheet] {
     --sheet-height: calc(var(--viewport-height, 100dvh) - max(1.5rem, var(--safe-area-top)));
     width: 100%;

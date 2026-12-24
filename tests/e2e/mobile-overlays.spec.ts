@@ -139,3 +139,68 @@ test("batch sheet preserves selection and destructive confirmation", async ({ pa
   await page.keyboard.press("Escape")
   await expect(card).toHaveAttribute("aria-pressed", "true")
 })
+
+// 影片菜单与整卡跳转互斥，收藏直接生效，编辑长表单可滚动到末尾。
+test("movie actions stay on the library and keep editing visible", async ({ page }) => {
+  await page.goto(library)
+  const more = page.locator("[data-movie-card-id] [data-card-more]:visible").first()
+  await expect(more).toHaveCSS("width", "44px")
+  await more.tap()
+  await expectSheet(page, "[data-card-actions]")
+  const favorite = page.locator("[data-card-favorite]")
+  const before = await favorite.innerText()
+  await favorite.tap()
+  await expect(page.locator("[data-card-actions]")).toHaveCount(0)
+  await more.tap()
+  await expect(favorite).not.toHaveText(before)
+  await page.locator("[data-card-actions] .lucide-pencil").tap()
+  const field = page.locator("#movie-edit-runtime")
+  await field.focus()
+  await expect(field).toHaveCSS("font-size", "16px")
+  await setVisualViewport(page, 310, 42)
+  const footer = page.locator('[data-slot="dialog-footer"]')
+  await expect(footer).toHaveCSS("position", "sticky")
+  // 等待动画结束后，按钮和焦点输入框要同时可见。
+  await expect.poll(async () => {
+    const input = (await field.boundingBox())!
+    const actions = (await footer.boundingBox())!
+    return input.y >= 42 && input.y + input.height <= actions.y && actions.y + actions.height <= 352
+  }).toBe(true)
+  await expect(page).toHaveURL(library)
+})
+
+// 用同一个 Mock 库切换两种书籍，确保点击更多不会进入阅读器。
+for (const kind of ["comics", "photos"]) {
+  test(kind + " card menu has an explicit touch entry", async ({ page }) => {
+    await page.goto("http://127.0.0.1:4173/#/settings?section=" + kind)
+    await page.getByRole("switch", { name: "Enable " + kind }).click()
+    await page.goto("http://127.0.0.1:4173/#/" + kind)
+    await page.locator("[data-card-more]:visible").first().tap()
+    await expectSheet(page, "[data-book-card-actions]")
+    await expect(page).toHaveURL("http://127.0.0.1:4173/#/" + kind)
+  })
+}
+
+// 从 Mock 存储放入一张测试帧，校验菜单权限与批量选择互斥。
+test("frame actions preserve export restrictions and disappear in batch mode", async ({ page }) => {
+  await page.goto("http://127.0.0.1:4173/#/curated-frames")
+  await expect(page.locator('[data-empty-kind="collection"]')).toBeVisible()
+  // 仅在隔离的浏览器上下文中创建空白帧。
+  await page.evaluate(async () => {
+    const store = "/src/lib/curated-frames/db.ts"
+    const { putCuratedFrame } = await import(store)
+    // 生成供图库加载的最小空白画布。
+    const imageBlob = await new Promise<Blob | null>(resolve => document.createElement("canvas").toBlob(resolve))
+    await putCuratedFrame({ id: "test-frame", movieId: "sample", title: "Sample", code: "DEMO-001", actors: [], positionSec: 30, capturedAt: new Date().toISOString(), tags: [], imageBlob })
+  })
+  await page.reload()
+  await page.locator("[data-card-more]").tap()
+  await expectSheet(page, "[data-card-actions]")
+  await expect(page.locator('[data-curated-frame-context-action="export"]')).toBeDisabled()
+  await expect(page.locator('[data-curated-frame-context-action="export-watermarked"]')).toBeEnabled()
+  await page.keyboard.press("Escape")
+  await page.locator("[data-shell-mobile-more-trigger]").tap()
+  await page.locator('[data-mobile-more-item="frames-batch-manage"]').tap()
+  await expect(page.locator("[data-frame-batch-toggle]")).toBeVisible()
+  await expect(page.locator("[data-card-more]")).toHaveCount(0)
+})

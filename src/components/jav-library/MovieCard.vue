@@ -41,6 +41,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Toggle } from "@/components/ui/toggle"
+import CardMoreButton from "./CardMoreButton.vue"
 import CardAddTagHint from "@/components/jav-library/CardAddTagHint.vue"
 import MediaStill from "@/components/jav-library/MediaStill.vue"
 import {
@@ -54,6 +55,7 @@ const props = withDefaults(
   defineProps<{
     movie: Movie
     maxTags?: number
+    showCardActions?: boolean
     showFavorite?: boolean
     batchMode?: boolean
     batchChecked?: boolean
@@ -195,6 +197,12 @@ onBeforeUnmount(() => {
   clearPendingOpenDetails(props.movie.id)
 })
 
+/** 快速从海报移到更多按钮时，取消尚未触发的详情跳转。 */
+function openCardMenu(event: MouseEvent) {
+  clearPendingOpenDetails()
+  emit("contextMenu", event)
+}
+
 const handleFavoriteChange = (nextValue: boolean) => {
   emit("toggleFavorite", { movieId: props.movie.id, nextValue })
 }
@@ -219,7 +227,7 @@ const handleFavoriteChange = (nextValue: boolean) => {
       :aria-label="props.batchMode ? t('library.batchCardToggleAria') : undefined"
       @click="handleCardClick"
       @dblclick.prevent
-      @contextmenu.prevent="emit('contextMenu', $event)"
+      @contextmenu.prevent="!props.batchMode && emit('contextMenu', $event)"
     >
       <div class="p-[var(--movie-card-padding)] pb-0">
         <div
@@ -314,6 +322,7 @@ const handleFavoriteChange = (nextValue: boolean) => {
         </div>
       </CardContent>
     </button>
+    <CardMoreButton v-if="showCardActions && !batchMode" :title="movie.code" @open="openCardMenu" />
     <div class="pointer-events-none absolute inset-x-0 top-0 z-[3] p-[var(--movie-card-padding)]">
       <!-- 番号和文件数量共用海报左上角的纵向布局，数量标签不占用底部资料空间。 -->
       <div class="m-[var(--movie-card-padding)] flex min-w-0 flex-col items-start gap-1">
@@ -341,3 +350,11 @@ const handleFavoriteChange = (nextValue: boolean) => {
     </div>
   </Card>
 </template>
+
+<style scoped>
+@media (max-width: 767px), (pointer: coarse) {
+  [data-movie-card-id]:has([data-card-more]) [data-movie-code-link] {
+    max-width: calc(100% - 2.5rem);
+  }
+}
+</style>

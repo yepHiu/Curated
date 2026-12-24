@@ -31,6 +31,7 @@ interface MovieChunk {
 const props = withDefaults(
   defineProps<{
     movies: readonly Movie[]
+    showCardActions?: boolean
     batchMode?: boolean
     batchSelectedIds?: readonly string[]
     emptyFiltered?: boolean
@@ -290,6 +291,7 @@ function posterLoadPolicyForChunk(index: number) {
               <div class="w-full min-w-0" :style="movieCardFrameStyle">
               <MovieCard
                 :movie="movie"
+                :show-card-actions="props.showCardActions"
                 :max-tags="phoneLayout ? 2 : undefined"
                 :batch-mode="props.batchMode"
                 :batch-checked="batchSelectedSet.has(movie.id)"

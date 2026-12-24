@@ -3,6 +3,7 @@ import type { CuratedFrameSelectionToggle } from "@/lib/curated-frames/selection
 import { computed, ref } from "vue"
 import { usePreferredReducedMotion } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
+import CardMoreButton from "./CardMoreButton.vue"
 import { Film } from "lucide-vue-next"
 import type { CuratedFrameDbRow } from "@/lib/curated-frames/db"
 
@@ -10,6 +11,7 @@ const props = defineProps<{
   row: CuratedFrameDbRow
   imageUrl: string
   positionLabel: string
+  showCardActions?: boolean
   batchMode: boolean
   selected: boolean
   nearDuplicate: boolean
@@ -49,7 +51,7 @@ function onCardClick(event: MouseEvent) {
       : ['hover:border-primary/40 hover:shadow-lg', nearDuplicate ? 'border-warning/70' : 'border-border/70']"
     @mouseenter="setMotionActive(true)"
     @mouseleave="setMotionActive(false)"
-    @contextmenu.prevent="emit('contextmenu', $event, row, sectionActor || undefined)"
+    @contextmenu.prevent="!batchMode && emit('contextmenu', $event, row, sectionActor || undefined)"
   >
     <span
       v-if="nearDuplicate"
@@ -117,5 +119,6 @@ function onCardClick(event: MouseEvent) {
         <span v-if="batchMode && selected" class="ml-auto shrink-0 font-medium">{{ t('curated.batchSelectedFrame') }}</span>
       </span>
     </button>
+    <CardMoreButton v-if="showCardActions && !batchMode" :title="row.code" class="left-1 top-1 right-auto" @open="emit('contextmenu', $event, row, sectionActor || undefined)" />
   </div>
 </template>

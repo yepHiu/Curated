@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onClickOutside, useElementSize, useEventListener } from "@vueuse/core"
+import CardActionMenu from "./CardActionMenu.vue"
 import { Download, Sparkles, Trash2 } from "lucide-vue-next"
-import { computed, nextTick, ref, watch } from "vue"
+import { computed } from "vue"
 import { useI18n } from "vue-i18n"
 import type { CuratedFrameRecord } from "@/domain/curated-frame/types"
 import { cn } from "@/lib/utils"
@@ -22,10 +22,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const menuRef = ref<HTMLElement | null>(null)
-
-const { width, height } = useElementSize(menuRef, { width: 0, height: 0 }, { box: "border-box" })
-
 const itemClass = cn(
   "relative flex min-h-11 w-full cursor-default items-center gap-2 rounded-xl px-2 py-1.5 lg:min-h-8 text-left text-sm outline-hidden select-none transition-colors",
   "hover:bg-accent hover:text-accent-foreground",
@@ -43,6 +39,7 @@ const destructiveItemClass = cn(
 
 const exportHint = computed(() => (props.useWebApi ? undefined : t("curated.exportRequiresApi")))
 
+/** 关闭当前帧的操作菜单。 */
 function close() {
   emit("close")
 }
@@ -62,78 +59,41 @@ function onExportWatermarked() {
   emit("exportWatermarked")
   close()
 }
-
-onClickOutside(menuRef, () => close())
-
-useEventListener(
-  typeof window !== "undefined" ? window : null,
-  "scroll",
-  () => close(),
-  true,
-)
-
-useEventListener("keydown", (event: KeyboardEvent) => {
-  if (event.key === "Escape") {
-    close()
-  }
-})
-
-watch(
-  () => [props.x, props.y, props.frame.id] as const,
-  () => {
-    void nextTick(() => {
-      menuRef.value?.focus?.()
-    })
-  },
-  { immediate: true },
-)
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      ref="menuRef"
-      role="menu"
-      tabindex="-1"
-      class="glass-panel text-popover-foreground fixed z-[100] w-max max-w-[calc(100vw-1rem)] min-w-[11rem] rounded-2xl border p-1 outline-none"
-      :style="{
-        left: `clamp(8px, ${x}px, 100vw - ${width + 8}px)`,
-        top: `clamp(8px, ${y}px, 100dvh - ${height + 8}px)`,
-      }"
-      @contextmenu.prevent
+  <CardActionMenu :title="frame.code" :x="x" :y="y" @close="close">
+    <button
+      type="button"
+      role="menuitem"
+      :class="itemClass"
+      :disabled="!useWebApi"
+      :title="exportHint"
+      data-curated-frame-context-action="export"
+      @click="onExport"
     >
-      <button
-        type="button"
-        role="menuitem"
-        :class="itemClass"
-        :disabled="!useWebApi"
-        :title="exportHint"
-        data-curated-frame-context-action="export"
-        @click="onExport"
-      >
-        <Download class="size-4 shrink-0" aria-hidden="true" />
-        {{ t("curated.export") }}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        :class="itemClass"
-        data-curated-frame-context-action="export-watermarked"
-        @click="onExportWatermarked"
-      >
-        <Sparkles class="size-4 shrink-0" aria-hidden="true" />
-        {{ t("curated.exportWatermarked") }}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        :class="destructiveItemClass"
-        data-curated-frame-context-action="delete"
-        @click="onDelete"
-      >
-        <Trash2 class="size-4 shrink-0" aria-hidden="true" />
-        {{ t("curated.deleteThisFrame") }}
-      </button>
-    </div>
-  </Teleport>
+      <Download class="size-4 shrink-0" aria-hidden="true" />
+      {{ t("curated.export") }}
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      :class="itemClass"
+      data-curated-frame-context-action="export-watermarked"
+      @click="onExportWatermarked"
+    >
+      <Sparkles class="size-4 shrink-0" aria-hidden="true" />
+      {{ t("curated.exportWatermarked") }}
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      :class="destructiveItemClass"
+      data-curated-frame-context-action="delete"
+      @click="onDelete"
+    >
+      <Trash2 class="size-4 shrink-0" aria-hidden="true" />
+      {{ t("curated.deleteThisFrame") }}
+    </button>
+  </CardActionMenu>
 </template>

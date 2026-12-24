@@ -68,7 +68,7 @@ function forwardContextMenu(
           />
         </div>
       </div>
-      <CuratedFrameGrid
+      <CuratedFrameGrid show-card-actions
         :items="group.items"
         :batch-mode="batchMode"
         :selected-ids="selectedIds"
