@@ -10,6 +10,7 @@ Message prompt / display policy is a separate ledger: `docs/prd/message-catalog.
 - Keep one requirement per row.
 - Preserve the `id` once a row exists. Titles can evolve; IDs cannot.
 - Prefer targeted row and field edits over rewriting or re-sorting the whole file.
+- Write human-readable text columns (`title`, `problem`, `proposal`, `acceptance_criteria`, `notes`) in Simplified Chinese; keep enum, ID, path, and reference columns in their canonical form.
 
 ## CSV Fields
 

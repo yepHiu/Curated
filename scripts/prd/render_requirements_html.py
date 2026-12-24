@@ -38,7 +38,7 @@ HTML_TEMPLATE = """<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Curated 需求台账 / Requirements</title>
+<title>Curated 需求台账</title>
 <style>
   :root {
     --bg: #f6f7f9;
@@ -804,8 +804,76 @@ HTML_TEMPLATE = """<!doctype html>
       .replace(/'/g, "&#39;");
   }
 
+  const TYPE_META = {
+    feature: "功能",
+    bug: "缺陷",
+    ux: "体验",
+    refactor: "重构",
+    docs: "文档",
+    ops: "工程运维",
+  };
+  const SOURCE_META = {
+    "user-request": "用户需求",
+    "project-audit": "项目审计",
+    "user-idea": "用户想法",
+  };
+  const OWNER_META = {
+    maintainer: "维护者",
+  };
+  const AREA_META = {
+    "ai-agent": "AI 代理",
+    "auth-security": "认证安全",
+    "book-libraries": "漫画与写真库",
+    "comic-library": "漫画库",
+    "continuous-integration": "持续集成",
+    "data-integrity": "数据完整性",
+    "data-longevity": "数据长存",
+    "dependency-security": "依赖安全",
+    "desktop-playback": "桌面端播放",
+    "frontend-auth": "前端认证",
+    "frontend-performance": "前端性能",
+    "frontend-runtime": "前端运行时",
+    "installer": "安装程序",
+    "library-browse": "资料库浏览",
+    "media-import": "媒体导入",
+    "message-center": "消息中心",
+    "metadata": "元数据",
+    "metadata-repair": "元数据修复",
+    "metadata-scrape": "元数据刮削",
+    "mobile-library": "移动端资料库",
+    "mobile-playback": "移动端播放",
+    "mobile-ui": "移动端界面",
+    "movie-import": "影片导入",
+    "movie-library": "影片库",
+    "movie-playback": "影片播放",
+    "network-security": "网络安全",
+    "personalization": "个性化",
+    "photo-library": "写真库",
+    "product-process": "产品流程",
+    "release": "发布打包",
+    "release-security": "发布安全",
+    "settings-library": "设置与资料库",
+    "task-center": "任务中心",
+    "wishlist": "愿望单",
+  };
   function statusLabel(status) {
     return STATUS_META[status]?.label || status || "未知";
+  }
+
+  function typeLabel(type) {
+    return TYPE_META[type] || type || "—";
+  }
+
+  function areaLabel(area) {
+    return AREA_META[area] || area || "—";
+  }
+
+  function sourceLabel(source) {
+    return SOURCE_META[source] || source || "—";
+  }
+
+  function ownerLabel(owner) {
+    return OWNER_META[owner] || owner || "—";
   }
 
   function statusColor(status) {
@@ -854,16 +922,16 @@ HTML_TEMPLATE = """<!doctype html>
   els.metaCount.textContent = `共 ${DATA.length} 条`;
   els.metaUpdated.textContent = maxUpdated ? `最近更新 ${maxUpdated}` : "无日期";
 
-  for (const area of [...areas].sort()) {
+  for (const area of [...areas].sort((a, b) => areaLabel(a).localeCompare(areaLabel(b), "zh-CN"))) {
     const opt = document.createElement("option");
     opt.value = area;
-    opt.textContent = area;
+    opt.textContent = areaLabel(area);
     els.areaSelect.appendChild(opt);
   }
-  for (const type of [...types].sort()) {
+  for (const type of [...types].sort((a, b) => typeLabel(a).localeCompare(typeLabel(b), "zh-CN"))) {
     const opt = document.createElement("option");
     opt.value = type;
-    opt.textContent = type;
+    opt.textContent = typeLabel(type);
     els.typeSelect.appendChild(opt);
   }
 
@@ -871,10 +939,10 @@ HTML_TEMPLATE = """<!doctype html>
     const backlogCount = (countsByStatus.planned || 0) + (countsByStatus.specified || 0) + (countsByStatus.triaged || 0) + (countsByStatus.idea || 0);
     const cards = [
       { key: "all", label: "全部需求", value: DATA.length, sub: `P0: ${countsByPriority.P0 || 0} · P1: ${countsByPriority.P1 || 0}`, dot: "var(--accent)", active: !state.status && !state.statusGroup },
-      { key: "verified", label: "已验收 verified", value: (countsByStatus.verified || 0) + (countsByStatus.released || 0), sub: "含 released", dot: "var(--st-verified)", active: state.status === "verified" },
-      { key: "implemented", label: "已实现 implemented", value: countsByStatus.implemented || 0, sub: "待验收 / 真机测试", dot: "var(--st-implemented)", active: state.status === "implemented" },
-      { key: "in_progress", label: "进行中 in_progress", value: countsByStatus.in_progress || 0, sub: "当前推进中", dot: "var(--st-in_progress)", active: state.status === "in_progress" },
-      { key: "backlog", label: "待开工 / 想法", value: backlogCount, sub: `planned ${countsByStatus.planned || 0} · idea ${countsByStatus.idea || 0}`, dot: "var(--st-planned)", active: state.statusGroup === "backlog" },
+      { key: "verified", label: "已验收", value: (countsByStatus.verified || 0) + (countsByStatus.released || 0), sub: "含已发布", dot: "var(--st-verified)", active: state.status === "verified" },
+      { key: "implemented", label: "已实现", value: countsByStatus.implemented || 0, sub: "待验收 / 真机测试", dot: "var(--st-implemented)", active: state.status === "implemented" },
+      { key: "in_progress", label: "进行中", value: countsByStatus.in_progress || 0, sub: "当前推进中", dot: "var(--st-in_progress)", active: state.status === "in_progress" },
+      { key: "backlog", label: "待开工 / 想法", value: backlogCount, sub: `已规划 ${countsByStatus.planned || 0} · 想法 ${countsByStatus.idea || 0}`, dot: "var(--st-planned)", active: state.statusGroup === "backlog" },
       { key: "avg", label: "平均进度", value: `${avgProgress}%`, sub: `已验收占比 ${DATA.length ? Math.round(((countsByStatus.verified || 0) / DATA.length) * 100) : 0}%`, dot: "var(--text-subtle)", active: false },
     ];
     els.kpiGrid.innerHTML = cards
@@ -962,8 +1030,11 @@ HTML_TEMPLATE = """<!doctype html>
           r.id,
           r.title,
           r.area,
+          areaLabel(r.area),
           r.type,
+          typeLabel(r.type),
           r.status,
+          statusLabel(r.status),
           r.priority,
           r.problem,
           r.proposal,
@@ -1012,8 +1083,8 @@ HTML_TEMPLATE = """<!doctype html>
           <td>
             <div class="cell-title">${escapeHtml(r.title)}</div>
             <div class="cell-sub">
-              ${r.area ? `<span class="badge badge-neutral">${escapeHtml(r.area)}</span>` : ""}
-              ${r.type ? `<span class="badge badge-neutral">${escapeHtml(r.type)}</span>` : ""}
+              ${r.area ? `<span class="badge badge-neutral">${escapeHtml(areaLabel(r.area))}</span>` : ""}
+              ${r.type ? `<span class="badge badge-neutral">${escapeHtml(typeLabel(r.type))}</span>` : ""}
               ${r.detail_doc ? `<span class="muted mono">${escapeHtml(r.detail_doc.split("/").pop())}</span>` : ""}
             </div>
           </td>
@@ -1086,7 +1157,7 @@ HTML_TEMPLATE = """<!doctype html>
                 <div class="k-card-title">${escapeHtml(r.title)}</div>
                 <div class="prog-track"><div class="prog-fill" style="width:${r.progress}%;background:${statusColor(r.status)}"></div></div>
                 <div class="k-card-foot">
-                  <span>${escapeHtml(r.area || "—")}</span>
+                  <span>${escapeHtml(areaLabel(r.area))}</span>
                   <span class="tabular">${r.progress}%</span>
                 </div>
               </button>`,
@@ -1109,10 +1180,10 @@ HTML_TEMPLATE = """<!doctype html>
     state.selectedId = id;
     els.drawerBadges.innerHTML = `
       <span class="badge badge-neutral mono">${escapeHtml(req.id)}</span>
-      <span class="badge st-${escapeHtml(req.status)}">${escapeHtml(statusLabel(req.status))} · ${escapeHtml(req.status)}</span>
+      <span class="badge st-${escapeHtml(req.status)}">${escapeHtml(statusLabel(req.status))}</span>
       <span class="badge pri-${escapeHtml(req.priority)}">${escapeHtml(req.priority)}</span>
-      ${req.type ? `<span class="badge badge-neutral">${escapeHtml(req.type)}</span>` : ""}
-      ${req.area ? `<span class="badge badge-neutral">${escapeHtml(req.area)}</span>` : ""}
+      ${req.type ? `<span class="badge badge-neutral">${escapeHtml(typeLabel(req.type))}</span>` : ""}
+      ${req.area ? `<span class="badge badge-neutral">${escapeHtml(areaLabel(req.area))}</span>` : ""}
     `;
     els.drawerTitle.textContent = req.title;
 
@@ -1126,9 +1197,9 @@ HTML_TEMPLATE = """<!doctype html>
       <div class="kv-grid">
         <div><div class="kv-label">进度</div><div class="kv-val tabular">${req.progress}%</div></div>
         <div><div class="kv-label">目标版本</div><div class="kv-val">${escapeHtml(req.target_version || "—")}</div></div>
-        <div><div class="kv-label">来源</div><div class="kv-val">${escapeHtml(req.source || "—")}</div></div>
+        <div><div class="kv-label">来源</div><div class="kv-val">${escapeHtml(sourceLabel(req.source))}</div></div>
         <div><div class="kv-label">更新日期</div><div class="kv-val mono">${escapeHtml(req.updated_at || "—")}</div></div>
-        <div><div class="kv-label">负责人</div><div class="kv-val">${escapeHtml(req.owner || "—")}</div></div>
+        <div><div class="kv-label">负责人</div><div class="kv-val">${escapeHtml(ownerLabel(req.owner))}</div></div>
         <div><div class="kv-label">详情文档</div><div class="kv-val mono">${escapeHtml(req.detail_doc || "—")}</div></div>
       </div>`);
     if (req.problem) {
