@@ -149,14 +149,20 @@ describe("PlayerPlaybackSettingsMenu", () => {
     expect(hlsButton.classes()).not.toContain("data-[state=checked]:ring-1")
   })
 
-  it("renders and emits the optional mobile native browser controls toggle", async () => {
+  it("closes the settings menu when enabling mobile native controls", async () => {
     const wrapper = await mountComponent({
       showNativeBrowserControls: true,
       preferNativeBrowserControls: false,
     })
+    const menu = wrapper.getComponent({ name: "DropdownMenu" })
+    menu.vm.$emit("update:open", true)
+    await wrapper.vm.$nextTick()
+    expect(menu.attributes("open")).toBe("true")
     const toggle = wrapper.get("[data-mobile-native-controls-toggle]")
     expect(toggle.attributes("aria-checked")).toBe("false")
     await toggle.trigger("click")
+    expect(menu.attributes("open")).toBe("false")
+    expect(wrapper.emitted("update:open")).toEqual([[true], [false]])
     expect(wrapper.emitted("update:preferNativeBrowserControls")).toEqual([[true]])
   })
 })

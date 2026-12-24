@@ -62,6 +62,12 @@ function selectPlaybackMode(value: PlaybackModeOption) {
   if (value === props.playbackMode) return
   emit("update:playbackMode", value)
 }
+
+function toggleNativeControls() {
+  open.value = false
+  emit("update:open", false)
+  emit("update:preferNativeBrowserControls", !props.preferNativeBrowserControls)
+}
 </script>
 
 <template>
@@ -153,7 +159,7 @@ function selectPlaybackMode(value: PlaybackModeOption) {
             data-mobile-native-controls-toggle
             :aria-checked="Boolean(preferNativeBrowserControls)"
             class="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-sm text-white/90 transition-colors hover:bg-white/10 focus-visible:bg-white/12 focus-visible:outline-none"
-            @click="emit('update:preferNativeBrowserControls', !preferNativeBrowserControls)"
+            @click="toggleNativeControls"
           >
             <span class="min-w-0 flex-1">
               <span class="block font-medium leading-snug">{{ t("player.mobileNativeControls") }}</span>
