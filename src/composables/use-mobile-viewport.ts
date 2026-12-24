@@ -7,6 +7,7 @@ export function useMobileViewport() {
   if (!viewport) return
   const root = document.documentElement
   let frame = 0
+  let revealFrame = 0
 
   /** 键盘收起或用户捏合缩放时恢复浏览器默认布局。 */
   function reset() {
@@ -18,6 +19,7 @@ export function useMobileViewport() {
   /** Safari 聚焦时可能同时平移视口，不能只减去键盘高度。 */
   function sync() {
     frame = 0
+    cancelAnimationFrame(revealFrame)
     if (!viewport || viewport.scale !== 1 || viewport.height >= window.innerHeight - 1) {
       reset()
       return
@@ -25,6 +27,12 @@ export function useMobileViewport() {
     root.setAttribute("data-viewport-reduced", "")
     root.style.setProperty("--viewport-top", viewport.offsetTop + "px")
     root.style.setProperty("--viewport-height", viewport.height + "px")
+    // 等待弹窗按新高度重排，避免滚动锚定将焦点带回旧位置。
+    revealFrame = requestAnimationFrame(revealField)
+  }
+
+  /** 只在焦点仍是文本控件时滚动，避免切换弹层时移动后台列表。 */
+  function revealField() {
     const field = document.activeElement
     if (field instanceof HTMLElement && field.matches('input, textarea, [contenteditable="true"]')) {
       field.scrollIntoView({ block: "nearest", inline: "nearest" })
@@ -44,6 +52,7 @@ export function useMobileViewport() {
   // 卸载时清理尚未提交的布局更新和全局变量。
   onBeforeUnmount(() => {
     cancelAnimationFrame(frame)
+    cancelAnimationFrame(revealFrame)
     reset()
   })
 }
