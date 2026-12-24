@@ -1,7 +1,7 @@
 # 手机端显示与交互适配方案
 
 日期：2026-12-22\
-状态：in-progress（M1 `REQ-0077` 与 M2 `REQ-0078` 已 `verified`，M3 `REQ-0079` 已 `implemented 90%` 待真机验收，待推进 M4 `REQ-0080`）\
+状态：in-progress（M1 `REQ-0077` 与 M2 `REQ-0078` 已 `verified`，M3 `REQ-0079` 与 M4 `REQ-0080` 均为 `implemented 90%`，待真机验收）\
 范围：Web 手机端（iOS Safari / iOS WebKit 浏览器 / Android Chrome / PWA 主屏幕）显示与交互适配
 
 ---
@@ -210,3 +210,19 @@
 - Vitest（12 个测试文件、66 项用例，使用 `NODE_OPTIONS=--no-experimental-webstorage` 及 `NODE_PATH="$(pwd)/node_modules/.pnpm/vue@3.5.42_typescript@5.9.3/node_modules"`）：**66/66 通过**（覆盖 `hls-player`、`subtitle-vtt`、`player-touch-gestures`、`mobile-playback-prefs`、`use-player-media-session`、`use-player-subtitles`、`PlayerPlaybackSettingsMenu`、4 个 `PlayerPage.*` 回归及 `locales.test.ts`）。
 - Playwright E2E（真实 Chromium）：`tests/e2e/mobile-adaptation.spec.ts` **18/18 通过**（含 M3 原生控件偏好开关与一键切回）。
 - **待真机 iPhone Safari / iOS PWA 复核**：`webkitEnterFullscreen()` 原生全屏转场、原生全屏内 WebVTT 字幕显示、AirPlay、灵动岛 `MediaSession` 与真实 HLS 跨窗口 Seek。
+
+## 9. M4 实施与验收记录（2026-12-25 · `REQ-0080`）
+
+### 已落地改动
+
+- 影片、漫画、写真、萃取帧及演员浏览页的筛选、排序和更多菜单按需从底部打开。影片筛选中的标签、演员、厂牌以及书签操作在抽屉内切换层级。批量工具栏保留计数和清除选择，多项操作收进「⋯」。回收站和历史的短操作栏仍可直接点击。
+- 影片库、漫画、写真和萃取帧图库的卡片提供 44 × 44 CSS px 的「⋯」入口，批量选择时隐藏。影片触控菜单补充播放与收藏，编辑、刷新、删除、还原及导出沿用原有权限和确认流程。桌面保留右键菜单。
+- 移动端文字输入字号至少 16px。应用根节点跟踪 visualViewport 的高度与顶部偏移，弹窗和抽屉跟随键盘调整。编辑长表单时，底部操作区保持可见，焦点字段在重排后滚入可视范围。搜索框保留顶部对齐。
+- 宽度小于 768px 或宽度不超过 1023px、且高度不超过 512px 的触控设备使用紧凑顶栏。768px 竖屏平板保留完整顶栏。手机横屏时播放器标题避开返回键，控制栏让出左右和底部安全区。
+
+### 验证范围
+
+- [移动端浮层测试](../../tests/e2e/mobile-overlays.spec.ts) 覆盖 320px、375px、844 × 390 和 768 × 1024，检查筛选、排序、书签、批量确认、四类卡片入口、键盘升降、可视区域平移和播放器安全区。Chromium 和 Playwright WebKit 各通过 10 项。WebKit 临时会话无法向 IndexedDB 写入 Blob，萃取帧菜单用例只写入合成元数据，Chromium 使用空白测试帧。
+- 全量 Chromium 回归通过 102 项，Vitest 通过 343 个文件的 1,919 项测试，ESLint、类型检查、PRD 校验和 HTML 同步检查通过。另外在 Chromium 和 WebKit 中复核了中、英、日筛选控件以及桌面右键菜单。
+- 构建通过。相同锁文件和 Web API 模式下，首屏 JS 压缩体积由约 259.19 kB 增至 259.91 kB。相对仓库人工基线的两条体积提醒在本次修改前已存在。
+- 真实设备验收仍待完成。iOS Safari、iOS Chrome、主屏幕 PWA 和 Android Chrome 均需在竖屏及横屏下复核系统输入法弹出与收起、菜单滚动、系统返回手势、刘海与底部手势区域。浏览器自动化通过模拟可视区域变化检查布局，无法验证系统键盘动画与真实触感。
