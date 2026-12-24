@@ -4,10 +4,12 @@ import { useI18n } from "vue-i18n"
 import { RouterView } from "vue-router"
 import { Toaster } from "@/components/ui/sonner"
 import DesktopReloadMenu from "@/components/jav-library/DesktopReloadMenu.vue"
+import { useMobileViewport } from "@/composables/use-mobile-viewport"
 import { useTheme } from "@/composables/use-theme"
 import { syncHtmlLang } from "@/i18n"
 import { persistLocale, type SupportedLocale } from "@/lib/locale-storage"
 
+useMobileViewport()
 const { resolvedMode } = useTheme()
 
 const { locale, t } = useI18n()

@@ -610,3 +610,42 @@ html[data-window-chrome="macos"] [data-shell-mobile-drawer] {
     box-shadow: 0 0 0 6px rgb(254 98 142 / 0.18);
   }
 }
+
+/* iOS 聚焦小字号文本框会放大页面。保持搜索栏原有的大字号。 */
+@media (width < 48rem), (pointer: coarse), (width < 64rem) and (height <= 32rem) {
+  :is(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="number"], [type="password"]), textarea, select, [contenteditable="true"]) {
+    font-size: max(16px, 1rem);
+  }
+
+  @media (width >= 40rem) {
+    [data-spotlight-bar] input { font-size: 1.25rem; }
+  }
+
+  [data-viewport-reduced] [data-slot="dialog-content"]:has(input, textarea, [contenteditable="true"]) {
+    top: calc(var(--viewport-top) + var(--viewport-height) / 2);
+    max-height: calc(var(--viewport-height) - 1rem);
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 0.5rem;
+
+    &[data-library-spotlight] {
+      top: calc(var(--viewport-top) + 0.5rem);
+    }
+
+    &:has(> [data-slot="dialog-footer"]) {
+      scroll-padding-bottom: 4.5rem;
+    }
+
+    > [data-slot="dialog-footer"] {
+      position: sticky;
+      bottom: 0;
+      flex-direction: row;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      background-color: var(--popover);
+      border-radius: var(--radius);
+      padding-block: 0.25rem;
+    }
+  }
+}
