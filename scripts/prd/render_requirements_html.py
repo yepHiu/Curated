@@ -822,6 +822,7 @@ HTML_TEMPLATE = """<!doctype html>
   };
   const AREA_META = {
     "ai-agent": "AI 代理",
+    architecture: "系统架构",
     "auth-security": "认证安全",
     "book-libraries": "漫画与写真库",
     "comic-library": "漫画库",
