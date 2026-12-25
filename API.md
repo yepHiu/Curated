@@ -2618,7 +2618,7 @@ Body 可选：
 | --- | --- | --- |
 | GET | `/api/ai/settings` | 返回全局 AI 治理设置 |
 | PATCH | `/api/ai/settings` | 部分更新；未知字段、错误类型、非法范围返回 `400 BAD_REQUEST` |
-| GET | `/api/ai/usage` | 过滤后的汇总与分页请求记录 |
+| GET | `/api/ai/usage` | 过滤后的汇总与分页请求记录。可选 `breakdown=hour` 或 `breakdown=day`，`timezone` 为 IANA 时区，默认 UTC。有记录时附带分页前的 `breakdown.trend`、`models` 和 `channels`。时间键分别为 `YYYY-MM-DDTHH` 和 `YYYY-MM-DD`。 |
 | GET | `/api/ai/audit` | 分页工具审计，仅元数据 |
 | POST | `/api/ai/cleanup` | 按已保存保留期清理到期记录，返回 `{runs,audit,receipts}` 删除数量 |
 
