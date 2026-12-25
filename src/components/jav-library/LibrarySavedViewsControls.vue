@@ -24,6 +24,7 @@ import {
 import type { SavedViewDTO, SavedViewFiltersV1 } from "@/api/types"
 import LibraryFilterChips, { type FilterChip } from "@/components/jav-library/LibraryFilterChips.vue"
 import { Badge } from "@/components/ui/badge"
+import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -132,6 +133,7 @@ const sort = computed(() => getLibrarySortQuery(route.query))
 const playState = computed(() => getLibraryPlayStateQuery(route.query))
 const userRating = computed(() => getLibraryUserRatingQuery(route.query))
 const unrated = computed(() => getLibraryUnratedQuery(route.query))
+const ltxOnly = computed(/* 路由是筛选状态的唯一来源。 */ () => route.query.ltxOnly === "1")
 const resolution = computed(() => getLibraryResolutionQuery(route.query))
 const addedWithinDays = computed(() => getLibraryAddedWithinDaysQuery(route.query))
 const year = computed(() => getLibraryYearQuery(route.query))
@@ -154,6 +156,7 @@ const advancedFilterCount = computed(
   () =>
     Number(playState.value !== "all") +
     Number(userRating.value !== undefined && !unrated.value) +
+    Number(ltxOnly.value) +
     Number(unrated.value) +
     Number(resolution.value !== "") +
     Number(addedWithinDays.value !== undefined) +
@@ -239,6 +242,7 @@ async function updateAdvancedFilters(
     Record<
       | "playState"
       | "userRating"
+      | "ltxOnly"
       | "unrated"
       | "resolution"
       | "addedWithinDays"
@@ -387,6 +391,7 @@ function clearAdvancedFilters() {
     playState: undefined,
     userRating: undefined,
     unrated: undefined,
+    ltxOnly: undefined,
     resolution: undefined,
     addedWithinDays: undefined,
     year: undefined,
@@ -428,6 +433,10 @@ const activeFilterChips = computed(() => {
       label: t("library.savedViewRatingAtLeast", { value: userRating.value }),
       clear: () => void updateAdvancedFilters({ userRating: undefined }),
     })
+  }
+  if (ltxOnly.value) {
+    chips.push({ key: "ltxOnly", label: t("ltx.only"),
+      clear: /* 保留其他筛选。 */ () => void updateAdvancedFilters({ ltxOnly: undefined }) })
   }
   if (resolution.value) {
     chips.push({
@@ -821,6 +830,12 @@ useMobileHeaderOverflowItems("movie-library", () => {
                   </SelectGroup>
                 </SelectContent>
               </Select>
+            </label>
+
+            <label class="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border px-3 text-sm font-medium">
+              {{ t("ltx.only") }}
+              <Switch data-ltx-only :model-value="ltxOnly" :aria-label="t('ltx.only')"
+                @update:model-value="updateAdvancedFilters({ ltxOnly: $event ? '1' : undefined })" />
             </label>
 
             <label class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground">

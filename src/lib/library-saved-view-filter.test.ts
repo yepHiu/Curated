@@ -197,3 +197,9 @@ describe("filterMoviesBySavedView", () => {
     ).toEqual(["both", "other-studio"])
   })
 })
+
+// LTX 与其他筛选取交集，已标记作品只出现一次。
+it("combines LTX membership with favorite scope", () => {
+  const rows = [movie("ordinary", { isFavorite: true }), movie("both", { hasLtx: true, isFavorite: true, fileCount: 2 }), movie("ltx", { hasLtx: true })]
+  expect(filterMoviesBySavedView(rows, { schemaVersion: 1, favoriteOnly: true, ltxOnly: true })).toEqual([rows[1]])
+})

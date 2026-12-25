@@ -295,6 +295,7 @@ export const buildSavedViewFiltersV1 = (
   const sort = getLibrarySortQuery(query)
   return {
     schemaVersion: 1,
+    ltxOnly: query.ltxOnly === "1" || undefined,
     favoriteOnly: query.favorite === "1" || undefined,
     mode: canonicalLibraryRouteMode(mode),
     q: getLibrarySearchQuery(query).trim() || undefined,
@@ -323,6 +324,7 @@ export const buildSavedViewRouteTarget = (filters: SavedViewFiltersV1) => {
   return {
     name: canonicalLibraryRouteMode(filters.mode ?? "library"),
     query: mergeLibraryQuery({}, {
+      ltxOnly: filters.ltxOnly ? "1" : undefined,
       favorite: filters.favoriteOnly ? "1" : undefined,
       q: filters.q,
       tag: filters.tag,
@@ -356,6 +358,7 @@ export const getSelectedMovieQuery = (query: LocationQuery) => {
 /** 保留可恢复的浏览条件，并移除播放临时参数。 */
 export const getBrowseContextQuery = (query: LocationQuery) => ({
   browse: getBrowseSourceMode(query),
+  ltxOnly: query.ltxOnly === "1" ? "1" : undefined,
   favorite: query.favorite === "1" ? "1" : undefined,
   q: getLibrarySearchQuery(query) || undefined,
   tag: serializeLibraryTagFilters(getLibraryTagExactFilters(query)),
@@ -383,6 +386,7 @@ export const getBrowseContextQuery = (query: LocationQuery) => ({
 
 type LibraryQueryPatchKey =
   | "q"
+  | "ltxOnly"
   | "favorite"
   | "tab"
   | "selected"
@@ -421,6 +425,7 @@ export const mergeLibraryQuery = (
     delete nextQuery[key]
   }
 
+  if (hasOwnKey(patch, "ltxOnly")) applyValue("ltxOnly", patch.ltxOnly === "1" ? "1" : undefined)
   if (hasOwnKey(patch, "favorite")) {
     applyValue("favorite", patch.favorite === "1" ? "1" : undefined)
   }
@@ -507,6 +512,7 @@ export const buildBrowseRouteTarget = (page: LibraryMode, currentQuery: Location
       getLibraryUnratedQuery(currentQuery) || getLibraryUserRatingQuery(currentQuery) === undefined
         ? undefined
         : String(getLibraryUserRatingQuery(currentQuery)),
+    ltxOnly: currentQuery.ltxOnly === "1" ? "1" : undefined,
     unrated: getLibraryUnratedQuery(currentQuery) ? "1" : undefined,
     resolution: getLibraryResolutionQuery(currentQuery) || undefined,
     addedWithinDays:

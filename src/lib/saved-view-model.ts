@@ -103,6 +103,7 @@ export function normalizeSavedViewFiltersV1(input: SavedViewFiltersV1): SavedVie
     sort: resolvedSort === "added" ? undefined : resolvedSort,
     playState,
     userRating: unrated ? undefined : input.userRating,
+    ltxOnly: input.ltxOnly || undefined,
     unrated: unrated || undefined,
     resolution: normalizeLibraryResolutionFilter(input.resolution ?? "") || undefined,
     addedWithinDays: input.addedWithinDays,

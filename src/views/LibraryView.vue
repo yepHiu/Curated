@@ -344,6 +344,7 @@ watch(
   [
     () => resolveLibraryMode(route),
     () => getLibraryTabQuery(route.query),
+    /* 更换版本范围后清空已选项。 */ () => route.query.ltxOnly,
     () => getLibrarySortQuery(route.query),
     () => serializeLibraryTagFilters(getLibraryTagExactFilters(route.query)) ?? "",
     () => getLibrarySearchQuery(route.query),
@@ -709,7 +710,7 @@ const filterResult = computed(() => {
 /** Only filters that affect membership count; sorting and navigation metadata do not. */
 const hasContentConstraints = computed(/* 先限定类别，再计算影响作品集合的筛选条件。 */ () => {
   const f = savedViewFilters.value
-  return Boolean(f.favoriteOnly || route.query.topicId || f.q || f.tag || f.actor || f.studio ||
+  return Boolean(f.ltxOnly || f.favoriteOnly || route.query.topicId || f.q || f.tag || f.actor || f.studio ||
     (f.playState && f.playState !== "all") || f.userRating !== undefined || f.unrated ||
     f.resolution || f.addedWithinDays !== undefined || f.year || f.runtime || f.catalog)
 })

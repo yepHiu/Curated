@@ -382,3 +382,12 @@ describe("library query helpers", () => {
   })
 
 })
+
+// 筛选保存后可往返，单独清除版本仍保留其他条件。
+it("round trips LTX alongside existing library filters", () => {
+  const query = mergeLibraryQuery({ resolution: "4k" }, { ltxOnly: "1" })
+  const view = buildSavedViewFiltersV1("library", query)
+  expect(view).toMatchObject({ ltxOnly: true, resolution: "4k" })
+  expect(buildSavedViewRouteTarget(view).query).toMatchObject({ ltxOnly: "1", resolution: "4k" })
+  expect(mergeLibraryQuery(query, { ltxOnly: undefined })).toEqual({ resolution: "4k" })
+})

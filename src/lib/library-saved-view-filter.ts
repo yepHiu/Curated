@@ -171,6 +171,7 @@ export function filterMoviesBySavedView(
   const actors = parseLibraryTagFilterText(filters.actor)
   const studios = parseLibraryTagFilterText(filters.studio)
   return movies.filter((movie) => {
+    if (filters.ltxOnly && !movie.hasLtx) return false
     if (filters.favoriteOnly && !movie.isFavorite) return false
     if (!matchesPlayState(movie, filters.playState, runtime)) {
       return false
