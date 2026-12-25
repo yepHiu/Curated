@@ -201,5 +201,10 @@ describe("filterMoviesBySavedView", () => {
 // LTX 与其他筛选取交集，已标记作品只出现一次。
 it("combines LTX membership with favorite scope", () => {
   const rows = [movie("ordinary", { isFavorite: true }), movie("both", { hasLtx: true, isFavorite: true, fileCount: 2 }), movie("ltx", { hasLtx: true })]
-  expect(filterMoviesBySavedView(rows, { schemaVersion: 1, favoriteOnly: true, ltxOnly: true })).toEqual([rows[1]])
+  expect(filterMoviesBySavedView(rows, { schemaVersion: 1, favoriteOnly: true, ltxOnly: true }, {
+    // 用空历史验证本次筛选只依赖作品的收藏和标记。
+    hasPlayedMovie: () => false,
+    // 无历史进度。
+    getProgress: () => undefined,
+  })).toEqual([rows[1]])
 })
