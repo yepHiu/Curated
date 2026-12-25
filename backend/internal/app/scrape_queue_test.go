@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -217,6 +218,27 @@ func TestStartAsyncMovieMetadataScrape_DedupesInFlightMovie(t *testing.T) {
 		t.Fatalf("duplicate scrape started=%d max=%d, want 1/1", started, maxCurrent)
 	}
 	close(scraperStub.release)
+}
+
+func TestWatchScrapeCarriesTriggerBeforeScanFinishes(t *testing.T) {
+	ctx := context.Background()
+	store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	movie := seedMovieForScrapeQueue(t, store, "ABC-211")
+	a := newScrapeQueueTestApp(t, store, newBlockingMovieScraper(), 1)
+	defer a.Close()
+	parent := a.tasks.Create("scan.library", map[string]any{"trigger": "fsnotify"})
+	a.tasks.Start(parent.TaskID, "scanning")
+	child := a.beginMovieScrapeTask(ctx, io.Discard, contracts.ScanFileResultDTO{MovieID: movie, Number: "ABC-211"}, parent.TaskID)
+	if child.Metadata["parentScanTrigger"] != "fsnotify" || child.Metadata["parentScanTaskId"] != parent.TaskID {
+		t.Fatal(child.Metadata)
+	}
 }
 
 func TestScrapeQueueSnapshot(t *testing.T) {

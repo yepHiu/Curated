@@ -346,6 +346,19 @@ describe("useLibraryWatchToasts", () => {
     wrapper.unmount()
   })
 
+  it("counts early child scrapes before their parent scan finishes", async () => {
+    vi.useFakeTimers()
+    const first = makeLinkedScrapeTask()
+    const wrapper = await pollAfterEmptySnapshot([{
+      ...first, metadata: { ...first.metadata, parentScanTrigger: "fsnotify" },
+    }])
+    const emit = mocks.subscribeBackendEvents.mock.calls[0][0].onTaskUpdated
+    emit(makeFsnotifyScanTask())
+    emit({ ...first, taskId: "second" })
+    expect(mocks.translate).toHaveBeenCalledWith("library.batchScrapeSummary", { ok: 2, fail: 0 })
+    wrapper.unmount()
+  })
+
   it("reloads the library when a linked scrape completion appears without its parent scan", async () => {
     vi.useFakeTimers()
     const wrapper = await pollAfterEmptySnapshot([makeLinkedScrapeTask()])

@@ -51,6 +51,10 @@ func (a *App) beginMovieScrapeTask(ctx context.Context, output io.Writer, result
 	}
 	if parentScanTaskID != "" {
 		md["parentScanTaskId"] = parentScanTaskID
+		// A fast child can finish before the scan publishes its own terminal event.
+		if parent, ok := a.tasks.Get(parentScanTaskID); ok && parent.Metadata["trigger"] == "fsnotify" {
+			md["parentScanTrigger"] = "fsnotify"
+		}
 	}
 	task := a.tasks.CreateContext(ctx, "scrape.movie", md)
 	task = a.tasks.Start(task.TaskID, fmt.Sprintf("Scraping metadata for %s", result.Number))
