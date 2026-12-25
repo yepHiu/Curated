@@ -34,6 +34,7 @@ type Handler struct {
 	logger                         *zap.Logger
 	store                          *storage.SQLiteStore
 	tasks                          *tasks.Manager
+	scrapeQueue                    func() contracts.ScrapeQueueDTO
 	importScanner                  ImportScanner
 	scanStarter                    ScanStarter
 	organizeLibraryCtl             OrganizeLibraryController
@@ -99,6 +100,7 @@ type Deps struct {
 	Logger                           *zap.Logger
 	Store                            *storage.SQLiteStore
 	Tasks                            *tasks.Manager
+	ScrapeQueue                      func() contracts.ScrapeQueueDTO
 	ImportScanner                    ImportScanner
 	ScanStarter                      ScanStarter
 	ComicScanStarter                 ComicScanStarter
@@ -187,6 +189,7 @@ func NewHandler(deps Deps) *Handler {
 		logger:                         deps.Logger,
 		store:                          deps.Store,
 		tasks:                          deps.Tasks,
+		scrapeQueue:                    deps.ScrapeQueue,
 		importScanner:                  deps.ImportScanner,
 		scanStarter:                    deps.ScanStarter,
 		organizeLibraryCtl:             deps.OrganizeLibraryCtl,

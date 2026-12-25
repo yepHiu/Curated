@@ -1,6 +1,7 @@
-import { computed } from "vue"
+import { computed, ref, watch, type Ref } from "vue"
 import { useI18n } from "vue-i18n"
-import type { TaskDTO } from "@/api/types"
+import { api } from "@/api/endpoints"
+import type { ScrapeQueueDTO, TaskDTO } from "@/api/types"
 import { useScanTaskTracker } from "@/composables/use-scan-task-tracker"
 
 export interface MessageCenterNowItem {
@@ -31,7 +32,36 @@ function metaNumber(task: TaskDTO, key: string): number | null {
   return null
 }
 
-export function useMessageCenterNow() {
+// Query only while this popover is open. A retired request must not update a reopened panel.
+function useScrapeQueue(open: Ref<boolean>) {
+  const queue = ref<ScrapeQueueDTO>()
+  watch(open, (visible, _, onCleanup) => {
+    queue.value = undefined
+    if (!visible || import.meta.env.VITE_USE_WEB_API !== "true") return
+    let retired = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function refresh() {
+      try {
+        const { scrapeQueue } = await api.getRecentTasks(1)
+        if (retired || !scrapeQueue) return
+        queue.value = scrapeQueue
+      } catch {
+        if (retired) return
+        queue.value = undefined
+      }
+      timer = setTimeout(refresh, 2000)
+    }
+    onCleanup(() => {
+      retired = true
+      clearTimeout(timer)
+    })
+    void refresh()
+  }, { immediate: true })
+  return queue
+}
+
+export function useMessageCenterNow(open: Ref<boolean>) {
+  const queue = useScrapeQueue(open)
   const { t } = useI18n()
   const { activeTask, progressTask } = useScanTaskTracker()
 
@@ -39,7 +69,7 @@ export function useMessageCenterNow() {
     const items: MessageCenterNowItem[] = []
     const dockTask = progressTask.value
     if (isActiveTask(dockTask)) {
-      if (dockTask.type === "import.movies") {
+      if (dockTask.type.startsWith("import.")) {
         const completed = metaNumber(dockTask, "completedFiles")
         const total = metaNumber(dockTask, "totalFiles")
         items.push({
@@ -60,7 +90,17 @@ export function useMessageCenterNow() {
     }
 
     const scrapeTask = activeTask.value
-    if (isActiveTask(scrapeTask) && scrapeTask.type === "scrape.movie") {
+    const snapshot = queue.value
+    if (snapshot && snapshot.running + snapshot.waiting > 0) {
+      const { running, waiting, finished } = snapshot
+      items.push({
+        id: "MSG-0004",
+        title: t("notificationCenter.nowScrapingTitle"),
+        message: t("notificationCenter.scrapeQueue", {
+          running, waiting, finished, total: running + waiting + finished,
+        }),
+      })
+    } else if (!snapshot && isActiveTask(scrapeTask) && scrapeTask.type === "scrape.movie") {
       items.push({
         id: "MSG-0003",
         title: t("notificationCenter.nowScrapingTitle"),

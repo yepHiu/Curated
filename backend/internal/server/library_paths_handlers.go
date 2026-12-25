@@ -331,7 +331,12 @@ func (h *Handler) handleGetRecentTasks(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	tasks := h.tasks.ListRecentFinished(limit)
-	writeJSON(w, http.StatusOK, contracts.RecentTasksDTO{Tasks: tasks})
+	body := contracts.RecentTasksDTO{Tasks: tasks}
+	if h.scrapeQueue != nil {
+		snapshot := h.scrapeQueue()
+		body.ScrapeQueue = &snapshot
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (h *Handler) reloadLibraryWatchIfAny(ctx context.Context) {

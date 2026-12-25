@@ -525,6 +525,7 @@
     "nowImportingTitle": "インポート中",
     "nowImportingMessage": "{completed} / {total} ファイル完了",
     "nowScrapingTitle": "資料を更新中",
+    "scrapeQueue": "終了 {finished}/{total} · 実行中 {running} · 待機中 {waiting}",
     "nowScrapingMessage": "メタデータを取得しています",
     "readSection": "既読メッセージ ({n})",
     "viewAll": "すべて表示",

@@ -17,6 +17,7 @@ export const MESSAGE_POLICIES = {
   "MSG-0001": { id: "MSG-0001", level: "now", toast: false, center: "now", badge: "none" },
   "MSG-0002": { id: "MSG-0002", level: "now", toast: false, center: "now", badge: "none" },
   "MSG-0003": { id: "MSG-0003", level: "now", toast: false, center: "now", badge: "none" },
+  "MSG-0004": { id: "MSG-0004", level: "now", toast: false, center: "now", badge: "none" },
   "MSG-0010": {
     id: "MSG-0010",
     level: "needs-you",

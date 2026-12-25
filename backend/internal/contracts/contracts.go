@@ -1858,9 +1858,18 @@ type TaskDTO struct {
 	Metadata      map[string]any `json:"metadata,omitempty"`
 }
 
+// ScrapeQueueDTO describes a continuous busy period across all shared scrape slots.
+// Finished includes errors and cancellations, and resets when the queue drains.
+type ScrapeQueueDTO struct {
+	Running  int `json:"running"`
+	Waiting  int `json:"waiting"`
+	Finished int `json:"finished"`
+}
+
 // RecentTasksDTO is returned by GET /api/tasks/recent (in-memory tasks only).
 type RecentTasksDTO struct {
-	Tasks []TaskDTO `json:"tasks"`
+	ScrapeQueue *ScrapeQueueDTO `json:"scrapeQueue,omitempty"`
+	Tasks       []TaskDTO       `json:"tasks"`
 }
 
 // TaskEventDTO wraps a task status update as an event payload.

@@ -525,6 +525,7 @@
     "nowImportingTitle": "Importing",
     "nowImportingMessage": "{completed} / {total} files done",
     "nowScrapingTitle": "Updating details",
+    "scrapeQueue": "Finished {finished}/{total} · Running {running} · Waiting {waiting}",
     "nowScrapingMessage": "Scraping movie metadata",
     "readSection": "Read ({n})",
     "viewAll": "View all",

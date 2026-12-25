@@ -1911,10 +1911,11 @@ func TestHandleGetRecentTasks(t *testing.T) {
 	tm.Complete(x.TaskID, "ok")
 
 	h := NewHandler(Deps{
-		Cfg:    config.Config{},
-		Logger: zap.NewNop(),
-		Store:  nil,
-		Tasks:  tm,
+		Cfg:         config.Config{},
+		Logger:      zap.NewNop(),
+		Store:       nil,
+		Tasks:       tm,
+		ScrapeQueue: func() contracts.ScrapeQueueDTO { return contracts.ScrapeQueueDTO{Running: 2, Waiting: 7, Finished: 3} },
 	})
 	srv := httptest.NewServer(h.Routes())
 	t.Cleanup(srv.Close)
@@ -1934,6 +1935,9 @@ func TestHandleGetRecentTasks(t *testing.T) {
 	var body contracts.RecentTasksDTO
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatal(err)
+	}
+	if body.ScrapeQueue == nil || *body.ScrapeQueue != (contracts.ScrapeQueueDTO{Running: 2, Waiting: 7, Finished: 3}) {
+		t.Fatalf("missing queue: %+v", body.ScrapeQueue)
 	}
 	if len(body.Tasks) != 1 || body.Tasks[0].TaskID != x.TaskID {
 		t.Fatalf("unexpected body: %+v", body.Tasks)

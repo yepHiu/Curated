@@ -1095,7 +1095,14 @@ export interface TaskDTO {
   metadata?: Record<string, unknown>
 }
 
+export interface ScrapeQueueDTO {
+  running: number
+  waiting: number
+  finished: number
+}
+
 export interface RecentTasksDTO {
+  scrapeQueue?: ScrapeQueueDTO
   tasks: TaskDTO[]
 }
 

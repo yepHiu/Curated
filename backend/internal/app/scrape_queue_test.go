@@ -218,3 +218,32 @@ func TestStartAsyncMovieMetadataScrape_DedupesInFlightMovie(t *testing.T) {
 	}
 	close(scraperStub.release)
 }
+
+func TestScrapeQueueSnapshot(t *testing.T) {
+	a := &App{scrapeSem: make(chan struct{}, 1)}
+	if err := a.acquireScrapeSlot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- a.acquireScrapeSlot(ctx) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for a.scrapeQueueSnapshot().Waiting == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := a.scrapeQueueSnapshot(); got != (contracts.ScrapeQueueDTO{Running: 1, Waiting: 1}) {
+		t.Fatal(got)
+	}
+	cancel()
+	if !errors.Is(<-done, context.Canceled) {
+		t.Fatal("expected cancellation")
+	}
+	if got := a.scrapeQueueSnapshot(); got != (contracts.ScrapeQueueDTO{Running: 1, Finished: 1}) {
+		t.Fatal(got)
+	}
+	a.releaseScrapeSlot()
+	if got := a.scrapeQueueSnapshot(); got != (contracts.ScrapeQueueDTO{}) {
+		t.Fatal(got)
+	}
+}

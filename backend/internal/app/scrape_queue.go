@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"strings"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -10,20 +11,53 @@ import (
 	"curated-backend/internal/contracts"
 )
 
+type scrapeActivity struct {
+	mu          sync.Mutex
+	outstanding int
+	finished    int
+}
+
+func (a *App) scrapeQueueSnapshot() contracts.ScrapeQueueDTO {
+	q := &a.scrapeActivity
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	running := len(a.scrapeSem)
+	return contracts.ScrapeQueueDTO{Running: running, Waiting: q.outstanding - running, Finished: q.finished}
+}
+
 func (a *App) acquireScrapeSlot(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	q := &a.scrapeActivity
+	q.mu.Lock()
+	q.outstanding++
+	q.mu.Unlock()
 	select {
 	case a.scrapeSem <- struct{}{}:
 		return nil
 	case <-ctx.Done():
+		a.finishScrapeSlot(false)
 		return ctx.Err()
 	}
 }
 
 func (a *App) releaseScrapeSlot() {
-	<-a.scrapeSem
+	a.finishScrapeSlot(true)
+}
+
+func (a *App) finishScrapeSlot(acquired bool) {
+	q := &a.scrapeActivity
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if acquired {
+		<-a.scrapeSem
+	}
+	q.outstanding--
+	q.finished++
+	if q.outstanding == 0 {
+		q.finished = 0
+	}
 }
 
 func (a *App) lookupMovieScrape(movieID string) (string, bool) {

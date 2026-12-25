@@ -35,9 +35,8 @@ const {
   clearAll,
   setCenterOpen,
 } = useNotificationCenter()
-const { nowItems } = useMessageCenterNow()
-
 const popoverOpen = ref(false)
+const { nowItems } = useMessageCenterNow(popoverOpen)
 const showHistory = ref(false)
 const readExpanded = ref(false)
 

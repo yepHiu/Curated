@@ -136,8 +136,9 @@ type App struct {
 	stopMigrations   func()
 
 	// scrapeSem limits concurrent scrape.movie / scrape.actor pipelines (network + DB).
-	scrapeSem chan struct{}
-	scrapeWg  sync.WaitGroup
+	scrapeSem      chan struct{}
+	scrapeActivity scrapeActivity
+	scrapeWg       sync.WaitGroup
 	// scrapeMovieInflight dedupes in-flight movie scrapes by movieId -> taskId.
 	scrapeMovieMu       sync.Mutex
 	scrapeMovieInflight map[string]string
@@ -324,6 +325,7 @@ func (a *App) HTTPHandler() http.Handler {
 			Logger:                           a.logger,
 			Store:                            a.store,
 			Tasks:                            a.tasks,
+			ScrapeQueue:                      a.scrapeQueueSnapshot,
 			ScanStarter:                      a,
 			ImportScanner:                    a,
 			OrganizeLibraryCtl:               a,
