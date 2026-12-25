@@ -3,9 +3,11 @@ package storage
 import (
 	"context"
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/storagehealth"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -194,5 +196,94 @@ func TestFilePurgeRetry(t *testing.T) {
 	}
 	if b, err := os.ReadFile(f.Location); err != nil || string(b) != "new" {
 		t.Fatal(err)
+	}
+}
+
+// TestFileTrashRestart 验证 FC2 回收跨重启保留，换盘与只读目录阻止永久删除，个人资料和萃取独立于来源。
+func TestFileTrashRestart(t *testing.T) {
+	ctx := context.Background()
+	s, root := multipartStore(t)
+	lib := filepath.Join(root, "videos")
+	movie := addMultipartFile(t, s, lib, "FC2-1234567-CD1.mp4", "FC2-1234567")
+	addMultipartFile(t, s, lib, "FC2-1234567-CD2.mp4", "FC2-1234567")
+	r, err := s.AddLibraryPath(ctx, lib, "media")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fav := true
+	if err = s.PatchMovieUserPrefs(ctx, movie, contracts.PatchMovieInput{Favorite: &fav, UserRatingSet: true, UserRating: 4, UserTagsSet: true, UserTags: []string{"Keep"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.UpsertMovieComment(ctx, movie, "note"); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetMovieDetail(ctx, movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := d.Files[0]
+	if err = s.InsertCuratedFrame(ctx, CuratedFrameMeta{ID: "keep-frame", MovieID: movie, FileID: file.ID, Actors: []string{}, Tags: []string{}}, []byte("pixels")); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ChangeMovieFileTrash(ctx, movie, file.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := NewSQLiteStore(filepath.Join(root, "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if err = reopened.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := reopened.ListTrashedMovieFiles(ctx, 10, 0)
+	if err != nil || len(rows) != 1 || rows[0].ID != file.ID {
+		t.Fatal(rows, err)
+	}
+	stamp := rows[0].TrashedAt
+	binding := storagehealth.Binding{LibraryPathID: r.ID, RootPath: lib, VolumeID: "different-volume"}
+	if err = reopened.UpsertLibraryPathStorageBinding(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	if err = reopened.PurgeMovieFile(ctx, movie, file.ID, stamp); !errors.Is(err, ErrFileTrashIdentity) {
+		t.Fatal(err)
+	}
+	probe, err := storagehealth.NewDefaultProbe().Probe(ctx, lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding.VolumeID = probe.VolumeID
+	if err = reopened.UpsertLibraryPathStorageBinding(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		if err = os.Chmod(lib, 0555); err != nil {
+			t.Fatal(err)
+		}
+		err = reopened.PurgeMovieFile(ctx, movie, file.ID, stamp)
+		if reset := os.Chmod(lib, 0755); reset != nil {
+			t.Fatal(reset)
+		}
+		if err == nil {
+			t.Fatal("unexpected delete in read-only directory")
+		}
+	}
+	if err = reopened.PurgeMovieFile(ctx, movie, file.ID, stamp); err != nil {
+		t.Fatal(err)
+	}
+	after, err := reopened.GetMovieDetail(ctx, movie)
+	if err != nil || after.FileCount != 1 || !after.IsFavorite || after.UserRating == nil || *after.UserRating != 4 || len(after.UserTags) != 1 || after.UserTags[0] != "Keep" {
+		t.Fatal(after, err)
+	}
+	note, err := reopened.GetMovieComment(ctx, movie)
+	if err != nil || note.Body != "note" {
+		t.Fatal(note, err)
+	}
+	owner, source, err := reopened.GetCuratedFrameSource(ctx, "keep-frame")
+	if err != nil || owner != movie || source != file.ID {
+		t.Fatal(owner, source, err)
 	}
 }
