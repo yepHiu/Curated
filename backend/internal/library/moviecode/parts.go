@@ -12,6 +12,11 @@ var numericPartPattern = regexp.MustCompile(`^[-_ .]+([0-9]{1,3})(?:[-_ .].*)?$`
 var letterPartPattern = regexp.MustCompile(`(?i)^([a-z])(?:[-_ .].*)?$`)
 var fc2CodePattern = regexp.MustCompile(`(?i)^FC2[-_ ]*(?:PPV[-_ ]*)?([0-9]+)$`)
 
+// IsLTX 只检查视频文件名，忽略目录、大小写和标识在文件名里的位置。
+func IsLTX(path string) bool {
+	return strings.Contains(strings.ToUpper(filepath.Base(strings.ReplaceAll(path, `\`, "/"))), "LTX")
+}
+
 // ExtractPartIndex 识别明确标记、数字后缀及紧接番号的 A-Z 分部；带连接符的 -C 等版本标记不算分部。
 func ExtractPartIndex(path, code string) int {
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))

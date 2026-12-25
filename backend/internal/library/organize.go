@@ -120,6 +120,10 @@ func OrganizedVideoPath(absPath, number string) (string, error) {
 	if part := moviecode.ExtractPartIndex(absPath, number); part > 0 {
 		fileName = fmt.Sprintf("%s-CD%d%s", number, part, ext)
 	}
+	// 整理后保留版本名，避免与普通版冲突，重建索引时也能再次识别。
+	if moviecode.IsLTX(absPath) && !moviecode.IsLTX(fileName) {
+		fileName = strings.TrimSuffix(fileName, ext) + "-LTX" + ext
+	}
 	destFile := filepath.Join(destDir, fileName)
 
 	return destFile, nil

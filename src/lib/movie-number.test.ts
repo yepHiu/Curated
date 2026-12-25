@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   classifyMovieCodes,
   extractMovieNumber, extractMoviePartIndex,
-  fileBaseName,
+  fileBaseName, isLtxFilename,
 } from "./movie-number"
 
 describe("extractMovieNumber", () => {
@@ -78,4 +78,16 @@ it("extracts catalog and ordered parts independently", () => {
     expect(extractMovieNumber(name)).toBe(code)
     expect(extractMoviePartIndex(name)).toBe(part)
   }
+})
+
+// 版本不能改变番号或从相邻的数字推断分部。
+it.each([
+  ["DEMO-123LTX2.mp4", "DEMO-123", true], ["[ltx] DEMO-123.mp4", "DEMO-123", true],
+  ["LTX-123.mp4", "LTX-123", true], ["LTX/DEMO-123.mp4", "DEMO-123", false],
+  ["FC2-PPV-1000004Ltx.mp4", "FC2-1000004", true],
+] as const)("recognizes version %s", (name, code, expected) => {
+  // 确认目录名不会污染文件标记。
+  expect(isLtxFilename(name)).toBe(expected)
+  expect(extractMovieNumber(name)).toBe(code)
+  expect(extractMoviePartIndex(name)).toBe(0)
 })

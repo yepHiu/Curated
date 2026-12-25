@@ -54,9 +54,14 @@ export function cleanMovieFilename(rawName: string): string {
   return name.trim()
 }
 
+/** 匹配文件名任意位置的版本标记，忽略上级目录。 */
+export function isLtxFilename(name: string): boolean {
+  return /ltx/i.test(fileBaseName(name))
+}
+
 /** 从文件名提取共同番号，排除站点、版本标记及紧接番号的 A-Z 分部字母。 */
 export function extractMovieNumber(filename: string): string {
-  const cleaned = cleanMovieFilename(fileBaseName(filename))
+  const cleaned = cleanMovieFilename(fileBaseName(filename)).replace(/([0-9][a-z]?)[-_ .]*LTX/gi, "$1 ")
   if (!cleaned) return ""
   for (const pattern of numberPatterns) {
     const matches = cleaned.match(pattern.re)
