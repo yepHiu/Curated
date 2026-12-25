@@ -145,11 +145,12 @@ export class NativePlaybackCoordinator extends EventEmitter {
     }
     return response.status === 204 ? undefined as T : await response.json() as T
   }
+  /** 将可选版本来源传给原生窗口，文件顺序和续播选择由原有逻辑决定。 */
   private async detail(context: PlaybackContext, movieId: string): Promise<NativeLabMovie> {
-    const detail = await this.api<{ id: string; code: string; title: string; actors?: string[]; files: { id: string; fileName: string }[] }>(
+    const detail = await this.api<{ id: string; code: string; title: string; actors?: string[]; files: { id: string; fileName: string; ltxAuto?: boolean; ltxManual?: boolean }[] }>(
       context, `/api/library/movies/${encodeURIComponent(movieId)}`)
-    return { id: movieId, code: detail.code, title: detail.title, actors: (detail.actors ?? []).filter(actor => typeof actor === "string"), files: (detail.files ?? []).map(file => ({
-      id: file.id, fileName: file.fileName, resumePositionSec: 0,
+    return { id: movieId, code: detail.code, title: detail.title, actors: (detail.actors ?? []).filter(actor => typeof actor === "string"), files: (detail.files ?? []).map(/* 限定窗口可见的文件字段。 */ file => ({
+      id: file.id, fileName: file.fileName, resumePositionSec: 0, ltxAuto: file.ltxAuto, ltxManual: file.ltxManual,
     })) }
   }
   private async ensureUnlocked(context: PlaybackContext): Promise<void> {

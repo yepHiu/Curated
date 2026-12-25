@@ -6,7 +6,7 @@ import MoviePartSelect from "./MoviePartSelect.vue"
 const props = defineProps<{
   title?: string
   code?: string
-  files?: Pick<MovieFile, "id" | "fileName" | "partIndex">[]
+  files?: Pick<MovieFile, "id" | "fileName" | "partIndex" | "ltxAuto" | "ltxManual">[]
   fileId?: string
   fileName?: string
   portalTo?: HTMLElement
@@ -19,7 +19,9 @@ const emit = defineEmits<{ select: [fileId: string] }>()
 const heading = computed(() => props.title || props.code || "Curated")
 const details = computed(() => {
   const fileName = (props.files?.length ?? 0) > 1 ? undefined : props.files?.[0]?.fileName || props.fileName
-  return [props.code, fileName].filter(value => value && value !== heading.value).join(" · ")
+  const file = props.files?.[0]
+  const version = fileName && (file?.ltxAuto || file?.ltxManual) && !/ltx/i.test(fileName) ? "LTX" : undefined
+  return [props.code, version, fileName].filter(value => value && value !== heading.value).join(" · ")
 })
 </script>
 

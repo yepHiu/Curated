@@ -59,7 +59,7 @@ function fixture() {
       metadata: { artifactUrl: `/api/curated-frames/${clipFrameId}/motion` } }, { status: clipTaskHttp })
     if (path.includes("/playback-session")) return Response.json({ mode: "direct", fileId: "p1", resumePositionSec: 30, durationSec: 100 })
     if (path.startsWith("/api/library/movies/")) return Response.json({ code: "TEST", title: "Fixture", actors: ["Fixture actor"],
-      files: [{ id: "p1", fileName: "1.mp4" }, { id: "p2", fileName: "2.mp4" }] })
+      files: [{ id: "p1", fileName: "1.mp4" }, { id: "p2", fileName: "2.mp4", ltxManual: true }] })
     return new Response(null, { status: 204 })
   } }
   const surface: PlaybackSurface = { createPlayer: () => { const player = new Player(); players.push(player); return player },
@@ -84,6 +84,7 @@ describe("production native coordinator", () => {
     }
     try {
       const session = await f.coordinator.open(f.context, { movieId: "a", fileId: "p2", autoplay: false })
+      expect(session.movie?.files[1]?.ltxManual).toBe(true)
       expect(await f.coordinator.frameMarkers(session.sessionId)).toEqual([{ id: "saved", positionSec: 8.25 }])
       await f.coordinator.command(session.sessionId, { action: "part", fileId: "p1" })
       expect(await f.coordinator.frameMarkers(session.sessionId)).toEqual([])
