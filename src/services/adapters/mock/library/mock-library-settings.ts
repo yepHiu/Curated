@@ -34,6 +34,8 @@ function readAIProviderMock(): AIProviderSettingsDTO {
     if (raw) {
       const parsed = JSON.parse(raw) as AIProviderSettingsDTO
       return {
+        name: parsed.name,
+        alternatives: Array.isArray(parsed.alternatives) ? parsed.alternatives : [],
         kind: parsed.kind || "openai-compatible",
         baseUrl: typeof parsed.baseUrl === "string" ? parsed.baseUrl : "",
         apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
@@ -152,16 +154,13 @@ export function createMockLibrarySettings(): LibrarySettingsContract {
     },
 
     async setAIProvider(patch: PatchAIProviderBody) {
-      const prev = aiProviderMock.value
-      const next: AIProviderSettingsDTO = {
-        ...prev,
-        ...(patch.baseUrl !== undefined ? { baseUrl: patch.baseUrl } : {}),
-        ...(patch.apiKey !== undefined ? { apiKey: patch.apiKey } : {}),
-        ...(patch.model !== undefined ? { model: patch.model } : {}),
-        ...(patch.contextWindow !== undefined ? { contextWindow: patch.contextWindow } : {}),
-      }
+      const next = { ...aiProviderMock.value, ...patch }
       aiProviderMock.value = next
       persistAIProviderMock(next)
+    },
+
+    async listAIModels() {
+      return { models: ["demo-chat", "demo-reasoning", "demo-translation"] }
     },
 
     async testAIProvider(provider?: AIProviderSettingsDTO): Promise<AIProviderTestResponse> {

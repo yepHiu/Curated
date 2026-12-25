@@ -782,7 +782,17 @@ export interface ProxySettingsDTO {
 }
 
 /** 专项 AI 模型 配置（OpenAI 兼容）；baseUrl/model 为空表示未配置 */
-export interface AIProviderSettingsDTO {
+export interface AIProviderSettingsDTO extends AIProviderProfile {
+  alternatives?: AIProviderProfile[]
+}
+
+export interface AIModelsResponse {
+  models?: string[]
+  errorCode?: string
+}
+
+export interface AIProviderProfile {
+  name?: string
   /** Total model window in tokens; absent on older servers. */
   contextWindow?: number
   kind: string
@@ -793,6 +803,8 @@ export interface AIProviderSettingsDTO {
 
 /** 专项 AI 模型 局部更新；未发送字段保持不变，空字符串清除 */
 export interface PatchAIProviderBody {
+  name?: string
+  alternatives?: AIProviderProfile[]
   contextWindow?: number
   baseUrl?: string
   apiKey?: string

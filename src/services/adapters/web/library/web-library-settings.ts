@@ -266,26 +266,14 @@ export function createWebLibrarySettings(
 
     async setAIProvider(patch: PatchAIProviderBody) {
       const seq = ++aiProviderSaveSeq
-      const prev = aiProviderState.value
-      aiProviderState.value = {
-        ...prev,
-        ...(patch.baseUrl !== undefined ? { baseUrl: patch.baseUrl } : {}),
-        ...(patch.apiKey !== undefined ? { apiKey: patch.apiKey } : {}),
-        ...(patch.model !== undefined ? { model: patch.model } : {}),
-        ...(patch.contextWindow !== undefined ? { contextWindow: patch.contextWindow } : {}),
+      const next = await api.patchSettings({ aiProvider: patch })
+      if (seq === aiProviderSaveSeq) {
+        aiProviderState.value = next.aiProvider ?? { kind: "openai-compatible", baseUrl: "", model: "" }
       }
-      try {
-        const next = await api.patchSettings({ aiProvider: patch })
-        if (seq === aiProviderSaveSeq) {
-          aiProviderState.value =
-            next.aiProvider ?? { kind: "openai-compatible", baseUrl: "", model: "" }
-        }
-      } catch (err) {
-        if (seq === aiProviderSaveSeq) {
-          aiProviderState.value = prev
-        }
-        throw err
-      }
+    },
+
+    listAIModels(draft) {
+      return api.listAIModels(draft)
     },
 
     async testAIProvider(provider?: AIProviderSettingsDTO): Promise<AIProviderTestResponse> {

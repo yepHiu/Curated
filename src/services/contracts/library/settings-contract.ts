@@ -70,7 +70,8 @@ export interface LibrarySettingsContract {
   /** 专项 AI 模型 配置（Web：library-config.cfg；Mock：localStorage） */
   aiProvider: ComputedRef<AIProviderSettingsDTO>
   setAIProvider(patch: PatchAIProviderBody): Promise<void>
-  /** 实验：测试 provider 连通；可选传草稿配置（不先保存） */
+  listAIModels(draft: Pick<AIProviderSettingsDTO, "baseUrl" | "apiKey">): Promise<import("@/api/types").AIModelsResponse>
+  /** Test a draft without saving it. */
   testAIProvider(provider?: AIProviderSettingsDTO): Promise<AIProviderTestResponse>
   /** 播放器 / HLS / 原生播放器偏好 */
   playerSettings: ComputedRef<PlayerSettingsDTO>

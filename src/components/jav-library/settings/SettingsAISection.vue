@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import SettingsAIModels from "./SettingsAIModels.vue"
 import SettingsSubtitlesSection from "./SettingsSubtitlesSection.vue"
 import SettingsMCPSection from "./SettingsMCPSection.vue"
 import SettingsHint from "./SettingsHint.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { AlertCircle, BarChart3, Check, ChevronRight, Eye, EyeOff, Loader2, RefreshCw, Server, ShieldCheck, X } from "lucide-vue-next"
+import { AlertCircle, BarChart3, ChevronRight, RefreshCw, ShieldCheck } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -15,53 +16,21 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useAIGovernanceService } from "@/services/ai-governance-service"
-import { useLibraryService } from "@/services/library-service"
 import { defaultAIGovernance, type AISummary, type AIReport, type AIPage, type AIAuditEntry, type AIRun } from "@/services/contracts/ai-governance-service"
 import type { StatusTone } from "@/lib/ui/status-tone"
 import { applyAIGovernance } from "@/lib/ai-permissions"
 import { AI_TOOL_I18N_KEYS } from "@/lib/ai-tool-labels"
 import { useAISettingsAutosave } from "@/composables/use-ai-settings-autosave"
 import { pushAppToast } from "@/composables/use-app-toast"
-import { AI_CONTEXT_PRESETS, DEFAULT_AI_CONTEXT_WINDOW, MIN_AI_CONTEXT_WINDOW, MAX_AI_CONTEXT_WINDOW, validAIContextWindow } from "@/lib/ai-context-presets"
 
 defineProps<{ useWebApi: boolean }>()
 const { t, locale } = useI18n()
 const service = useAIGovernanceService()
-const library = useLibraryService()
 const settings = ref(defaultAIGovernance())
 const ready = ref(false)
 const busy = ref(false)
 const error = ref("")
 const message = ref("")
-const baseUrl = ref("")
-const apiKey = ref("")
-const apiKeyVisible = ref(false)
-const model = ref("")
-const contextWindow = ref<number | string>(DEFAULT_AI_CONTEXT_WINDOW)
-const contextPreset = ref("custom")
-const selectedContextPreset = computed(() => AI_CONTEXT_PRESETS.find(preset => preset.id === contextPreset.value))
-const validContext = computed(() => validAIContextWindow(Number(contextWindow.value)))
-function applyContextPreset(value: unknown) {
-  const preset = AI_CONTEXT_PRESETS.find(item => item.id === value)
-  contextPreset.value = preset?.id ?? "custom"
-  if (preset) contextWindow.value = preset.tokens
-}
-watch(contextWindow, value => {
-  if (selectedContextPreset.value?.tokens !== Number(value)) contextPreset.value = "custom"
-})
-const testingProvider = ref(false)
-const providerTestResult = ref<{ ok: boolean; text: string } | null>(null)
-let providerTestResetTimer: ReturnType<typeof setTimeout> | undefined
-function clearProviderTestResetTimer() {
-  if (providerTestResetTimer !== undefined) clearTimeout(providerTestResetTimer)
-  providerTestResetTimer = undefined
-}
-watch(providerTestResult, result => {
-  clearProviderTestResetTimer()
-  if (result?.ok) {
-    providerTestResetTimer = setTimeout(() => { providerTestResult.value = null }, 3000)
-  }
-})
 const days = ref("30")
 const channel = ref("all")
 const status = ref("all")
@@ -121,26 +90,6 @@ const settingsAutosave = useAISettingsAutosave({
   save: async (value) => { applyAIGovernance(await service.saveSettings(value)) },
   onDetachedError: (detail) => pushAppToast(t("aiSettings.autoSaveFailed", { message: detail }), { variant: "destructive" }),
 })
-const providerAutosave = useAISettingsAutosave({
-  read: () => ({ baseUrl: baseUrl.value.trim(), apiKey: apiKey.value, model: model.value.trim(), contextWindow: Number(contextWindow.value) }),
-  enabled: () => ready.value,
-  valid: () => validContext.value,
-  save: (value) => library.setAIProvider(value),
-  onDetachedError: (detail) => pushAppToast(t("aiSettings.autoSaveFailed", { message: detail }), { variant: "destructive" }),
-})
-
-function syncProvider() {
-  if (ready.value && (providerAutosave.dirty.value || providerAutosave.saving.value)) return
-  const provider = library.aiProvider.value
-  const capacity = provider.contextWindow || DEFAULT_AI_CONTEXT_WINDOW
-  providerAutosave.initialize({ baseUrl: provider.baseUrl.trim(), apiKey: provider.apiKey ?? "", model: provider.model.trim(), contextWindow: capacity })
-  baseUrl.value = provider.baseUrl
-  apiKey.value = provider.apiKey ?? ""
-  model.value = provider.model
-  contextWindow.value = capacity
-}
-watch(() => library.aiProvider.value, syncProvider)
-watch([baseUrl, apiKey, model, contextWindow], () => { providerTestResult.value = null })
 async function initialize() {
   error.value = ""
   try {
@@ -153,8 +102,8 @@ async function initialize() {
     await refresh()
   } catch (err) { if (!disposed) error.value = (err as Error).message }
 }
-onMounted(() => { syncProvider(); void initialize() })
-onBeforeUnmount(() => { disposed = true; requestId++; clearProviderTestResetTimer() })
+onMounted(() => { void initialize() })
+onBeforeUnmount(() => { disposed = true; requestId++ })
 
 async function refresh() {
   const id = ++requestId
@@ -190,28 +139,6 @@ async function perform(action: () => Promise<void>) {
   busy.value = true; error.value = ""; message.value = ""
   try { await action() } catch (err) { error.value = (err as Error).message }
   finally { busy.value = false }
-}
-async function testProvider() {
-  if (busy.value) return
-  busy.value = true
-  testingProvider.value = true
-  error.value = ""
-  message.value = ""
-  providerTestResult.value = null
-  try {
-    if (!await providerAutosave.flush() || disposed) return
-    const result = await library.testAIProvider({ kind: "openai-compatible", baseUrl: baseUrl.value.trim(), apiKey: apiKey.value, model: model.value.trim(), contextWindow: Number(contextWindow.value) })
-    await refresh()
-    if (disposed) return
-    providerTestResult.value = result.ok
-      ? { ok: true, text: t("settings.experimentalTestOk", { ms: result.latencyMs }) }
-      : { ok: false, text: t("settings.experimentalTestFail", { message: result.message ?? "" }) }
-  } catch (err) {
-    if (!disposed) providerTestResult.value = { ok: false, text: t("settings.experimentalTestFail", { message: (err as Error).message }) }
-  } finally {
-    busy.value = false
-    testingProvider.value = false
-  }
 }
 function cleanup() {
   void perform(async () => {
@@ -353,75 +280,7 @@ function auditLine(entry: AIAuditEntry) {
           </div>
         </CardContent>
       </Card>
-      <Card class="gap-2" data-ai-provider-card>
-        <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><Server class="size-4" /></span><CardTitle class="flex flex-wrap items-center gap-2 min-w-0 text-lg tracking-tight">
-            <span>{{ t('aiSettings.provider') }}</span>
-            <SettingsScopeBadge scope="server" />
-          </CardTitle></CardHeader>
-        <CardContent class="flex flex-col gap-3 pt-0">
-          <section class="flex min-w-0 flex-col gap-3">
-            <FieldGroup class="gap-3">
-              <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><FieldLabel for="ai-base">{{ t('settings.experimentalBaseUrl') }}</FieldLabel><Input class="w-full min-w-0 sm:w-72 sm:shrink-0" id="ai-base" v-model="baseUrl" @blur="providerAutosave.flush()" autocomplete="off" :disabled="busy" /></Field>
-              <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                <FieldLabel for="ai-key">{{ t('settings.experimentalApiKey') }}</FieldLabel>
-                <div class="flex w-full min-w-0 items-center gap-2 sm:w-72 sm:shrink-0">
-                  <Input id="ai-key" v-model="apiKey" @blur="providerAutosave.flush()" :type="apiKeyVisible ? 'text' : 'password'" autocomplete="new-password" :disabled="busy" />
-                  <Button type="button" variant="ghost" size="icon" class="shrink-0 rounded-full" :disabled="busy" :aria-label="t(apiKeyVisible ? 'subtitles.hideKey' : 'subtitles.showKey')" :aria-pressed="apiKeyVisible" @click="apiKeyVisible = !apiKeyVisible"><EyeOff v-if="apiKeyVisible" aria-hidden="true" /><Eye v-else aria-hidden="true" /></Button>
-                </div>
-              </Field>
-              <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><FieldLabel for="ai-model">{{ t('settings.experimentalModel') }}</FieldLabel><Input class="w-full min-w-0 sm:w-72 sm:shrink-0" id="ai-model" v-model="model" @blur="providerAutosave.flush()" autocomplete="off" :disabled="busy" /></Field>
-              <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4" :data-invalid="!validContext || undefined">
-                <SettingsHint :text="t('aiSettings.contextHint')">
-                  <FieldLabel for="ai-context-window">{{ t('aiSettings.contextWindow') }}</FieldLabel>
-                  <template #extra><a v-if="selectedContextPreset" :href="selectedContextPreset.source" target="_blank" rel="noopener noreferrer" class="underline underline-offset-4">{{ t('aiSettings.contextSource') }}</a></template>
-                </SettingsHint>
-                <Input class="w-full min-w-0 sm:w-72 sm:shrink-0" id="ai-context-window" v-model="contextWindow" type="number" inputmode="numeric" :min="MIN_AI_CONTEXT_WINDOW" :max="MAX_AI_CONTEXT_WINDOW" :step="1" :disabled="busy" :aria-invalid="!validContext" :aria-describedby="validContext ? 'ai-context-help' : 'ai-context-help ai-context-validation'" @blur="providerAutosave.flush()" />
-              </Field>
-              <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                <FieldLabel for="ai-context-preset">{{ t('aiSettings.contextPreset') }}</FieldLabel>
-                <Select :model-value="contextPreset" :disabled="busy" @update:model-value="applyContextPreset">
-                  <SelectTrigger id="ai-context-preset" class="w-full min-w-0 sm:w-72 sm:shrink-0"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectGroup>
-                    <SelectItem value="custom">{{ t('aiSettings.contextCustom') }}</SelectItem>
-                    <SelectItem v-for="preset in AI_CONTEXT_PRESETS" :key="preset.id" :value="preset.id">{{ preset.label }} · {{ preset.tokens.toLocaleString(locale) }}</SelectItem>
-                  </SelectGroup></SelectContent>
-                </Select>
-              </Field>
-              <span id="ai-context-help" class="sr-only">{{ t('aiSettings.contextHint') }}</span>
-              <p v-if="!validContext" id="ai-context-validation" role="alert" class="text-sm text-destructive">{{ t('aiSettings.contextInvalid', { min: MIN_AI_CONTEXT_WINDOW.toLocaleString(locale), max: MAX_AI_CONTEXT_WINDOW.toLocaleString(locale) }) }}</p>
-            </FieldGroup>
-          </section>
-          <div v-if="!validContext || providerAutosave.error.value || providerAutosave.saving.value || providerAutosave.dirty.value || providerAutosave.saved.value" class="flex min-h-8 min-w-0 flex-wrap items-center gap-2 text-xs" data-ai-provider-save-status>
-            <p v-if="!validContext" role="status" class="text-destructive">{{ t('aiSettings.contextNotSaved') }}</p>
-            <template v-else-if="providerAutosave.error.value">
-              <p role="alert" class="break-words text-destructive">{{ t('aiSettings.autoSaveFailed', { message: providerAutosave.error.value }) }}</p>
-              <Button variant="outline" size="sm" data-ai-provider-retry @click="providerAutosave.flush()">{{ t('aiSettings.retry') }}</Button>
-            </template>
-            <p v-else-if="providerAutosave.saving.value || providerAutosave.dirty.value || providerAutosave.saved.value" role="status" class="text-muted-foreground">{{ providerAutosave.saving.value || providerAutosave.dirty.value ? t('common.saving') : t('settings.autoPersistSaved') }}</p>
-          </div>
-          <div class="flex justify-end">
-            <SettingsHint :text="providerTestResult?.text || [t('aiSettings.providerHint'), t('aiSettings.autoSaveHint')].join('\n\n')">
-              <Button
-                variant="outline"
-                size="sm"
-                class="rounded-full data-[status=success]:border-success/35 data-[status=success]:bg-success/10 data-[status=success]:text-success data-[status=success]:hover:bg-success/20 data-[status=success]:hover:text-success dark:data-[status=success]:border-success/35 dark:data-[status=success]:bg-success/10 dark:data-[status=success]:hover:bg-success/20"
-                :disabled="busy"
-                :aria-busy="testingProvider"
-                :aria-label="providerTestResult ? `${t('settings.experimentalTest')}: ${providerTestResult.text}` : undefined"
-                aria-live="polite"
-                :data-status="testingProvider ? 'testing' : providerTestResult ? (providerTestResult.ok ? 'success' : 'failed') : undefined"
-                data-ai-provider-test
-                @click="testProvider"
-              >
-                <Loader2 v-if="testingProvider" data-icon="inline-start" class="motion-safe:animate-spin" aria-hidden="true" />
-                <Check v-else-if="providerTestResult?.ok" data-icon="inline-start" aria-hidden="true" />
-                <X v-else-if="providerTestResult" data-icon="inline-start" aria-hidden="true" />
-                {{ testingProvider ? t('settings.experimentalTestTesting') : providerTestResult ? t(providerTestResult.ok ? 'aiSettings.connectivityPassed' : 'aiSettings.connectivityFailed') : t('settings.experimentalTest') }}
-              </Button>
-            </SettingsHint>
-          </div>
-        </CardContent>
-      </Card>
+      <SettingsAIModels :use-web-api="useWebApi" @tested="refresh" />
       </div>
     </template>
     <SettingsSubtitlesSection />

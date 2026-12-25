@@ -949,7 +949,10 @@ export const api = {
     return httpClient.post<ProxyJavBusPingResponse>("/proxy/ping-google", body ?? {})
   },
 
-  /** 测试 AI 模型 连通；provider 缺省时测试已保存配置 */
+  listAIModels(body: { baseUrl: string; apiKey?: string }) {
+    return httpClient.post<import("./types").AIModelsResponse>("/ai/provider/models", body)
+  },
+
   testAIProvider(
     body?: import("./types").AIProviderTestRequestBody,
   ): Promise<import("./types").AIProviderTestResponse> {
