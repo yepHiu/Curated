@@ -241,6 +241,16 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 				return nil
 			}
 
+			// 扫描与文件回收互斥，先排除回收文件，再执行可能改名的整理。
+			release, skip, checkErr := a.store.BeginMovieFileScan(ctx, result.Path)
+			if checkErr != nil {
+				return checkErr
+			}
+			defer release()
+			if skip {
+				recordSkip("trashed_path_indexed")
+				return nil
+			}
 			if a.OrganizeLibrary() {
 				var published func(bool)
 				if dest, e := library.OrganizedVideoPath(result.Path, result.Number); e == nil && dest != result.Path {

@@ -2,9 +2,7 @@ package storage
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -128,11 +126,10 @@ func updateMoviePrimaryLocationTx(ctx context.Context, tx *sql.Tx, movieID strin
 
 // saveScanMovieFileTx 追加或重复识别同一作品文件，绝不覆盖另一分片路径。
 func saveScanMovieFileTx(ctx context.Context, tx *sql.Tx, movieID, code, path string) error {
-	sum := sha256.Sum256([]byte(movieID + "\x00" + filepath.Clean(path)))
-	id := fmt.Sprintf("file-%x", sum[:12])
+	id := newDistinctFileID(movieID, path, ScannedFileIdentity{})
 	_, err := tx.ExecContext(ctx, `INSERT INTO movie_files(id, movie_id, location, part_index, status, last_seen_at)
  VALUES(?, ?, ?, ?, 'present', ?) ON CONFLICT(location) DO UPDATE SET part_index=excluded.part_index, status='present', vanished_at='', vanished_reason='', last_seen_at=excluded.last_seen_at
- WHERE movie_files.movie_id=excluded.movie_id`, id, movieID, path, moviecode.ExtractPartIndex(path, code), nowUTC())
+ WHERE movie_files.trashed_at='' AND movie_files.movie_id=excluded.movie_id`, id, movieID, path, moviecode.ExtractPartIndex(path, code), nowUTC())
 	if err != nil {
 		return err
 	}
@@ -150,10 +147,10 @@ func (s *SQLiteStore) RelocateMovieFile(ctx context.Context, oldPath, newPath st
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE movie_files SET location=?, original_location='', status='present', vanished_at='', vanished_reason='', last_seen_at=? WHERE location=?`, newPath, nowUTC(), oldPath); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE movie_files SET location=?, original_location='', status='present', vanished_at='', vanished_reason='', last_seen_at=? WHERE trashed_at='' AND location=?`, newPath, nowUTC(), oldPath); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE movies SET location=? WHERE location=?`, newPath, oldPath); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE movies SET location=? WHERE trashed_at='' AND location=?`, newPath, oldPath); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

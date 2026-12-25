@@ -68,7 +68,7 @@ func (s *SQLiteStore) PersistScanMovieWithIdentity(
 	var existCode string
 	pathErr := tx.QueryRowContext(ctx, `
 		SELECT mf.id, mf.movie_id, mf.status, mf.os_file_id, mf.partial_hash, mf.file_size,
-			m.code, IFNULL(m.trashed_at, '')
+			m.code, COALESCE(NULLIF(mf.trashed_at,''),m.trashed_at,'')
 		FROM movie_files mf
 		JOIN movies m ON m.id = mf.movie_id
 		WHERE mf.location = ?
@@ -192,7 +192,7 @@ func (s *SQLiteStore) PersistScanMovieWithIdentity(
 			SELECT mf.id, mf.movie_id, mf.location, mf.original_location, mf.os_file_id, mf.partial_hash, mf.file_size
 			FROM movie_files mf
 			JOIN movies m ON m.id = mf.movie_id
-			WHERE mf.status='vanished' AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') AND `+where, args...)
+			WHERE mf.trashed_at='' AND mf.status='vanished' AND (m.trashed_at IS NULL OR TRIM(m.trashed_at)='') AND `+where, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -310,8 +310,7 @@ func (s *SQLiteStore) PersistScanMovieWithIdentity(
 		reason = "file_added"
 	}
 
-	sum := sha256.Sum256([]byte(movieID + "\x00" + cleanPath))
-	newFileID := fmt.Sprintf("file-%x", sum[:12])
+	newFileID := newDistinctFileID(movieID, cleanPath, ident)
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO movie_files (id, movie_id, location, part_index, status, last_seen_at, file_size, file_mtime_ns, os_file_id, partial_hash, duration_sec, resolution)
 		VALUES (?, ?, ?, ?, 'present', ?, ?, ?, ?, ?, ?, ?)
@@ -480,7 +479,7 @@ func (s *SQLiteStore) ReconcileMissingFilesUnderRoot(
 		SELECT mf.id, mf.movie_id, mf.location
 		FROM movie_files mf
 		JOIN movies m ON m.id = mf.movie_id
-		WHERE mf.status = 'present' AND (m.trashed_at IS NULL OR TRIM(m.trashed_at) = '')`)
+		WHERE mf.trashed_at='' AND mf.status = 'present' AND (m.trashed_at IS NULL OR TRIM(m.trashed_at) = '')`)
 	if err != nil {
 		return 0, err
 	}
@@ -518,7 +517,7 @@ func (s *SQLiteStore) ReconcileMissingFilesUnderRoot(
 		res, err := s.db.ExecContext(ctx, `
 			UPDATE movie_files
 			SET status = 'vanished', vanished_at = ?, vanished_reason = 'missing_on_online_storage'
-			WHERE id = ? AND status = 'present'`, ts, c.id)
+			WHERE id = ? AND trashed_at='' AND status = 'present'`, ts, c.id)
 		if err != nil {
 			return marked, err
 		}
@@ -561,7 +560,7 @@ func (s *SQLiteStore) GetFileRecoverySnapshot(ctx context.Context) (contracts.Fi
 			mf.status, mf.vanished_at, mf.vanished_reason, mf.file_size, mf.duration_sec, mf.resolution
 		FROM movie_files mf
 		JOIN movies m ON m.id = mf.movie_id
-		WHERE mf.status = 'vanished' AND (m.trashed_at IS NULL OR TRIM(m.trashed_at) = '')
+		WHERE mf.trashed_at='' AND mf.status = 'vanished' AND (m.trashed_at IS NULL OR TRIM(m.trashed_at) = '')
 		ORDER BY mf.vanished_at DESC, mf.id ASC`)
 	if err != nil {
 		return out, err
@@ -591,7 +590,7 @@ func (s *SQLiteStore) GetFileRecoverySnapshot(ctx context.Context) (contracts.Fi
 		FROM movie_file_recovery_candidates c
 		JOIN movie_files mf ON mf.id = c.vanished_file_id
 		JOIN movies m ON m.id = mf.movie_id
-		WHERE c.status IN ('pending', 'accepted', 'rejected')
+		WHERE mf.trashed_at='' AND c.status IN ('pending', 'accepted', 'rejected')
 		ORDER BY CASE WHEN c.status = 'pending' THEN 0 ELSE 1 END, c.created_at DESC`)
 	if err != nil {
 		return out, err
@@ -633,7 +632,7 @@ func (s *SQLiteStore) ConfirmFileRecoveryCandidate(ctx context.Context, candidat
 		FROM movie_file_recovery_candidates c
 		JOIN movie_files mf ON mf.id = c.vanished_file_id
 		JOIN movies m ON m.id = mf.movie_id
-		WHERE c.id = ?`, candidateID).
+		WHERE mf.trashed_at='' AND c.id = ? AND NOT EXISTS(SELECT 1 FROM movie_files candidate WHERE candidate.id=c.candidate_file_id AND candidate.trashed_at<>'')`, candidateID).
 		Scan(&vanishedID, &movieID, &candPath, &candFileID, &candSize, &candOSID, &candHash, &status, &trashedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return contracts.MovieFileRecoveryCandidateDTO{}, ErrRecoveryCandidateNotFound
@@ -728,7 +727,7 @@ func (s *SQLiteStore) HasVanishedFileWithSize(ctx context.Context, size int64) (
 		return false, nil
 	}
 	var count int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM movie_files WHERE status = 'vanished' AND file_size = ?`, size).Scan(&count)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM movie_files WHERE trashed_at='' AND status = 'vanished' AND file_size = ?`, size).Scan(&count)
 	return count > 0, err
 }
 

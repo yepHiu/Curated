@@ -261,7 +261,7 @@ func (s *SQLiteStore) DeleteLibraryPathAndPruneOrphanMovies(ctx context.Context,
 	}
 
 	// 移除目录只解除该目录下文件的绑定；其它目录仍有分片时保留作品及用户资料。
-	rows, err := tx.QueryContext(ctx, `SELECT mf.id, mf.movie_id, mf.location FROM movie_files mf
+	rows, err := tx.QueryContext(ctx, `SELECT mf.id, mf.movie_id, mf.location, mf.trashed_at FROM movie_files mf
  JOIN movies m ON m.id=mf.movie_id WHERE m.trashed_at IS NULL OR TRIM(m.trashed_at)=''`)
 	if err != nil {
 		return 0, err
@@ -270,8 +270,8 @@ func (s *SQLiteStore) DeleteLibraryPathAndPruneOrphanMovies(ctx context.Context,
 	var orphanFiles []orphanFile
 	affected := map[string]bool{}
 	for rows.Next() {
-		var fileID, movieID, location string
-		if err := rows.Scan(&fileID, &movieID, &location); err != nil {
+		var fileID, movieID, location, recycled string
+		if err := rows.Scan(&fileID, &movieID, &location, &recycled); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -287,6 +287,10 @@ func (s *SQLiteStore) DeleteLibraryPathAndPruneOrphanMovies(ctx context.Context,
 			}
 		}
 		if !covered {
+			if recycled != "" {
+				rows.Close()
+				return 0, ErrFileTrashConflict
+			}
 			orphanFiles = append(orphanFiles, orphanFile{fileID, movieID})
 			affected[movieID] = true
 		}
@@ -309,7 +313,7 @@ func (s *SQLiteStore) DeleteLibraryPathAndPruneOrphanMovies(ctx context.Context,
 	var toDelete []string
 	for movieID := range affected {
 		var location string
-		err := tx.QueryRowContext(ctx, `SELECT location FROM movie_files WHERE movie_id=? ORDER BY part_index, location LIMIT 1`, movieID).Scan(&location)
+		err := tx.QueryRowContext(ctx, `SELECT location FROM movie_files WHERE movie_id=? AND trashed_at='' ORDER BY part_index, location LIMIT 1`, movieID).Scan(&location)
 		if errors.Is(err, sql.ErrNoRows) {
 			toDelete = append(toDelete, movieID)
 			continue

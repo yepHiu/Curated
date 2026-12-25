@@ -23,6 +23,13 @@ func deleteMovieDatabaseTx(ctx context.Context, tx *sql.Tx, movieID string) (dis
 		return nil, ErrMovieNotFound
 	}
 
+	var protected bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM movie_files WHERE movie_id=? AND trashed_at<>'')`, movieID).Scan(&protected); err != nil {
+		return nil, err
+	}
+	if protected {
+		return nil, ErrFileTrashConflict
+	}
 	var location string
 	err = tx.QueryRowContext(ctx, `SELECT location FROM movies WHERE id = ?`, movieID).Scan(&location)
 	if errors.Is(err, sql.ErrNoRows) {
