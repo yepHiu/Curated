@@ -5,7 +5,6 @@ const notificationState = vi.hoisted(() => ({
   read: [] as TestNotification[],
   unread: [] as TestNotification[],
   needsYou: [] as TestNotification[],
-  markAllRead: vi.fn(),
   dismissOne: vi.fn(),
   clearAll: vi.fn(),
   setCenterOpen: vi.fn(),
@@ -51,11 +50,9 @@ vi.mock("@/composables/use-notification-center", async () => {
   const { computed: vueComputed } = await vi.importActual<typeof import("vue")>("vue")
   return {
     useNotificationCenter: () => ({
-      unreadNotifications: vueComputed(() => notificationState.unread),
-      readNotifications: vueComputed(() => notificationState.read),
+      recentNotifications: vueComputed(() => [...notificationState.unread, ...notificationState.read]),
       needsYouNotifications: vueComputed(() => notificationState.needsYou),
       unreadCount: vueComputed(() => notificationState.needsYou.length),
-      markAllRead: notificationState.markAllRead,
       dismissOne: notificationState.dismissOne,
       clearAll: notificationState.clearAll,
       setCenterOpen: notificationState.setCenterOpen,
@@ -88,7 +85,6 @@ async function mountCenter() {
         ArrowRight: true,
         MessageSquare: true,
         Check: true,
-        ChevronDown: true,
         Button: { template: "<button v-bind=\"$attrs\"><slot /></button>" },
         Popover: { template: "<div><slot /></div>" },
         PopoverTrigger: { template: "<div><slot /></div>" },
@@ -96,9 +92,6 @@ async function mountCenter() {
           template: "<section data-test=\"popover-content\" v-bind=\"$attrs\"><slot /></section>",
         },
         ScrollArea: { template: "<div v-bind=\"$attrs\"><slot /></div>" },
-        Collapsible: { template: "<div><slot /></div>" },
-        CollapsibleTrigger: { template: "<button v-bind=\"$attrs\"><slot /></button>" },
-        CollapsibleContent: { template: "<div><slot /></div>" },
       },
     },
   })
@@ -108,7 +101,6 @@ beforeEach(() => {
   notificationState.read = []
   notificationState.unread = []
   notificationState.needsYou = []
-  notificationState.markAllRead.mockClear()
   notificationState.dismissOne.mockClear()
   notificationState.clearAll.mockClear()
   notificationState.setCenterOpen.mockClear()
@@ -124,6 +116,8 @@ describe("NotificationCenter", () => {
     const contentClass = wrapper.get("[data-test='popover-content']").attributes("class") ?? ""
     expect(contentClass).toContain("max-h-")
     expect(contentClass).toContain("overflow-hidden")
+    expect(wrapper.text()).toContain("notificationCenter.recentSection")
+    expect(wrapper.text()).not.toContain("notificationCenter.empty")
     expect(wrapper.text()).toContain("Read 0")
     expect(wrapper.text()).toContain("Read 4")
     expect(wrapper.text()).not.toContain("Read 5")

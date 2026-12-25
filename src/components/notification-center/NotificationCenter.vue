@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import { ref, computed } from "vue"
+import { ref, computed, onBeforeUnmount } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRouter } from "vue-router"
-import { ArrowLeft, ArrowRight, Check, ChevronDown, MessageSquare, X } from "lucide-vue-next"
+import { ArrowLeft, ArrowRight, Check, MessageSquare, X } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   Popover,
   PopoverContent,
@@ -26,11 +21,9 @@ const props = withDefaults(defineProps<{ hideTrigger?: boolean }>(), {
 const { t } = useI18n()
 const router = useRouter()
 const {
-  unreadNotifications,
-  readNotifications,
+  recentNotifications,
   needsYouNotifications,
   unreadCount,
-  markAllRead,
   dismissOne,
   clearAll,
   setCenterOpen,
@@ -38,7 +31,9 @@ const {
 const popoverOpen = ref(false)
 const { nowItems } = useMessageCenterNow(popoverOpen)
 const showHistory = ref(false)
-const readExpanded = ref(false)
+onBeforeUnmount(() => {
+  if (popoverOpen.value) setCenterOpen(false)
+})
 
 function onPopoverOpenChange(open: boolean) {
   popoverOpen.value = open
@@ -47,7 +42,6 @@ function onPopoverOpenChange(open: boolean) {
     return
   }
   showHistory.value = false
-  readExpanded.value = false
 }
 
 function enterHistory() {
@@ -69,20 +63,16 @@ function activateNotification(notif: AppNotification) {
     return
   }
   void router.push(route)
-  popoverOpen.value = false
-  setCenterOpen(false)
-  showHistory.value = false
-  readExpanded.value = false
+  onPopoverOpenChange(false)
 }
 
-const recentReadNotifications = computed(() => readNotifications.value.slice(0, 20))
-const readPreviewNotifications = computed(() => readNotifications.value.slice(0, 5))
+const recentPreview = computed(() => recentNotifications.value.slice(0, 5))
 const unreadBadgeLabel = computed(() => (unreadCount.value > 99 ? "99+" : String(unreadCount.value)))
 const mainIsEmpty = computed(
   () =>
     nowItems.value.length === 0 &&
     needsYouNotifications.value.length === 0 &&
-    unreadNotifications.value.length === 0,
+    recentPreview.value.length === 0,
 )
 
 function timeAgo(ts: number): string {
@@ -152,14 +142,14 @@ defineExpose({ openPanel })
           {{ t("notificationCenter.title") }}
         </span>
         <Button
-          v-if="unreadNotifications.length > 0"
+          v-if="recentPreview.length > 0"
           type="button"
           variant="ghost"
           size="sm"
           class="h-7 rounded-lg text-xs text-primary hover:bg-primary/10"
-          @click="markAllRead"
+          @click="enterHistory"
         >
-          {{ t("notificationCenter.markAllRead") }}
+          {{ t("notificationCenter.viewAll") }} <ArrowRight class="size-3.5" />
         </Button>
       </div>
 
@@ -178,7 +168,7 @@ defineExpose({ openPanel })
         </Button>
         <span class="text-sm font-medium">{{ t("notificationCenter.historyTitle") }}</span>
         <Button
-          v-if="readNotifications.length > 0"
+          v-if="recentNotifications.length > 0"
           type="button"
           variant="ghost"
           size="sm"
@@ -201,7 +191,7 @@ defineExpose({ openPanel })
             data-test="message-center-now-item"
           >
             <p class="text-sm font-medium leading-snug">{{ item.title }}</p>
-            <p class="mt-0.5 text-xs text-muted-foreground leading-snug">{{ item.message }}</p>
+            <p class="mt-0.5 break-words text-xs text-muted-foreground leading-snug">{{ item.message }}</p>
           </div>
         </div>
 
@@ -224,7 +214,7 @@ defineExpose({ openPanel })
               <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :class="dotClass(notif.type)" />
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium leading-snug">{{ notif.title }}</p>
-                <p class="mt-0.5 text-xs text-muted-foreground leading-snug">{{ notif.message }}</p>
+                <p class="mt-0.5 break-words text-xs text-muted-foreground leading-snug">{{ notif.message }}</p>
                 <p class="mt-1.5 text-[0.65rem] text-muted-foreground/50">{{ timeAgo(notif.timestamp) }}</p>
               </div>
             </button>
@@ -242,12 +232,12 @@ defineExpose({ openPanel })
           </div>
         </div>
 
-        <div v-if="unreadNotifications.length > 0" class="py-1">
+        <div v-if="recentPreview.length > 0" class="py-1">
           <p class="px-4 pt-2 pb-1 text-[0.65rem] font-medium uppercase tracking-wide text-muted-foreground">
             {{ t("notificationCenter.recentSection") }}
           </p>
           <div
-            v-for="notif in unreadNotifications"
+            v-for="notif in recentPreview"
             :key="notif.id"
             class="group flex w-full items-start gap-1 px-4 py-3 transition-colors hover:bg-muted/60"
           >
@@ -260,7 +250,7 @@ defineExpose({ openPanel })
               <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :class="dotClass(notif.type)" />
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium leading-snug">{{ notif.title }}</p>
-                <p class="mt-0.5 text-xs text-muted-foreground leading-snug">{{ notif.message }}</p>
+                <p class="mt-0.5 break-words text-xs text-muted-foreground leading-snug">{{ notif.message }}</p>
                 <p class="mt-1.5 text-[0.65rem] text-muted-foreground/50">{{ timeAgo(notif.timestamp) }}</p>
               </div>
             </button>
@@ -287,9 +277,9 @@ defineExpose({ openPanel })
       </ScrollArea>
 
       <ScrollArea v-else class="h-[min(20rem,calc(100vh-14rem))] min-h-0 overflow-hidden">
-        <div v-if="recentReadNotifications.length > 0" class="py-1">
+        <div v-if="recentNotifications.length > 0" class="py-1">
           <button
-            v-for="notif in recentReadNotifications"
+            v-for="notif in recentNotifications"
             :key="notif.id"
             type="button"
             class="flex w-full gap-2.5 px-4 py-3 text-left transition-colors hover:bg-muted/40"
@@ -302,7 +292,7 @@ defineExpose({ openPanel })
             />
             <div class="min-w-0 flex-1">
               <p class="text-sm font-medium leading-snug">{{ notif.title }}</p>
-              <p class="mt-0.5 text-xs text-muted-foreground leading-snug">{{ notif.message }}</p>
+              <p class="mt-0.5 break-words text-xs text-muted-foreground leading-snug">{{ notif.message }}</p>
               <p class="mt-1.5 text-[0.65rem] text-muted-foreground/50">{{ timeAgo(notif.timestamp) }}</p>
             </div>
             <span class="mt-0.5 shrink-0 text-xs text-green-400/70 font-medium flex items-center gap-0.5">
@@ -318,47 +308,6 @@ defineExpose({ openPanel })
           <p class="text-sm">{{ t("notificationCenter.noHistory") }}</p>
         </div>
       </ScrollArea>
-
-      <Collapsible
-        v-if="!showHistory && readNotifications.length > 0"
-        v-model:open="readExpanded"
-        class="shrink-0 border-t border-border/60"
-      >
-        <CollapsibleTrigger
-          class="flex w-full items-center justify-between px-4 py-2.5 text-xs text-muted-foreground hover:bg-muted/40 transition-colors"
-        >
-          <span>{{ t("notificationCenter.readSection", { n: readNotifications.length }) }}</span>
-          <ChevronDown
-            class="size-3.5 transition-transform"
-            :class="{ 'rotate-180': readExpanded }"
-          />
-        </CollapsibleTrigger>
-        <CollapsibleContent class="pb-1">
-          <button
-            v-for="notif in readPreviewNotifications"
-            :key="notif.id"
-            type="button"
-            class="flex w-full gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
-            :class="notif.source?.route ? 'cursor-pointer' : 'cursor-default'"
-            @click="activateNotification(notif)"
-          >
-            <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" :class="dotClass(notif.type)" />
-            <div class="min-w-0 flex-1">
-              <p class="text-xs font-medium leading-snug">{{ notif.title }}</p>
-              <p class="mt-0.5 text-[0.7rem] text-muted-foreground/60">{{ timeAgo(notif.timestamp) }}</p>
-            </div>
-          </button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="flex w-full items-center justify-center rounded-none text-xs text-primary hover:bg-primary/5"
-            @click="enterHistory"
-          >
-            {{ t("notificationCenter.viewAll") }} <ArrowRight class="size-3.5" />
-          </Button>
-        </CollapsibleContent>
-      </Collapsible>
     </PopoverContent>
   </Popover>
 </template>
