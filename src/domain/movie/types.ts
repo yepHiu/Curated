@@ -78,3 +78,16 @@ export interface Movie {
     year: number
   }
 }
+
+/** 回收站操作使用回收时间校验批次，避免误处理已恢复再回收的文件。 */
+export interface TrashedMovieFile extends MovieFile {
+  movieId: string
+  code: string
+  trashedAt: string
+  movieTrashed: boolean
+  purgePending: boolean
+}
+
+export type MovieFileChange =
+  | { action: "trash"; movieId: string; fileId: string }
+  | { action: "restore" | "purge"; movieId: string; fileId: string; trashedAt: string }

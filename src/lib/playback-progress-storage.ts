@@ -231,3 +231,19 @@ export function getResumeSecondsForOpenPlayer(movieId: string, fileId?: string):
   if (isNearPlaybackEnd(pos, dur)) return undefined
   return Math.floor(pos)
 }
+
+/** Mock 下仅重建作品的续播入口，文件恢复前保留其原进度。 */
+export function reconcileMockFileProgress(movieId: string, active: string[], purged?: string) {
+  if (USE_WEB) return
+  if (purged) delete cache[fileProgressKey(movieId, purged)]
+  const previous = cache[movieId]?.fileId
+  if (!previous || !active.includes(previous)) {
+    delete cache[movieId]
+    for (const id of active) {
+      const row = cache[fileProgressKey(movieId, id)]
+      if (row && row.updatedAt > (cache[movieId]?.updatedAt ?? "")) cache[movieId] = row
+    }
+  }
+  saveStore(cache)
+  playbackProgressRevision.value += 1
+}

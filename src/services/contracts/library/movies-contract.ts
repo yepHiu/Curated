@@ -12,9 +12,13 @@ import type {
   TaskDTO,
 } from "@/api/types"
 import type { LibraryStat } from "@/domain/library/types"
-import type { Movie } from "@/domain/movie/types"
+import type { Movie, MovieFileChange, TrashedMovieFile } from "@/domain/movie/types"
 
 export interface LibraryMoviesContract {
+  /** 单文件回收站，分页独立于整片回收站。 */
+  listTrashedMovieFiles(offset?: number): Promise<{ items: TrashedMovieFile[]; hasMore: boolean }>
+  /** 操作成功后同步影片和播放缓存，返回最新详情。 */
+  changeMovieFile(change: MovieFileChange): Promise<Movie | undefined>
   movies: ComputedRef<readonly Movie[]>
   /** 电影主列表首轮加载是否已完成；true 代表拿到过一次明确结果，不代表一定有数据。 */
   moviesLoaded: ComputedRef<boolean>

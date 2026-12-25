@@ -1,3 +1,5 @@
+import { changeMovieFile, listTrashedMovieFiles } from "@/api/movie-files"
+import { hydratePlaybackProgress } from "@/lib/playback-progress-storage"
 import { computed } from "vue"
 import type {
   PatchMovieBody,
@@ -321,6 +323,16 @@ export function createWebLibraryMovies(state: WebLibraryState) {
       const movie = state.moviesState.value.find((m) => m.id === id)
       const target = typeof nextValue === "boolean" ? nextValue : !(movie?.isFavorite ?? false)
       return await patchMovie(id, { isFavorite: target })
+    },
+
+    listTrashedMovieFiles,
+
+    /** 写入后等待先前读取结束，再用最新的详情覆盖列表及续播缓存。 */
+    async changeMovieFile(change) {
+      await changeMovieFile(change)
+      await pendingMovieDetailLoads.get(change.movieId)
+      const [movie] = await Promise.all([loadMovieDetail(change.movieId), hydratePlaybackProgress()])
+      return movie
     },
 
     async deleteMovie(movieId: string) {

@@ -8,7 +8,8 @@ import type {
   SavedViewFiltersV1,
   SetMovieUserCoverBody,
 } from "@/api/types"
-import type { Movie } from "@/domain/movie/types"
+import { reconcileMockFileProgress } from "@/lib/playback-progress-storage"
+import type { Movie, TrashedMovieFile } from "@/domain/movie/types"
 import { i18n } from "@/i18n"
 import { countCuratedFrames, getCuratedFrameImageBlob } from "@/lib/curated-frames/db"
 import { bumpMovieImageVersion } from "@/lib/image-version"
@@ -45,6 +46,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export function createMockLibraryMovies(state: MockLibraryState) {
+  const recycled = new Map<string, TrashedMovieFile>()
   const mockUserCoverOriginals = new Map<string, { coverUrl?: string; thumbUrl?: string }>()
   const mockUserCoverPreviews = new Map<string, { imagePath: string; wall?: string }>()
 
@@ -444,6 +446,40 @@ export function createMockLibraryMovies(state: MockLibraryState) {
       return applyMockPatchMovie(id, { isFavorite: targetValue })
     },
 
+    /** 演示环境仅操作内存对象，回收站按最近回收时间排序。 */
+    async listTrashedMovieFiles(offset = 0) {
+      const rows = Array.from(recycled.values()).reverse().map(/* 整片回收后锁定单文件操作。 */ (row) => ({
+        ...row, movieTrashed: Boolean(state.moviesState.value.find(/* 匹配所属影片。 */ m => m.id === row.movieId)?.trashedAt),
+      }))
+      return { items: rows.slice(offset, offset + 50), hasMore: rows.length > offset + 50 }
+    },
+
+    /** 保留同一份文件身份，模拟回收、恢复和仅移除指定文件。 */
+    async changeMovieFile(change) {
+      const movie = state.moviesState.value.find(/* 核对作品身份。 */ m => m.id === change.movieId)
+      if (!movie || movie.trashedAt) throw mockHttpError(409, "MOVIE_FILE_CONFLICT")
+      let files = [...(movie.files ?? [])]
+      if (change.action === "trash") {
+        const file = files.find(/* 不按文件名删除。 */ f => f.id === change.fileId)
+        if (!file) throw mockHttpError(409, "MOVIE_FILE_CONFLICT")
+        if (files.length < 2) throw mockHttpError(409, "MOVIE_FILE_LAST")
+        recycled.set(file.id, { ...file, movieId: movie.id, code: movie.code, trashedAt: new Date().toISOString(), movieTrashed: false, purgePending: false })
+        files = files.filter(/* 仅移除所选项。 */ f => f.id !== file.id)
+      } else {
+        const file = recycled.get(change.fileId)
+        if (!file || file.movieId !== movie.id || file.trashedAt !== change.trashedAt) throw mockHttpError(409, "MOVIE_FILE_CONFLICT")
+        if (change.action === "restore") {
+          files.push(file)
+          files.sort(/* 恢复原有分部顺序。 */ (a,b) => a.partIndex - b.partIndex || a.fileName.localeCompare(b.fileName))
+        }
+        recycled.delete(file.id)
+      }
+      const updated = { ...movie, files, fileCount: files.length, location: files[0]?.location ?? movie.location }
+      state.moviesState.value = state.moviesState.value.map(/* 刷新详情和列表。 */ m => m.id === movie.id ? updated : m)
+      reconcileMockFileProgress(movie.id, files.map(/* 仅让在库文件参与续播。 */ f => f.id), change.action === "purge" ? change.fileId : undefined)
+      return updated
+    },
+
     async deleteMovie(movieId: string) {
       const id = movieId.trim()
       const idx = state.moviesState.value.findIndex((m) => m.id === id)
@@ -462,6 +498,7 @@ export function createMockLibraryMovies(state: MockLibraryState) {
     },
 
     async deleteMoviePermanently(movieId: string) {
+      if (Array.from(recycled.values()).some(/* 单独回收的文件须先处理。 */ f => f.movieId === movieId)) throw mockHttpError(409, "MOVIE_FILE_CONFLICT")
       const id = movieId.trim()
       state.moviesState.value = state.moviesState.value.filter((m) => m.id !== id)
     },

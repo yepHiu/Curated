@@ -121,9 +121,16 @@ export const buildMovie = (index: number): Movie => {
   const yearOffset = index % 3
   const storage = storagePools[index % storagePools.length]
 
+  // 首部演示影片提供两份同名视频，便于核对跨目录管理流程。
+  const fileName = prefix + "-" + serial + (index % 2 === 0 ? ".mkv" : ".mp4")
+  const files = (index === 0 ? storagePools.slice(0, 2) : [storage]).map(/* 演示路径和容量不对应真实磁盘。 */ (pool, i) => ({
+    id: "mock-" + index + "-" + i, fileName, location: pool + "/" + fileName, partIndex: 0,
+    fileSize: (i + 3) * 1024 ** 3, durationSec: (seed.runtimeMinutes + runtimeOffset) * 60, resolution: i ? "2160p" : seed.resolution,
+  }))
   const rating = Math.max(3.9, Number((seed.rating - ratingOffset).toFixed(1)))
   return {
     ...seed,
+    files, fileCount: files.length,
     id: `${prefix.toLowerCase()}-${serial}`,
     title: `${seed.title} ${index + 1}`,
     code: `${prefix}-${serial}`,
