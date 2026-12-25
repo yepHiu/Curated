@@ -145,4 +145,16 @@ func TestSelectedMovieFileHTTP(t *testing.T) {
 	}
 	check("POST", target+"/restore?trashedAt="+url.QueryEscape(bin.Items[0].TrashedAt), 204)
 	check("GET", base+"/stream"+query, 200)
+	oldStamp := bin.Items[0].TrashedAt
+	check("DELETE", target+"?permanent=true", 400)
+	check("DELETE", target, 204)
+	check("DELETE", target+"?permanent=true&trashedAt="+url.QueryEscape(oldStamp), 409)
+	if err = json.Unmarshal(check("GET", "/api/library/trashed-movie-files", 200), &bin); err != nil || len(bin.Items) != 1 {
+		t.Fatal(err, bin)
+	}
+	check("DELETE", target+"?permanent=true&trashedAt="+url.QueryEscape(bin.Items[0].TrashedAt), 204)
+	if _, err = os.Stat(detail.Files[1].Location); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	check("GET", base+"/stream", 200)
 }

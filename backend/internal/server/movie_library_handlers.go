@@ -672,6 +672,10 @@ func (h *Handler) handleDeleteMovie(w http.ResponseWriter, r *http.Request) {
 	permanent := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("permanent")), "true")
 	if permanent {
 		err := h.store.DeleteMoviePermanently(r.Context(), movieID, strings.TrimSpace(h.cfg.CacheDir))
+		if errors.Is(err, storage.ErrFileTrashConflict) {
+			writeFileChangeError(w, err)
+			return
+		}
 		if err != nil {
 			if errors.Is(err, storage.ErrMovieNotFound) {
 				writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "movie not found")

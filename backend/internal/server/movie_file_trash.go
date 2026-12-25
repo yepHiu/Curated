@@ -71,12 +71,21 @@ func (h *Handler) handleFileChange(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	stamp := q.Get("trashedAt")
 	restore := r.Method == http.MethodPost
-	if q.Has("permanent") || restore != (stamp != "") {
+	permanent := q.Get("permanent") == "true"
+	if q.Has("permanent") && (!permanent || restore) || (restore || permanent) != (stamp != "") {
 		writeAppError(w, 400, contracts.ErrorCodeBadRequest, "invalid trash request")
 		return
 	}
 	h.fileUse.start.Lock()
 	defer h.fileUse.start.Unlock()
+	if permanent {
+		if err := h.store.PurgeMovieFile(r.Context(), movie, file, stamp); err != nil {
+			writeFileChangeError(w, err)
+			return
+		}
+		w.WriteHeader(204)
+		return
+	}
 	if !restore {
 		files, err := h.store.ListMovieFiles(r.Context(), movie, "")
 		if err != nil {
