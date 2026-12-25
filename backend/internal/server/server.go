@@ -352,6 +352,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/library/movies/{movieId}", h.handleGetMovie)
 	mux.HandleFunc("PATCH /api/library/movies/{movieId}", h.handlePatchMovie)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/field-protection", localServerManagement(h.handleSetMovieFieldProtection))
+	mux.HandleFunc("PUT /api/library/movies/{movieId}/files/{fileId}/ltx", h.handleMovieFileLTX)
 	mux.HandleFunc("GET /api/library/trashed-movie-files", h.handleFileBin)
 	mux.HandleFunc("DELETE /api/library/movies/{movieId}/files/{fileId}", h.handleFileChange)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/files/{fileId}/restore", h.handleFileChange)

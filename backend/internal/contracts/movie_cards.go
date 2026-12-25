@@ -2,6 +2,7 @@ package contracts
 
 // MovieCardDTO contains only fields needed to render a browsing card.
 type MovieCardDTO struct {
+	HasLtx         bool              `json:"hasLtx"`
 	CoverVariants  []ImageVariantDTO `json:"coverVariants,omitempty"`
 	ThumbVariants  []ImageVariantDTO `json:"thumbVariants,omitempty"`
 	Resolution     string            `json:"resolution"`

@@ -80,3 +80,12 @@ type TrashedMovieFileDTO struct {
 	MovieTrashed bool   `json:"movieTrashed"`
 	PurgePending bool   `json:"purgePending"`
 }
+
+// MovieFileLTXDTO 返回标记来源及所属作品的最新汇总，免除客户端二次查询。
+type MovieFileLTXDTO struct {
+	MovieID   string `json:"movieId"`
+	FileID    string `json:"fileId"`
+	LtxAuto   bool   `json:"ltxAuto"`
+	LtxManual bool   `json:"ltxManual"`
+	HasLtx    bool   `json:"hasLtx"`
+}

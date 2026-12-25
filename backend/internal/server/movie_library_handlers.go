@@ -105,7 +105,13 @@ func (h *Handler) handleListMovies(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = min(limit, len(movieIDs))
 	}
+	ltx := strings.ToLower(strings.TrimSpace(query.Get("ltxOnly")))
+	if !oneOf(ltx, "", "0", "1", "true", "false") {
+		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid ltxOnly")
+		return
+	}
 	request := contracts.ListMoviesRequest{
+		LtxOnly:    ltx == "1" || ltx == "true",
 		MovieIDs:   movieIDs,
 		TopicID:    query.Get("topicId"),
 		Mode:       mode,

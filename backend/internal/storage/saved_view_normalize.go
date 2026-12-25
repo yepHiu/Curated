@@ -32,6 +32,7 @@ func NormalizeSavedViewFilters(input contracts.SavedViewFiltersV1) (contracts.Sa
 		return contracts.SavedViewFiltersV1{}, errors.New("unsupported saved view schemaVersion")
 	}
 	out := contracts.SavedViewFiltersV1{
+		LtxOnly:       input.LtxOnly,
 		FavoriteOnly:  input.FavoriteOnly,
 		SchemaVersion: contracts.SavedViewSchemaVersion,
 		Mode:          strings.ToLower(strings.TrimSpace(input.Mode)),

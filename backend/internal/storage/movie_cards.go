@@ -31,7 +31,7 @@ func (s *SQLiteStore) MovieCards(ctx context.Context, requested []string) (contr
 	COALESCE(NULLIF(TRIM(m.user_title), ''), m.title), m.code,
 	COALESCE(NULLIF(TRIM(m.user_studio), ''), m.studio),
 	COALESCE(m.user_runtime_minutes, m.runtime_minutes), m.rating, m.user_rating,
-	m.is_favorite, `+sqlMovieEffectiveYear+`, m.cover_url, m.thumb_url, m.resolution
+	m.is_favorite, `+sqlMovieEffectiveYear+`, m.cover_url, m.thumb_url, m.resolution, `+sqlMovieHasLtx+`
 	FROM movies m WHERE `+sqlMovieActiveClause+` AND m.id IN (%s)`, inClausePlaceholders(len(ids))), inClauseArgs(ids)...)
 	if err != nil {
 		return result, err
@@ -41,7 +41,7 @@ func (s *SQLiteStore) MovieCards(ctx context.Context, requested []string) (contr
 		var card contracts.MovieCardDTO
 		var metadataRating float64
 		var userRating sql.NullFloat64
-		if err := rows.Scan(&card.ID, &card.Title, &card.Code, &card.Studio, &card.RuntimeMinutes, &metadataRating, &userRating, &card.IsFavorite, &card.Year, &card.CoverURL, &card.ThumbURL, &card.Resolution); err != nil {
+		if err := rows.Scan(&card.ID, &card.Title, &card.Code, &card.Studio, &card.RuntimeMinutes, &metadataRating, &userRating, &card.IsFavorite, &card.Year, &card.CoverURL, &card.ThumbURL, &card.Resolution, &card.HasLtx); err != nil {
 			_ = rows.Close()
 			return result, err
 		}

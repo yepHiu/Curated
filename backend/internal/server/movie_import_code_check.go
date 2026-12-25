@@ -8,6 +8,7 @@ import (
 
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/library/importcheck"
+	"curated-backend/internal/library/moviecode"
 	"go.uber.org/zap"
 )
 
@@ -44,6 +45,7 @@ func (h *Handler) handleCheckImportMovieCodes(w http.ResponseWriter, r *http.Req
 	}
 	for _, item := range checked {
 		dto := contracts.ImportMovieCodeCheckItemDTO{
+			LtxAuto:       moviecode.IsLTX(item.Name),
 			Name:          item.Name,
 			FileStatus:    item.FileStatus,
 			ExtractedCode: item.ExtractedCode,

@@ -13,6 +13,7 @@ import (
 
 type movieRow struct {
 	Director        string
+	HasLtx          bool
 	FileCount       int
 	ID              string
 	Title           string
@@ -147,7 +148,7 @@ func (s *SQLiteStore) listMoviePage(ctx context.Context, whereClause string, arg
 	items := make([]contracts.MovieListItemDTO, 0, len(records))
 	for _, row := range records {
 		item := contracts.MovieListItemDTO{
-			FileCount:      row.FileCount,
+			FileCount: row.FileCount, HasLtx: row.HasLtx,
 			ID:             row.ID,
 			Title:          row.Title,
 			Code:           row.Code,
@@ -215,7 +216,7 @@ func (s *SQLiteStore) GetMovieDetail(ctx context.Context, movieID string) (contr
 	}
 
 	listDTO := contracts.MovieListItemDTO{
-		FileCount:      row.FileCount,
+		FileCount: row.FileCount, HasLtx: row.HasLtx,
 		ID:             row.ID,
 		Title:          row.Title,
 		Code:           row.Code,
@@ -286,7 +287,7 @@ func scanMovieRow(scanner interface{ Scan(dest ...any) error }, row *movieRow) e
 		&row.Director,
 		&row.TrashedAt,
 		&row.Homepage,
-		&row.FileCount,
+		&row.FileCount, &row.HasLtx,
 	)
 }
 
@@ -347,7 +348,7 @@ SELECT m.id,
 	m.cover_url, m.thumb_url, m.preview_video_url, m.provider, m.director,
 	IFNULL(m.trashed_at, '') AS trashed_at,
 	IFNULL(m.homepage, '') AS homepage,
- (SELECT COUNT(*) FROM movie_files mf WHERE mf.movie_id=m.id AND mf.trashed_at='') AS file_count`
+ (SELECT COUNT(*) FROM movie_files mf WHERE mf.movie_id=m.id AND mf.trashed_at='') AS file_count, ` + sqlMovieHasLtx
 
 const sqlMovieEffectiveYear = `CASE
 		WHEN NULLIF(TRIM(m.user_release_date), '') IS NOT NULL
@@ -389,6 +390,9 @@ func ParseMovieTagFilters(values ...string) []string {
 func buildMovieFilters(request contracts.ListMoviesRequest) (string, []any) {
 	clauses := make([]string, 0, 10)
 	args := make([]any, 0, 16)
+	if request.LtxOnly {
+		clauses = append(clauses, sqlMovieHasLtx)
+	}
 	if len(request.MovieIDs) > 0 {
 		clauses = append(clauses, "m.id IN ("+inClausePlaceholders(len(request.MovieIDs))+")")
 		args = append(args, inClauseArgs(request.MovieIDs)...)

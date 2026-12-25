@@ -41,7 +41,7 @@ func (s *SQLiteStore) RunSavedView(ctx context.Context, id string, limit, offset
 	if err != nil {
 		return contracts.MoviesPageDTO{}, err
 	}
-	req := contracts.ListMoviesRequest{Mode: f.Mode, Actor: f.Actor, Tag: f.Tag, Studio: f.Studio, PlayState: f.PlayState, UserRating: f.UserRating, Unrated: f.Unrated, Resolution: f.Resolution, Year: f.Year, Runtime: f.Runtime, Catalog: f.Catalog}
+	req := contracts.ListMoviesRequest{LtxOnly: f.LtxOnly, Mode: f.Mode, Actor: f.Actor, Tag: f.Tag, Studio: f.Studio, PlayState: f.PlayState, UserRating: f.UserRating, Unrated: f.Unrated, Resolution: f.Resolution, Year: f.Year, Runtime: f.Runtime, Catalog: f.Catalog}
 	if f.AddedWithinDays > 0 {
 		req.AddedAfter = time.Now().UTC().AddDate(0, 0, -f.AddedWithinDays).Format(time.RFC3339Nano)
 	}

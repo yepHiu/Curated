@@ -228,6 +228,7 @@ type BackupRestorePreflightDTO struct {
 // ListMoviesRequest filters the library movie listing using the same canonical
 // semantics that Saved Views expose to the renderer.
 type ListMoviesRequest struct {
+	LtxOnly bool `json:"ltxOnly,omitempty"`
 	MovieIDs []string `json:"-"` // 仅供受限的 HTTP 批量刷新。
 	// TopicID matches a canonical user tag only; source/NFO tags cannot satisfy it.
 	TopicID string `json:"topicId,omitempty"`
@@ -260,6 +261,7 @@ const SavedViewSchemaVersion = 1
 // SavedViewFiltersV1 is the durable, versioned filter snapshot stored for a
 // user-created library view. Navigation-only query state is deliberately absent.
 type SavedViewFiltersV1 struct {
+	LtxOnly bool `json:"ltxOnly,omitempty"`
 	FavoriteOnly    bool     `json:"favoriteOnly,omitempty"`
 	SchemaVersion   int      `json:"schemaVersion"`
 	Mode            string   `json:"mode,omitempty"`
@@ -551,6 +553,7 @@ type ScanSummaryDTO struct {
 
 // MovieListItemDTO is a compact movie row for library list views.
 type MovieListItemDTO struct {
+	HasLtx bool `json:"hasLtx"`
 	CoverVariants  []ImageVariantDTO `json:"coverVariants,omitempty"`
 	ThumbVariants  []ImageVariantDTO `json:"thumbVariants,omitempty"`
 	FileCount      int               `json:"fileCount"`
@@ -1395,6 +1398,7 @@ type ImportMovieCodeMatchDTO struct {
 
 // ImportMovieCodeCheckItemDTO is the catalog-code check result for one filename.
 type ImportMovieCodeCheckItemDTO struct {
+	LtxAuto bool `json:"ltxAuto"`
 	FileStatus    string                    `json:"fileStatus,omitempty"`
 	Name          string                    `json:"name"`
 	ExtractedCode string                    `json:"extractedCode,omitempty"`
