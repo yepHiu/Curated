@@ -92,6 +92,14 @@ func (s *SQLiteStore) PersistScanMovieWithIdentity(
 		}
 
 		if existStatus == "present" {
+			// 确定内容被替换时清除旧版本的手动来源。仅路径或修改时间变化不足以判断替换。
+			changedHash := existHash != "" && ident.PartialHash != "" && existHash != ident.PartialHash
+			changedIdentity := ident.VolumeVerified && existOSID != "" && ident.OSFileID != "" && existOSID != ident.OSFileID && existSize > 0 && ident.Size > 0 && existSize != ident.Size
+			if changedHash || changedIdentity {
+				if _, err := tx.ExecContext(ctx, `UPDATE movie_files SET ltx_manual=0,ltx_auto=? WHERE id=?`, moviecode.IsLTX(cleanPath), existFileID); err != nil {
+					return ScanReconcileOutcome{}, err
+				}
+			}
 			if err := updateFileIdentityTx(ctx, tx, existFileID, ident, ts); err != nil {
 				return ScanReconcileOutcome{}, err
 			}
@@ -661,6 +669,13 @@ func (s *SQLiteStore) ConfirmFileRecoveryCandidate(ctx context.Context, candidat
 		_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM subtitle_jobs WHERE file_id = ?`, candFileID).Scan(&subCount)
 		if frameCount > 0 || subCount > 0 {
 			return contracts.MovieFileRecoveryCandidateDTO{}, fmt.Errorf("%w: candidate file already has user frames or subtitles", ErrRecoveryCandidateInvalid)
+		}
+		// 人工确认属于同一文件后再合并两个来源，未确认的候选不能串标。
+		if _, err := tx.ExecContext(ctx, `UPDATE movie_files SET
+   ltx_manual=ltx_manual OR EXISTS(SELECT 1 FROM movie_files WHERE id=? AND ltx_manual=1),
+   ltx_auto=ltx_auto OR EXISTS(SELECT 1 FROM movie_files WHERE id=? AND ltx_auto=1)
+   WHERE id=?`, candFileID, candFileID, vanishedID); err != nil {
+			return contracts.MovieFileRecoveryCandidateDTO{}, err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM movie_files WHERE id = ?`, candFileID); err != nil {
 			return contracts.MovieFileRecoveryCandidateDTO{}, err

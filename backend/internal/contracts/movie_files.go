@@ -14,6 +14,8 @@ const ErrorCodeMovieFileVanished = "MOVIE_FILE_VANISHED"
 
 // MovieFileDTO 是同一作品的一个视频分片，ID 不随分片显示顺序变化。
 type MovieFileDTO struct {
+	LtxAuto        bool    `json:"ltxAuto"`
+	LtxManual      bool    `json:"ltxManual"`
 	ID             string  `json:"id"`
 	PartIndex      int     `json:"partIndex"`
 	FileName       string  `json:"fileName"`

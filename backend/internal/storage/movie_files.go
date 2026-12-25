@@ -15,7 +15,7 @@ import (
 // For vanished files whose original path was reused by another version, Location exposes original_location.
 func (s *SQLiteStore) ListMovieFiles(ctx context.Context, movieID, code string) ([]contracts.MovieFileDTO, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, location, original_location, part_index, status, vanished_at, vanished_reason, file_size, duration_sec, resolution
+		SELECT id, location, original_location, part_index, status, vanished_at, vanished_reason, file_size, duration_sec, resolution, ltx_auto, ltx_manual
 		FROM movie_files
 		WHERE movie_id = ? AND trashed_at=''`, movieID)
 	if err != nil {
@@ -28,7 +28,7 @@ func (s *SQLiteStore) ListMovieFiles(ctx context.Context, movieID, code string) 
 		if err := rows.Scan(
 			&file.ID, &file.Location, &origLoc, &file.PartIndex,
 			&file.Status, &file.VanishedAt, &file.VanishedReason,
-			&file.FileSize, &file.DurationSec, &file.Resolution,
+			&file.FileSize, &file.DurationSec, &file.Resolution, &file.LtxAuto, &file.LtxManual,
 		); err != nil {
 			rows.Close()
 			return nil, err
