@@ -10,6 +10,8 @@
 
 Curated is a local-first personal media library. Add your movie folders to browse by poster, actor, or tag, pick up where you left off, and save favorite frames alongside each movie. Server keeps the library index and watch history on your computer. Your browser and the Desktop app can both connect to that library.
 
+For alternate copies and multi-part movies, see [Manage individual video files](docs/guide.md#manage-individual-video-files).
+
 ## Download and set up your library
 
 Download the component you need from [GitHub Releases](https://github.com/yepHiu/Curated/releases). Server and Desktop update independently. Each release lists the components included in that batch.

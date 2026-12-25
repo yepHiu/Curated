@@ -53,6 +53,13 @@ Migration 0066 stores metadata in subtitle_jobs; cues/audio are temporary cache 
 
 最后核对日期：2026-06-07。
 
+## Individual movie file trash (REQ-0090)
+
+- `GET /api/library/trashed-movie-files?offset=0` returns `{ items, hasMore }` in pages of 50. Each item includes file details, `movieId`, `code`, `trashedAt`, `movieTrashed` and `purgePending`.
+- `DELETE /api/library/movies/{movieId}/files/{fileId}` recycles one file. The last active file must be handled through the movie menu. A recycled path stays on disk and is excluded from active lists, counts, scans and playback.
+- `POST /api/library/movies/{movieId}/files/{fileId}/restore?trashedAt={stamp}` restores a file. `DELETE /api/library/movies/{movieId}/files/{fileId}?permanent=true&trashedAt={stamp}` permanently deletes it. Send the exact URL-encoded timestamp from the listing. Require separate confirmation for permanent deletion. Retry a pending purge with the same identity and timestamp.
+- Writes return 204. A 409 with `MOVIE_FILE_LAST`, `MOVIE_FILE_BUSY`, `MOVIE_FILE_CHANGED` or `MOVIE_FILE_CONFLICT` indicates a protected last file, active playback, unavailable or replaced media, or stale state. Refresh after a conflict. Restore a trashed parent before managing its individually recycled files.
+
 ## FC2 and movie file selection
 
 2026-10-04 extension, locally verified source:

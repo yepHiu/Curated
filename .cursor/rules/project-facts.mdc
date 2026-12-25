@@ -115,6 +115,10 @@ router 在 PlayerView/HLS prefetch 前选择可选 native，专用 `electron-dis
 
 运行 `pnpm dev:native-player`，独立构建写入 `.workspace/native-player-dist/`，profile 为 `%APPDATA%/Curated Native Playback Prototype`。本机提供 mpv.exe，可用 `CURATED_NATIVE_MPV` 预选；构建需 MinGW gcc，或绝对 `CURATED_NATIVE_CC`。生产 main/preload 与默认媒体路径不变，PlayerPage 只复用共享控制栏，无新公共 HTTP 端点或 library-config 字段。98 项 Electron 测试通过，新增实际 Electron 入口的透明层边角命中、六组物理边界、最小化恢复及关闭回收验证；本次独立构建和生产 Electron tsc 通过。此前 40 项播放页相关测试、typecheck、前端局部 ESLint 与实际原生/Web 合成截图及 fixture 的第二片 12 秒续播、seek/静音/倍速/切片/全屏/最小化恢复已验证。真实问题 MP4、跨屏混合 DPI、LAN/HTTPS、萃取/小窗、HDR/轨道、分发及 macOS 未验收。REQ-0058 保持 in_progress。详见 `docs/plan/2026-10-05-windows-native-player-prototype.md` §12 与 guide。
 
+## REQ-0090 影片文件回收（2026-12-26）
+
+迁移 0079 为 movie_files 增加独立的 trashed_at 和 purge_pending。详情「⋮ → 管理文件」和回收站「文件」共用 MovieFilesPanel。已回收文件保留路径和进度，排除在扫描整理、在库计数和播放之外。恢复与永久删除校验回收时间。单文件永久删除核验库根、卷、文件身份和指纹，隔离后只清理目标。接口见 API.md 的 Individual movie file trash，操作见 docs/guide.md。REQ-0089 的完整标记及筛选联测另记。
+
 ## 2026-10-04 FC2 与同番号多文件（已实现）
 
 实际命名样本兼容：普通番号紧接一位 A-Z 字母表示分部（DEMO-306A/B、DEMO-307A-C/B-C 对应 1/2），带连接符的 -C/-UC 仍为版本标记。Go scanner / moviecode 和 TypeScript Mock 导入预览同步；A 与 CD1 统一为第 1 部，整理输出 CDn。用户 31 个视频样本在启用/关闭整理下均形成 27 部影片，重扫保持文件 ID；TXT 不参与影片扫描。实现与证据见下述同主题计划。
