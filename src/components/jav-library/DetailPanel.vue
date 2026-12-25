@@ -491,6 +491,7 @@ watch(
                 variant="ghost"
                 size="icon"
                 class="shrink-0 rounded-xl"
+                data-detail-more
                 :aria-label="t('detailPanel.moreActions')"
               >
                 <MoreVertical />
@@ -573,6 +574,7 @@ watch(
                 variant="ghost"
                 size="icon"
                 class="shrink-0 rounded-xl"
+                data-detail-more
                 :aria-label="t('detailPanel.moreActions')"
               >
                 <MoreVertical />
