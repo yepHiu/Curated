@@ -48,6 +48,7 @@ func (h *Handler) handleAIGovernance(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, p.AIGovernanceSettings())
 }
 
+// parseAIReportQuery 校验分页与筛选，仅在用量概览请求中解析分组粒度和客户端时区。
 func parseAIReportQuery(r *http.Request, audit bool) (contracts.AIReportQuery, error) {
 	q := contracts.AIReportQuery{Days: 30, Limit: 25, Channel: r.URL.Query().Get("channel"), Status: r.URL.Query().Get("status")}
 	for _, field := range []struct {
@@ -69,6 +70,23 @@ func parseAIReportQuery(r *http.Request, audit bool) (contracts.AIReportQuery, e
 			return q, fmt.Errorf("invalid since")
 		}
 		q.Since = start.UTC().Format(time.RFC3339Nano)
+	}
+	if !audit {
+		q.Breakdown = r.URL.Query().Get("breakdown")
+		if q.Breakdown != "" {
+			if q.Breakdown != "day" && q.Breakdown != "hour" {
+				return q, fmt.Errorf("invalid breakdown")
+			}
+			zone := r.URL.Query().Get("timezone")
+			if len(zone) > 128 || zone == "Local" {
+				return q, fmt.Errorf("invalid timezone")
+			}
+			location, err := time.LoadLocation(zone)
+			if err != nil {
+				return q, fmt.Errorf("invalid timezone")
+			}
+			q.Location = location
+		}
 	}
 	switch q.Channel {
 	case "", "chat", "action", "test", "subtitle", "mcp":

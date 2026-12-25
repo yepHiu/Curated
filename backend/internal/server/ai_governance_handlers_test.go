@@ -53,3 +53,16 @@ func TestAIReportSince(t *testing.T) {
 		t.Fatal("accepted invalid since")
 	}
 }
+
+// TestAIUsageBreakdownQuery 校验粒度和时区，旧客户端不请求额外聚合。
+func TestAIUsageBreakdownQuery(t *testing.T) {
+	for _, raw := range []string{"breakdown=month", "breakdown=day&timezone=Invalid/Zone"} {
+		if _, err := parseAIReportQuery(httptest.NewRequest("GET", "/api/ai/usage?"+raw, nil), false); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	q, err := parseAIReportQuery(httptest.NewRequest("GET", "/api/ai/usage?breakdown=hour&timezone=Asia%2FShanghai", nil), false)
+	if err != nil || q.Breakdown != "hour" || q.Location.String() != "Asia/Shanghai" {
+		t.Fatalf("query %+v %v", q, err)
+	}
+}

@@ -1,5 +1,7 @@
 package contracts
 
+import "time"
+
 type AIGovernanceDTO struct {
 	Enabled        bool   `json:"enabled"`
 	ReadOnly       bool   `json:"readOnly"`
@@ -34,6 +36,8 @@ type AIReportQuery struct {
 	Days, Limit, Offset int
 	Channel, Status     string
 	Since               string
+	Breakdown           string
+	Location            *time.Location
 }
 type AISummaryDTO struct {
 	Runs             int      `json:"runs"`
@@ -49,12 +53,31 @@ type AISummaryDTO struct {
 	AvgDurationMs    *float64 `json:"avgDurationMs"`
 	AvgFirstTextMs   *float64 `json:"avgFirstTextMs"`
 }
+
+// AIUsageGroupDTO 按客户端本地日、小时或模型、调用类型汇总已记录的用量。
+type AIUsageGroupDTO struct {
+	Key              string `json:"key"`
+	Runs             int    `json:"runs"`
+	ModelCalls       int    `json:"modelCalls"`
+	UsageCalls       int    `json:"usageCalls"`
+	PromptTokens     int64  `json:"promptTokens"`
+	CompletionTokens int64  `json:"completionTokens"`
+	TotalTokens      int64  `json:"totalTokens"`
+}
+
+type AIUsageBreakdownDTO struct {
+	Trend    []AIUsageGroupDTO `json:"trend"`
+	Models   []AIUsageGroupDTO `json:"models"`
+	Channels []AIUsageGroupDTO `json:"channels"`
+}
+
 type AIReportDTO struct {
-	Summary AISummaryDTO `json:"summary"`
-	Items   []AIRunDTO   `json:"items"`
-	Total   int          `json:"total"`
-	Limit   int          `json:"limit"`
-	Offset  int          `json:"offset"`
+	Breakdown *AIUsageBreakdownDTO `json:"breakdown,omitempty"`
+	Summary   AISummaryDTO         `json:"summary"`
+	Items     []AIRunDTO           `json:"items"`
+	Total     int                  `json:"total"`
+	Limit     int                  `json:"limit"`
+	Offset    int                  `json:"offset"`
 }
 type AIAuditDTO struct {
 	ID         string `json:"id"`
