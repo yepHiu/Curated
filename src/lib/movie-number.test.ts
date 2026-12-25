@@ -82,6 +82,7 @@ it("extracts catalog and ordered parts independently", () => {
 
 // 版本不能改变番号或从相邻的数字推断分部。
 it.each([
+  ["LTX_DEMO-123.mp4", "DEMO-123", true], ["LTX_123.mp4", "LTX-123", true],
   ["DEMO-123LTX2.mp4", "DEMO-123", true], ["[ltx] DEMO-123.mp4", "DEMO-123", true],
   ["LTX-123.mp4", "LTX-123", true], ["LTX/DEMO-123.mp4", "DEMO-123", false],
   ["FC2-PPV-1000004Ltx.mp4", "FC2-1000004", true],

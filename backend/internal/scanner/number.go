@@ -15,6 +15,9 @@ var suffixCleanPattern = regexp.MustCompile(`(?i)[-_]+(C|UC|U|HD|FHD|4K|uncensor
 // 在解析番号前分开紧贴数字或分部字母的版本标记，保留 LTX-123 等合法番号。
 var attachedLTX = regexp.MustCompile(`(?i)([0-9][a-z]?)[-_ .]*LTX`)
 
+// 仅把版本标记之后、字母番号之前的下划线按分隔符处理，LTX_123 仍为有效番号。
+var leadingLTX = regexp.MustCompile(`(?i)\bLTX_+([a-z])`)
+
 // Ordered by specificity: special formats first, then standard last.
 var numberPatterns = []struct {
 	re     *regexp.Regexp
@@ -76,7 +79,8 @@ func CleanFilename(rawName string) string {
 // ExtractNumber parses a video ID from a filename, excluding attached A-Z part letters.
 // It first cleans the filename, then tries each pattern in priority order.
 func ExtractNumber(filename string) string {
-	cleaned := attachedLTX.ReplaceAllString(CleanFilename(filename), "$1 ")
+	cleaned := leadingLTX.ReplaceAllString(CleanFilename(filename), " $1")
+	cleaned = attachedLTX.ReplaceAllString(cleaned, "$1 ")
 	if cleaned == "" {
 		return ""
 	}

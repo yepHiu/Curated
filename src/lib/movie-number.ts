@@ -61,7 +61,9 @@ export function isLtxFilename(name: string): boolean {
 
 /** 从文件名提取共同番号，排除站点、版本标记及紧接番号的 A-Z 分部字母。 */
 export function extractMovieNumber(filename: string): string {
-  const cleaned = cleanMovieFilename(fileBaseName(filename)).replace(/([0-9][a-z]?)[-_ .]*LTX/gi, "$1 ")
+  const cleaned = cleanMovieFilename(fileBaseName(filename))
+    .replace(/\bLTX_+([a-z])/gi, " $1")
+    .replace(/([0-9][a-z]?)[-_ .]*LTX/gi, "$1 ")
   if (!cleaned) return ""
   for (const pattern of numberPatterns) {
     const matches = cleaned.match(pattern.re)
