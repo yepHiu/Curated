@@ -58,33 +58,71 @@ describe("SettingsAISection", () => {
     expect(wrapper.get("#ai-rate").attributes("aria-invalid")).toBe("true")
     wrapper.unmount()
   })
+  // 今天按本地小时汇总，用量与审计共用零点。
   it("uses local midnight for today's usage and audit records", async () => {
     const wrapper = await setup()
     const start = new Date()
     start.setHours(0, 0, 0, 0)
-    const range = wrapper.findAllComponents(Select).find(component => component.props("modelValue") === "30")!
-    range.vm.$emit("update:modelValue", "today")
+    await wrapper.get('[data-ai-period="today"]').trigger("click")
     await flushPromises()
-    expect(mocks.getUsage).toHaveBeenLastCalledWith(expect.objectContaining({ since: start.toISOString(), offset: 0 }))
+    expect(mocks.getUsage).toHaveBeenLastCalledWith(expect.objectContaining({ since: start.toISOString(), breakdown: "hour", offset: 0 }))
     expect(mocks.getAudit).toHaveBeenLastCalledWith(expect.objectContaining({ since: start.toISOString(), offset: 0 }))
     expect(mocks.getUsage.mock.lastCall?.[0]).not.toHaveProperty("days")
     wrapper.unmount()
   })
 
+  // 从概览进入失败列表时仅过滤明细，另取完整图表。
   it("keeps period usage unchanged when filtering failed records and opens the failure details", async () => {
     const { report } = paginatedRecords()
     report.summary = { ...report.summary, runs: 7, modelCalls: 8, usageCalls: 7, totalTokens: 120, failed: 1 }
     const wrapper = await setup()
     const failure = { ...report.items[0]!, id: "failed-run", status: "failed", errorCode: "authentication", usageCalls: 0, totalTokens: 0 }
+    // 模拟筛选后的记录与未筛选的全期数据。
     mocks.getUsage.mockImplementation(async query => query.status === "failed"
       ? { ...report, items: [failure], total: 1, summary: { ...report.summary, totalTokens: 0, runs: 1 } }
       : report)
     await wrapper.get("[data-ai-view-failures]").trigger("click"); await flushPromises()
-    expect(mocks.getUsage).toHaveBeenCalledWith(expect.objectContaining({ days: 30, status: "failed", offset: 0 }))
-    expect(mocks.getUsage).toHaveBeenCalledWith({ days: 30, limit: 1, offset: 0 })
+    const start = new Date()
+    start.setDate(start.getDate() - 29)
+    start.setHours(0, 0, 0, 0)
+    expect(mocks.getUsage).toHaveBeenCalledWith(expect.objectContaining({ since: start.toISOString(), status: "failed", offset: 0 }))
+    expect(mocks.getUsage).toHaveBeenCalledWith({ since: start.toISOString(), breakdown: "day", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, limit: 1, offset: 0 })
+    expect(wrapper.get("[data-ai-records-tab]").attributes("aria-selected")).toBe("true")
     expect(wrapper.get("[data-ai-token-total]").text()).toBe("120")
     expect(wrapper.get('[data-ai-run-row="failed-run"] [data-ai-run-detail]').text()).toContain("aiSettings.runErrors.authentication")
     expect(wrapper.get('[data-ai-run-row="failed-run"] [data-ai-run-detail]').text()).toContain("aiSettings.unknown")
+    wrapper.unmount()
+  })
+  // 用服务端聚合绘图，即使当前页无记录也保留完整趋势、空白日和分布。
+  it("shows period groups independently of run rows and exposes the trend by keyboard", async () => {
+    const report = emptyReport()
+    const now = new Date()
+    const key = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-")
+    const group = { key, runs: 12, usageCalls: 12, modelCalls: 12, promptTokens: 100, completionTokens: 20, totalTokens: 120 }
+    Object.assign(report.summary, group)
+    report.breakdown = { trend: [group], models: [{ ...group, key: "example-model" }], channels: [{ ...group, key: "subtitle" }] }
+    mocks.getUsage.mockResolvedValue(report)
+    const wrapper = await setup()
+    await wrapper.get('[data-ai-period="7"]').trigger("click")
+    await flushPromises()
+    expect(wrapper.findAll("[data-ai-bucket]")).toHaveLength(7)
+    expect(wrapper.get('[data-ai-usage-group="models"]').text()).toContain("example-model")
+    expect(wrapper.get('[data-ai-usage-group="channels"]').text()).toContain("aiSettings.channels.subtitle")
+    const slider = wrapper.get('[role="slider"]')
+    await slider.trigger("keydown", { key: "End" })
+    expect(slider.attributes("aria-valuetext")).toContain("120 Token")
+    await slider.trigger("keydown", { key: "ArrowLeft" })
+    expect(slider.attributes("aria-valuetext")).toContain("0 Token")
+    await wrapper.get('[data-ai-period="90"]').trigger("click")
+    await flushPromises()
+    expect(wrapper.get("[data-ai-summary]").text()).toContain("aiSettings.retainedUsage")
+    // 滚动保留期限包含首尾两个不足一天的时段。
+    expect(wrapper.findAll("[data-ai-bucket]")).toHaveLength(31)
+    await wrapper.get("#ai-retention").setValue("90")
+    await vi.advanceTimersByTimeAsync(600)
+    await flushPromises()
+    expect(wrapper.findAll("[data-ai-bucket]")).toHaveLength(90)
+    expect(wrapper.get("[data-ai-summary]").text()).not.toContain("aiSettings.retainedUsage")
     wrapper.unmount()
   })
   it("opens task details on demand and keeps technical errors in a second disclosure", async () => {
