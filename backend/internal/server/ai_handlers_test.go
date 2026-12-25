@@ -16,6 +16,26 @@ import (
 
 type stubAIActionProvider struct{}
 
+func (*stubAIActionProvider) ListAIModels(_ context.Context, draft contracts.AIModelsRequest) contracts.AIModelsResponse {
+	if draft.BaseURL == "https://example.org/v1" && draft.APIKey == "draft" {
+		return contracts.AIModelsResponse{Models: []string{"demo"}}
+	}
+	return contracts.AIModelsResponse{ErrorCode: "configuration"}
+}
+
+func TestAIProviderModelsEndpoint(t *testing.T) {
+	server := newAIHandler(t, &stubAIActionProvider{}, nil)
+	resp, err := http.Post(server.URL+"/api/ai/provider/models", "application/json", strings.NewReader(`{"baseUrl":"https://example.org/v1","apiKey":"draft"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got contracts.AIModelsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil || len(got.Models) != 1 || got.Models[0] != "demo" || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatal("missing models", err)
+	}
+}
+
 func (s *stubAIActionProvider) TestAIProvider(_ context.Context, override *contracts.AIProviderSettingsDTO) contracts.AIProviderTestResponse {
 	if override != nil && override.BaseURL == "" {
 		return contracts.AIProviderTestResponse{OK: false, Message: "missing baseUrl"}

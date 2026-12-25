@@ -103,6 +103,7 @@ type AISettingsController interface {
 
 // AIActionProvider handles explicit, single-purpose actions and provider checks.
 type AIActionProvider interface {
+	ListAIModels(ctx context.Context, draft contracts.AIModelsRequest) contracts.AIModelsResponse
 	TestAIProvider(ctx context.Context, override *contracts.AIProviderSettingsDTO) contracts.AIProviderTestResponse
 	RunAIAction(ctx context.Context, name string, req contracts.AIActionRequest) (contracts.AIActionPreviewDTO, error)
 	ApplyAITool(ctx context.Context, req contracts.AIToolApplyRequest) (contracts.AIToolApplyDTO, error)

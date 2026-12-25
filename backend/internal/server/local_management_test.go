@@ -160,7 +160,7 @@ func TestRemoteServerAdministrationRejected(t *testing.T) {
 		"POST /api/library/health/scan", "POST /api/library/health/repairs", "GET /api/library/health/repairs/repair",
 		"POST /api/library/health/actions", "POST /api/library/comics/cache/cleanup",
 		"POST /api/providers/ping", "POST /api/providers/ping-all", "POST /api/proxy/ping-javbus", "POST /api/proxy/ping-google",
-		"POST /api/ai/provider/test", "PATCH /api/ai/settings", "GET /api/ai/usage", "GET /api/ai/audit", "POST /api/ai/cleanup",
+		"POST /api/ai/provider/models", "POST /api/ai/provider/test", "PATCH /api/ai/settings", "GET /api/ai/usage", "GET /api/ai/audit", "POST /api/ai/cleanup",
 	} {
 		t.Run(target, func(t *testing.T) {
 			method, path, _ := strings.Cut(target, " ")

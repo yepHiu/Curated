@@ -442,6 +442,7 @@ func (h *Handler) Routes() http.Handler {
 
 	h.registerSubtitleRoutes(mux)
 	h.registerTaskCenterRoutes(mux)
+	mux.HandleFunc("POST /api/ai/provider/models", localServerManagement(h.handleAIModels))
 	mux.HandleFunc("POST /api/ai/provider/test", localServerManagement(h.handleAIProviderTest))
 	mux.HandleFunc("POST /api/ai/actions/{name}", h.handleAIAction)
 	mux.HandleFunc("POST /api/ai/confirm", h.handleAIConfirm)

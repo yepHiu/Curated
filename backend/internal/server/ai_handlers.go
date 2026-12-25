@@ -13,6 +13,20 @@ import (
 	"curated-backend/internal/llm"
 )
 
+func (h *Handler) handleAIModels(w http.ResponseWriter, r *http.Request) {
+	if h.aiActionProvider == nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "ai provider runtime not available")
+		return
+	}
+	var draft contracts.AIModelsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&draft); err != nil {
+		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid request body")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, h.aiActionProvider.ListAIModels(r.Context(), draft))
+}
+
 // handleAIProviderTest reports whether the configured (or drafted) provider
 // answers a minimal chat completion; failures return HTTP 200 with ok=false so
 // the settings UI can surface the message (same contract as proxy pings).
