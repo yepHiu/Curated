@@ -2664,6 +2664,12 @@ audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessi
 | `list_metadata_gaps` | `field` 可为 `all`、`cover`、`summary`，支持分页 | 匹配影片总数、每部影片的缺失字段 |
 | `preview_movie_topic_changes` | `movieIds`（1–50 个）及 `setTopics`、`addTopics`、`removeTopics` 中的操作 | 去重后会变化、已符合与未找到的影片数量及 ID。显式 `setTopics: []` 可预览清空用户标签 |
 
+#### `POST /api/ai/provider/models`（获取模型）
+
+限本机直连。请求体为 `{"baseUrl":"http://127.0.0.1:11434/v1","apiKey":""}`。Server 通过当前代理策略访问草稿地址下的 `GET /models`，只使用请求提供的密钥，不跟随重定向。超时 15 秒，响应上限 4 MiB。成功示例为 `{"models":["example-chat"]}`，空列表可省略 models。服务错误以 HTTP 200 返回 `errorCode`，可取 `configuration`、`network`、`authentication`、`rate_limit`、`provider_http` 或 `invalid_response`。获取列表不发送聊天请求，也不修改设置。
+
+`GET/PATCH /api/settings` 的 `aiProvider` 顶层仍代表当前模型。可选 `name` 为显示名，`alternatives` 是同结构的备用配置数组，不递归嵌套，每项需有地址和模型 ID。PATCH 省略数组保留原值，传数组整体替换，传空数组清空。切换时一次提交新当前模型与新备用数组。远程读取隐藏显示名、地址、密钥和备用配置。
+
 #### `POST /api/ai/provider/test`（连通性）
 
 用途：用草稿 provider 配置或已保存配置发起一次 chat completion，要求仅回复 pong，验证 OpenAI 兼容端点连通性。探针最多允许 1024 个输出 token、30 秒超时，给推理模型生成最终正文留出额度；空正文仍返回失败。
@@ -3564,6 +3570,7 @@ interface ActorMergeValuesSummaryDTO {
 | `GET` | `/api/ai/usage` | `AIReportDTO` |
 | `GET` | `/api/ai/audit` | `AIAuditPageDTO` |
 | `POST` | `/api/ai/cleanup` | `AICleanupDTO` |
+| `POST` | `/api/ai/provider/models` | `AIModelsResponse` |
 | `POST` | `/api/ai/provider/test` | `AIProviderTestResponse` |
 | `POST` | `/api/ai/actions/{name}` | `AIActionPreviewDTO` |
 | `POST` | `/api/ai/confirm` | `AIToolApplyDTO` |

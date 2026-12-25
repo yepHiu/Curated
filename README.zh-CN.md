@@ -27,7 +27,7 @@ Curated 是一款本地优先的个人媒体库。把存放影片的文件夹加
 - 在[消息中心](docs/guide.md#message-center)查看当前任务、待处理事项和最近结果。
 - **找片与整理**：按演员、标签或收藏浏览。分为多段的影片共用一张海报。打开影片后，可以选择要播放的片段，每段单独保存播放进度。
 - **播放与留帧**：在浏览器或桌面播放器中续播，保存剧照和 GIF，再从影片详情页回看。[截帧与片段](docs/guide.md#curated-capture-and-inspection) 在[萃取偏好](docs/guide.md#capture-insights)中查看常截取的作品，可选择让萃取记录影响每日推荐。
-- **AI 整理与字幕**：配置 AI 服务后，可以整理标签、翻译标题和简介，也可以从日语音轨生成字幕，或沿用已有字幕时间轴重新翻译。[字幕使用说明](docs/guide.md#ai-subtitle-recognition-and-translation) · [任务中心](docs/guide.md#task-center)
+- **AI 整理与字幕**：配置 AI 服务后，可以整理标签、翻译标题和简介，也可以从日语音轨生成字幕，或沿用已有字幕时间轴重新翻译。[配置与切换模型](docs/guide.md#ai-task-models) · [字幕使用说明](docs/guide.md#ai-subtitle-recognition-and-translation) · [任务中心](docs/guide.md#task-center)
 - **漫画与写真**：在「设置 → 资料库」分别启用这两个 Beta 资料库，添加目录后即可按作品翻页浏览。[漫画与写真指南](docs/guide.md#comic-and-photo-library-beta)
 
 ## 从源码运行

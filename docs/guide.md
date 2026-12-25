@@ -450,6 +450,17 @@ MCP 服务默认关闭。启用后，持有效令牌的本机和局域网客户�
 
 配置使用本次连接到达的服务器网卡 IP 和实际监听端口，例如 `http://192.0.2.20:8081/api/mcp`。远程输入的令牌只保留在当前页面内存中。局域网连接使用 Server 已配置的 MCP 读写权限；令牌签发、轮换和快照回滚在 Server 本机管理。关闭局域网访问会立即停止接受新的局域网 MCP 请求。
 
+### AI task models
+
+在运行 Server 的电脑上打开「设置 → AI」，启用「AI 整理与页面内操作」。已有配置会显示在「专项任务模型」的第一行，标记为「使用中」。如果只填过部分字段，点击编辑补全。首次使用会直接打开添加表单。
+
+1. 选择服务商或自定义兼容接口。预设仅填写兼容地址，可以修改。可粘贴 API 根地址或完整的 `/chat/completions` 地址，输入框下方会显示实际请求路径。Ollama 与 LM Studio 默认连接 Server 本机。
+2. 按服务要求填写 API Key。更换协议、主机或端口后，草稿会清空原密钥。点击「获取模型」可以搜索服务返回的 ID。请选支持聊天补全的文本模型。服务未开放列表时，直接输入模型 ID 或部署别名。
+3. 展开「上下文窗口」检查部署容量。参考预设只更改容量。点击「测试连通」会发出一次可能计费的真实请求，显示耗时或错误，草稿不会自动生效。
+4. 首次点击「保存并使用」。添加其他模型时，点击「保存」保留为备用，或点击「保存并使用」立即切换。列表支持复制、编辑和切换。若要删除使用中的模型，先切换到另一套配置，只有一套时可直接确认移除。离开设置前请保存需要保留的编辑。
+
+所有客户端的整理与页面内操作共用一个当前模型，字幕选择「用户配置的 AI 模型」时也使用它。切换前请等待在途任务结束。语音识别与 MCP 授权独立。各套密钥随 Server 的 `library-config.cfg` 保存，请保护文件和备份。演示模式使用浏览器本地存储和示例列表，请勿输入真实密钥。
+
 ### AI settings and governance
 
 In **Settings → AI**, enable organization and in-page actions, then configure an OpenAI-compatible model. The setting applies across clients. Read-only mode blocks organization and edits. The task center, MCP settings, subtitle settings and audit remain available with the switch off. Subtitle recognition uses its own credentials. Translation can use a saved task model or a supported Qwen model.
@@ -462,7 +473,7 @@ Successful confirmed writes and their receipts commit together in SQLite. Retryi
 
 The global action write limit ranges from 1 to 1,000,000 per minute. The default is 10,000. MCP has separate permissions and rate limits.
 
-AI policy and model-provider fields save automatically. Switches and policy selections submit immediately; number and text fields save after a 550 ms typing pause or on blur. Each card shows saving, saved, validation or retry feedback. Writes for each group are serialized, failed drafts remain editable, and switching settings sections flushes pending valid edits. Effective AI policy changes only after the server confirms the save. Connection tests and expired-record cleanup remain explicit actions; editing settings does not trigger either. Saving fields does not reload usage or audit pages.
+AI policy controls save automatically. Switches and selections submit immediately. Numeric edits save after 550 ms or on blur. Policy changes take effect after Server confirms the save. Model drafts require an explicit save. Testing a draft refreshes usage and audit records without changing the active model.
 
 Usage includes inline actions, subtitle translation, connection tests and historical chat records, with time/channel/outcome filters and paginated recent requests and tool audit. Each request records provider kind, model, prompt version, duration, first visible text latency, model/tool calls, usage coverage and failure category. Non-streaming first-text latency is unknown. Only provider-reported token counts are summed; absent counts are unknown and incomplete coverage is labelled partially known. This panel does not estimate money or retroactively reconstruct old token counts. Invalid requests rejected before entering the App runtime are not recorded as model runs.
 

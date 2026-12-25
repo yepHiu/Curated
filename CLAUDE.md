@@ -384,6 +384,7 @@ PATCH  /api/ai/settings                    # Persist policy, stop affected actio
 GET    /api/ai/usage                       # Measured usage + timing + outcome, filters/pagination
 GET    /api/ai/audit                       # Metadata-only tool activity, filters/pagination
 POST   /api/ai/cleanup                     # Expired metadata and standalone action receipts only
+POST   /api/ai/provider/models              # Local-only draft catalog via GET /models, 15s timeout, explicit key only
 POST   /api/ai/provider/test                # Bounded probe: 1024 output tokens / 30s; 200 + ok=false on failure
 POST   /api/mcp                            # External MCP Streamable HTTP
 DELETE /api/mcp                            # End an MCP session

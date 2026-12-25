@@ -4,6 +4,15 @@
 > 后续深化：能力分层、原子工具注册表与交互布局设计见 `2026-08-18-agent-capability-and-interaction-design.md`。
 > 结论基于当前代码事实（`backend/` Go + SQLite、`src/` Vue3 + shadcn-vue、服务层 web/mock 双适配）与 2026-08 外部生态调研。
 
+## 2026-12-25 更新 · 专项任务模型配置（已实施）
+
+本节更新模型配置部分，下文保留最初调研记录。参考 CC Switch 的[预设选择表单](https://github.com/farion1231/cc-switch/blob/main/src/components/providers/forms/ProviderForm.tsx)和[配置卡片](https://github.com/farion1231/cc-switch/blob/main/src/components/providers/ProviderCard.tsx)。未确认用户提到的麻雀 Magpie 对应哪个公开仓库。
+
+- 旧配置直接作为当前模型。每套配置保存显示名、兼容地址、密钥、模型 ID 和上下文。复制同一服务后可另选模型。切换其他服务器时清空草稿密钥。
+- 首次打开直接添加。选择云端或本地预设后，可从服务获取模型并搜索，也可手填。仅支持 OpenAI Chat Completions 兼容接口，服务返回的列表可能包含非聊天模型。
+- 测试不保存。显式保存时可选是否立即切换。治理策略保持自动保存，字幕识别、MCP 授权独立。任务读取当前配置，改备用配置不会变更正在运行的任务快照。
+- 验收覆盖旧配置、草稿隔离、列表失败与手填、跨服务地址清空密钥、远程脱敏、保存重载、复制切换和删除。操作步骤见[使用手册](../guide.md#ai-task-models)。
+
 ## 0. 现状基线（与 AI 接入相关的事实）
 
 - 代码中**完全没有** AI/LLM 相关代码或依赖，接入是全新增量，无历史包袱。

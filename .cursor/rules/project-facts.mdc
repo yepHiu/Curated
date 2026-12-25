@@ -204,6 +204,8 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 
 ## 页面内专项操作
 
+- 专项任务模型由 `SettingsAIModels.vue` 与 `SettingsAIModelEditor.vue` 管理。旧 `aiProvider` 字段继续表示当前模型，增加可选显示名与 `alternatives`。模型需显式保存。仅本机直连可用 `POST /api/ai/provider/models` 获取草稿模型列表，测试与获取均不改配置。远程读取清除备用列表和当前连接私有字段。
+
 - `POST /api/ai/provider/test`、`POST /api/ai/actions/{name}`、`POST /api/ai/confirm` 继续服务模型测试、评论润色、标题与简介翻译、洞察解读和书籍识别。更新前端与 Server 后生效。`src/lib/ai-permissions.ts` 在 Web 模式从后端同步专项操作权限。Web 与 Mock 服务不提供会话接口。
 - **AI 确认回执**：预览旧值由服务端票据绑定，SQLite 事务内比较后写入，冲突返回 `409 AI_WRITE_CONFLICT`。迁移 `0043_ai_apply_receipts.sql` 将成功快照与业务写入原子提交；同 token/session/tool/规范化参数重试返回 `replayed: true`，跨后端重启不重复写入。编辑器收到重放结果后读取当前资料；旧聊天回执保留至主动执行离线清理；独立 Action 回执现在按 aiGovernance.retentionDays 清理。Mock 仅模拟，不提供持久化回执。
 
