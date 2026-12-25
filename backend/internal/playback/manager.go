@@ -73,6 +73,7 @@ type Session struct {
 }
 
 type sessionState struct {
+	sourcePath          string
 	mu                  sync.RWMutex
 	session             Session
 	cancel              context.CancelFunc
@@ -358,6 +359,7 @@ func (m *Manager) StartHLSSession(ctx context.Context, movieID string, sourcePat
 				lastErr = err
 				break
 			}
+			state.sourcePath = sourcePath
 			state.releaseSlot = release
 			keepSlot = true
 			staleStates := m.replaceSession(sessionID, state, profile.Name)
@@ -1411,4 +1413,16 @@ func canStreamCopyCodecsForHLS(videoCodec string, audioCodec string) bool {
 	videoCodec = strings.ToLower(strings.TrimSpace(videoCodec))
 	audioCodec = strings.ToLower(strings.TrimSpace(audioCodec))
 	return videoCodec == "h264" && (audioCodec == "aac" || audioCodec == "mp3" || audioCodec == "ac3" || audioCodec == "eac3")
+}
+
+// UsesMovieSource 只读检查仍在服务的 HLS 会话，已归档快照不占用文件。
+func (m *Manager) UsesMovieSource(path string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, state := range m.sessions {
+		if state.sourcePath == path {
+			return true
+		}
+	}
+	return false
 }

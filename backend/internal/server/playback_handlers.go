@@ -32,7 +32,7 @@ func (h *Handler) handleStreamMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, dispName, err := h.store.OpenMovieVideoFile(r.Context(), movieID)
+	f, dispName, err := h.openTrackedVideo(r.Context(), movieID)
 	if err != nil {
 		switch {
 		case errors.Is(err, storage.ErrMovieVideoNotFound):
@@ -51,7 +51,7 @@ func (h *Handler) handleStreamMovie(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	defer func() { _ = f.Close() }()
+	defer h.releaseTrackedVideo(f)
 
 	st, err := f.Stat()
 	if err != nil {
@@ -112,6 +112,8 @@ func (h *Handler) handleGetMoviePlayback(w http.ResponseWriter, r *http.Request)
 		startPositionSec = &value
 	}
 	if h.playbackResolver != nil {
+		h.fileUse.start.RLock()
+		defer h.fileUse.start.RUnlock()
 		dto, err := h.playbackResolver.ResolvePlayback(r.Context(), movieID, parseClientVideoCodecs(r), startPositionSec)
 		if err == nil {
 			writeJSON(w, http.StatusOK, dto)
@@ -196,6 +198,8 @@ func (h *Handler) handleCreatePlaybackSession(w http.ResponseWriter, r *http.Req
 		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "movieId is required")
 		return
 	}
+	h.fileUse.start.RLock()
+	defer h.fileUse.start.RUnlock()
 	var body contracts.CreatePlaybackSessionRequest
 	if r.Body != nil {
 		defer r.Body.Close()

@@ -41,6 +41,8 @@ var ErrPlaybackMovieNotFound = errors.New("playback movie not found")
 // UpsertPlaybackProgress inserts or updates playback position and duration for a movie.
 // 只解析分片身份，不读取作品详情。上下文里的 fileId 必须属于该作品；省略时写入上次播放分片，没有历史则写入首片。
 func (s *SQLiteStore) UpsertPlaybackProgress(ctx context.Context, movieID string, positionSec, durationSec float64) error {
+	s.fileLifecycle.RLock()
+	defer s.fileLifecycle.RUnlock()
 	ref, err := s.lookupMovieFileRef(ctx, movieID)
 	if err != nil {
 		return err
@@ -82,7 +84,7 @@ func (s *SQLiteStore) DeletePlaybackProgress(ctx context.Context, movieID string
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `DELETE FROM movie_file_progress WHERE file_id IN (SELECT id FROM movie_files WHERE movie_id=?)`, movieID); err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM movie_file_progress WHERE file_id IN (SELECT id FROM movie_files WHERE movie_id=? AND trashed_at='')`, movieID); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM playback_progress WHERE movie_id=?`, movieID); err != nil {
@@ -95,7 +97,7 @@ func (s *SQLiteStore) DeletePlaybackProgress(ctx context.Context, movieID string
 func (s *SQLiteStore) GetPlaybackProgress(ctx context.Context, movieID string) (*PlaybackProgressRow, error) {
 	var r PlaybackProgressRow
 	if fileID := contracts.MovieFileSelection(ctx); fileID != "" {
-		err := s.db.QueryRowContext(ctx, `SELECT mf.movie_id, fp.position_sec, fp.duration_sec, fp.updated_at, fp.file_id FROM movie_file_progress fp JOIN movie_files mf ON mf.id=fp.file_id WHERE fp.file_id=? AND mf.movie_id=?`, fileID, movieID).Scan(&r.MovieID, &r.PositionSec, &r.DurationSec, &r.UpdatedAt, &r.FileID)
+		err := s.db.QueryRowContext(ctx, `SELECT mf.movie_id, fp.position_sec, fp.duration_sec, fp.updated_at, fp.file_id FROM movie_file_progress fp JOIN movie_files mf ON mf.id=fp.file_id WHERE fp.file_id=? AND mf.movie_id=? AND mf.trashed_at=''`, fileID, movieID).Scan(&r.MovieID, &r.PositionSec, &r.DurationSec, &r.UpdatedAt, &r.FileID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}

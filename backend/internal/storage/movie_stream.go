@@ -36,6 +36,8 @@ type movieFileRef struct {
 // ResolvePrimaryVideoPath returns the selected movie file (or legacy default) after the same
 // validation as OpenMovieVideoFile (library roots, regular file, exists).
 func (s *SQLiteStore) ResolvePrimaryVideoPath(ctx context.Context, movieID string) (string, error) {
+	s.fileLifecycle.RLock()
+	defer s.fileLifecycle.RUnlock()
 	requested := contracts.MovieFileSelection(ctx)
 	if cached, ok := s.cachedStreamPath(movieID, requested); ok {
 		// 命中缓存后只确认文件仍是普通文件，不再查库。
@@ -84,14 +86,14 @@ func (s *SQLiteStore) lookupMovieFileRef(ctx context.Context, movieID string) (m
 	err := s.db.QueryRowContext(ctx, `
 		SELECT m.id, mf.id, mf.location
 		FROM movies m
-		LEFT JOIN movie_files mf ON mf.movie_id = m.id AND mf.id = (
+		LEFT JOIN movie_files mf ON mf.movie_id = m.id AND mf.trashed_at='' AND mf.status='present' AND mf.id = (
 			CASE
 				WHEN ? <> '' THEN ?
 				ELSE COALESCE(
 					(SELECT pp.file_id FROM playback_progress pp
-						INNER JOIN movie_files owned ON owned.id = pp.file_id AND owned.movie_id = pp.movie_id
+						INNER JOIN movie_files owned ON owned.id = pp.file_id AND owned.movie_id = pp.movie_id AND owned.trashed_at='' AND owned.status='present'
 						WHERE pp.movie_id = m.id AND TRIM(pp.file_id) <> ''),
-					(SELECT id FROM movie_files WHERE movie_id = m.id ORDER BY part_index, location LIMIT 1)
+					(SELECT id FROM movie_files WHERE movie_id = m.id AND trashed_at='' AND status='present' ORDER BY part_index, location LIMIT 1)
 				)
 			END
 		)

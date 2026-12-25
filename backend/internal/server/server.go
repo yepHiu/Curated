@@ -24,6 +24,7 @@ import (
 )
 
 type Handler struct {
+	fileUse                        movieFileUse
 	portableJobs                   portableJobs
 	portableMu                     sync.Mutex
 	movieImages                    *movieimages.Cache
@@ -351,6 +352,9 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/library/movies/{movieId}", h.handleGetMovie)
 	mux.HandleFunc("PATCH /api/library/movies/{movieId}", h.handlePatchMovie)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/field-protection", localServerManagement(h.handleSetMovieFieldProtection))
+	mux.HandleFunc("GET /api/library/trashed-movie-files", h.handleFileBin)
+	mux.HandleFunc("DELETE /api/library/movies/{movieId}/files/{fileId}", h.handleFileChange)
+	mux.HandleFunc("POST /api/library/movies/{movieId}/files/{fileId}/restore", h.handleFileChange)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/restore", h.handleRestoreMovie)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/scrape", h.handleRefreshMovieMetadata)
 	mux.HandleFunc("POST /api/library/movies/{movieId}/clips", h.handleCreateMovieClip)

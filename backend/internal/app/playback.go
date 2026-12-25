@@ -400,3 +400,8 @@ func resolveDirectPlaybackMimeType(fileName string) (mimeType string, canDirectP
 		return "application/octet-stream", false
 	}
 }
+
+// UsesMovieSource 供文件回收操作检查活跃的转码播放源。
+func (a *App) UsesMovieSource(path string) bool {
+	return a.streams != nil && a.streams.UsesMovieSource(path)
+}

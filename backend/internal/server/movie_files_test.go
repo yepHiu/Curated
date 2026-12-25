@@ -110,4 +110,39 @@ func TestSelectedMovieFileHTTP(t *testing.T) {
 		t.Fatalf("foreign frame status=%d", response.StatusCode)
 	}
 
+	// 缓存命中过的旧链接、迟到进度及跨作品操作均不能绕过文件回收。
+	base := "/api/library/movies/" + movieID
+	target := base + "/files/" + selected
+	// 调用真实路由并核对 HTTP 状态。
+	check := func(method, path string, want int) []byte {
+		t.Helper()
+		req := httptest.NewRequest(method, path, nil)
+		w := httptest.NewRecorder()
+		handler.Routes().ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s %s status %d body %s", method, path, w.Code, w.Body.String())
+		}
+		return w.Body.Bytes()
+	}
+	active, _, err := handler.openTrackedVideo(contracts.WithMovieFileSelection(ctx, selected), movieID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("DELETE", target, 409)
+	handler.releaseTrackedVideo(active)
+	check("DELETE", "/api/library/movies/"+other.MovieID+"/files/"+selected, 409)
+	check("DELETE", target, 204)
+	check("GET", base+"/stream"+query, 404)
+	check("GET", base+"/playback"+query, 404)
+	if err := store.UpsertPlaybackProgress(contracts.WithMovieFileSelection(ctx, selected), movieID, 90, 100); err == nil {
+		t.Fatal("late progress accepted")
+	}
+	var bin struct {
+		Items []contracts.TrashedMovieFileDTO
+	}
+	if err = json.Unmarshal(check("GET", "/api/library/trashed-movie-files", 200), &bin); err != nil || len(bin.Items) != 1 {
+		t.Fatal(err, bin)
+	}
+	check("POST", target+"/restore?trashedAt="+url.QueryEscape(bin.Items[0].TrashedAt), 204)
+	check("GET", base+"/stream"+query, 200)
 }

@@ -23,10 +23,10 @@ type ResumeCandidate struct {
 func (s *SQLiteStore) ListResumeCandidates(ctx context.Context, maxMinutes, limit, offset int) ([]ResumeCandidate, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH progress AS (
  SELECT f.movie_id,f.id file_id,f.part_index,f.location,p.position_sec,p.duration_sec,p.updated_at
- FROM movie_file_progress p JOIN movie_files f ON f.id=p.file_id
+ FROM movie_file_progress p JOIN movie_files f ON f.id=p.file_id WHERE f.trashed_at=''
  UNION ALL
  SELECT p.movie_id,p.file_id,coalesce(f.part_index,0),coalesce(f.location,''),p.position_sec,p.duration_sec,p.updated_at
- FROM playback_progress p LEFT JOIN movie_files f ON f.id=p.file_id AND f.movie_id=p.movie_id
+ FROM playback_progress p LEFT JOIN movie_files f ON f.id=p.file_id AND f.movie_id=p.movie_id AND f.trashed_at=''
  WHERE (p.file_id='' OR f.id IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM movie_file_progress fp WHERE fp.file_id=p.file_id)
  )
  SELECT m.id,coalesce(nullif(trim(m.user_title),''),m.title),m.code,p.file_id,p.part_index,p.location,p.position_sec,p.duration_sec,p.updated_at
