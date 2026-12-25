@@ -68,3 +68,13 @@ func MovieFileSelection(ctx context.Context) string {
 	id, _ := ctx.Value(movieFileContextKey{}).(string)
 	return id
 }
+
+// TrashedMovieFileDTO 包含回收操作的时间戳，防止旧确认框处理再次回收的文件。
+type TrashedMovieFileDTO struct {
+	MovieFileDTO
+	MovieID      string `json:"movieId"`
+	Code         string `json:"code"`
+	TrashedAt    string `json:"trashedAt"`
+	MovieTrashed bool   `json:"movieTrashed"`
+	PurgePending bool   `json:"purgePending"`
+}

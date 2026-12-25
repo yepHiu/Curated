@@ -13,13 +13,13 @@ import (
 	"curated-backend/internal/library/moviecode"
 )
 
-// ListMovieFiles 返回作品的所有文件，数字分片顺序稳定，未标序号者按文件名排列。
+// ListMovieFiles 返回作品尚未回收的文件，数字分片顺序稳定，未标序号者按文件名排列。
 // For vanished files whose original path was reused by another version, Location exposes original_location.
 func (s *SQLiteStore) ListMovieFiles(ctx context.Context, movieID, code string) ([]contracts.MovieFileDTO, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, location, original_location, part_index, status, vanished_at, vanished_reason, file_size, duration_sec, resolution
 		FROM movie_files
-		WHERE movie_id = ?`, movieID)
+		WHERE movie_id = ? AND trashed_at=''`, movieID)
 	if err != nil {
 		return nil, err
 	}
@@ -114,11 +114,11 @@ func updateMoviePrimaryLocationTx(ctx context.Context, tx *sql.Tx, movieID strin
 		UPDATE movies SET
 			location = COALESCE((
 				SELECT location FROM movie_files
-				WHERE movie_id = ? AND status = 'present'
+				WHERE movie_id = ? AND trashed_at='' AND status = 'present'
 				ORDER BY part_index, location LIMIT 1
 			), (
 				SELECT COALESCE(NULLIF(original_location, ''), location) FROM movie_files
-				WHERE movie_id = ?
+				WHERE movie_id = ? AND trashed_at=''
 				ORDER BY part_index, location LIMIT 1
 			), location),
 			updated_at = ?

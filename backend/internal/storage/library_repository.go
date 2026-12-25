@@ -347,7 +347,7 @@ SELECT m.id,
 	m.cover_url, m.thumb_url, m.preview_video_url, m.provider, m.director,
 	IFNULL(m.trashed_at, '') AS trashed_at,
 	IFNULL(m.homepage, '') AS homepage,
- (SELECT COUNT(*) FROM movie_files mf WHERE mf.movie_id=m.id) AS file_count`
+ (SELECT COUNT(*) FROM movie_files mf WHERE mf.movie_id=m.id AND mf.trashed_at='') AS file_count`
 
 const sqlMovieEffectiveYear = `CASE
 		WHEN NULLIF(TRIM(m.user_release_date), '') IS NOT NULL
@@ -747,7 +747,7 @@ func (s *SQLiteStore) ListMovieIDsUnderLibraryRoots(ctx context.Context, roots [
 
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT m.id, mf.location, m.code FROM movies m JOIN movie_files mf ON mf.movie_id=m.id
-		 WHERE TRIM(mf.location) != '' AND TRIM(COALESCE(m.code, '')) != ''
+		 WHERE mf.trashed_at='' AND TRIM(mf.location) != '' AND TRIM(COALESCE(m.code, '')) != ''
 		   AND (m.trashed_at IS NULL OR TRIM(m.trashed_at) = '')`)
 	if err != nil {
 		return nil, err
