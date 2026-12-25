@@ -9,7 +9,7 @@ import type {
   SetMovieUserCoverBody,
 } from "@/api/types"
 import { reconcileMockFileProgress } from "@/lib/playback-progress-storage"
-import type { Movie, TrashedMovieFile } from "@/domain/movie/types"
+import type { Movie, MovieFile, TrashedMovieFile } from "@/domain/movie/types"
 import { i18n } from "@/i18n"
 import { countCuratedFrames, getCuratedFrameImageBlob } from "@/lib/curated-frames/db"
 import { bumpMovieImageVersion } from "@/lib/image-version"
@@ -46,7 +46,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export function createMockLibraryMovies(state: MockLibraryState) {
-  const recycled = new Map<string, TrashedMovieFile>()
+  const recycled = new Map<string, TrashedMovieFile & { original: MovieFile }>()
   const mockUserCoverOriginals = new Map<string, { coverUrl?: string; thumbUrl?: string }>()
   const mockUserCoverPreviews = new Map<string, { imagePath: string; wall?: string }>()
 
@@ -463,14 +463,14 @@ export function createMockLibraryMovies(state: MockLibraryState) {
         const file = files.find(/* 不按文件名删除。 */ f => f.id === change.fileId)
         if (!file) throw mockHttpError(409, "MOVIE_FILE_CONFLICT")
         if (files.length < 2) throw mockHttpError(409, "MOVIE_FILE_LAST")
-        recycled.set(file.id, { ...file, movieId: movie.id, code: movie.code, trashedAt: new Date().toISOString(), movieTrashed: false, purgePending: false })
+        recycled.set(file.id, { ...file, original: file, movieId: movie.id, code: movie.code, trashedAt: new Date().toISOString(), movieTrashed: false, purgePending: false })
         files = files.filter(/* 仅移除所选项。 */ f => f.id !== file.id)
       } else {
         const file = recycled.get(change.fileId)
         if (!file || file.movieId !== movie.id || file.trashedAt !== change.trashedAt) throw mockHttpError(409, "MOVIE_FILE_CONFLICT")
         if (change.action === "restore") {
-          files.push(file)
-          files.sort(/* 恢复原有分部顺序。 */ (a,b) => a.partIndex - b.partIndex || a.fileName.localeCompare(b.fileName))
+          files.push(file.original)
+          files.sort(/* 恢复原有分部顺序。 */ (a,b) => a.partIndex - b.partIndex || a.fileName.localeCompare(b.fileName) || a.location.localeCompare(b.location))
         }
         recycled.delete(file.id)
       }

@@ -55,6 +55,9 @@ func (s *SQLiteStore) ListMovieFiles(ctx context.Context, movieID, code string) 
 		if files[i].PartIndex != files[j].PartIndex {
 			return files[i].PartIndex < files[j].PartIndex
 		}
+		if strings.EqualFold(files[i].FileName, files[j].FileName) {
+			return files[i].Location < files[j].Location
+		}
 		return strings.ToLower(files[i].FileName) < strings.ToLower(files[j].FileName)
 	})
 	return files, nil
