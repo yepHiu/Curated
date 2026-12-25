@@ -1,4 +1,4 @@
-import { onMounted } from "vue"
+import { onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import type { LibraryPathStorageStatusDTO } from "@/api/types"
 import { pushAppToast } from "@/composables/use-app-toast"
@@ -41,79 +41,70 @@ export function useLibraryStorageStatusAlerts() {
   const { t } = useI18n()
   const libraryService = useLibraryService()
 
-  async function checkAndNotify() {
-    await libraryService.checkLibraryPathStorageStatus()
-    const offline = libraryService.libraryPathStorageStatuses.value.filter(abnormal)
-    const onlineIds = new Set(
-      libraryService.libraryPathStorageStatuses.value
-        .filter((status) => status.status === "online")
-        .map((status) => status.libraryPathId),
-    )
-    useNotificationCenter().resolveMatching((item) => {
-      if (item.messageId !== "MSG-0010") {
-        return false
-      }
-      if (!item.source?.libraryPathId) {
-        return offline.length === 0
-      }
-      return onlineIds.has(item.source.libraryPathId)
-    })
-    if (offline.length === 0) {
-      return
-    }
+  const center = useNotificationCenter()
+  const ready = ref(false)
+  const statuses = libraryService.libraryPathStorageStatuses
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let disposed = false
 
-    const seen = readSeen()
-    const fresh = offline.filter((status) => !seen.has(statusKey(status)))
-    if (fresh.length === 0) {
-      return
+  async function check(ids?: string[]) {
+    try {
+      await libraryService.checkLibraryPathStorageStatus(ids)
+      if (!disposed) ready.value = true
+    } catch (err) {
+      console.warn("[storage-status] check failed", err)
+    } finally {
+      // Only disconnected paths incur periodic checks. A failed startup read is retried.
+      if (!disposed) schedule()
     }
-    for (const status of fresh) {
-      seen.add(statusKey(status))
-    }
-    writeSeen(seen)
-
-    if (fresh.length === 1) {
-      const item = fresh[0]
-      pushAppToast(
-        t("toasts.storagePathOffline", {
-          title: item.title || item.path,
-          message: t(`settings.storageStatusMessages.${item.status}`),
-        }),
-        {
-          variant: "warning",
-          durationMs: 8000,
-          notification: {
-            messageId: "MSG-0010",
-            type: "storage",
-            title: t("notificationCenter.titles.storageOffline"),
-            source: {
-              route: SETTINGS_LIBRARY_ROUTE,
-              libraryPathId: item.libraryPathId,
-            },
-          },
-        },
-      )
-      return
-    }
-
-    pushAppToast(t("toasts.storagePathsAbnormal", { count: fresh.length }), {
-      variant: "warning",
-      durationMs: 9000,
-      notification: {
-        messageId: "MSG-0010",
-        type: "storage",
-        title: t("notificationCenter.titles.storageOffline"),
-        source: { route: SETTINGS_LIBRARY_ROUTE },
-      },
-    })
   }
 
-  onMounted(() => {
-    if (!USE_WEB) {
-      return
+  function schedule() {
+    clearTimeout(timer)
+    const ids = statuses.value.filter(abnormal).map(item => item.libraryPathId)
+    if (!ready.value || ids.length > 0) {
+      timer = setTimeout(() => void check(ready.value ? ids : undefined), 60_000)
     }
-    void checkAndNotify().catch((err) => {
-      console.warn("[storage-status] startup check failed", err)
+  }
+
+  watch([ready, statuses], ([loaded, items]) => {
+    if (!loaded) return
+    schedule()
+    const offline = items.filter(abnormal)
+    const seen = readSeen()
+    const fresh = offline.filter(item => !seen.has(statusKey(item)))
+    writeSeen(new Set(offline.map(statusKey)))
+    center.reconcileStorageAlerts(new Set(offline.map(item => item.libraryPathId)))
+    const active = new Set(center.needsYouNotifications.value
+      .filter(item => item.messageId === "MSG-0010")
+      .map(item => item.source?.libraryPathId))
+    const describe = (item: LibraryPathStorageStatusDTO) => t("toasts.storagePathOffline", {
+      title: item.title || item.path,
+      message: t(`settings.storageStatusMessages.${item.status}`),
     })
+    for (const item of offline) {
+      if (active.has(item.libraryPathId) && seen.has(statusKey(item))) continue
+      center.addNotification({
+        messageId: "MSG-0010",
+        type: "storage",
+        severity: "warning",
+        title: t("notificationCenter.titles.storageOffline"),
+        message: describe(item),
+        source: { route: SETTINGS_LIBRARY_ROUTE, libraryPathId: item.libraryPathId },
+      })
+    }
+    if (fresh.length) {
+      const message = fresh.length === 1 ? describe(fresh[0])
+        : t("toasts.storagePathsAbnormal", { count: fresh.length })
+      pushAppToast(message, { variant: "warning", durationMs: 8000 })
+    }
+  })
+
+  onMounted(() => {
+    if (USE_WEB) void check()
+  })
+  onBeforeUnmount(() => {
+    disposed = true
+    clearTimeout(timer)
   })
 }

@@ -160,10 +160,12 @@ function persist(list: AppNotification[]) {
 
 function cleanup(list: AppNotification[]): AppNotification[] {
   const cutoff = Date.now() - RETENTION_MS
-  return list
-    .filter((n) => n.timestamp > cutoff)
+  const active = (n: AppNotification) => n.messageId === "MSG-0010" && !n.resolved
+  const pinned = list.filter(active)
+  const history = list.filter((n) => !active(n) && n.timestamp > cutoff)
     .sort((a, b) => b.timestamp - a.timestamp)
-    .slice(0, MAX_NOTIFICATIONS)
+    .slice(0, Math.max(0, MAX_NOTIFICATIONS - pinned.length))
+  return [...pinned, ...history]
 }
 
 function readSuppressed(): Set<string> {
@@ -189,6 +191,9 @@ function writeSuppressed(ids: Set<string>) {
 function suppressKeyFor(
   notif: Pick<AppNotification, "messageId" | "type" | "group" | "source">,
 ): string {
+  if (notif.messageId === "MSG-0010" && notif.source?.libraryPathId) {
+    return "storage:" + notif.source.libraryPathId
+  }
   return [
     notif.messageId ?? notif.type,
     notif.group ?? "",
@@ -232,6 +237,9 @@ function flush() {
 function notificationDedupKey(
   notif: Pick<AppNotification, "type" | "severity" | "title" | "message" | "source" | "group" | "messageId">,
 ): string {
+  if (notif.messageId === "MSG-0010" && notif.source?.libraryPathId) {
+    return "storage:" + notif.source.libraryPathId
+  }
   if (notif.group) {
     return `group:${notif.group}`
   }
@@ -342,8 +350,24 @@ function dismissOne(id: string) {
   flush()
 }
 
+// A complete status snapshot replaces legacy aggregate warnings and retired paths.
+function reconcileStorageAlerts(offlineIds: Set<string>) {
+  for (const key of suppressedKeys) {
+    if (key.startsWith("storage:") && !offlineIds.has(key.slice("storage:".length))) {
+      suppressedKeys.delete(key)
+    }
+  }
+  writeSuppressed(suppressedKeys)
+  const next = notifications.value.filter((n) => n.messageId !== "MSG-0010" ||
+    (!n.resolved && !!n.source?.libraryPathId && offlineIds.has(n.source.libraryPathId)))
+  if (next.length !== notifications.value.length) {
+    notifications.value = next
+    flush()
+  }
+}
+
 function clearAll() {
-  notifications.value = []
+  notifications.value = needsYouNotifications.value
   flush()
 }
 
@@ -381,6 +405,7 @@ export function useNotificationCenter() {
     dismissOne,
     clearAll,
     resolveMatching,
+    reconcileStorageAlerts,
     centerOpen,
     setCenterOpen,
   }
