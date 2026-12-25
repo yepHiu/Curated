@@ -1076,23 +1076,37 @@ type ProxyJavBusPingResponse struct {
 	Message    string `json:"message,omitempty"`
 }
 
+// AIProviderProfileDTO is an inactive, independently editable connection.
+type AIProviderProfileDTO struct {
+	Name          string `json:"name,omitempty"`
+	ContextWindow int    `json:"contextWindow,omitempty"`
+	Kind          string `json:"kind,omitempty"`
+	BaseURL       string `json:"baseUrl,omitempty"`
+	APIKey        string `json:"apiKey,omitempty"`
+	Model         string `json:"model,omitempty"`
+}
+
 // AIProviderSettingsDTO mirrors config.AIProviderConfig for the Settings experimental section.
 // All fields may be empty, meaning the AI provider is not configured yet.
 type AIProviderSettingsDTO struct {
-	ContextWindow int    `json:"contextWindow"`
-	Kind          string `json:"kind"`
-	BaseURL       string `json:"baseUrl"`
-	APIKey        string `json:"apiKey,omitempty"`
-	Model         string `json:"model"`
+	Name          string                 `json:"name,omitempty"`
+	Alternatives  []AIProviderProfileDTO `json:"alternatives,omitempty"`
+	ContextWindow int                    `json:"contextWindow"`
+	Kind          string                 `json:"kind"`
+	BaseURL       string                 `json:"baseUrl"`
+	APIKey        string                 `json:"apiKey,omitempty"`
+	Model         string                 `json:"model"`
 }
 
 // PatchAIProviderSettings is the partial update for aiProvider; nil pointer = leave unchanged.
 type PatchAIProviderSettings struct {
-	ContextWindow *int    `json:"contextWindow,omitempty"`
-	Kind          *string `json:"kind,omitempty"`
-	BaseURL       *string `json:"baseUrl,omitempty"`
-	APIKey        *string `json:"apiKey,omitempty"`
-	Model         *string `json:"model,omitempty"`
+	Name          *string                 `json:"name,omitempty"`
+	Alternatives  *[]AIProviderProfileDTO `json:"alternatives,omitempty"`
+	ContextWindow *int                    `json:"contextWindow,omitempty"`
+	Kind          *string                 `json:"kind,omitempty"`
+	BaseURL       *string                 `json:"baseUrl,omitempty"`
+	APIKey        *string                 `json:"apiKey,omitempty"`
+	Model         *string                 `json:"model,omitempty"`
 }
 
 // AIProviderTestRequest is the body for POST /api/ai/provider/test. When Provider

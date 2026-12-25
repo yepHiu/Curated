@@ -354,6 +354,8 @@ func (h *Handler) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if !isDirectLocalRequest(r) {
 		dto.Proxy = contracts.ProxySettingsDTO{Mode: dto.Proxy.Mode, Enabled: dto.Proxy.Enabled}
+		dto.AIProvider.Alternatives = nil
+		dto.AIProvider.Name = ""
 		dto.AIProvider.APIKey = ""
 		dto.AIProvider.BaseURL = ""
 	}
@@ -1076,6 +1078,7 @@ func (h *Handler) collectRuntimeSettingsPatchOps(
 			apply: func() error { return h.aiSettingsCtl.SetAIProviderSettingsPatch(target) },
 			rollback: func() error {
 				return h.aiSettingsCtl.SetAIProviderSettingsPatch(contracts.PatchAIProviderSettings{
+					Name: &prev.Name, Alternatives: &prev.Alternatives, ContextWindow: &prev.ContextWindow,
 					Kind:    &prev.Kind,
 					BaseURL: &prev.BaseURL,
 					APIKey:  &prev.APIKey,

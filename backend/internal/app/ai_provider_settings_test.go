@@ -176,3 +176,40 @@ func TestTestAIProviderAgainstFakeEndpoint(t *testing.T) {
 }
 
 func stringPtrForAI(v string) *string { return &v }
+
+func TestAIProfilesRoundTripAndPartialPatch(t *testing.T) {
+	a := &App{cfg: config.Default(), librarySettingsPath: filepath.Join(t.TempDir(), "library-config.cfg")}
+	active := contracts.PatchAIProviderSettings{Name: stringPtrForAI("Active"), BaseURL: stringPtrForAI("https://example.org/v1"), Model: stringPtrForAI("one"), APIKey: stringPtrForAI("active-key")}
+	if err := a.SetAIProviderSettingsPatch(active); err != nil {
+		t.Fatal(err)
+	}
+	before := a.currentAIProviderConfig()
+	other := []contracts.AIProviderProfileDTO{{Name: "Other", Kind: "openai-compatible", BaseURL: "https://example.net/v1", APIKey: "other-key", Model: "two", ContextWindow: 128000}}
+	if err := a.SetAIProviderSettingsPatch(contracts.PatchAIProviderSettings{Alternatives: &other}); err != nil {
+		t.Fatal(err)
+	}
+	if before != a.currentAIProviderConfig() {
+		t.Fatal("saving an inactive model changed the task snapshot")
+	}
+	if err := a.SetAIProviderSettingsPatch(contracts.PatchAIProviderSettings{Name: stringPtrForAI("Primary")}); err != nil {
+		t.Fatal(err)
+	}
+	invalid := []contracts.AIProviderProfileDTO{{Model: "bad"}}
+	if err := a.SetAIProviderSettingsPatch(contracts.PatchAIProviderSettings{Model: stringPtrForAI("wrong"), Alternatives: &invalid}); err == nil {
+		t.Fatal("accepted incomplete profile")
+	}
+	reloaded := &App{cfg: config.Default()}
+	if err := config.MergeLibrarySettingsFile(&reloaded.cfg, a.librarySettingsPath); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []*App{a, reloaded} {
+		dto := app.AIProviderSettings()
+		if dto.Name != "Primary" || dto.APIKey != "active-key" || dto.Model != "one" || len(dto.Alternatives) != 1 || dto.Alternatives[0] != other[0] {
+			t.Fatal("profile mismatch")
+		}
+	}
+	empty := []contracts.AIProviderProfileDTO{}
+	if err := a.SetAIProviderSettingsPatch(contracts.PatchAIProviderSettings{Alternatives: &empty}); err != nil || len(a.AIProviderSettings().Alternatives) != 0 {
+		t.Fatal("failed to clear alternatives", err)
+	}
+}

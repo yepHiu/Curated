@@ -99,10 +99,13 @@ type Config struct {
 	// Proxy configures HTTP/SOCKS5 proxy for outbound metadata scraping requests. Persisted in library-config.cfg.
 	Proxy ProxyConfig `json:"proxy,omitempty"`
 	// AIProvider configures the experimental agent LLM provider (OpenAI-compatible chat completions). Persisted in library-config.cfg.
-	SubtitleProvider SubtitleConfig      `json:"subtitleProvider,omitempty"`
-	AIProvider       AIProviderConfig    `json:"aiProvider,omitempty"`
-	AIGovernance     *AIGovernanceConfig `json:"aiGovernance,omitempty"`
-	MCP              *MCPConfig          `json:"mcp,omitempty"`
+	SubtitleProvider SubtitleConfig   `json:"subtitleProvider,omitempty"`
+	AIProvider       AIProviderConfig `json:"aiProvider,omitempty"`
+
+	// Kept separate so task snapshots compare only the active provider.
+	AIProviderAlternatives []AIProviderConfig  `json:"-"`
+	AIGovernance           *AIGovernanceConfig `json:"aiGovernance,omitempty"`
+	MCP                    *MCPConfig          `json:"mcp,omitempty"`
 }
 
 // TaskConfig holds timeout and concurrency settings for background tasks.
@@ -180,6 +183,7 @@ const AIProviderKindOpenAICompatible = "openai-compatible"
 // AIProviderConfig configures the experimental AI agent provider. All fields may be
 // empty, which means "not configured" (agent UI degrades to setup guidance).
 type AIProviderConfig struct {
+	Name string `json:"name,omitempty"`
 	// ContextWindow is the provider's total model window in tokens; zero uses the default.
 	ContextWindow int `json:"contextWindow,omitempty"`
 	// Kind selects the provider protocol; empty normalizes to openai-compatible.

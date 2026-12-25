@@ -31,7 +31,13 @@ const aiProviderTestOutputLimit = 1024
 func (a *App) AIProviderSettings() contracts.AIProviderSettingsDTO {
 	a.aiProviderMu.RLock()
 	defer a.aiProviderMu.RUnlock()
-	return aiProviderSettingsDTOFromConfig(a.cfg.AIProvider)
+	dto := aiProviderSettingsDTOFromConfig(a.cfg.AIProvider)
+	for _, profile := range a.cfg.AIProviderAlternatives {
+		profile.ContextWindow = config.EffectiveAIContextWindow(profile.ContextWindow)
+		profile.Kind = config.NormalizeAIProviderKind(profile.Kind)
+		dto.Alternatives = append(dto.Alternatives, contracts.AIProviderProfileDTO(profile))
+	}
+	return dto
 }
 
 // SetAIProviderSettingsPatch partially updates and persists the agent provider
@@ -45,6 +51,23 @@ func (a *App) SetAIProviderSettingsPatch(p contracts.PatchAIProviderSettings) er
 	a.aiProviderMu.Lock()
 	defer a.aiProviderMu.Unlock()
 	target := a.cfg.AIProvider
+	if p.Name != nil {
+		target.Name = *p.Name
+	}
+	alternatives := a.cfg.AIProviderAlternatives
+	if p.Alternatives != nil {
+		alternatives = make([]config.AIProviderConfig, 0, len(*p.Alternatives))
+		for i, profile := range *p.Alternatives {
+			normalized, err := normalizeAIProviderConfig(config.AIProviderConfig(profile))
+			if err != nil {
+				return fmt.Errorf("aiProvider.alternatives[%d]: %w", i, err)
+			}
+			if normalized.BaseURL == "" || normalized.Model == "" {
+				return fmt.Errorf("aiProvider.alternatives[%d]: baseUrl and model are required", i)
+			}
+			alternatives = append(alternatives, normalized)
+		}
+	}
 	if p.ContextWindow != nil {
 		if *p.ContextWindow < config.MinAIContextWindow || *p.ContextWindow > config.MaxAIContextWindow {
 			return fmt.Errorf("aiProvider.contextWindow must be an integer between %d and %d tokens", config.MinAIContextWindow, config.MaxAIContextWindow)
@@ -75,6 +98,12 @@ func (a *App) SetAIProviderSettingsPatch(p contracts.PatchAIProviderSettings) er
 			"baseUrl":       normalized.BaseURL,
 			"model":         normalized.Model,
 		}
+		if len(alternatives) > 0 {
+			provider["alternatives"] = alternatives
+		}
+		if normalized.Name != "" {
+			provider["name"] = normalized.Name
+		}
 		if normalized.APIKey != "" {
 			provider["apiKey"] = normalized.APIKey
 		}
@@ -84,6 +113,7 @@ func (a *App) SetAIProviderSettingsPatch(p contracts.PatchAIProviderSettings) er
 		return err
 	}
 	a.cfg.AIProvider = normalized
+	a.cfg.AIProviderAlternatives = alternatives
 	return nil
 }
 
@@ -144,7 +174,9 @@ func (a *App) TestAIProvider(ctx context.Context, override *contracts.AIProvider
 func (a *App) currentAIProviderConfig() config.AIProviderConfig {
 	a.aiProviderMu.RLock()
 	defer a.aiProviderMu.RUnlock()
-	return a.cfg.AIProvider
+	provider := a.cfg.AIProvider
+	provider.Name = "" // Display-only edits do not invalidate running tasks.
+	return provider
 }
 
 func (a *App) currentProxyConfig() config.ProxyConfig {
@@ -153,6 +185,7 @@ func (a *App) currentProxyConfig() config.ProxyConfig {
 
 func aiProviderSettingsDTOFromConfig(cfg config.AIProviderConfig) contracts.AIProviderSettingsDTO {
 	return contracts.AIProviderSettingsDTO{
+		Name:          cfg.Name,
 		ContextWindow: config.EffectiveAIContextWindow(cfg.ContextWindow),
 		Kind:          config.NormalizeAIProviderKind(cfg.Kind),
 		BaseURL:       strings.TrimSpace(cfg.BaseURL),
@@ -183,6 +216,7 @@ func normalizeAIProviderConfig(cfg config.AIProviderConfig) (config.AIProviderCo
 		return config.AIProviderConfig{}, fmt.Errorf("aiProvider.baseUrl is required when model is set")
 	}
 	return config.AIProviderConfig{
+		Name:          strings.TrimSpace(cfg.Name),
 		ContextWindow: config.EffectiveAIContextWindow(cfg.ContextWindow),
 		Kind:          kind,
 		BaseURL:       baseURL,

@@ -240,6 +240,24 @@ func MergeLibrarySettingsFile(cfg *Config, path string) error {
 		}
 	}
 	if v, ok := m["aiProvider"]; ok {
+		if m, ok := v.(map[string]any); ok {
+			if raw, exists := m["alternatives"]; exists {
+				entries, ok := raw.([]any)
+				if !ok {
+					return fmt.Errorf("aiProvider.alternatives: expected array")
+				}
+				profiles := make([]AIProviderConfig, len(entries))
+				for i, item := range entries {
+					if err := parseAIProviderConfig(item, &profiles[i]); err != nil {
+						return fmt.Errorf("aiProvider.alternatives[%d]: %w", i, err)
+					}
+					if profiles[i].BaseURL == "" || profiles[i].Model == "" {
+						return fmt.Errorf("aiProvider.alternatives[%d]: baseUrl and model are required", i)
+					}
+				}
+				cfg.AIProviderAlternatives = profiles
+			}
+		}
 		if err := parseAIProviderConfig(v, &cfg.AIProvider); err != nil {
 			return fmt.Errorf("library settings %q: %w", path, err)
 		}
@@ -597,6 +615,13 @@ func parseAIProviderConfig(v any, cfg *AIProviderConfig) error {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return fmt.Errorf("aiProvider: expected object, got %T", v)
+	}
+	if value, ok := m["name"]; ok {
+		name, err := parseJSONStringTrim(value)
+		if err != nil {
+			return fmt.Errorf("aiProvider.name: %w", err)
+		}
+		cfg.Name = name
 	}
 	if value, ok := m["contextWindow"]; ok {
 		window, err := parseJSONIntNonNegative(value, "aiProvider.contextWindow")

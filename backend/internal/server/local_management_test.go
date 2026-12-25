@@ -178,6 +178,7 @@ func TestRemoteServerAdministrationRejected(t *testing.T) {
 func TestRemoteSettingsRedactCredentialsAndRejectMutation(t *testing.T) {
 	store := newImportTestStore(t, t.TempDir())
 	settings := &stubAISettingsController{current: contracts.AIProviderSettingsDTO{
+		Name: "private", Alternatives: []contracts.AIProviderProfileDTO{{APIKey: "other-key", BaseURL: "https://example.invalid", Model: "other"}},
 		Kind: "openai-compatible", APIKey: "secret-api-key", BaseURL: "https://user:password@example.com", Model: "model",
 	}}
 	cfg := config.Default()
@@ -203,7 +204,7 @@ func TestRemoteSettingsRedactCredentialsAndRejectMutation(t *testing.T) {
 		if local && (dto.AIProvider.APIKey != "secret-api-key" || dto.Proxy.Password != "proxy-secret") {
 			t.Fatal("local settings redacted")
 		}
-		if !local && (dto.AIProvider.APIKey != "" || dto.AIProvider.BaseURL != "" || dto.Proxy.URL != "" || dto.Proxy.Password != "" || dto.Proxy.Username != "") {
+		if !local && (len(dto.AIProvider.Alternatives) > 0 || dto.AIProvider.Name != "" || dto.AIProvider.APIKey != "" || dto.AIProvider.BaseURL != "" || dto.Proxy.URL != "" || dto.Proxy.Password != "" || dto.Proxy.Username != "") {
 			t.Fatal("remote credentials exposed")
 		}
 		if res.Header().Get("Cache-Control") != "no-store" {
