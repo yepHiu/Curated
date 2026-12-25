@@ -115,6 +115,10 @@ router 在 PlayerView/HLS prefetch 前选择可选 native，专用 `electron-dis
 
 运行 `pnpm dev:native-player`，独立构建写入 `.workspace/native-player-dist/`，profile 为 `%APPDATA%/Curated Native Playback Prototype`。本机提供 mpv.exe，可用 `CURATED_NATIVE_MPV` 预选；构建需 MinGW gcc，或绝对 `CURATED_NATIVE_CC`。生产 main/preload 与默认媒体路径不变，PlayerPage 只复用共享控制栏，无新公共 HTTP 端点或 library-config 字段。98 项 Electron 测试通过，新增实际 Electron 入口的透明层边角命中、六组物理边界、最小化恢复及关闭回收验证；本次独立构建和生产 Electron tsc 通过。此前 40 项播放页相关测试、typecheck、前端局部 ESLint 与实际原生/Web 合成截图及 fixture 的第二片 12 秒续播、seek/静音/倍速/切片/全屏/最小化恢复已验证。真实问题 MP4、跨屏混合 DPI、LAN/HTTPS、萃取/小窗、HDR/轨道、分发及 macOS 未验收。REQ-0058 保持 in_progress。详见 `docs/plan/2026-10-05-windows-native-player-prototype.md` §12 与 guide。
 
+## REQ-0089 LTX 版本（2026-12-26）
+
+迁移 0080 按文件名补识别，`movie_files.ltx_auto` 与 `ltx_manual` 独立保存。`PUT /api/library/movies/{movieId}/files/{fileId}/ltx` 只写手动来源。MovieFilesPanel 支持单文件和多文件。列表、详情及摘要的 `hasLtx` 与 `ltxOnly` 筛选使用同一未回收范围，失联保留版本信息。导入支持预览并确认重名副本，自动整理保留 -LTX。Mock 使用独立本地标记。默认播放、续播、连播不变。
+
 ## REQ-0090 影片文件回收（2026-12-26）
 
 迁移 0079 为 movie_files 增加独立的 trashed_at 和 purge_pending。详情「⋮ → 管理文件」和回收站「文件」共用 MovieFilesPanel。已回收文件保留路径和进度，排除在扫描整理、在库计数和播放之外。恢复与永久删除校验回收时间。单文件永久删除核验库根、卷、文件身份和指纹，隔离后只清理目标。接口见 API.md 的 Individual movie file trash，操作见 docs/guide.md。REQ-0089 的完整标记及筛选联测另记。

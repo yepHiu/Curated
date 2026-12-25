@@ -10,7 +10,7 @@
 
 Curated is a local-first personal media library. Add your movie folders to browse by poster, actor, or tag, pick up where you left off, and save favorite frames alongside each movie. Server keeps the library index and watch history on your computer. Your browser and the Desktop app can both connect to that library.
 
-For alternate copies and multi-part movies, see [Manage individual video files](docs/guide.md#manage-individual-video-files).
+[Identify and filter LTX versions](docs/guide.md#ltx-versions) or [manage individual video files](docs/guide.md#manage-individual-video-files).
 
 ## Download and set up your library
 

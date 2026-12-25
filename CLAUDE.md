@@ -34,6 +34,10 @@ FC2 uses context-aware adapters in `internal/scraper/fc2` for Javten (`fc2hub`),
 
 `pnpm desktop:test:build` builds Web API pages into `.workspace/desktop-test-ui` and the Electron shell once. `pnpm desktop:test` reuses those artifacts and `.workspace/desktop-native-test-profile`, connecting to the running development Server at `127.0.0.1:8080`. Electron itself serves pages on `127.0.0.1:5183` and streams same-origin `/api`; no separate Vite/compiler/watcher runs. `CURATED_ELECTRON_FRONTEND_DIR` explicitly enables local, unpackaged test mode; packaged/remote connections keep their page source. No public API or library-config key was added. See guide “Desktop test runs with prebuilt pages”.
 
+## LTX versions (REQ-0089)
+
+`PUT /api/library/movies/{movieId}/files/{fileId}/ltx` sets the manual source. File details expose `ltxAuto` and `ltxManual`. Movie cards aggregate active files into `hasLtx`. Lists and saved views support `ltxOnly`. See API.md for import conflict previews and docs/guide.md for usage.
+
 ## Single-file trash (REQ-0090)
 
 `GET /api/library/trashed-movie-files?offset=0` lists file-level trash. `DELETE /api/library/movies/{movieId}/files/{fileId}` recycles one file. Append `/restore?trashedAt={stamp}` and use POST to restore. DELETE with `?permanent=true&trashedAt={stamp}` purges only the verified video. See `API.md` for conflict codes.

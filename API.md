@@ -53,6 +53,13 @@ Migration 0066 stores metadata in subtitle_jobs; cues/audio are temporary cache 
 
 最后核对日期：2026-06-07。
 
+## LTX movie versions (REQ-0089)
+
+- Movie list, detail and summary cards expose `hasLtx`. Detail and recycled files expose `ltxAuto` and `ltxManual`. Either source qualifies. Recycled files retain their flags but do not count. Vanished files keep their version.
+- `GET /api/library/movies?ltxOnly=1` filters before counting and pagination. The optional saved-view field `ltxOnly` is boolean. Both respect the existing category and other filters.
+- `PUT /api/library/movies/{movieId}/files/{fileId}/ltx` accepts `{"manual":true}` or `{"manual":false}` and returns `{ movieId, fileId, ltxAuto, ltxManual, hasLtx }`. The write is idempotent. Invalid input returns 400, missing or mismatched ownership returns 404 and a recycled movie or file returns 409. Clearing manual selection preserves automatic detection.
+- `POST /api/import/movies/code-check` returns `ltxAuto` and an optional `suggestedPath` per row in input order. The relative destination is only a suggestion. After user confirmation the client uses it consistently for the upload and resume manifest. Publishing never replaces an occupied path.
+
 ## Individual movie file trash (REQ-0090)
 
 - `GET /api/library/trashed-movie-files?offset=0` returns `{ items, hasMore }` in pages of 50. Each item includes file details, `movieId`, `code`, `trashedAt`, `movieTrashed` and `purgePending`.
