@@ -49,7 +49,7 @@ function close(open: boolean) { if (!state.busy.value) state.dialogOpen.value = 
         <DialogDescription>{{ t('organizationConfirm.description') }}</DialogDescription>
       </DialogHeader>
       <div class="flex min-h-0 flex-col gap-5 overflow-y-auto overscroll-contain" data-organization-confirm>
-        <section class="flex min-h-0 flex-col gap-2" :aria-label="t('organizationConfirm.movies')">
+        <section class="flex shrink-0 flex-col gap-2" :aria-label="t('organizationConfirm.movies')">
           <p class="text-sm font-medium">{{ t('topics.selectedMovies', { count: state.selection.value?.movieIds.length ?? 0 }) }}</p>
           <ul class="flex max-h-52 shrink-0 flex-col divide-y divide-border overflow-y-auto rounded-lg border" data-organization-movies>
             <li v-for="movie in state.selection.value?.movies" :key="movie.id" class="flex min-w-0 flex-col gap-1 p-3">
