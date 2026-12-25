@@ -1,4 +1,4 @@
-import { changeMovieFile, listTrashedMovieFiles } from "@/api/movie-files"
+import { changeMovieFile, listTrashedMovieFiles, setMovieFileLtx } from "@/api/movie-files"
 import { hydratePlaybackProgress } from "@/lib/playback-progress-storage"
 import { computed } from "vue"
 import type {
@@ -326,6 +326,19 @@ export function createWebLibraryMovies(state: WebLibraryState) {
     },
 
     listTrashedMovieFiles,
+
+    /** 写回最新详情，防止先前发出的读取覆盖更新。 */
+    async setMovieFileLtx(movieId, fileId, manual) {
+      const result = await setMovieFileLtx(movieId, fileId, manual)
+      await pendingMovieDetailLoads.get(movieId)
+      const movie = getMovieById(movieId)
+      if (!movie?.files?.some(/* 文件可能已被回收。 */ f => f.id === fileId)) return loadMovieDetail(movieId)
+      const files = movie.files.map(/* 仅修改目标文件的来源。 */ file => file.id === fileId
+        ? { ...file, ltxAuto: result.ltxAuto, ltxManual: result.ltxManual } : file)
+      const updated = { ...movie, files, hasLtx: result.hasLtx }
+      mergeMovieIntoListState(updated)
+      return updated
+    },
 
     /** 写入后等待先前读取结束，再用最新的详情覆盖列表及续播缓存。 */
     async changeMovieFile(change) {

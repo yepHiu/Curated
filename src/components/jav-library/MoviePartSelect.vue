@@ -6,13 +6,15 @@ import type { AcceptableValue } from "reka-ui"
 import type { MovieFile } from "@/domain/movie/types"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
-const props = defineProps<{ files: Pick<MovieFile, 'id' | 'partIndex' | 'fileName' | 'status'>[]; id?: string; modelValue?: string; disabled?: boolean; portalTo?: HTMLElement; wrapFileName?: boolean }>()
+const props = defineProps<{ files: Pick<MovieFile, 'id' | 'partIndex' | 'fileName' | 'status' | 'ltxAuto' | 'ltxManual'>[]; id?: string; modelValue?: string; disabled?: boolean; portalTo?: HTMLElement; wrapFileName?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [fileId: string] }>()
 const { t } = useI18n()
 const selectedFile = computed(() => props.files.find(file => file.id === props.modelValue))
 
-function fileLabel(file: Pick<MovieFile, 'id' | 'partIndex' | 'fileName' | 'status'>, index: number) {
- const base = `${t('player.partLabel', { number: file.partIndex || index + 1 })} · ${file.fileName}`
+/** 文件名不含版本字样时补充持久化的版本标识。 */
+function fileLabel(file: Pick<MovieFile, 'id' | 'partIndex' | 'fileName' | 'status' | 'ltxAuto' | 'ltxManual'>, index: number) {
+ const version = (file.ltxAuto || file.ltxManual) && !/ltx/i.test(file.fileName) ? "LTX · " : ""
+ const base = version + `${t('player.partLabel', { number: file.partIndex || index + 1 })} · ${file.fileName}`
  return file.status === 'vanished' ? `${base} (${t('fileRecovery.vanishedBadge')})` : base
 }
 

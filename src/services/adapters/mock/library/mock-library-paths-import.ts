@@ -7,7 +7,7 @@ import type {
 } from "@/api/types"
 import {
   classifyMovieCodes,
-  extractMovieNumber,
+  extractMovieNumber, isLtxFilename,
   extractMoviePartIndex,
   strongerMovieCodeMatch,
 } from "@/lib/movie-number"
@@ -209,6 +209,7 @@ export function createMockLibraryPathsImport(state: MockLibraryState): LibraryPa
         return {
           name,
           fileStatus,
+          ltxAuto: isLtxFilename(name),
           extractedCode: extractedCode || undefined,
           matches,
         }

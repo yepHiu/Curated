@@ -53,7 +53,7 @@ function offline(file: MovieFile) {
 }
 
 /** 兼容标记来源尚未上线的旧服务。 */
-function hasLtx(file: MovieFile & { ltxAuto?: boolean; ltxManual?: boolean }) {
+function hasLtx(file: MovieFile) {
   return file.ltxManual || (file.ltxAuto ?? /ltx/i.test(file.fileName))
 }
 
@@ -70,10 +70,17 @@ function metadata(file: MovieFile) {
 
 /** 回收站独立分页，变更后从首页重新读取以免跳过项目。 */
 async function load(append = false) {
-  if (props.movie || loading.value) return
+  if (loading.value || props.movie?.files) return
   loading.value = true
   error.value = ""
   try {
+    // 单文件可能只有卡片摘要，必须获取实际文件 ID 后才能标记。
+    if (props.movie) {
+      const detail = await service.loadMovieDetail(props.movie.id)
+      if (!detail?.files) error.value = t("movieFiles.failed")
+      else emit("updated", detail)
+      return
+    }
     const page = await service.listTrashedMovieFiles(append ? recycled.value.length : 0)
     recycled.value = append ? recycled.value.concat(page.items) : page.items
     hasMore.value = page.hasMore
@@ -83,7 +90,23 @@ async function load(append = false) {
     loading.value = false
   }
 }
-onMounted(/* 详情直接使用已加载文件。 */ () => void load())
+onMounted(/* 回收站和缺少文件的轻量摘要才发起请求。 */ () => void load())
+
+/** 串行提交，失败时保留原来源，不影响播放器。 */
+async function toggleLtx(file: MovieFile) {
+  if (!props.movie || busy.value || loading.value) return
+  busy.value = true
+  error.value = ""
+  try {
+    const updated = await service.setMovieFileLtx(props.movie.id, file.id, !file.ltxManual)
+    if (updated) emit("updated", updated)
+    else error.value = t("movieFiles.refresh")
+  } catch {
+    error.value = t("ltx.failed")
+  } finally {
+    busy.value = false
+  }
+}
 
 /** 仅在确认成功后刷新列表，失败保留原始文件与错误提示。 */
 async function apply(file: MovieFile, restore = false) {
@@ -127,7 +150,7 @@ function closeConfirm() {
   <div class="min-h-0 min-w-0 space-y-3 overflow-y-auto overscroll-contain" data-movie-files>
     <p v-if="error && !selected" role="alert" class="text-sm text-destructive">
       {{ error }}
-      <Button v-if="!movie" variant="outline" @click="load()">{{ t('movieFiles.retry') }}</Button>
+      <Button v-if="!movie?.files" variant="outline" @click="load()">{{ t('movieFiles.retry') }}</Button>
     </p>
     <p v-if="!files.length && !loading && !error" class="py-10 text-center text-sm text-muted-foreground">
       {{ t(movie ? 'movieFiles.emptyDetail' : 'movieFiles.empty') }}
@@ -140,7 +163,10 @@ function closeConfirm() {
             <Badge v-if="inBin(file)" variant="outline">{{ file.code }}</Badge>
             <span class="break-all text-sm font-semibold">{{ file.fileName }}</span>
             <Badge v-if="file.partIndex > 0" variant="secondary">{{ t('player.partLabel', { number: file.partIndex }) }}</Badge>
-            <Badge v-if="hasLtx(file)" variant="outline">LTX</Badge>
+            <Badge v-if="hasLtx(file)" class="border-transparent bg-ltx text-white">LTX</Badge>
+            <span v-if="hasLtx(file)" class="text-xs text-muted-foreground">
+              {{ t(file.ltxManual ? (file.ltxAuto ? 'ltx.both' : 'ltx.manual') : 'ltx.auto') }}
+            </span>
             <Badge v-if="file.status === 'vanished'" variant="destructive">{{ t('movieFiles.unlinked') }}</Badge>
             <Badge v-else-if="offline(file)" variant="outline">{{ t('settings.storageStatusOffline') }}</Badge>
           </div>
@@ -157,6 +183,10 @@ function closeConfirm() {
         </template>
         <template v-else>
           <p v-if="playing(file)" class="mr-auto text-xs text-muted-foreground">{{ t('movieFiles.busy') }}</p>
+          <Button v-if="file.ltxManual !== undefined && (!file.ltxAuto || file.ltxManual)" data-toggle-ltx
+            variant="outline" class="min-h-11 sm:min-h-9" :disabled="busy" @click="toggleLtx(file)">
+            {{ t(file.ltxManual ? 'ltx.unmark' : 'ltx.mark') }}
+          </Button>
           <Button variant="outline" class="min-h-11 sm:min-h-9" :disabled="busy || offline(file) || file.status === 'vanished'" @click="emit('play', file.id)"><Play />{{ t('movieFiles.play') }}</Button>
           <Button variant="ghost" class="min-h-11 text-destructive sm:min-h-9" :disabled="busy || files.length < 2 || playing(file) || offline(file)" @click="selected = file"><Trash2 />{{ t('movieFiles.trash') }}</Button>
         </template>

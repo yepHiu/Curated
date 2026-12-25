@@ -3095,6 +3095,20 @@
     "statusReverted": "已撤回",
     "emptyValue": "（空）"
   },
+  "ltx": {
+    "only": "仅看 LTX",
+    "has": "含 LTX 版本",
+    "mark": "标记为 LTX",
+    "unmark": "取消手动标记",
+    "auto": "自动识别",
+    "manual": "手动标记",
+    "both": "自动识别及手动标记",
+    "failed": "未能保存 LTX 标记，请重试。",
+    "append": "同番号新增文件",
+    "similar": "相似番号，请核对",
+    "keepBoth": "保留两份",
+    "keepHint": "保留两份会为重名文件生成新的文件名。"
+  },
   "movieFiles": {
     "title": "管理文件",
     "movies": "影片",

@@ -14,3 +14,14 @@ export function changeMovieFile(change: MovieFileChange): Promise<void> {
   if (change.action === "restore") return httpClient.post(path + "/restore?trashedAt=" + stamp)
   return httpClient.delete(path + "?permanent=true&trashedAt=" + stamp)
 }
+
+/** 写入手动标记，校验响应的文件归属和汇总值后再交给本地缓存。 */
+export async function setMovieFileLtx(movieId: string, fileId: string, manual: boolean) {
+  const path = "/library/movies/" + encodeURIComponent(movieId) + "/files/" + encodeURIComponent(fileId) + "/ltx"
+  const row = await httpClient.put<Record<string, unknown>>(path, { manual })
+  if (row?.movieId !== movieId || row.fileId !== fileId || row.ltxManual !== manual ||
+      typeof row.ltxAuto !== "boolean" || typeof row.hasLtx !== "boolean") {
+    throw new Error("Invalid movie file LTX response")
+  }
+  return { ltxAuto: row.ltxAuto, ltxManual: manual, hasLtx: row.hasLtx }
+}

@@ -36,6 +36,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-ltx: #a06b00;
   --font-sans: var(--app-font-stack);
   --font-curated: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
   --shadow-float: 0 18px 44px -12px var(--glass-shadow), 0 2px 8px var(--glass-shadow);

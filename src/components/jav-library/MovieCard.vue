@@ -338,14 +338,18 @@ const handleFavoriteChange = (nextValue: boolean) => {
         >
           {{ movie.code }}
         </Badge>
-        <Badge
-          v-if="(movie.fileCount ?? 1) > 1"
-          variant="outline"
-          data-movie-file-count
-          class="h-5 max-w-full truncate border-border/40 bg-background/90 px-1.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm"
-        >
-          {{ t("player.fileCount", { count: movie.fileCount }) }}
-        </Badge>
+        <div v-if="movie.hasLtx || (movie.fileCount ?? 1) > 1" class="flex max-w-full flex-wrap items-center gap-1">
+          <Badge
+            v-if="(movie.fileCount ?? 1) > 1"
+            variant="outline"
+            data-movie-file-count
+            class="h-5 max-w-full truncate border-border/40 bg-background/90 px-1.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm"
+          >
+            {{ t("player.fileCount", { count: movie.fileCount }) }}
+          </Badge>
+          <Badge v-if="movie.hasLtx" data-movie-ltx :aria-label="t('ltx.has')"
+            class="h-5 shrink-0 rounded-full border-transparent bg-ltx px-1.5 text-[10px] font-semibold text-white shadow-sm">LTX</Badge>
+        </div>
       </div>
     </div>
   </Card>

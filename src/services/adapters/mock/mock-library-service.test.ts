@@ -327,3 +327,17 @@ describe("mockLibraryService", () => {
     expect(libraryService.getMovieById(movieId)?.isFavorite).toBe(originalFavorite)
   })
 })
+
+// 验证手动来源独立于同名文件，单独回收和恢复立即重算影片标识。
+it("retains a manual LTX mark when a file is restored", async () => {
+  const movie = mockLibraryService.getMovieById("mkb-100")!
+  const file = movie.files![1]!
+  const marked = await mockLibraryService.setMovieFileLtx(movie.id, file.id, true)
+  expect(marked?.hasLtx).toBe(true)
+  expect(marked?.files?.[0]?.ltxManual).toBe(false)
+  const change = { movieId: movie.id, fileId: file.id }
+  expect((await mockLibraryService.changeMovieFile({ ...change, action: "trash" }))?.hasLtx).toBe(false)
+  const trashedAt = (await mockLibraryService.listTrashedMovieFiles()).items[0]!.trashedAt
+  expect((await mockLibraryService.changeMovieFile({ ...change, action: "restore", trashedAt }))?.hasLtx).toBe(true)
+  expect((await mockLibraryService.setMovieFileLtx(movie.id, file.id, false))?.hasLtx).toBe(false)
+})

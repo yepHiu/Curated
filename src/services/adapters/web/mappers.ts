@@ -33,6 +33,7 @@ export function mapMovieListItem(dto: MovieListItemDTO): Movie {
   return {
     id: dto.id,
     fileCount: dto.fileCount,
+    hasLtx: dto.hasLtx,
     title: dto.title,
     code: dto.code,
     studio: dto.studio,

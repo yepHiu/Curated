@@ -4,6 +4,7 @@ import type {
   TaskDTO,
 } from "@/api/types"
 import type { LibrarySetting } from "@/domain/library/types"
+import { isLtxFilename } from "@/lib/movie-number"
 import type { Movie } from "@/domain/movie/types"
 import { HttpClientError } from "@/api/http-client"
 
@@ -106,6 +107,19 @@ export const movieSeeds: Omit<Movie, "id" | "code" | "location" | "addedAt">[] =
   },
 ]
 
+/** 演示库只保存手动来源，模拟刷新后重新读取。 */
+export function mockFileLtx(fileId: string, manual?: boolean): boolean {
+  const key = "curated-mock-ltx:" + fileId
+  try {
+    if (manual === true) localStorage.setItem(key, "1")
+    if (manual === false) localStorage.removeItem(key)
+    return localStorage.getItem(key) === "1"
+  } catch {
+    // 隐私浏览禁止写入时沿用会话内状态。
+    return manual ?? false
+  }
+}
+
 const codePrefixes = ["MKB", "SLD", "NVA", "HZK", "PRM", "LVS", "KTR", "AMR", "VLT", "NOA"]
 const storagePools = ["D:/Media/JAV/Main", "E:/Vault/JAV/New", "F:/Offline/Collections"]
 
@@ -122,15 +136,16 @@ export const buildMovie = (index: number): Movie => {
   const storage = storagePools[index % storagePools.length]
 
   // 首部演示影片提供两份同名视频，便于核对跨目录管理流程。
-  const fileName = prefix + "-" + serial + (index % 2 === 0 ? ".mkv" : ".mp4")
+  const fileName = prefix + "-" + serial + (index % 11 === 1 ? "-LTX" : "") + (index % 2 === 0 ? ".mkv" : ".mp4")
   const files = (index === 0 ? storagePools.slice(0, 2) : [storage]).map(/* 演示路径和容量不对应真实磁盘。 */ (pool, i) => ({
+    ltxManual: mockFileLtx("mock-" + index + "-" + i), ltxAuto: isLtxFilename(fileName),
     id: "mock-" + index + "-" + i, fileName, location: pool + "/" + fileName, partIndex: 0,
     fileSize: (i + 3) * 1024 ** 3, durationSec: (seed.runtimeMinutes + runtimeOffset) * 60, resolution: i ? "2160p" : seed.resolution,
   }))
   const rating = Math.max(3.9, Number((seed.rating - ratingOffset).toFixed(1)))
   return {
     ...seed,
-    files, fileCount: files.length,
+    files, fileCount: files.length, hasLtx: files.some(/* 汇总在库来源。 */ f => f.ltxAuto || f.ltxManual),
     id: `${prefix.toLowerCase()}-${serial}`,
     title: `${seed.title} ${index + 1}`,
     code: `${prefix}-${serial}`,
@@ -140,7 +155,7 @@ export const buildMovie = (index: number): Movie => {
     userRating: undefined,
     isFavorite: index % 4 === 0 ? true : seed.isFavorite,
     addedAt: new Date(Date.UTC(2026, Number(month) - 1, Number(day), 0, 0, index)).toISOString(),
-    location: `${storage}/${prefix}-${serial}.${index % 2 === 0 ? "mkv" : "mp4"}`,
+    location: storage + "/" + fileName,
     year: seed.year + yearOffset,
     releaseDate: `${seed.year + yearOffset}-${month}-${day}`,
     userTags: [],

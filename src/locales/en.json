@@ -3095,6 +3095,20 @@
     "statusReverted": "Reverted",
     "emptyValue": "(empty)"
   },
+  "ltx": {
+    "only": "LTX only",
+    "has": "Includes an LTX version",
+    "mark": "Mark as LTX",
+    "unmark": "Remove manual mark",
+    "auto": "Automatic",
+    "manual": "Manual",
+    "both": "Automatic and manual",
+    "failed": "Could not save the LTX mark. Try again.",
+    "append": "Add to existing movie",
+    "similar": "Similar code. Check before importing.",
+    "keepBoth": "Keep both",
+    "keepHint": "Give the incoming file a new name if the destination exists."
+  },
   "movieFiles": {
     "title": "Manage files",
     "movies": "Movies",

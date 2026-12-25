@@ -156,6 +156,7 @@ export interface AppUpdateInstallBody {
 }
 
 export interface MovieListItemDTO {
+  hasLtx?: boolean
   fileCount?: number
   id: string
   title: string
@@ -1160,6 +1161,7 @@ export interface ImportMovieCodeMatchDTO {
 }
 
 export interface ImportMovieCodeCheckItemDTO {
+  ltxAuto?: boolean
   fileStatus?: "same-code" | "new-part" | "part-exists"
   name: string
   extractedCode?: string
@@ -1263,6 +1265,7 @@ export interface ListActorsParams {
 }
 
 export interface ListMoviesParams {
+  ltxOnly?: boolean
   /** 精确补取最多 50 个影片 ID，使用 JSON 数组。 */
   movieIds?: string
   mode?: string
@@ -1395,6 +1398,7 @@ export type SavedViewSort =
   | "year"
 
 export interface SavedViewFiltersV1 {
+  ltxOnly?: boolean
   favoriteOnly?: boolean
   schemaVersion: 1
   mode?: SavedViewMode

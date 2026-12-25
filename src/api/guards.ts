@@ -431,6 +431,7 @@ export function isMovieListItemDTO(value: unknown): value is MovieListItemDTO {
     isString(value.id) &&
     isString(value.title) &&
     isString(value.code) &&
+    (value.hasLtx === undefined || isBoolean(value.hasLtx)) &&
     (value.fileCount === undefined || isNonNegativeInteger(value.fileCount)) &&
     isString(value.studio) &&
     isStringArray(value.actors) &&
@@ -454,6 +455,8 @@ export function isMovieListItemDTO(value: unknown): value is MovieListItemDTO {
 /** 校验分片详情的稳定标识、序号与路径，避免无效响应进入播放器。 */
 function isMovieFile(value: unknown): boolean {
  return isRecord(value) && isString(value.id) && isString(value.fileName) && isString(value.location) && isNonNegativeInteger(value.partIndex)
+   && (value.ltxAuto === undefined || isBoolean(value.ltxAuto))
+   && (value.ltxManual === undefined || isBoolean(value.ltxManual))
 }
 
 /** 校验作品详情和有序文件列表。 */
@@ -542,6 +545,7 @@ function isSavedViewFiltersV1(value: unknown): value is SavedViewFiltersV1 {
   const tab = value.tab
   const playState = value.playState
   return (
+    (value.ltxOnly === undefined || isBoolean(value.ltxOnly)) &&
     (value.favoriteOnly === undefined || isBoolean(value.favoriteOnly)) &&
     (mode === undefined || ["library", "fc2", "favorites", "recent", "tags", "trash"].includes(String(mode))) &&
     (tab === undefined || ["all", "new", "top-rated"].includes(String(tab))) &&

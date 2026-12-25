@@ -19,6 +19,8 @@ export interface LibraryMoviesContract {
   listTrashedMovieFiles(offset?: number): Promise<{ items: TrashedMovieFile[]; hasMore: boolean }>
   /** 操作成功后同步影片和播放缓存，返回最新详情。 */
   changeMovieFile(change: MovieFileChange): Promise<Movie | undefined>
+  /** 按文件身份设置手动版本标记，返回更新后的详情。 */
+  setMovieFileLtx(movieId: string, fileId: string, manual: boolean): Promise<Movie | undefined>
   movies: ComputedRef<readonly Movie[]>
   /** 电影主列表首轮加载是否已完成；true 代表拿到过一次明确结果，不代表一定有数据。 */
   moviesLoaded: ComputedRef<boolean>

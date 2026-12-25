@@ -228,3 +228,15 @@ describe("MovieCard", () => {
     expect(wrapper.emitted("openPlayer")).toBeUndefined()
   })
 })
+
+// 版本徽标只取作品汇总，单文件不显示数量，多文件仍只有一个版本标识。
+it("shows one LTX badge next to the file count only when present", async () => {
+  const wrapper = mount(MovieCard, { props: { movie: makeMovie({ hasLtx: true, fileCount: 1 }) } })
+  expect(wrapper.get("[data-movie-ltx]").text()).toBe("LTX")
+  expect(wrapper.find("[data-movie-file-count]").exists()).toBe(false)
+  await wrapper.setProps({ movie: makeMovie({ hasLtx: true, fileCount: 3 }) })
+  expect(wrapper.findAll("[data-movie-ltx]")).toHaveLength(1)
+  expect(wrapper.get("[data-movie-file-count]").element.parentElement).toBe(wrapper.get("[data-movie-ltx]").element.parentElement)
+  await wrapper.setProps({ movie: makeMovie({ hasLtx: false, fileCount: 2 }) })
+  expect(wrapper.find("[data-movie-ltx]").exists()).toBe(false)
+})

@@ -9,6 +9,7 @@ import type {
   SetMovieUserCoverBody,
 } from "@/api/types"
 import { reconcileMockFileProgress } from "@/lib/playback-progress-storage"
+import { mockFileLtx } from "./mock-library-seeds"
 import type { Movie, MovieFile, TrashedMovieFile } from "@/domain/movie/types"
 import { i18n } from "@/i18n"
 import { countCuratedFrames, getCuratedFrameImageBlob } from "@/lib/curated-frames/db"
@@ -454,6 +455,16 @@ export function createMockLibraryMovies(state: MockLibraryState) {
       return { items: rows.slice(offset, offset + 50), hasMore: rows.length > offset + 50 }
     },
 
+    /** 按文件 ID 记录手动标记，回收与恢复仍使用原对象的来源。 */
+    async setMovieFileLtx(movieId, fileId, manual) {
+      const movie = state.moviesState.value.find(/* 仅匹配未回收的影片。 */ m => m.id === movieId && !m.trashedAt)
+      if (!movie?.files?.some(/* 只允许目标作品下的文件。 */ f => f.id === fileId)) throw mockHttpError(404, "MOVIE_FILE_CONFLICT")
+      const files = movie.files.map(/* 其他文件的标记保持不变。 */ f => f.id === fileId ? { ...f, ltxManual: mockFileLtx(fileId, manual) } : f)
+      const updated = { ...movie, files, hasLtx: files.some(/* 任一来源有效。 */ f => f.ltxAuto || f.ltxManual) }
+      state.moviesState.value = state.moviesState.value.map(/* 同步列表与详情。 */ m => m.id === movieId ? updated : m)
+      return updated
+    },
+
     /** 保留同一份文件身份，模拟回收、恢复和仅移除指定文件。 */
     async changeMovieFile(change) {
       const movie = state.moviesState.value.find(/* 核对作品身份。 */ m => m.id === change.movieId)
@@ -472,9 +483,10 @@ export function createMockLibraryMovies(state: MockLibraryState) {
           files.push(file.original)
           files.sort(/* 恢复原有分部顺序。 */ (a,b) => a.partIndex - b.partIndex || a.fileName.localeCompare(b.fileName) || a.location.localeCompare(b.location))
         }
+        if (change.action === "purge") mockFileLtx(file.id, false)
         recycled.delete(file.id)
       }
-      const updated = { ...movie, files, fileCount: files.length, location: files[0]?.location ?? movie.location }
+      const updated = { ...movie, files, hasLtx: files.some(/* 回收项不计入。 */ f => f.ltxAuto || f.ltxManual), fileCount: files.length, location: files[0]?.location ?? movie.location }
       state.moviesState.value = state.moviesState.value.map(/* 刷新详情和列表。 */ m => m.id === movie.id ? updated : m)
       reconcileMockFileProgress(movie.id, files.map(/* 仅让在库文件参与续播。 */ f => f.id), change.action === "purge" ? change.fileId : undefined)
       return updated

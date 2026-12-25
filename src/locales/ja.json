@@ -3095,6 +3095,20 @@
     "statusReverted": "取消済み",
     "emptyValue": "（空）"
   },
+  "ltx": {
+    "only": "LTX のみ",
+    "has": "LTX 版あり",
+    "mark": "LTX に設定",
+    "unmark": "手動設定を解除",
+    "auto": "自動判定",
+    "manual": "手動設定",
+    "both": "自動判定・手動設定",
+    "failed": "LTX の設定を保存できませんでした。もう一度お試しください。",
+    "append": "同じ品番にファイルを追加",
+    "similar": "類似する品番を確認してください",
+    "keepBoth": "両方を保持",
+    "keepHint": "同名のファイルがある場合、追加するファイルに別の名前を付けます。"
+  },
   "movieFiles": {
     "title": "ファイル管理",
     "movies": "作品",
