@@ -159,18 +159,18 @@ func TestMovieFilesMigrationBindsOriginalProgress(t *testing.T) {
 	if _, err := store.db.Exec(`INSERT INTO playback_progress(movie_id,position_sec,duration_sec,updated_at) VALUES('legacy',42,100,'2026')`); err != nil {
 		t.Fatal(err)
 	}
-	migration, _ := migrationFiles.ReadFile("migrations/0064_movie_files.sql")
-	if _, err := store.db.Exec(string(migration)); err != nil {
-		t.Fatal(err)
-	}
-	// Apply 0075 and 0076 so current GetMovieDetail / ListMovieFiles queries succeed.
-	m75, _ := migrationFiles.ReadFile("migrations/0075_movie_field_ownership_and_scrape_changes.sql")
-	if _, err := store.db.Exec(string(m75)); err != nil {
-		t.Fatal(err)
-	}
-	m76, _ := migrationFiles.ReadFile("migrations/0076_movie_file_identity_and_vanished.sql")
-	if _, err := store.db.Exec(string(m76)); err != nil {
-		t.Fatal(err)
+	// 按生产顺序补齐全部后续迁移，确保旧文件身份与历史进度跨版本保留。
+	for _, entry := range entries {
+		if entry.Name() < "0064_movie_files.sql" {
+			continue
+		}
+		migration, err := migrationFiles.ReadFile("migrations/" + entry.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = store.db.Exec(string(migration)); err != nil {
+			t.Fatalf("%s: %v", entry.Name(), err)
+		}
 	}
 	detail, err := store.GetMoviePlaybackDetail(context.Background(), "legacy")
 	if err != nil || detail.SelectedFileID != "legacy:primary" || detail.Files[0].PartIndex != 3 {
