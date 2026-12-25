@@ -293,6 +293,23 @@ describe("LibrarySavedViewsControls", () => {
     expect(wrapper.find("[data-library-filter-chip=resolution]").exists()).toBe(true)
   })
 
+  // 旧链接带入的系统标签与普通标签可分别取消，也能一起清空。
+  it("clears LTX with tags and preserves unrelated filters", async () => {
+    routeMock.query = { ltxOnly: "1", tag: "soft", studio: "Studio A" }
+    const wrapper = mountControls(undefined, [{ ...movie, hasLtx: true, fileCount: 3 }])
+    const button = wrapper.get("[data-library-tag-filter-toggle]")
+    expect(button.attributes("aria-pressed")).toBe("true")
+    await button.trigger("click")
+    const option = wrapper.get('[data-library-tag-filter-kind="system"]')
+    expect(option.get("[data-library-tag-filter-count]").text()).toBe("1")
+    await option.trigger("click")
+    expect(routerMock.replace).toHaveBeenLastCalledWith({
+      name: "library", query: { tag: "soft", studio: "Studio A" },
+    })
+    await wrapper.get("[data-library-tag-filter-clear]").trigger("click")
+    expect(routerMock.replace).toHaveBeenLastCalledWith({ name: "library", query: { studio: "Studio A" } })
+  })
+
   it("opens one left-aligned facet picker at a time for tags actors and studios", async () => {
     const wrapper = mountControls(undefined, [movie])
     const layout = wrapper.get("[data-library-filter-popover]")

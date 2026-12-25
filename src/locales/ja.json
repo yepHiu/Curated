@@ -781,6 +781,7 @@
     "loadFailed": "ライブラリの読み込みに失敗しました。バックエンドを確認して再試行してください。",
     "favoriteToggleFailed": "お気に入りの更新に失敗しました。後でもう一度お試しください。",
     "ariaFilterTag": "タグで絞り込み：{tag}、{count} 作品",
+    "ariaFilterSystemTag": "システムタグで絞り込み：{tag}、{count} 作品",
     "ariaFilterUserTag": "ユーザータグで絞り込み：{tag}、{count} 作品",
     "actorCardTitle": "出演者",
     "clearActorFilter": "出演者フィルターを解除",
@@ -839,6 +840,7 @@
       "no-cover": "カバーなし"
     },
     "savedViewTag": "タグ",
+    "savedViewTagSystem": "システムタグ",
     "savedViewTagUser": "ユーザータグ",
     "savedViewTagMetadata": "INFO タグ",
     "savedViewTagSelectedCount": "{count} 件のタグを選択中",
@@ -3096,7 +3098,7 @@
     "emptyValue": "（空）"
   },
   "ltx": {
-    "only": "LTX のみ",
+    "systemTag": "システムタグ：LTX",
     "has": "LTX 版あり",
     "mark": "LTX に設定",
     "unmark": "手動設定を解除",

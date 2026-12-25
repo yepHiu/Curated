@@ -568,7 +568,7 @@ async function submitImport() {
             >
               <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <span class="min-w-0 truncate font-mono text-xs">{{ relativePathForFile(file) }}</span>
-                <Badge v-if="checkItems[index]?.ltxAuto ?? isLtxFilename(file.name)" class="shrink-0 ltx-badge">LTX</Badge>
+                <Badge v-if="checkItems[index]?.ltxAuto ?? isLtxFilename(file.name)" variant="secondary" class="shrink-0">LTX</Badge>
                 <Badge v-if="checkItems[index]?.matches.length" data-import-already-imported variant="outline" class="shrink-0">
                   {{ importHint(checkItems[index]) }}
                 </Badge>

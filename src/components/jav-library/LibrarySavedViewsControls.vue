@@ -24,7 +24,6 @@ import {
 import type { SavedViewDTO, SavedViewFiltersV1 } from "@/api/types"
 import LibraryFilterChips, { type FilterChip } from "@/components/jav-library/LibraryFilterChips.vue"
 import { Badge } from "@/components/ui/badge"
-import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -133,11 +132,9 @@ const sort = computed(() => getLibrarySortQuery(route.query))
 const playState = computed(() => getLibraryPlayStateQuery(route.query))
 const userRating = computed(() => getLibraryUserRatingQuery(route.query))
 const unrated = computed(() => getLibraryUnratedQuery(route.query))
-// 没有版本字段的旧服务仍可浏览，也允许清除由链接带入的筛选。
-const ltxAvailable = computed(/* 服务端按列表统一提供汇总能力。 */ () => {
-  const first = libraryService.movies?.value?.[0]
-  return !first || first.hasLtx !== undefined
-})
+const ltxCount = computed(/* 按当前筛选范围内的影片计数，每部只计一次。 */ () =>
+  props.filterResult.movies.filter(/* 旧版服务缺少字段时不计入。 */ movie => movie.hasLtx).length,
+)
 const ltxOnly = computed(/* 路由是筛选状态的唯一来源。 */ () => route.query.ltxOnly === "1")
 const resolution = computed(() => getLibraryResolutionQuery(route.query))
 const addedWithinDays = computed(() => getLibraryAddedWithinDaysQuery(route.query))
@@ -145,6 +142,7 @@ const year = computed(() => getLibraryYearQuery(route.query))
 const runtime = computed(() => getLibraryRuntimeQuery(route.query))
 const catalog = computed(() => getLibraryCatalogQuery(route.query))
 const tagFilters = computed(() => getLibraryTagExactFilters(route.query))
+const tagCount = computed(/* 系统标签和普通标签共用一个入口。 */ () => tagFilters.value.length + Number(ltxOnly.value))
 const actorFilters = computed(() => getLibraryActorExactFilters(route.query))
 const studioFilters = computed(() => getLibraryStudioExactFilters(route.query))
 const filterOpen = ref(false)
@@ -161,14 +159,13 @@ const advancedFilterCount = computed(
   () =>
     Number(playState.value !== "all") +
     Number(userRating.value !== undefined && !unrated.value) +
-    Number(ltxOnly.value) +
     Number(unrated.value) +
     Number(resolution.value !== "") +
     Number(addedWithinDays.value !== undefined) +
     Number(year.value !== "") +
     Number(runtime.value !== "") +
     Number(catalog.value !== "") +
-    Number(tagFilters.value.length > 0) +
+    Number(tagCount.value > 0) +
     Number(actorFilters.value.length > 0) +
     Number(studioFilters.value.length > 0),
 )
@@ -341,7 +338,7 @@ function toggleTagFilter(tag: string) {
 }
 
 function clearTagFilters() {
-  void updateAdvancedFilters({ tag: undefined })
+  void updateAdvancedFilters({ tag: undefined, ltxOnly: undefined })
 }
 
 function toggleDelimitedFilter(
@@ -440,7 +437,7 @@ const activeFilterChips = computed(() => {
     })
   }
   if (ltxOnly.value) {
-    chips.push({ key: "ltxOnly", label: t("ltx.only"),
+    chips.push({ key: "ltxOnly", label: t("ltx.systemTag"),
       clear: /* 保留其他筛选。 */ () => void updateAdvancedFilters({ ltxOnly: undefined }) })
   }
   if (resolution.value) {
@@ -747,6 +744,9 @@ useMobileHeaderOverflowItems("movie-library", () => {
             :metadata-tags="metadataTagSuggestions"
             :user-tags="userTagSuggestions"
             :selected-tags="tagFilters"
+            :ltx-count="ltxCount"
+            :ltx-selected="ltxOnly"
+            @toggle-ltx="updateAdvancedFilters({ ltxOnly: ltxOnly ? undefined : '1' })"
             @clear="clearTagFilters"
             @toggle-tag="toggleTagFilter"
           />
@@ -837,12 +837,6 @@ useMobileHeaderOverflowItems("movie-library", () => {
               </Select>
             </label>
 
-            <label v-if="ltxAvailable || ltxOnly" class="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border px-3 text-sm font-medium">
-              {{ t("ltx.only") }}
-              <Switch data-ltx-only :model-value="ltxOnly" :aria-label="t('ltx.only')"
-                @update:model-value="updateAdvancedFilters({ ltxOnly: $event ? '1' : undefined })" />
-            </label>
-
             <label class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground">
               {{ t("library.savedViewAddedWindow") }}
               <Select
@@ -931,15 +925,15 @@ useMobileHeaderOverflowItems("movie-library", () => {
                 size="sm"
                 data-library-tag-filter-toggle
                 class="h-9 w-full justify-start gap-1.5 rounded-xl"
-                :variant="tagFilters.length > 0 || activeFacet === 'tag' ? 'secondary' : 'outline'"
+                :variant="tagCount > 0 || activeFacet === 'tag' ? 'secondary' : 'outline'"
                 :aria-label="t('library.savedViewTag')"
-                :aria-pressed="tagFilters.length > 0"
+                :aria-pressed="tagCount > 0"
                 :aria-expanded="activeFacet === 'tag'"
                 @click="toggleFacet('tag')"
               >
                 <Tags class="size-4 shrink-0 opacity-80" aria-hidden="true" />
                 <span class="min-w-0 truncate">
-                  {{ facetTriggerLabel(tagFilters.length, "library.savedViewTagSelectedCount") }}
+                  {{ facetTriggerLabel(tagCount, "library.savedViewTagSelectedCount") }}
                 </span>
               </Button>
             </label>

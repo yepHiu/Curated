@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input"
 
 export interface FacetPickerRow {
   name: string
+  /** 同名选项可以通过独立的值区分来源。 */
+  value?: string
   count: number
 }
 
@@ -22,6 +24,7 @@ const props = defineProps<{
   searchLabel: string
   emptyLabel: string
   selected: readonly string[]
+  selectedLabel?: (value: string) => string
   groups: readonly FacetPickerGroup[]
   testId: string
 }>()
@@ -50,7 +53,12 @@ const selectedSet = computed(() => {
   return set
 })
 
-const selectedCount = computed(() => props.selected.length)
+const selectedChips = computed(/* 选项可能已被其他条件筛掉，仍要保留可移除的标签。 */ () =>
+  props.selected.map(/* 展示名称和内部值分开。 */ (value) => ({
+    value,
+    label: props.selectedLabel?.(value) ?? value,
+  })),
+)
 const queryNeedle = computed(() => query.value.trim().toLocaleLowerCase())
 
 function matchesQuery(name: string): boolean {
@@ -93,7 +101,7 @@ function isSelected(name: string): boolean {
         class="h-8 shrink-0 px-2"
         :data-library-facet-picker-clear="testId"
         :data-library-tag-filter-clear="testId === 'library-tag-filter' ? '' : undefined"
-        :disabled="selectedCount === 0"
+        :disabled="!selectedChips.length"
         @click="emit('clear')"
       >
         {{ t("library.savedViewFacetClear") }}
@@ -101,22 +109,22 @@ function isSelected(name: string): boolean {
     </div>
 
     <div
-      v-if="selectedCount > 0"
+      v-if="selectedChips.length > 0"
       class="flex flex-wrap gap-1.5 px-3 pb-2"
       :data-library-facet-picker-selected="testId"
       :data-library-tag-filter-selected="testId === 'library-tag-filter' ? '' : undefined"
     >
       <button
-        v-for="value in selected"
+        v-for="{ value, label } in selectedChips"
         :key="value"
         type="button"
         class="inline-flex min-h-8 max-w-full items-center gap-1 rounded-full border border-border/70 bg-muted/60 px-2.5 text-xs text-foreground hover:bg-muted"
-        :data-library-facet-picker-chip="value"
-        :data-library-tag-filter-chip="testId === 'library-tag-filter' ? value : undefined"
-        :aria-label="t('library.savedViewClearChipAria', { label: value })"
+        :data-library-facet-picker-chip="label"
+        :data-library-tag-filter-chip="testId === 'library-tag-filter' ? label : undefined"
+        :aria-label="t('library.savedViewClearChipAria', { label })"
         @click="emit('toggle', value)"
       >
-        <span class="min-w-0 truncate">{{ value }}</span>
+        <span class="min-w-0 truncate">{{ label }}</span>
         <X class="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
     </div>
@@ -163,7 +171,7 @@ function isSelected(name: string): boolean {
               :key="`${group.id}-${row.name}`"
               type="button"
               class="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted/70"
-              :aria-pressed="isSelected(row.name)"
+              :aria-pressed="isSelected(row.value ?? row.name)"
               :aria-label="
                 group.ariaKey
                   ? t(group.ariaKey, {
@@ -177,10 +185,10 @@ function isSelected(name: string): boolean {
               :data-library-facet-picker-option="row.name"
               :data-library-tag-filter-option="testId === 'library-tag-filter' ? row.name : undefined"
               :data-library-tag-filter-kind="testId === 'library-tag-filter' ? group.id : undefined"
-              @click="emit('toggle', row.name)"
+              @click="emit('toggle', row.value ?? row.name)"
             >
               <Check
-                v-if="isSelected(row.name)"
+                v-if="isSelected(row.value ?? row.name)"
                 class="size-3.5 shrink-0 text-primary"
                 aria-hidden="true"
               />

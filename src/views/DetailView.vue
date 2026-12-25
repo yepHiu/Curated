@@ -232,7 +232,7 @@ const patchMovieDisplay = async (body: PatchMovieBody, done: (err?: unknown) => 
   }
 }
 
-const browseByTag = async (payload: { tag: string }) => {
+const browseByTag = async (payload: { tag: string; system?: "ltx" }) => {
   const tag = payload.tag.trim()
   const id = movieId.value ?? detailMovie.value?.id
   if (!tag || !id) {
@@ -243,7 +243,7 @@ const browseByTag = async (payload: { tag: string }) => {
     movieId: id,
     currentQuery: route.query,
     sourceMode,
-    kind: "tag",
+    kind: payload.system === "ltx" ? "ltxOnly" : "tag",
     value: tag,
   }))
 }

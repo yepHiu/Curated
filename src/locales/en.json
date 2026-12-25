@@ -781,6 +781,7 @@
     "loadFailed": "Failed to load the library. Ensure the backend is running and try again.",
     "favoriteToggleFailed": "Failed to update favorite. Try again later.",
     "ariaFilterTag": "Filter by tag {tag}, {count} movies",
+    "ariaFilterSystemTag": "Filter by system tag {tag}, {count} movies",
     "ariaFilterUserTag": "Filter by user tag {tag}, {count} movies",
     "actorCardTitle": "Actor",
     "clearActorFilter": "Clear actor filter",
@@ -839,6 +840,7 @@
       "no-cover": "No cover"
     },
     "savedViewTag": "Tag",
+    "savedViewTagSystem": "System tags",
     "savedViewTagUser": "User tags",
     "savedViewTagMetadata": "INFO tags",
     "savedViewTagSelectedCount": "{count} tags selected",
@@ -3096,7 +3098,7 @@
     "emptyValue": "(empty)"
   },
   "ltx": {
-    "only": "LTX only",
+    "systemTag": "System tag: LTX",
     "has": "Includes an LTX version",
     "mark": "Mark as LTX",
     "unmark": "Remove manual mark",

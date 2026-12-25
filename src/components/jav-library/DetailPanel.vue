@@ -181,7 +181,7 @@ const emit = defineEmits<{
   /** 整表替换用户标签（与元数据 tags 独立） */
   updateUserTags: [payload: { movieId: string; tags: string[] }]
   /** 在资料库中按标签筛选（与列表页搜索框同源） */
-  browseByTag: [payload: { tag: string }]
+  browseByTag: [payload: { tag: string; system?: "ltx" }]
   /** 在资料库中按演员精确筛选（URL `actor`，与列表页搜索框展示同源） */
   browseByActor: [payload: { actor: string }]
   /** 在资料库中按厂商精确筛选（URL `studio`） */
@@ -655,6 +655,21 @@ watch(
             </button>
           </div>
           <p v-if="summaryTranslateError" class="mt-1 text-xs text-destructive" role="status">{{ summaryTranslateError }}</p>
+        </div>
+
+        <div v-if="movie.hasLtx" class="flex flex-col gap-3">
+          <p class="text-sm font-medium">{{ t("library.savedViewTagSystem") }}</p>
+          <Badge
+            as="button"
+            type="button"
+            variant="secondary"
+            data-detail-ltx
+            class="h-[29px] rounded-full border border-border/60 bg-secondary/70 px-3 hover:bg-secondary/90"
+            :aria-label="t('detailPanel.ariaSearchInLibrary', { tag: t('ltx.systemTag') })"
+            @click="emit('browseByTag', { tag: 'LTX', system: 'ltx' })"
+          >
+            LTX
+          </Badge>
         </div>
 
         <div class="flex flex-col gap-3">

@@ -293,21 +293,6 @@
   }
 }
 
-/* 斜向亮面和上沿反光模拟金属，细阴影保持小号白字的轮廓。 */
-.ltx-badge {
-  background-color: #ffc400;
-  background-image:
-    linear-gradient(115deg, transparent 12%, rgb(255 255 220 / 55%) 24%, transparent 37%),
-    linear-gradient(165deg, #ffe85d 3%, #ffcf0e 36%, #ffb300 70%, #ffdc38 100%);
-  border-color: #ffdc49;
-  box-shadow: inset 0 1px 0 rgb(255 255 225 / 65%), 0 1px 3px rgb(130 79 0 / 28%);
-  color: white;
-  font-weight: 700;
-  paint-order: stroke fill;
-  -webkit-text-stroke: 1px rgb(109 63 0 / 80%);
-  text-shadow: 0 1px 1px rgb(109 63 0 / 65%);
-}
-
 @layer components {
   [data-router-view-frame], .frames-header {
     --app-page-gutter: var(--app-page-px);

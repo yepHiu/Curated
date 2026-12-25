@@ -57,7 +57,7 @@ const emit = defineEmits<{
   toggleFavorite: [payload: { movieId: string; nextValue: boolean }]
   updateUserRating: [payload: { movieId: string; value: number | null }]
   updateUserTags: [payload: { movieId: string; tags: string[] }]
-  browseByTag: [payload: { tag: string }]
+  browseByTag: [payload: { tag: string; system?: "ltx" }]
   browseByActor: [payload: { actor: string }]
   browseByStudio: [payload: { studio: string }]
   updateMetadataTags: [payload: { movieId: string; tags: string[] }]

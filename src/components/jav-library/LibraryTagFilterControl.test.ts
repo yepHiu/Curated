@@ -79,3 +79,22 @@ describe("LibraryTagFilterControl", () => {
     expect(wrapper.find("[data-library-tag-filter-search]").exists()).toBe(false)
   })
 })
+
+// 系统来源和同名个人标签分别筛选，空结果时仍然允许单独撤销。
+it("keeps the system tag independent from literal LTX tags", async () => {
+  const wrapper = mount(LibraryTagFilterControl, { props: {
+    metadataTags: [], userTags: [{ tag: "LTX", count: 3 }], selectedTags: ["LTX"], ltxCount: 2,
+  } })
+  await wrapper.get("[data-library-tag-filter-search]").setValue("ltx")
+  const system = wrapper.get('[data-library-tag-filter-kind="system"]')
+  expect(system.get("[data-library-tag-filter-count]").text()).toBe("2")
+  expect(system.attributes("aria-pressed")).toBe("false")
+  expect(wrapper.get('[data-library-tag-filter-kind="user"]').attributes("aria-pressed")).toBe("true")
+  await system.trigger("click")
+  await wrapper.setProps({ ltxSelected: true, ltxCount: 0 })
+  expect(system.attributes("aria-pressed")).toBe("true")
+  await wrapper.get('[data-library-tag-filter-chip="ltx.systemTag"]').trigger("click")
+  await wrapper.get('[data-library-tag-filter-chip="LTX"]').trigger("click")
+  expect(wrapper.emitted("toggleLtx")).toEqual([[], []])
+  expect(wrapper.emitted("toggleTag")).toEqual([["LTX"]])
+})

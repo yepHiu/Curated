@@ -81,42 +81,28 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-type CardTagEntry = { text: string; source: "user" | "metadata" }
+type CardTagEntry = { text: string; source: "system" | "user" | "metadata" }
 
-/**
- * 忽略空白标签，先铺用户标签（去重），剩余位置再用 NFO/元数据标签补足。
- * 槽位用尽后未展示的标签计入 overflow（含多出来的用户标签与元数据标签）。
- */
+/** 系统标签优先，其余位置先显示个人标签，再显示元数据。只在卡片上合并同名 LTX。 */
 const cardTagsDisplay = computed(() => {
-  const user = props.movie.userTags
-  const meta = props.movie.tags
-  let slots = props.maxTags
-  const occupied = new Set<string>()
+  const { hasLtx, userTags, tags: metadata } = props.movie
   const tags: CardTagEntry[] = []
+  const occupied = new Set<string>()
   let overflow = 0
 
-  for (const t of user) {
-    if (!t.trim()) continue
-    if (slots <= 0) {
-      overflow++
-      continue
-    }
-    if (occupied.has(t)) continue
-    occupied.add(t)
-    tags.push({ text: t, source: "user" })
-    slots--
-  }
-  for (const t of meta) {
-    if (!t.trim() || occupied.has(t)) continue
-    if (slots <= 0) {
-      overflow++
-      continue
-    }
-    occupied.add(t)
-    tags.push({ text: t, source: "metadata" })
-    slots--
+  /** 已折叠的标签也参与去重，避免同名来源重复计数。 */
+  function addTag(text: string, source: CardTagEntry["source"]) {
+    const name = text.trim()
+    const key = hasLtx && name.toUpperCase() === "LTX" ? "LTX" : name
+    if (!key || occupied.has(key)) return
+    occupied.add(key)
+    if (tags.length < props.maxTags) tags.push({ text: name, source })
+    else overflow++
   }
 
+  if (hasLtx) addTag("LTX", "system")
+  for (const tag of userTags) addTag(tag, "user")
+  for (const tag of metadata) addTag(tag, "metadata")
   return { tags, overflow }
 })
 
@@ -307,7 +293,10 @@ const handleFavoriteChange = (nextValue: boolean) => {
             :key="`${i}-${item.text}`"
             variant="secondary"
             data-movie-card-tag
-            class="min-w-0 max-w-[4.75rem] shrink justify-start rounded-full border border-border/60 bg-secondary/70 px-1.5 text-[10px] leading-tight"
+            :data-movie-ltx="item.source === 'system' ? '' : undefined"
+            :aria-label="item.source === 'system' ? t('ltx.has') : undefined"
+            :class="item.source === 'system' ? 'shrink-0' : 'shrink'"
+            class="min-w-0 max-w-[4.75rem] justify-start rounded-full border border-border/60 bg-secondary/70 px-1.5 text-[10px] leading-tight"
           >
             <span dir="ltr" class="block min-w-0 truncate text-left">{{ item.text }}</span>
           </Badge>
@@ -338,18 +327,14 @@ const handleFavoriteChange = (nextValue: boolean) => {
         >
           {{ movie.code }}
         </Badge>
-        <div v-if="movie.hasLtx || (movie.fileCount ?? 1) > 1" class="flex max-w-full flex-wrap items-center gap-1">
-          <Badge
-            v-if="(movie.fileCount ?? 1) > 1"
-            variant="outline"
-            data-movie-file-count
-            class="h-5 max-w-full truncate border-border/40 bg-background/90 px-1.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm"
-          >
-            {{ t("player.fileCount", { count: movie.fileCount }) }}
-          </Badge>
-          <Badge v-if="movie.hasLtx" data-movie-ltx :aria-label="t('ltx.has')"
-            class="h-5 shrink-0 rounded-full ltx-badge px-1.5 text-[10px]">LTX</Badge>
-        </div>
+        <Badge
+          v-if="(movie.fileCount ?? 1) > 1"
+          variant="outline"
+          data-movie-file-count
+          class="h-5 max-w-full truncate border-border/40 bg-background/90 px-1.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm"
+        >
+          {{ t("player.fileCount", { count: movie.fileCount }) }}
+        </Badge>
       </div>
     </div>
   </Card>

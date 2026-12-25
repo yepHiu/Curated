@@ -221,17 +221,18 @@ export function buildFilteredBrowseRouteFromDetail({
 }: FilteredBrowseRouteFromDetailInput): RouteLocationRaw {
   const trimmed = value.trim()
   const filterPatch: Partial<
-    Record<"q" | "tab" | "selected" | "from" | "tag" | "actor" | "studio", string | undefined>
+    Record<"q" | "tab" | "selected" | "from" | DetailBrowseTargetKind, string | undefined>
   > = {
     q: undefined,
     tag: undefined,
+    ltxOnly: undefined,
     actor: undefined,
     studio: undefined,
     tab: "all",
     selected: movieId,
   }
 
-  filterPatch[kind] = trimmed || undefined
+  filterPatch[kind] = kind === "ltxOnly" ? "1" : trimmed || undefined
 
   return {
     name: getDetailBrowseTargetMode(sourceMode, kind),

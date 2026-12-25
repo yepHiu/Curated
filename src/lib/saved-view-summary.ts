@@ -38,7 +38,7 @@ export function summarizeSavedViewFilters(
   if (filters.playState && filters.playState !== "all") {
     entries.push(t(`library.savedViewPlay.${filters.playState}`))
   }
-  if (filters.ltxOnly) entries.push(t("ltx.only"))
+  if (filters.ltxOnly) entries.push(t("ltx.systemTag"))
   if (filters.unrated) {
     entries.push(t("library.savedViewUnrated"))
   } else if (filters.userRating !== undefined) {

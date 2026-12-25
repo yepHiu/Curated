@@ -78,7 +78,7 @@ export const getBrowseSourceMode = (query: LocationQuery): LibraryMode => {
   return isLibraryMode(query.from) ? canonicalLibraryRouteMode(query.from) : "library"
 }
 
-export type DetailBrowseTargetKind = "tag" | "actor" | "studio"
+export type DetailBrowseTargetKind = "ltxOnly" | "tag" | "actor" | "studio"
 
 export const getDetailBrowseTargetMode = (
   sourceMode: LibraryMode,

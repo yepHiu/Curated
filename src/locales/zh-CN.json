@@ -781,6 +781,7 @@
     "loadFailed": "加载资料库失败，请确认后端已启动并重试。",
     "favoriteToggleFailed": "更新收藏失败，请稍后重试。",
     "ariaFilterTag": "按标签筛选：{tag}，{count} 部影片",
+    "ariaFilterSystemTag": "按系统标签筛选：{tag}，{count} 部影片",
     "ariaFilterUserTag": "按用户标签筛选：{tag}，{count} 部影片",
     "actorCardTitle": "演员资料",
     "clearActorFilter": "清除演员筛选",
@@ -839,6 +840,7 @@
       "no-cover": "无封面"
     },
     "savedViewTag": "标签",
+    "savedViewTagSystem": "系统标签",
     "savedViewTagUser": "用户标签",
     "savedViewTagMetadata": "INFO 标签",
     "savedViewTagSelectedCount": "已选 {count} 个标签",
@@ -3096,7 +3098,7 @@
     "emptyValue": "（空）"
   },
   "ltx": {
-    "only": "仅看 LTX",
+    "systemTag": "系统标签：LTX",
     "has": "含 LTX 版本",
     "mark": "标记为 LTX",
     "unmark": "取消手动标记",

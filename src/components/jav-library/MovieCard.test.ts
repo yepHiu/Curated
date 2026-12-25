@@ -229,14 +229,22 @@ describe("MovieCard", () => {
   })
 })
 
-// 版本徽标只取作品汇总，单文件不显示数量，多文件仍只有一个版本标识。
-it("shows one LTX badge next to the file count only when present", async () => {
+// 同名标签只在卡片合并，取消最后一份文件标记后继续显示个人标签。
+it("shows the LTX system tag first and counts it once within the tag limit", async () => {
   const wrapper = mount(MovieCard, { props: { movie: makeMovie({ hasLtx: true, fileCount: 1 }) } })
-  expect(wrapper.get("[data-movie-ltx]").text()).toBe("LTX")
+  const row = wrapper.get("[data-movie-tag-row]")
+  expect(row.text()).toBe("LTX")
   expect(wrapper.find("[data-movie-file-count]").exists()).toBe(false)
-  await wrapper.setProps({ movie: makeMovie({ hasLtx: true, fileCount: 3 }) })
-  expect(wrapper.findAll("[data-movie-ltx]")).toHaveLength(1)
-  expect(wrapper.get("[data-movie-file-count]").element.parentElement).toBe(wrapper.get("[data-movie-ltx]").element.parentElement)
-  await wrapper.setProps({ movie: makeMovie({ hasLtx: false, fileCount: 2 }) })
+  const movie = makeMovie({ hasLtx: true, fileCount: 3, userTags: ["mine", " ltx "], tags: ["LTX", "film"] })
+  await wrapper.setProps({ movie, maxTags: 2 })
+  expect(wrapper.get("[data-movie-file-count]").isVisible()).toBe(true)
+  expect(row.get("[data-movie-card-tag]").attributes("data-movie-ltx")).toBeDefined()
+  const visible = row.findAll("[data-movie-card-tag]")
+  expect(visible.map(/* 忽略标签之间的布局空白。 */ tag => tag.text())).toEqual(["LTX", "mine"])
+  expect(row.get("[data-movie-tag-overflow]").text()).toBe("+1")
+  await wrapper.setProps({ maxTags: 0 })
+  expect(row.text()).toBe("+3")
+  await wrapper.setProps({ movie: makeMovie({ hasLtx: false, userTags: ["LTX"] }), maxTags: 2 })
   expect(wrapper.find("[data-movie-ltx]").exists()).toBe(false)
+  expect(row.text()).toBe("LTX")
 })
