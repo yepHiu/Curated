@@ -213,3 +213,18 @@ func TestAIProfilesRoundTripAndPartialPatch(t *testing.T) {
 		t.Fatal("failed to clear alternatives", err)
 	}
 }
+
+func TestAIProviderProbeRedactsEchoedDraftKey(t *testing.T) {
+	a := &App{cfg: config.Default()}
+	for _, status := range []int{200, 401} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"error":{"message":"bad credential draft-token"}}`))
+		}))
+		result := a.TestAIProvider(context.Background(), &contracts.AIProviderSettingsDTO{BaseURL: server.URL, Model: "test", APIKey: "draft-token"})
+		server.Close()
+		if result.OK || strings.Contains(result.Message, "draft-token") || !strings.Contains(result.Message, "bad credential") {
+			t.Fatal("unexpected diagnostic")
+		}
+	}
+}

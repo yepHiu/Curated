@@ -26,3 +26,11 @@ func publicProviderDetail(detail, key string) string {
 	}
 	return string(runes)
 }
+
+// PublicProbeError also covers JSON errors returned with a successful HTTP status.
+func PublicProbeError(err error, key string) string {
+	if err == nil {
+		return ""
+	}
+	return publicProviderDetail(err.Error(), key)
+}

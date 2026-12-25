@@ -144,12 +144,12 @@ func (a *App) TestAIProvider(ctx context.Context, override *contracts.AIProvider
 	observation.row.Provider = config.NormalizeAIProviderKind(cfg.Kind)
 	normalized, err := normalizeAIProviderConfig(cfg)
 	if err != nil {
-		return contracts.AIProviderTestResponse{OK: false, Message: err.Error()}
+		return contracts.AIProviderTestResponse{OK: false, Message: llm.PublicProbeError(err, cfg.APIKey)}
 	}
 
 	client, err := newAIHTTPClient(a.currentProxyConfig(), aiProviderTestTimeout)
 	if err != nil {
-		return contracts.AIProviderTestResponse{OK: false, Message: err.Error()}
+		return contracts.AIProviderTestResponse{OK: false, Message: llm.PublicProbeError(err, cfg.APIKey)}
 	}
 	testCtx, cancel := context.WithTimeout(ctx, aiProviderTestTimeout)
 	defer cancel()
@@ -166,7 +166,7 @@ func (a *App) TestAIProvider(ctx context.Context, override *contracts.AIProvider
 	}, aiProviderTestOutputLimit)
 	latency := time.Since(start).Milliseconds()
 	if err != nil {
-		return contracts.AIProviderTestResponse{OK: false, LatencyMs: latency, Message: err.Error()}
+		return contracts.AIProviderTestResponse{OK: false, LatencyMs: latency, Message: llm.PublicProbeError(err, cfg.APIKey)}
 	}
 	return contracts.AIProviderTestResponse{OK: true, LatencyMs: latency}
 }
