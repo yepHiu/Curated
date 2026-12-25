@@ -3,7 +3,7 @@ import { useI18n } from "vue-i18n"
 import { api } from "@/api/endpoints"
 import type { TaskDTO } from "@/api/types"
 import { pushAppToast, taskTerminalToastVariant } from "@/composables/use-app-toast"
-import { isUnchangedMovieScan } from "@/lib/movie-scan-changes"
+import { isUnchangedMovieScan, isZeroChangeScan } from "@/lib/movie-scan-changes"
 import { bumpMovieImageVersion } from "@/lib/image-version"
 import {
   subscribeBackendEvents,
@@ -119,13 +119,34 @@ function fsnotifyScanChanged(task: TaskDTO): boolean {
   return taskMetaNumber(task, "scanImported") + taskMetaNumber(task, "scanUpdated") > 0
 }
 
-function fsnotifyScanNoChange(task: TaskDTO): boolean {
-  const hasScanCounters =
-    taskHasMetadata(task, "scanTotal") ||
-    taskHasMetadata(task, "scanImported") ||
-    taskHasMetadata(task, "scanUpdated") ||
-    taskHasMetadata(task, "scanSkipped")
-  return hasScanCounters && !fsnotifyScanChanged(task)
+// Only opaque task IDs reach persistent history. Never store the path key there.
+function createWatchDigests() {
+  const batches = new Map<string, {
+    group: string; last: number; ok: number; fail: number
+    imported: number; updated: number; discovered: number; skipped: number
+  }>()
+  return (task: TaskDTO) => {
+    const parent = parentScanId(task)
+    const key = task.type + ":" + (parent || scanPathsKey(task))
+    const time = taskFinishedMs(task) || Date.now()
+    let batch = batches.get(key)
+    if (!batch || (!parent && Math.abs(time - batch.last) > REDUNDANT_NO_CHANGE_SCAN_WINDOW_MS)) {
+      batch = { group: task.type + ":" + task.taskId, last: time, ok: 0, fail: 0,
+        imported: 0, updated: 0, discovered: 0, skipped: 0 }
+    }
+    batches.delete(key)
+    batches.set(key, batch)
+    if (batches.size > 300) batches.delete(batches.keys().next().value!)
+    batch.last = time
+    if (task.status === "completed") batch.ok++
+    else batch.fail++
+    const movie = task.type === "scan.library"
+    batch.imported += taskMetaNumber(task, movie ? "scanImported" : "imported")
+    batch.updated += taskMetaNumber(task, movie ? "scanUpdated" : "updated")
+    batch.discovered += taskMetaNumber(task, movie ? "scanTotal" : "filesDiscovered")
+    batch.skipped += taskMetaNumber(task, movie ? "scanSkipped" : "skipped")
+    return batch
+  }
 }
 
 /** Polls GET /api/tasks/recent and shows toasts for fsnotify-driven scan + linked scrape completions. */
@@ -143,6 +164,7 @@ export function useLibraryWatchToasts() {
   let mountedAtMs = 0
   let hasRecentSnapshot = false
   let lastRecentHead: string | undefined
+  const digest = createWatchDigests()
   const seenToastIds = readSeenToastIds()
   const fsnotifyScanParents = new Set<string>()
   const bumpedAssetDownloadTaskIds = new Set<string>()
@@ -152,6 +174,27 @@ export function useLibraryWatchToasts() {
   function markToastSeen(taskId: string) {
     seenToastIds.add(taskId)
     persistSeenToastIds(seenToastIds)
+  }
+
+  function announceScan(task: TaskDTO, message: string) {
+    const failed = task.status === "failed"
+    const batch = task.status === "completed" && !isZeroChangeScan(task) ? digest(task) : undefined
+    if (batch && batch.ok > 1 && batch.imported + batch.updated > 0) {
+      const key = task.type === "scan.library"
+        ? "toasts.libraryWatchScanDoneWithChanges" : "toasts.comicLibraryWatchScanDoneWithChanges"
+      message = t(key, batch)
+    }
+    pushAppToast(failed ? task.message || t("notificationCenter.titles.scanFailed") : message, {
+      id: batch?.group,
+      variant: taskTerminalToastVariant(task.status),
+      notification: isZeroChangeScan(task) ? undefined : {
+        messageId: failed ? "MSG-0013" : "MSG-0027",
+        type: "scan",
+        group: batch?.group ?? task.taskId,
+        title: t(failed ? "notificationCenter.titles.scanFailed" : "notificationCenter.titles.scanDone"),
+        source: { taskId: task.taskId },
+      },
+    })
   }
 
   function libraryWatchScanToastMessage(task: TaskDTO): string {
@@ -265,43 +308,15 @@ export function useLibraryWatchToasts() {
       markToastSeen(task.taskId)
       if (!isUnchangedMovieScan(task)) needsMovieReload = true
       if (!shouldNotify(task)) continue
-      const scanFailed = task.status === "failed"
-      pushAppToast(libraryWatchScanToastMessage(task), {
-        variant: taskTerminalToastVariant(task.status),
-        ...(scanFailed || !fsnotifyScanNoChange(task)
-          ? {
-              notification: {
-                messageId: scanFailed ? ("MSG-0013" as const) : ("MSG-0027" as const),
-                type: "scan" as const,
-                title: scanFailed
-                  ? t("notificationCenter.titles.scanFailed")
-                  : t("notificationCenter.titles.scanDone"),
-                source: { taskId: task.taskId },
-              },
-            }
-          : {}),
-      })
+      announceScan(task, libraryWatchScanToastMessage(task))
     }
 
     for (const task of tasks) {
-      if (!isTerminalStatus(task.status) || !isComicFsnotifyScan(task)) {
-        continue
-      }
-      if (seenToastIds.has(task.taskId)) {
-        continue
-      }
+      if (!isTerminalStatus(task.status) || !isComicFsnotifyScan(task)) continue
+      if (seenToastIds.has(task.taskId)) continue
       markToastSeen(task.taskId)
       needsComicReload = true
-      if (!shouldNotify(task)) continue
-      pushAppToast(comicLibraryWatchScanToastMessage(task), {
-        variant: taskTerminalToastVariant(task.status),
-        notification: {
-          messageId: "MSG-0027",
-          type: "scan",
-          title: t("notificationCenter.titles.scanDone"),
-          source: { taskId: task.taskId },
-        },
-      })
+      if (shouldNotify(task)) announceScan(task, comicLibraryWatchScanToastMessage(task))
     }
 
     const isFsnotifyLinkedScrape = (task: TaskDTO) => {
@@ -340,15 +355,18 @@ export function useLibraryWatchToasts() {
           : code
             ? "toasts.libraryWatchScrapeFailed"
             : "toasts.libraryWatchScrapeFailedGeneric"
-      pushAppToast(t(toastKey, { code }), {
-        variant: taskTerminalToastVariant(task.status),
+      const { group, ok, fail } = digest(task)
+      const multiple = ok + fail > 1
+      pushAppToast(multiple ? t("library.batchScrapeSummary", { ok, fail }) : t(toastKey, { code }), {
+        id: group,
+        variant: fail && ok ? "warning" : taskTerminalToastVariant(task.status),
         notification: {
           messageId: "MSG-0028",
           type: "scrape",
-          title:
-            task.status === "completed"
-              ? t("notificationCenter.titles.scrapeDone")
-              : t("notificationCenter.titles.scrapeFailed"),
+          group,
+          title: multiple ? t("notificationCenter.batchRefresh") : fail
+            ? t("notificationCenter.titles.scrapeFailed")
+            : t("notificationCenter.titles.scrapeDone"),
           source: { taskId: task.taskId },
         },
       })

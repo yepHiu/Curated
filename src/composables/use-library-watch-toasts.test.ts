@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { TaskDTO } from "@/api/types"
 
 const mocks = vi.hoisted(() => ({
+  translate: vi.fn(),
   getRecentTasks: vi.fn(),
   pushAppToast: vi.fn(),
   reloadMoviesFromApi: vi.fn(),
@@ -50,8 +51,10 @@ vi.mock("@/services/comic-library-service", () => ({
 
 vi.mock("vue-i18n", () => ({
   useI18n: () => ({
-    t: (key: string, params?: Record<string, unknown>) =>
-      key === "toasts.libraryWatchScanDone" ? `${key}: ${params?.message ?? ""}` : key,
+    t: (key: string, params?: Record<string, unknown>) => {
+      mocks.translate(key, { ...params })
+      return key === "toasts.libraryWatchScanDone" ? `${key}: ${params?.message ?? ""}` : key
+    },
   }),
 }))
 
@@ -152,6 +155,29 @@ afterEach(() => {
 })
 
 describe("useLibraryWatchToasts", () => {
+  it("totals a burst and isolates parent scans, repeated deliveries and later bursts", async () => {
+    vi.useFakeTimers()
+    const wrapper = await pollAfterEmptySnapshot([])
+    const emit = mocks.subscribeBackendEvents.mock.calls[0][0].onTaskUpdated
+    emit(makeFsnotifyScanTask({ metadata: { scanImported: 3 } }))
+    emit(makeFsnotifyScanTask({ taskId: "second", metadata: { scanUpdated: 2 } }))
+    expect(mocks.translate).toHaveBeenCalledWith("toasts.libraryWatchScanDoneWithChanges",
+      expect.objectContaining({ imported: 3, updated: 2 }))
+    const group = () => mocks.pushAppToast.mock.lastCall?.[1].notification.group
+    const firstGroup = group()
+    emit(makeFsnotifyScanTask({ taskId: "later", finishedAt: "2026-05-02T01:00:00Z", metadata: { scanUpdated: 2 } }))
+    expect(group()).not.toBe(firstGroup)
+    emit(makeLinkedScrapeTask())
+    const scrapeGroup = group()
+    emit(makeLinkedScrapeTask())
+    emit({ ...makeLinkedScrapeTask(), taskId: "failed", status: "failed" })
+    expect(group()).toBe(scrapeGroup)
+    expect(mocks.translate).toHaveBeenCalledWith("library.batchScrapeSummary", { ok: 1, fail: 1 })
+    emit({ ...makeLinkedScrapeTask(), taskId: "another", metadata: { parentScanTaskId: "second" } })
+    expect(group()).not.toBe(scrapeGroup)
+    wrapper.unmount()
+  })
+
   it("silently syncs history after a restart and still announces new linked scrapes", async () => {
     vi.useFakeTimers()
     const history = [makeLinkedScrapeTask(), makeComicFsnotifyScanTask(), makeFsnotifyScanTask()]

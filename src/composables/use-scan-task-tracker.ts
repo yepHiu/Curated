@@ -14,7 +14,7 @@ import {
 } from "@/lib/backend-events"
 import { useComicLibraryService } from "@/services/comic-library-service"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
-import { isUnchangedMovieScan } from "@/lib/movie-scan-changes"
+import { isUnchangedMovieScan, isZeroChangeScan } from "@/lib/movie-scan-changes"
 import { useLibraryService } from "@/services/library-service"
 
 function isFsnotifyLibraryScan(task: TaskDTO): boolean {
@@ -236,7 +236,7 @@ function handleTerminalTask(t: TaskDTO, dismissTaskId = t.taskId) {
           : tr("toasts.manualLibraryScanFailed", { message: msg }),
         {
           variant: taskTerminalToastVariant(t.status),
-          notification: {
+          notification: isZeroChangeScan(t) ? undefined : {
             messageId: t.status === "completed" ? ("MSG-0020" as const) : ("MSG-0013" as const),
             type: "scan",
             title:
@@ -259,7 +259,7 @@ function handleTerminalTask(t: TaskDTO, dismissTaskId = t.taskId) {
         : tr(photo ? "toasts.manualPhotoScanFailed" : "toasts.manualComicScanFailed", { message: msg }),
       {
         variant: taskTerminalToastVariant(t.status),
-        notification: {
+        notification: isZeroChangeScan(t) ? undefined : {
           messageId: t.status === "completed" ? "MSG-0020" : "MSG-0013",
           type: "scan",
           title:

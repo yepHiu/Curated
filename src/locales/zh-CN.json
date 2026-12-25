@@ -526,6 +526,8 @@
     "nowImportingMessage": "已完成 {completed} / {total} 个文件",
     "nowScrapingTitle": "正在更新资料",
     "scrapeQueue": "已结束 {finished}/{total} · 运行中 {running} · 等待 {waiting}",
+    "batchRefresh": "批量更新资料",
+    "batchProgress": "批量更新第 {current}/{total} 部",
     "nowScrapingMessage": "正在刮削影片元数据",
     "readSection": "已读消息 ({n})",
     "viewAll": "查看全部",

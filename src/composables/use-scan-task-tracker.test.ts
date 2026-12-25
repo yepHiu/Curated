@@ -477,6 +477,18 @@ describe("useScanTaskTracker", () => {
     wrapper.unmount()
   })
 
+  it("keeps successful zero-change scans out of the inbox", async () => {
+    vi.useFakeTimers()
+    mocks.getTaskStatus.mockResolvedValueOnce({ ...makeTask("completed"), metadata: { scanImported: 0, scanUpdated: 0 } })
+    const wrapper = mount(defineComponent({ setup() {
+      useScanTaskTracker().start("task-1")
+      return () => null
+    } }))
+    await flushPromises()
+    expect(mocks.pushAppToast).toHaveBeenCalledWith("toasts.manualLibraryScanDone", expect.objectContaining({ notification: undefined }))
+    wrapper.unmount()
+  })
+
   it("routes manual scan terminal notifications back to settings", async () => {
     vi.useFakeTimers()
     mocks.getTaskStatus.mockResolvedValueOnce(makeTask("completed"))

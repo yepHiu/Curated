@@ -8,3 +8,13 @@ export function isUnchangedMovieScan(task: TaskDTO): boolean {
     typeof meta.scanTotal === "number" && meta.scanProcessed === meta.scanTotal &&
     meta.scanSkipped === meta.scanTotal
 }
+
+/** A successful scan with explicit zero change counts needs no inbox entry. */
+export function isZeroChangeScan(task: TaskDTO): boolean {
+  if (task.status !== "completed") return false
+  const meta = task.metadata
+  const zero = (n: unknown) => n === 0 || n === "0"
+  return task.type === "scan.library"
+    ? zero(meta?.scanImported) && zero(meta?.scanUpdated)
+    : zero(meta?.imported) && zero(meta?.updated)
+}

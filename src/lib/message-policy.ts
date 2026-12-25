@@ -59,6 +59,7 @@ export const MESSAGE_POLICIES = {
     badge: "none",
     group: "library-watch-scrape",
   },
+  "MSG-0029": { id: "MSG-0029", level: "notify", toast: true, center: "recent", badge: "none" },
   "MSG-0040": { id: "MSG-0040", level: "silent", toast: true, center: "none", badge: "none" },
   "MSG-0041": { id: "MSG-0041", level: "silent", toast: true, center: "none", badge: "none" },
   "MSG-0042": { id: "MSG-0042", level: "silent", toast: true, center: "none", badge: "none" },

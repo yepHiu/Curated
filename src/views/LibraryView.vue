@@ -13,6 +13,7 @@ import MovieDeleteConfirmDialog from "@/components/jav-library/MovieDeleteConfir
 import MovieEditDialog from "@/components/jav-library/MovieEditDialog.vue"
 import MovieLibraryContextMenu from "@/components/jav-library/MovieLibraryContextMenu.vue"
 import { pushAppToast, pushAppToastLoading } from "@/composables/use-app-toast"
+import { batchScrapeProgress } from "@/composables/batch-scrape-progress"
 import { useScanTaskTracker } from "@/composables/use-scan-task-tracker"
 import { isTerminalTaskStatus, waitForTrackedTaskTerminal } from "@/composables/wait-tracked-task"
 import type { LibraryMode } from "@/domain/library/types"
@@ -78,7 +79,6 @@ const batchMode = ref(false)
 const batchSelectedIds = shallowRef<Set<string>>(new Set())
 const batchAnchorId = ref<string | null>(null)
 const batchScrapeBusy = ref(false)
-const batchScrapeProgress = ref<{ current: number; total: number } | null>(null)
 const batchOperationBusy = ref(false)
 const batchScrapeRunning = ref(false)
 
@@ -354,6 +354,7 @@ watch(
 )
 
 async function runBatchRefreshMetadata() {
+  if (batchScrapeProgress.value) return
   const ids = [...batchSelectedIds.value]
   if (ids.length === 0) return
   batchScrapeRunning.value = true
@@ -392,7 +393,13 @@ async function runBatchRefreshMetadata() {
     batchScrapeRunning.value = false
   }
   pushAppToast(t("library.batchScrapeSummary", { ok, fail }), {
-    variant: fail > 0 && ok === 0 ? "destructive" : ok === 0 ? "warning" : "default",
+    variant: fail === 0 ? "success" : ok === 0 ? "destructive" : "warning",
+    notification: {
+      messageId: "MSG-0029",
+      type: "scrape",
+      title: t("notificationCenter.batchRefresh"),
+      group: `manual-scrape:${Date.now()}`,
+    },
   })
 }
 

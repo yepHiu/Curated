@@ -151,6 +151,23 @@ describe("LibraryView feedback", () => {
     })
   })
 
+  it("announces a manual batch exactly once even if every request fails", async () => {
+    serviceMocks.refreshMovieMetadata.mockRejectedValue(new Error("unavailable"))
+    const wrapper = mount(LibraryView)
+    const page = wrapper.getComponent({ name: "LibraryPage" })
+    page.vm.$emit("enter-batch-mode")
+    for (const movieId of ["one", "two"]) page.vm.$emit("toggle-batch-select", { movieId })
+    await flushPromises()
+    wrapper.getComponent({ name: "LibraryBatchActionBar" }).vm.$emit("refresh-metadata")
+    await flushPromises()
+    expect(serviceMocks.refreshMovieMetadata).toHaveBeenCalledTimes(2)
+    expect(pushAppToastMock).toHaveBeenCalledTimes(1)
+    expect(pushAppToastMock).toHaveBeenCalledWith("library.batchScrapeSummary", expect.objectContaining({
+      notification: expect.objectContaining({ messageId: "MSG-0029" }),
+    }))
+    wrapper.unmount()
+  })
+
   it("opts single context metadata refresh tasks into scrape notifications", async () => {
     serviceMocks.refreshMovieMetadata.mockResolvedValueOnce({
       taskId: "task-1",

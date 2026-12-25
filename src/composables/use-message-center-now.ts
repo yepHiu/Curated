@@ -2,6 +2,7 @@ import { computed, ref, watch, type Ref } from "vue"
 import { useI18n } from "vue-i18n"
 import { api } from "@/api/endpoints"
 import type { ScrapeQueueDTO, TaskDTO } from "@/api/types"
+import { batchScrapeProgress } from "@/composables/batch-scrape-progress"
 import { useScanTaskTracker } from "@/composables/use-scan-task-tracker"
 
 export interface MessageCenterNowItem {
@@ -91,14 +92,18 @@ export function useMessageCenterNow(open: Ref<boolean>) {
 
     const scrapeTask = activeTask.value
     const snapshot = queue.value
-    if (snapshot && snapshot.running + snapshot.waiting > 0) {
-      const { running, waiting, finished } = snapshot
+    const batch = batchScrapeProgress.value
+    if (batch || (snapshot && snapshot.running + snapshot.waiting > 0)) {
+      const { running, waiting, finished } = snapshot ?? { running: 0, waiting: 0, finished: 0 }
       items.push({
         id: "MSG-0004",
         title: t("notificationCenter.nowScrapingTitle"),
-        message: t("notificationCenter.scrapeQueue", {
-          running, waiting, finished, total: running + waiting + finished,
-        }),
+        message: [
+          batch && t("notificationCenter.batchProgress", batch),
+          running + waiting > 0 && t("notificationCenter.scrapeQueue", {
+            running, waiting, finished, total: running + waiting + finished,
+          }),
+        ].filter(Boolean).join(" · "),
       })
     } else if (!snapshot && isActiveTask(scrapeTask) && scrapeTask.type === "scrape.movie") {
       items.push({

@@ -526,6 +526,8 @@
     "nowImportingMessage": "{completed} / {total} ファイル完了",
     "nowScrapingTitle": "資料を更新中",
     "scrapeQueue": "終了 {finished}/{total} · 実行中 {running} · 待機中 {waiting}",
+    "batchRefresh": "メタデータの一括更新",
+    "batchProgress": "一括更新 {current}/{total} 件目",
     "nowScrapingMessage": "メタデータを取得しています",
     "readSection": "既読メッセージ ({n})",
     "viewAll": "すべて表示",
