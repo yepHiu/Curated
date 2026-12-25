@@ -44,6 +44,7 @@ function isTerminalTaskStatus(status: TaskDTO["status"]): boolean {
 }
 
 function formatClientError(err: unknown, fallback: string) {
+  if (err instanceof HttpClientError && err.apiError?.code === "MOVIE_FILE_CONFLICT") return t("movieFiles.conflict")
   if (err instanceof HttpClientError) {
     return err.apiError?.message?.trim() || err.message || fallback
   }
@@ -502,6 +503,7 @@ useEventListener("keydown", (event: KeyboardEvent) => {
         @refresh-metadata="handleRefreshMetadata"
         @reveal-in-file-manager="handleRevealInFileManager"
         @patch-movie-display="patchMovieDisplay"
+        @files-updated="detailMovie = $event"
         @user-cover-applied="detailMovie = $event"
         @restore-user-cover="restoreScrapedCover"
       />

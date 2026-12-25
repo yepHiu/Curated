@@ -67,6 +67,7 @@ const emit = defineEmits<{
   refreshMetadata: [movieId: string]
   revealInFileManager: [movieId: string]
   patchMovieDisplay: [body: PatchMovieBody, done: (err?: unknown) => void]
+  filesUpdated: [movie: Movie]
   userCoverApplied: [movie: Movie]
   restoreUserCover: []
 }>()
@@ -225,6 +226,7 @@ function openPosterInViewer() {
       :show-actions="!props.readOnly"
       :user-tag-suggestions="props.userTagSuggestions"
       :metadata-refresh-busy="props.metadataRefreshBusy"
+      @files-updated="emit('filesUpdated', $event)"
       @open-player="(id, fileId, engine) => emit('openPlayer', id, fileId, engine)"
       @update-user-rating="emit('updateUserRating', $event)"
       @update-user-tags="emit('updateUserTags', $event)"

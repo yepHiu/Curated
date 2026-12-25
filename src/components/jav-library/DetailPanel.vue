@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MovieFilesPanel from "./MovieFilesPanel.vue"
+import { Dialog as FileDialog, DialogContent as FileDialogContent, DialogDescription as FileDialogDescription, DialogHeader as FileDialogHeader, DialogTitle as FileDialogTitle } from "@/components/ui/dialog"
 import SubtitleJobDialog from "./SubtitleJobDialog.vue"
 import MoviePartSelect from "@/components/jav-library/MoviePartSelect.vue"
 import { computed, onMounted, ref, watch } from "vue"
@@ -6,6 +8,7 @@ import { useI18n } from "vue-i18n"
 import {
   AlertTriangle,
   ChevronDown,
+  Files,
   FolderOpen,
   Languages,
   Loader2,
@@ -167,9 +170,11 @@ const javdbSearchUrl = computed(
   () => `https://javdb.com/search?q=${encodeURIComponent(props.movie.code.trim())}&f=all`,
 )
 
+const fileManagerOpen = ref(false)
 const movieEditOpen = ref(false)
 const movieProvenanceOpen = ref(false)
 const emit = defineEmits<{
+  filesUpdated: [movie: Movie]
   openPlayer: [movieId: string, fileId?: string, engine?: "native" | "web"]
   /** 用户评分：null 表示清除本地评分，恢复为站点评分 */
   updateUserRating: [payload: { movieId: string; value: number | null }]
@@ -527,6 +532,9 @@ watch(
                       : t("detailPanel.refreshMetadata")
                   }}
                 </DropdownMenuItem>
+                <DropdownMenuItem data-manage-movie-files @select="fileManagerOpen = true">
+                  <Files aria-hidden="true" />{{ t('movieFiles.title') }}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   :disabled="!canRevealInFileManager"
                   :title="
@@ -836,5 +844,14 @@ watch(
       </div>
     </CardContent>
   </Card>
+  <FileDialog v-if="fileManagerOpen && !props.readOnly && !isTrashed" v-model:open="fileManagerOpen">
+    <FileDialogContent class="max-h-[86dvh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-xl">
+      <FileDialogHeader>
+        <FileDialogTitle>{{ t('movieFiles.title') }}</FileDialogTitle>
+        <FileDialogDescription>{{ movie.code }} · {{ t('player.fileCount', { count: movie.files?.length ?? 0 }) }}</FileDialogDescription>
+      </FileDialogHeader>
+      <MovieFilesPanel :key="movie.id" :movie="movie" @updated="emit('filesUpdated', $event)" @play="emit('openPlayer', movie.id, $event)" />
+    </FileDialogContent>
+  </FileDialog>
   <SubtitleJobDialog v-if="subtitleOpen" v-model:open="subtitleOpen" :movie="movie" :initial-file-id="selectedPartId" />
 </template>

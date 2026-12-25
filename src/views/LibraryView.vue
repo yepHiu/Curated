@@ -8,6 +8,7 @@ import type { PatchMovieBody } from "@/api/types"
 import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import LibraryBatchActionBar from "@/components/jav-library/LibraryBatchActionBar.vue"
 import { Button } from "@/components/ui/button"
+import MovieFilesPanel from "@/components/jav-library/MovieFilesPanel.vue"
 import LibraryPage from "@/components/jav-library/LibraryPage.vue"
 import MovieDeleteConfirmDialog from "@/components/jav-library/MovieDeleteConfirmDialog.vue"
 import MovieEditDialog from "@/components/jav-library/MovieEditDialog.vue"
@@ -118,6 +119,7 @@ function closeLibraryContextMenu() {
 
 
 function formatClientError(err: unknown, fallback: string) {
+  if (err instanceof HttpClientError && err.apiError?.code === "MOVIE_FILE_CONFLICT") return t("movieFiles.conflict")
   if (err instanceof HttpClientError) {
     return err.apiError?.message?.trim() || err.message || fallback
   }
@@ -558,6 +560,8 @@ async function runBatchPermanentDelete() {
 }
 
 const libraryMode = computed<LibraryMode>(() => resolveLibraryMode(route))
+const fileBin = ref(false)
+watch(libraryMode, /* 离开回收站时重置文件视图。 */ () => { fileBin.value = false })
 const libraryScrollKey = computed(() => buildLibraryBrowseScrollKey(route))
 
 watch(
@@ -747,7 +751,7 @@ const toggleFavorite = async (payload: { movieId: string; nextValue: boolean }) 
 
 // Keep extra banner rows in normal flow so the toolbar never covers them.
 const useLibraryOverlay = computed(() =>
-  !libraryLoadError.value && !route.query.topicId,
+  !fileBin.value && !libraryLoadError.value && !route.query.topicId,
 )
 </script>
 
@@ -772,7 +776,14 @@ const useLibraryOverlay = computed(() =>
         <RouterLink :to="{ name: 'home' }" class="text-sm text-muted-foreground">{{ t('topics.back') }}</RouterLink>
       </div>
       <p v-if="topicLoadError" role="alert" class="mb-3 text-sm text-destructive">{{ t('topics.loadFailed') }}</p>
-      <LibraryPage
+      <Teleport v-if="libraryMode === 'trash' && !batchMode" defer to="[data-shell-movie-tools]">
+        <div class="glass-control flex min-w-0 gap-0.5 rounded-full p-0.5">
+          <Button class="min-h-11 min-w-0 rounded-full px-2 sm:min-h-9 sm:px-4" :variant="fileBin ? 'ghost' : 'secondary'" :aria-pressed="!fileBin" @click="fileBin = false">{{ t('movieFiles.movies') }}</Button>
+          <Button class="min-h-11 min-w-0 rounded-full px-2 sm:min-h-9 sm:px-4" :variant="fileBin ? 'secondary' : 'ghost'" :aria-pressed="fileBin" data-file-bin @click="fileBin = true">{{ t('movieFiles.files') }}</Button>
+        </div>
+      </Teleport>
+      <MovieFilesPanel class="flex-1" v-if="fileBin && libraryMode === 'trash'" />
+      <LibraryPage v-else
         :mode="libraryMode"
         :visible-movies="visibleMovies"
         :filter-result="filterResult"
