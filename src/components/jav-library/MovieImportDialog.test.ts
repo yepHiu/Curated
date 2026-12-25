@@ -28,6 +28,7 @@ vi.mock("vue-i18n", () => ({
 }))
 
 vi.mock("lucide-vue-next", () => ({
+  Check: { name: "Check", template: "<span />" },
   FilePlus2: { name: "FilePlus2", template: "<span data-file-plus />" },
   FolderInput: { name: "FolderInput", template: "<span />" },
   UploadCloud: { name: "UploadCloud", template: "<span />" },
@@ -360,4 +361,30 @@ describe("MovieImportDialog", () => {
     expect(wrapper.get("[data-import-submit]").text()).toContain("import.submit")
     expect(wrapper.find("[data-import-next]").exists()).toBe(false)
   })
+})
+
+// 同名同大小的两个来源都必须保留，用户选择后只改上传目标名。
+it("asks before keeping both LTX files and reuses the suggested destination", async () => {
+  const name = "DEMO-123-LTX.mp4"
+  const files = [new File(["a"], name), new File(["b"], name)]
+  const row = { name, ltxAuto: true, matches: [{ matchKind: "exact", movieId: "demo-123", code: "DEMO-123", title: "Demo" }] }
+  const suggestedPath = "DEMO-123-LTX (copy 2).mp4"
+  serviceState.checkImportMovieCodes.mockResolvedValueOnce({ items: [row, { ...row, suggestedPath }], matchedCount: 2 })
+  serviceState.importMovies.mockResolvedValueOnce({ taskId: "ltx" })
+  const wrapper = mount(MovieImportDialog)
+  const input = wrapper.get("[data-import-file-input]")
+  Object.defineProperty(input.element, "files", { value: files })
+  await input.trigger("change")
+  await flushPromises()
+  expect(wrapper.findAll("[data-import-code-row]")).toHaveLength(2)
+  expect(wrapper.text()).toContain("ltx.append")
+  expect(wrapper.get("[data-import-submit]").attributes("disabled")).toBeDefined()
+  await wrapper.get("[data-import-keep-both]").trigger("click")
+  await flushPromises()
+  await wrapper.get("[data-import-submit]").trigger("click")
+  await flushPromises()
+  const sent = serviceState.importMovies.mock.calls.at(-1)?.[0] as File[]
+  expect(sent[0]).toBe(files[0])
+  expect(sent[1]?.name).toBe(suggestedPath)
+  expect(files[1]?.name).toBe(name)
 })

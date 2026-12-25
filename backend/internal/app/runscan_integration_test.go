@@ -703,3 +703,74 @@ func TestIntegration_RunScan_FilenameSamples(t *testing.T) {
 		})
 	}
 }
+
+// TestLTXScanAndOrganize 检查真实扫描、自动整理、同番号组合和重扫稳定性。
+func TestLTXScanAndOrganize(t *testing.T) {
+	for _, organize := range []bool{true, false} {
+		t.Run(fmt.Sprintf("organize=%t", organize), func(t *testing.T) {
+			// 所有媒体仅为测试目录中的短字节串。
+			dir := t.TempDir()
+			lib := filepath.Join(dir, "media")
+			ctx := context.Background()
+			if err := os.Mkdir(lib, 0755); err != nil {
+				t.Fatal(err)
+			}
+			cfg := config.Default()
+			cfg.DatabasePath = filepath.Join(dir, "db")
+			cfg.CacheDir = filepath.Join(dir, "cache")
+			cfg.OrganizeLibrary = organize
+			store, err := storage.NewSQLiteStore(cfg.DatabasePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			if err := store.Migrate(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.AddLibraryPath(ctx, lib, "media"); err != nil {
+				t.Fatal(err)
+			}
+			a := newTestApp(t, store, cfg)
+			defer a.Close()
+			for _, name := range []string{"DEMO-123.mp4", "DEMO-123LTX2.mp4", "DEMO-123-LTX.mp4"} {
+				if err := os.WriteFile(filepath.Join(lib, name), []byte(name), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var markedID string
+			for attempt := 0; attempt < 2; attempt++ {
+				var output bytes.Buffer
+				a.runScan(ctx, &output, startScanTask(a, store, ctx, []string{lib}), []string{lib})
+				list, err := store.ListMovies(ctx, contracts.ListMoviesRequest{})
+				if err != nil || list.Total != 1 || !list.Items[0].HasLtx || list.Items[0].FileCount != 3 {
+					t.Fatalf("%+v %v", list, err)
+				}
+				d, err := store.GetMovieDetail(ctx, list.Items[0].ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				seen := map[string]bool{}
+				for _, file := range d.Files {
+					b, err := os.ReadFile(file.Location)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if seen[string(b)] || file.LtxAuto != (string(b) != "DEMO-123.mp4") {
+						t.Fatalf("lost or mislabeled %s", file.Location)
+					}
+					seen[string(b)] = true
+					if !file.LtxAuto {
+						if attempt == 0 {
+							markedID = file.ID
+							if _, err := store.SetMovieFileLTX(ctx, d.ID, file.ID, true); err != nil {
+								t.Fatal(err)
+							}
+						} else if file.ID != markedID || !file.LtxManual {
+							t.Fatal("manual mark lost on rescan")
+						}
+					}
+				}
+			}
+		})
+	}
+}

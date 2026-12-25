@@ -1161,6 +1161,7 @@ export interface ImportMovieCodeMatchDTO {
 }
 
 export interface ImportMovieCodeCheckItemDTO {
+  suggestedPath?: string
   ltxAuto?: boolean
   fileStatus?: "same-code" | "new-part" | "part-exists"
   name: string

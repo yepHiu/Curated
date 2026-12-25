@@ -243,7 +243,10 @@ func (h *Handler) handleImportMovies(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		start = time.Now()
-		err = h.publishImport("scan.library", destPath, func() error { return os.Rename(tempPath, destPath) })
+		// 预览后目标可能已被其他任务占用，普通上传也要排他发布。
+		err = h.publishImport("scan.library", destPath, func() error {
+			return commitMovieImportStagingFile(r.Context(), tempPath, destPath)
+		})
 		timing.publish += time.Since(start)
 		if err != nil {
 			_ = os.Remove(tempPath)

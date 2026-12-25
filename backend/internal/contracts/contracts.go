@@ -1398,6 +1398,7 @@ type ImportMovieCodeMatchDTO struct {
 
 // ImportMovieCodeCheckItemDTO is the catalog-code check result for one filename.
 type ImportMovieCodeCheckItemDTO struct {
+	SuggestedPath string `json:"suggestedPath,omitempty"`
 	LtxAuto bool `json:"ltxAuto"`
 	FileStatus    string                    `json:"fileStatus,omitempty"`
 	Name          string                    `json:"name"`

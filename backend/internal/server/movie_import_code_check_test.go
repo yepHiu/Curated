@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -98,5 +99,38 @@ func TestHandleCheckImportMovieCodesRejectsEmptyBody(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}
+
+// TestLTXCopySuggestions 保留同名副本时区分磁盘已有、清单内同名和预览后被占用三种冲突。
+func TestLTXCopySuggestions(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	name := "DEMO-123-LTX.mp4"
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rows := []contracts.ImportMovieCodeCheckItemDTO{{Name: name}, {Name: name}}
+	suggestMovieImportCopies(root, rows)
+	if rows[0].SuggestedPath != "DEMO-123-LTX (copy 2).mp4" || rows[1].SuggestedPath != "DEMO-123-LTX (copy 3).mp4" {
+		t.Fatal(rows)
+	}
+	stage := filepath.Join(dir, "stage")
+	if err := os.WriteFile(stage, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := commitMovieImportStagingFile(context.Background(), stage, path); !os.IsExist(err) {
+		t.Fatal(err)
+	}
+	if err := commitMovieImportStagingFile(context.Background(), stage, filepath.Join(dir, rows[0].SuggestedPath)); err != nil {
+		t.Fatal(err)
+	}
+	if content, err := os.ReadFile(path); err != nil || string(content) != "old" {
+		t.Fatal(err, string(content))
 	}
 }

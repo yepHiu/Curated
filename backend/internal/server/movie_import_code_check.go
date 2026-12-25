@@ -3,8 +3,12 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"curated-backend/internal/contracts"
 	"curated-backend/internal/library/importcheck"
@@ -64,6 +68,13 @@ func (h *Handler) handleCheckImportMovieCodes(w http.ResponseWriter, r *http.Req
 		}
 		out.Items = append(out.Items, dto)
 	}
+	// 仅在默认库根内预览重名。无默认路径时仍然提供番号检查。
+	if _, target, err := h.loadDefaultImportTarget(r.Context()); err == nil {
+		if root, err := os.OpenRoot(target); err == nil {
+			defer root.Close()
+			suggestMovieImportCopies(root, out.Items)
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -84,4 +95,36 @@ func decodeImportCodeCheckJSON(w http.ResponseWriter, r *http.Request, target an
 		return err
 	}
 	return nil
+}
+
+// suggestMovieImportCopies 仅预览可选的新名称，不预创建文件。提交时仍须排他发布。
+func suggestMovieImportCopies(root *os.Root, items []contracts.ImportMovieCodeCheckItemDTO) {
+	reserved := make(map[string]bool, len(items))
+	for i, item := range items {
+		path := sanitizeImportRelativePath(item.Name, filepath.Base(item.Name))
+		if !isSupportedImportVideoPath(path) {
+			continue
+		}
+		ext := filepath.Ext(path)
+		for n := 1; n <= 256; n++ {
+			candidate := path
+			if n > 1 {
+				candidate = fmt.Sprintf("%s (copy %d)%s", strings.TrimSuffix(path, ext), n, ext)
+			}
+			key := movieImportUploadDestinationKey(candidate)
+			if reserved[key] {
+				continue
+			}
+			if _, err := root.Lstat(candidate); err == nil {
+				continue
+			} else if !errors.Is(err, os.ErrNotExist) {
+				break
+			}
+			reserved[key] = true
+			if n > 1 {
+				items[i].SuggestedPath = filepath.ToSlash(candidate)
+			}
+			break
+		}
+	}
 }

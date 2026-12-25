@@ -46,6 +46,9 @@ func OrganizeVideoFile(absPath, number string) (string, error) {
 	}
 
 	if err := moveFile(absPath, destFile); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return "", fmt.Errorf("%w: %s", ErrOrganizeConflict, destFile)
+		}
 		return "", err
 	}
 
@@ -61,11 +64,14 @@ func sameFilePath(a, b string) bool {
 	return os.SameFile(sa, sb)
 }
 
+// moveFile 使用排他创建，避免并发整理同一番号时覆盖已存在的版本。
 func moveFile(src, dst string) error {
-	if err := os.Rename(src, dst); err == nil {
-		return nil
+	if err := os.Link(src, dst); err == nil {
+		return os.Remove(src)
+	} else if errors.Is(err, os.ErrExist) {
+		return err
 	}
-	// Cross-device or other Rename failure: copy + remove.
+	// 不支持硬链接的文件系统使用排他复制。
 	if err := copyFile(dst, src); err != nil {
 		return err
 	}
@@ -79,7 +85,7 @@ func copyFile(dst, src string) error {
 	}
 	defer in.Close()
 
-	out, err := os.Create(dst)
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
 	if err != nil {
 		return err
 	}

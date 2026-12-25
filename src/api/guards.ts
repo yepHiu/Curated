@@ -528,6 +528,8 @@ export function isImportMovieCodeCheckDTO(value: unknown): value is ImportMovieC
       (item) =>
         isRecord(item) &&
         isString(item.name) &&
+        isOptionalString(item.suggestedPath) &&
+        (item.ltxAuto === undefined || isBoolean(item.ltxAuto)) &&
         isOptionalString(item.extractedCode) &&
         Array.isArray(item.matches) &&
         item.matches.every(isImportMovieCodeMatchDTO),
