@@ -92,3 +92,47 @@ func TestLTXFileBinAndSavedView(t *testing.T) {
 	}
 	check(1)
 }
+
+// TestLTXMigrationBackfill 用旧版表结构验证只补识别文件名，并在重复迁移后保留人工标记。
+func TestLTXMigrationBackfill(t *testing.T) {
+	s, root := multipartStore(t)
+	ctx := context.Background()
+	// 还原到迁移前的结构，数据库位于本测试的临时目录。
+	if _, err := s.db.Exec(`DROP TRIGGER movie_file_ltx_insert; DROP TRIGGER movie_file_ltx_rename;
+ DROP TRIGGER movie_file_ltx_change; DROP TRIGGER movie_file_ltx_remove; DROP VIEW movie_file_ltx_names;
+ ALTER TABLE movie_files DROP COLUMN ltx_manual; ALTER TABLE movie_files DROP COLUMN ltx_auto;
+ DELETE FROM schema_migrations WHERE name='0080_movie_file_ltx.sql'`); err != nil {
+		t.Fatal(err)
+	}
+	id := addMultipartFile(t, s, root, "DEMO-123.mp4", "DEMO-123")
+	if _, err := s.db.Exec(`UPDATE movie_files SET location='D:\LTX\DEMO-123.mp4' WHERE movie_id=?;
+ INSERT INTO movie_files(id,movie_id,location,status,original_location) VALUES('missing',?,'vanished://parked','vanished','D:\clips\DEMO-123-lTx.mp4'),('quoted',?,'/media/a"b/DEMO-123LTX2.mp4','present','')`, id, id, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	files, err := s.ListMovieFiles(ctx, id, "DEMO-123")
+	if err != nil || len(files) != 3 {
+		t.Fatal(files, err)
+	}
+	var ordinary string
+	for _, file := range files {
+		if file.LtxManual || file.LtxAuto != (file.ID == "missing" || file.ID == "quoted") {
+			t.Fatalf("wrong backfill: %+v", file)
+		}
+		if !file.LtxAuto {
+			ordinary = file.ID
+		}
+	}
+	if _, err := s.SetMovieFileLTX(ctx, id, ordinary, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var manual bool
+	if err := s.db.QueryRow(`SELECT ltx_manual FROM movie_files WHERE id=?`, ordinary).Scan(&manual); err != nil || !manual {
+		t.Fatal(err, manual)
+	}
+}
