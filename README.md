@@ -27,6 +27,7 @@ In **Settings → General → Login startup**, you can [start Desktop and Server
 ## What you can do
 
 - **Add media.** Import movies, comics, and photo collections in one dialog. Curated queues only the newly added files for scanning. Large movie uploads can resume and finish in the background. [Import and recovery](docs/guide.md#添加媒体2026-09-11)
+- [Message center](docs/guide.md#message-center) shows active work, items that need attention and recent results.
 - **Browse and organize.** Find movies by actor, tag, or favorite. Multi-part movies share one poster. You can choose a part and resume where you left off in that file.
 - **Play and capture.** Resume a movie in your browser or the desktop player. Save stills and GIFs and revisit them on the movie’s detail page. [Frame and clip capture](docs/guide.md#curated-capture-and-inspection) See which titles you capture most and optionally use capture history for [daily recommendations](docs/guide.md#capture-insights).
 - **Use AI for metadata and subtitles.** Connect an AI service to organize tags, translate titles and descriptions, or generate subtitles from Japanese audio. You can also translate a subtitle track again using its existing timing. [Preview and reuse AI results](docs/guide.md#movie-ai-organization-confirmation) · [Subtitles](docs/guide.md#ai-subtitle-recognition-and-translation) · [Task Center](docs/guide.md#task-center)

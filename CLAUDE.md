@@ -555,7 +555,7 @@ All long-running operations (scan, scrape, asset download, movie import) are mod
 - **Task types:** `scan.library`, `scrape.movie`, `scrape.actor`, `import.movies`
 - **SSE events:** `GET /api/events` streams non-blocking `task.updated` snapshots; frontend task tracking and library-watch toasts consume it in Web API mode
 - **Polling fallback:** Frontend still polls `GET /api/tasks/{taskId}` for progress updates when SSE is unavailable
-- **Recent tasks:** `GET /api/tasks/recent` returns recently completed tasks for UI toast notifications
+- **Recent tasks:** `GET /api/tasks/recent` returns recent terminal tasks and an optional shared scrapeQueue snapshot (running, waiting, finished). Counts reset when the queue drains.
 - **Idempotency:** Tasks are designed to be safely retryable without duplicates
 
 ### Playback Progress Sync

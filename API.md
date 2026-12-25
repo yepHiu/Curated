@@ -2209,7 +2209,7 @@ Body 可选：
 
 #### `GET /api/tasks/recent`
 
-用途：列出最近结束的任务。
+列出最近结束的任务。可选字段 `scrapeQueue` 返回共享刮削槽位的实时统计，不受 `limit` 限制。`running` 为占用槽位数，`waiting` 为等待数，`finished` 为本次队列从开始繁忙起已结束的数量，含失败及取消。队列空闲时三项归零。旧版服务可能省略该字段。
 
 Query：
 
@@ -2221,6 +2221,7 @@ Query：
 
 ```json
 {
+  "scrapeQueue": { "running": 2, "waiting": 3, "finished": 4 },
   "tasks": [
     {
       "taskId": "task-1",
