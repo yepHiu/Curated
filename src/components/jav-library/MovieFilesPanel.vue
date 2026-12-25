@@ -163,7 +163,7 @@ function closeConfirm() {
             <Badge v-if="inBin(file)" variant="outline">{{ file.code }}</Badge>
             <span class="break-all text-sm font-semibold">{{ file.fileName }}</span>
             <Badge v-if="file.partIndex > 0" variant="secondary">{{ t('player.partLabel', { number: file.partIndex }) }}</Badge>
-            <Badge v-if="hasLtx(file)" class="border-transparent bg-ltx text-white">LTX</Badge>
+            <Badge v-if="hasLtx(file)" class="ltx-badge">LTX</Badge>
             <span v-if="hasLtx(file)" class="text-xs text-muted-foreground">
               {{ t(file.ltxManual ? (file.ltxAuto ? 'ltx.both' : 'ltx.manual') : 'ltx.auto') }}
             </span>

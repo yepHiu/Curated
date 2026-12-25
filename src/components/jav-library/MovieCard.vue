@@ -348,7 +348,7 @@ const handleFavoriteChange = (nextValue: boolean) => {
             {{ t("player.fileCount", { count: movie.fileCount }) }}
           </Badge>
           <Badge v-if="movie.hasLtx" data-movie-ltx :aria-label="t('ltx.has')"
-            class="h-5 shrink-0 rounded-full border-transparent bg-ltx px-1.5 text-[10px] font-semibold text-white shadow-sm">LTX</Badge>
+            class="h-5 shrink-0 rounded-full ltx-badge px-1.5 text-[10px]">LTX</Badge>
         </div>
       </div>
     </div>

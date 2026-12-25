@@ -44,7 +44,10 @@ for (const theme of ["light", "dark"]) {
     const badge = card.locator("[data-movie-ltx]")
     await expect(badge).toBeVisible()
     await expect(badge).toHaveCSS("color", "rgb(255, 255, 255)")
-    await expect(badge).toHaveCSS("background-color", "rgb(160, 107, 0)")
+    await expect(badge).toHaveCSS("background-color", "rgb(255, 196, 0)")
+    await expect(badge).toHaveCSS("background-image", /linear-gradient.*rgb\(255, 232, 93\)/)
+    await expect(badge).toHaveCSS("font-weight", "700")
+    await expect(badge).not.toHaveCSS("text-shadow", "none")
     await expect(card.locator("[data-movie-file-count]")).toHaveCount(0)
     const code = (await card.locator("[data-movie-code-link]").boundingBox())!
     const mark = (await badge.boundingBox())!
