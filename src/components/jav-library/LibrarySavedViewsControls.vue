@@ -133,6 +133,11 @@ const sort = computed(() => getLibrarySortQuery(route.query))
 const playState = computed(() => getLibraryPlayStateQuery(route.query))
 const userRating = computed(() => getLibraryUserRatingQuery(route.query))
 const unrated = computed(() => getLibraryUnratedQuery(route.query))
+// 没有版本字段的旧服务仍可浏览，也允许清除由链接带入的筛选。
+const ltxAvailable = computed(/* 服务端按列表统一提供汇总能力。 */ () => {
+  const first = libraryService.movies?.value?.[0]
+  return !first || first.hasLtx !== undefined
+})
 const ltxOnly = computed(/* 路由是筛选状态的唯一来源。 */ () => route.query.ltxOnly === "1")
 const resolution = computed(() => getLibraryResolutionQuery(route.query))
 const addedWithinDays = computed(() => getLibraryAddedWithinDaysQuery(route.query))
@@ -832,7 +837,7 @@ useMobileHeaderOverflowItems("movie-library", () => {
               </Select>
             </label>
 
-            <label class="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border px-3 text-sm font-medium">
+            <label v-if="ltxAvailable || ltxOnly" class="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border px-3 text-sm font-medium">
               {{ t("ltx.only") }}
               <Switch data-ltx-only :model-value="ltxOnly" :aria-label="t('ltx.only')"
                 @update:model-value="updateAdvancedFilters({ ltxOnly: $event ? '1' : undefined })" />
