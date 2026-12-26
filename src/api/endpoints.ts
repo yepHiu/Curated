@@ -67,9 +67,6 @@ import type {
   BackupPathBody,
   BackupRestorePreflightDTO,
   BackupVerificationDTO,
-  AuthStatusDTO,
-  AuthSessionsDTO,
-  ChangePinBody,
   ConnectedClientsDTO,
   CreateCuratedFrameBody,
   CreateMovieImportUploadBody,
@@ -112,7 +109,6 @@ import type {
   PlaybackDescriptorDTO,
   PlaybackSessionStatusDTO,
   PatchActorExternalLinksBody,
-  PatchAuthSettingsBody,
   PatchCuratedFrameTagsBody,
   PostCuratedFramesExportBody,
   PatchMovieBody,
@@ -135,11 +131,9 @@ import type {
   SavedViewDTO,
   SavedViewsDTO,
   SettingsDTO,
-  SetupPinBody,
   StartScanBody,
   RecentTasksDTO,
   TaskDTO,
-  UnlockPinBody,
 } from "./types"
 
 const DEFAULT_RESUMABLE_IMPORT_THRESHOLD_BYTES = 512 * 1024 * 1024
@@ -373,42 +367,6 @@ export const api = {
     return httpClient
       .get<unknown>("/connected-clients")
       .then((value) => assertApiResponse("GET /connected-clients", value, isConnectedClientsDTO))
-  },
-
-  authStatus(): Promise<AuthStatusDTO> {
-    return httpClient.get<AuthStatusDTO>("/auth/status")
-  },
-
-  setupPin(body: SetupPinBody): Promise<AuthStatusDTO> {
-    return httpClient.post<AuthStatusDTO>("/auth/setup-pin", body)
-  },
-
-  unlockPin(body: UnlockPinBody): Promise<AuthStatusDTO> {
-    return httpClient.post<AuthStatusDTO>("/auth/unlock", body)
-  },
-
-  changePin(body: ChangePinBody): Promise<AuthStatusDTO> {
-    return httpClient.post<AuthStatusDTO>("/auth/change-pin", body)
-  },
-
-  lockApp(): Promise<AuthStatusDTO> {
-    return httpClient.post<AuthStatusDTO>("/auth/lock", {})
-  },
-
-  patchAuthSettings(body: PatchAuthSettingsBody): Promise<AuthStatusDTO> {
-    return httpClient.patch<AuthStatusDTO>("/auth/settings", body)
-  },
-
-  listTrustedAuthSessions(): Promise<AuthSessionsDTO> {
-    return httpClient.get<AuthSessionsDTO>("/auth/sessions")
-  },
-
-  revokeTrustedAuthSession(publicId: string): Promise<AuthSessionsDTO> {
-    return httpClient.delete<AuthSessionsDTO>(`/auth/sessions/${encodeURIComponent(publicId)}`)
-  },
-
-  revokeOtherTrustedAuthSessions(): Promise<AuthSessionsDTO> {
-    return httpClient.post<AuthSessionsDTO>("/auth/sessions/revoke-others", {})
   },
 
   getAppUpdateStatus(): Promise<AppUpdateStatusDTO> {

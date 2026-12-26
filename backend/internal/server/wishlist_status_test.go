@@ -87,9 +87,6 @@ func TestWishlistStatusIntegration(t *testing.T) {
 	if w := request("POST", wishlistStatusPath, "https://missav.ws", body); w.Code != 403 {
 		t.Fatalf("ordinary site allowed: %d", w.Code)
 	}
-	if w := request("GET", "/api/wishlist/items", "", ""); w.Code != 423 {
-		t.Fatalf("application PIN bypass: %d", w.Code)
-	}
 	if w := request("GET", wishlistStatusPath, origin, ""); w.Code == 200 {
 		t.Fatal("wrong method accepted")
 	}

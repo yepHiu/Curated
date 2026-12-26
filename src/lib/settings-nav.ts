@@ -2,7 +2,6 @@
 export type SettingsSectionSlug =
   | "overview"
   | "general"
-  | "security"
   | "library"
   | "metadata"
   | "network"
@@ -48,7 +47,6 @@ export const SETTINGS_NAV_GROUPS: { labelKey: string; items: SettingsNavItem[] }
     labelKey: "settings.navGroupAccess",
     items: [
       { slug: "network", labelKey: "settings.navNetwork" },
-      { slug: "security", labelKey: "settings.navSecurity" },
     ],
   },
   {

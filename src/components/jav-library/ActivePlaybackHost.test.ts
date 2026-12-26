@@ -443,26 +443,6 @@ describe("application-owned playback", () => {
     test.wrapper.unmount()
   })
 
-  // 认证失效先停止媒体，随后路由是否及时跳锁定页不影响安全边界。
-  it("stops immediately when the authenticated session locks", async () => {
-    const test = await mountHost("hls")
-    await enterPip(test.video)
-    await test.router.push("/library")
-    vi.stubEnv("VITE_USE_WEB_API", "true")
-    const { api } = await import("@/api/endpoints")
-    const { authLockService } = await import("@/services/auth-lock-service")
-    vi.spyOn(api, "lockApp").mockResolvedValue({ ...authLockService.status.value, pinEnabled: true, unlocked: false })
-    await authLockService.lock()
-    expect(test.video.pause).toHaveBeenCalled()
-    expect(test.host.target.value).toBeNull()
-    await flushPromises()
-    expect(test.wrapper.find("video").exists()).toBe(false)
-    expect(serviceMocks.deletePlaybackSession).toHaveBeenCalledWith("session-1")
-    test.wrapper.unmount()
-    vi.spyOn(api, "authStatus").mockResolvedValue({ ...authLockService.status.value, pinEnabled: false, unlocked: true })
-    await authLockService.refreshStatus()
-  })
-
   // 同片的显式帧时间链接需要寻址；普通返回入口不重新应用快照进度。
   it("seeks an existing movie for an explicit frame link", async () => {
     const test = await mountHost("direct")

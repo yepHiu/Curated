@@ -2,7 +2,6 @@ import { computed, inject, onBeforeUnmount, provide, ref, shallowReactive, shall
 import type { RouteLocationNormalizedLoaded } from "vue-router"
 import type { Movie } from "@/domain/movie/types"
 import { clearActivePlaybackSession } from "@/composables/use-active-playback-session"
-import { authLockService, isAuthLockEnabled } from "@/services/auth-lock-service"
 import { desktopPlaybackService } from "@/services/desktop-playback-service"
 
 export interface HostedPlaybackTarget {
@@ -107,16 +106,8 @@ export function createPlaybackHost(route: RouteLocationNormalizedLoaded) {
     if (visible.value) Object.assign(playerRoute, route, { query: { ...route.query }, params: { ...route.params } })
   }, { flush: "sync" })
 
-  watch(authLockService.status, (status) => {
-    // 认证失效时停止活动视频，即使业务路由尚未跳转到锁定页。
-    if (isAuthLockEnabled() && status.pinEnabled && !status.unlocked) {
-      stop()
-      void desktopPlaybackService.command("stop")
-    }
-  }, { flush: "sync" })
-
   onBeforeUnmount(() => {
-    // 锁定页替换壳层、服务器页面销毁和应用退出均结束实例。
+    // 服务器页面销毁和应用退出均结束实例。
     stop()
   })
   const unbind = desktopPlaybackService.bindWebStop(() => stop(false))

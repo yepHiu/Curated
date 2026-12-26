@@ -70,57 +70,6 @@ export interface ConnectedClientsDTO {
   sampledAt: string
 }
 
-export interface AuthStatusDTO {
-  pinEnabled: boolean
-  unlocked: boolean
-  setupRequired: boolean
-  pinLength: number
-  sessionExpiresAt?: string
-  trustedForever: boolean
-  sessionTtlMinutes: number
-  lanRequiresPin: boolean
-  lockOnRestart: boolean
-}
-
-export interface SetupPinBody {
-  pin: string
-  confirmPin: string
-  sessionTtlMinutes?: number
-  lockOnRestart?: boolean
-  trustedForever?: boolean
-}
-
-export interface UnlockPinBody {
-  pin: string
-  trustedForever?: boolean
-}
-
-export interface ChangePinBody {
-  currentPin: string
-  newPin: string
-  confirmPin: string
-}
-
-export interface PatchAuthSettingsBody {
-  pinEnabled?: boolean
-  sessionTtlMinutes?: number
-  lockOnRestart?: boolean
-}
-
-export interface AuthSessionDTO {
-  publicId: string
-  userAgent?: string
-  ip?: string
-  createdAt: string
-  lastSeenAt: string
-  trustedForever: boolean
-  current: boolean
-}
-
-export interface AuthSessionsDTO {
-  items: AuthSessionDTO[]
-}
-
 export interface AppUpdateStatusDTO {
   /** Missing on older servers: fail closed. */
   localUpdateAllowed?: boolean

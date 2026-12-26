@@ -390,3 +390,61 @@ func TestSecurityCannotEnablePINWithoutSecret(t *testing.T) {
 		t.Fatalf("PatchAppSecuritySettings() error = %v, want ErrPINSecretMissing", err)
 	}
 }
+
+func TestClearRetiredPINDataScrubsLegacyPINAndSessions(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	store := newSecurityTestStore(t)
+	if err := store.SetAppPIN(ctx, "123456"); err != nil {
+		t.Fatalf("SetAppPIN() error = %v", err)
+	}
+	now := time.Now().UTC()
+	if _, err := store.CreateAuthSession(ctx, CreateAuthSessionInput{
+		ClientKey:  "regular-client",
+		TTLMinutes: 60,
+		Now:        now,
+	}); err != nil {
+		t.Fatalf("CreateAuthSession(regular) error = %v", err)
+	}
+	if _, err := store.CreateAuthSession(ctx, CreateAuthSessionInput{
+		ClientKey:      "trusted-client",
+		TTLMinutes:     60,
+		TrustedForever: true,
+		Now:            now,
+	}); err != nil {
+		t.Fatalf("CreateAuthSession(trusted) error = %v", err)
+	}
+
+	if err := store.ClearRetiredPINData(ctx); err != nil {
+		t.Fatalf("ClearRetiredPINData() error = %v", err)
+	}
+
+	settings, err := store.GetAppSecuritySettings(ctx)
+	if err != nil {
+		t.Fatalf("GetAppSecuritySettings() error = %v", err)
+	}
+	if settings.PINEnabled || settings.PINHash != "" || settings.PINSalt != "" || settings.PINKDF != "" || settings.PINLength != 0 {
+		t.Fatalf("expected retired PIN data to be scrubbed, got %+v", settings)
+	}
+	var sessionCount int
+	if err := store.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM auth_sessions`).Scan(&sessionCount); err != nil {
+		t.Fatalf("count auth_sessions error = %v", err)
+	}
+	if sessionCount != 0 {
+		t.Fatalf("auth_sessions count = %d, want 0", sessionCount)
+	}
+
+	updatedAt := settings.UpdatedAt
+	time.Sleep(1100 * time.Millisecond)
+	if err := store.ClearRetiredPINData(ctx); err != nil {
+		t.Fatalf("second ClearRetiredPINData() error = %v", err)
+	}
+	after, err := store.GetAppSecuritySettings(ctx)
+	if err != nil {
+		t.Fatalf("GetAppSecuritySettings() after second cleanup error = %v", err)
+	}
+	if after.UpdatedAt != updatedAt {
+		t.Fatalf("updated_at changed on idempotent no-op: before=%s after=%s", updatedAt, after.UpdatedAt)
+	}
+}

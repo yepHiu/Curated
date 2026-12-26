@@ -133,71 +133,6 @@ describe("api endpoint response validation", () => {
     )
   })
 
-  it("calls auth status endpoint", async () => {
-    const status = {
-      pinEnabled: true,
-      unlocked: false,
-      setupRequired: false,
-      pinLength: 4,
-      trustedForever: false,
-      sessionTtlMinutes: 60,
-      lanRequiresPin: true,
-      lockOnRestart: true,
-    }
-    const get = vi.spyOn(httpClient, "get").mockResolvedValueOnce(status)
-
-    await expect(api.authStatus()).resolves.toEqual(status)
-
-    expect(get).toHaveBeenCalledWith("/auth/status")
-  })
-
-  it("posts trustedForever when unlocking with permanent device trust", async () => {
-    const status = {
-      pinEnabled: true,
-      unlocked: true,
-      setupRequired: false,
-      pinLength: 6,
-      trustedForever: true,
-      sessionTtlMinutes: 60,
-      lanRequiresPin: true,
-      lockOnRestart: true,
-    }
-    const post = vi.spyOn(httpClient, "post").mockResolvedValueOnce(status)
-
-    await expect(api.unlockPin({ pin: "123456", trustedForever: true })).resolves.toEqual(status)
-
-    expect(post).toHaveBeenCalledWith("/auth/unlock", {
-      pin: "123456",
-      trustedForever: true,
-    })
-  })
-
-  it("posts current and new PIN values when changing PIN", async () => {
-    const status = {
-      pinEnabled: true,
-      unlocked: true,
-      setupRequired: false,
-      pinLength: 5,
-      trustedForever: false,
-      sessionTtlMinutes: 60,
-      lanRequiresPin: true,
-      lockOnRestart: true,
-    }
-    const post = vi.spyOn(httpClient, "post").mockResolvedValueOnce(status)
-
-    await expect(api.changePin({
-      currentPin: "1234",
-      newPin: "98765",
-      confirmPin: "98765",
-    })).resolves.toEqual(status)
-
-    expect(post).toHaveBeenCalledWith("/auth/change-pin", {
-      currentPin: "1234",
-      newPin: "98765",
-      confirmPin: "98765",
-    })
-  })
-
   it("keeps valid versioned Saved Views and rejects malformed filter schemas", async () => {
     vi.stubGlobal(
       "fetch",
@@ -292,30 +227,6 @@ describe("api endpoint response validation", () => {
     await expect(api.deleteHomepageRecommendationFeedback("feedback/1")).resolves.toBeUndefined()
     expect(remove).toHaveBeenCalledWith("/homepage/recommendations/feedback/feedback%2F1")
     expect(post).toHaveBeenNthCalledWith(1, "/homepage/recommendations/refresh", undefined)
-  })
-
-  it("lists and revokes trusted sessions through safe public ids", async () => {
-    const sessions = {
-      items: [{
-        publicId: "public-session-id",
-        userAgent: "Test Browser",
-        createdAt: "2026-07-19T10:00:00Z",
-        lastSeenAt: "2026-07-19T11:00:00Z",
-        trustedForever: true,
-        current: false,
-      }],
-    }
-    const get = vi.spyOn(httpClient, "get").mockResolvedValueOnce(sessions)
-    const remove = vi.spyOn(httpClient, "delete").mockResolvedValueOnce({ items: [] })
-    const post = vi.spyOn(httpClient, "post").mockResolvedValueOnce({ items: [] })
-
-    await expect(api.listTrustedAuthSessions()).resolves.toEqual(sessions)
-    await expect(api.revokeTrustedAuthSession("public/session")).resolves.toEqual({ items: [] })
-    await expect(api.revokeOtherTrustedAuthSessions()).resolves.toEqual({ items: [] })
-
-    expect(get).toHaveBeenCalledWith("/auth/sessions")
-    expect(remove).toHaveBeenCalledWith("/auth/sessions/public%2Fsession")
-    expect(post).toHaveBeenCalledWith("/auth/sessions/revoke-others", {})
   })
 
   it("validates backup create verify and preflight responses", async () => {

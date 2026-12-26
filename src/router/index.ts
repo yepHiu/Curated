@@ -1,5 +1,4 @@
 import { createRouter, createWebHashHistory, type LocationQuery } from "vue-router"
-import { authLockService, isAuthLockEnabled } from "@/services/auth-lock-service"
 import { useComicLibraryService } from "@/services/comic-library-service"
 import { usePhotoLibraryService } from "@/services/photo-library-service"
 import { desktopPlaybackService } from "@/services/desktop-playback-service"
@@ -70,8 +69,7 @@ const router = createRouter({
   routes: [
     {
       path: "/lock",
-      name: "lock",
-      component: () => import("@/views/LockView.vue"),
+      redirect: "/",
     },
     {
       path: "/",
@@ -221,23 +219,6 @@ const router = createRouter({
 
 desktopPlaybackService.initialize(target => router.push(target))
 router.beforeEach(async (to, from) => {
-  if (!isAuthLockEnabled() || to.name === "lock") {
-    const optional = await guardOptionalMediaRouteIfNeeded(to.name)
-    return optional === true ? desktopPlaybackService.intercept(to, from) : optional
-  }
-  try {
-    const status = await authLockService.refreshStatus()
-    if (status.pinEnabled && !status.unlocked) {
-      return {
-        name: "lock",
-        query: {
-          redirect: to.fullPath,
-        },
-      }
-    }
-  } catch (error) {
-    console.warn("[router] auth status check failed", error)
-  }
   const optional = await guardOptionalMediaRouteIfNeeded(to.name)
   return optional === true ? desktopPlaybackService.intercept(to, from) : optional
 })

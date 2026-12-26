@@ -156,22 +156,6 @@ func TestMCPProtocolSecurityAndPINIndependence(t *testing.T) {
 	})
 	routes := h.Routes()
 
-	// Management routes must stay locked behind PIN.
-	for _, route := range []struct{ method, path string }{
-		{http.MethodGet, "/api/ai/mcp/settings"},
-		{http.MethodPatch, "/api/ai/mcp/settings"},
-		{http.MethodPost, "/api/ai/mcp/token/rotate"},
-		{http.MethodDelete, "/api/ai/mcp/token"},
-	} {
-		req := httptest.NewRequest(route.method, "http://127.0.0.1:8080"+route.path, nil)
-		req.RemoteAddr = "127.0.0.1:50000"
-		rec := httptest.NewRecorder()
-		routes.ServeHTTP(rec, req)
-		if rec.Code != http.StatusLocked {
-			t.Fatalf("%s %s bypassed PIN: got %d", route.method, route.path, rec.Code)
-		}
-	}
-
 	// Disabled MCP returns 403.
 	rpcInit := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`
 	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/api/mcp", strings.NewReader(rpcInit))

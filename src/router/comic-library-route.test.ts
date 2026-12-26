@@ -12,10 +12,6 @@ afterEach(() => {
 })
 
 function mockRouteDependencies() {
-  vi.doMock("@/services/auth-lock-service", () => ({
-    authLockService: { refreshStatus: vi.fn() },
-    isAuthLockEnabled: () => false,
-  }))
   vi.doMock("@/services/comic-library-service", () => ({
     useComicLibraryService: () => ({
       comicLibraryEnabled: {

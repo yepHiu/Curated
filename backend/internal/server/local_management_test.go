@@ -153,9 +153,7 @@ func TestRemoteImportStillUsesServerDefaultDirectory(t *testing.T) {
 func TestRemoteServerAdministrationRejected(t *testing.T) {
 	routes := NewHandler(Deps{}).Routes()
 	for _, target := range []string{
-		"PATCH /api/settings", "POST /api/auth/setup-pin", "POST /api/auth/change-pin",
-		"PATCH /api/auth/settings", "GET /api/auth/sessions", "DELETE /api/auth/sessions/other",
-		"POST /api/auth/sessions/revoke-others", "GET /api/connected-clients",
+		"PATCH /api/settings", "GET /api/connected-clients",
 		"POST /api/maintenance/backups", "POST /api/maintenance/backups/verify", "POST /api/maintenance/backups/preflight",
 		"POST /api/library/health/scan", "POST /api/library/health/repairs", "GET /api/library/health/repairs/repair",
 		"POST /api/library/health/actions", "POST /api/library/comics/cache/cleanup",
@@ -217,37 +215,6 @@ func TestRemoteSettingsRedactCredentialsAndRejectMutation(t *testing.T) {
 	routes.ServeHTTP(res, req)
 	if res.Code != http.StatusForbidden || settings.current.APIKey != "secret-api-key" {
 		t.Fatal("remote patch mutated settings")
-	}
-}
-
-func TestRemoteSessionLockAndUnlockRemainAvailable(t *testing.T) {
-	server, _ := newAuthTestServer(t)
-	resp := postAuthJSON(t, server.Client(), server.URL+"/api/auth/setup-pin", map[string]any{"pin": "1234", "confirmPin": "1234"})
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("setup = %d", resp.StatusCode)
-	}
-	// Forwarding metadata makes an otherwise loopback test connection remote.
-	var cookies []*http.Cookie
-	for _, path := range []string{"unlock", "lock"} {
-		req, err := http.NewRequest(http.MethodPost, server.URL+"/api/auth/"+path, strings.NewReader(`{"pin":"1234"}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Forwarded-For", "192.168.1.30")
-		for _, cookie := range cookies {
-			req.AddCookie(cookie)
-		}
-		res, err := server.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cookies = res.Cookies()
-		res.Body.Close()
-		if res.StatusCode != http.StatusOK {
-			t.Fatalf("remote %s = %d", path, res.StatusCode)
-		}
 	}
 }
 

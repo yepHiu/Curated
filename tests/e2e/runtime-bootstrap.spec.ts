@@ -220,10 +220,9 @@ test("home and movie library stay on their pages during boundary scrolling", asy
   await expect(home).toBeVisible()
 })
 
-test("locked startup defers protected hydration until a successful unlock", async ({ page }) => {
-  let unlocked = false
-  const protectedRequests: Array<{ path: string; unlocked: boolean }> = []
-  const allApiRequests: string[] = []
+test("web startup hydrates protected state directly without a PIN lock screen", async ({ page }) => {
+  const protectedRequests: string[] = []
+  const authRequests: string[] = []
   const unknownApiRequests: string[] = []
   const consoleErrors: string[] = []
   const pageErrors: string[] = []
@@ -241,57 +240,25 @@ test("locked startup defers protected hydration until a successful unlock", asyn
     const request = route.request()
     const url = new URL(request.url())
     const path = url.pathname
-    allApiRequests.push(`${request.method()} ${apiPath(request.url())}`)
+
+    if (path.startsWith("/api/auth/")) {
+      authRequests.push(`${request.method()} ${apiPath(request.url())}`)
+    }
 
     if (
-      path === "/api/wishlist/items" ||
       path === "/api/settings" ||
       path === "/api/library/movies" ||
       path === "/api/library/saved-views" ||
       path === "/api/playback/progress" ||
       path === "/api/library/played-movies"
     ) {
-      protectedRequests.push({ path: apiPath(request.url()), unlocked })
-    }
-
-    if (path === "/api/auth/status") {
-      await route.fulfill({
-        json: {
-          pinEnabled: true,
-          unlocked,
-          setupRequired: false,
-          pinLength: 4,
-          trustedForever: false,
-          sessionTtlMinutes: 60,
-          lanRequiresPin: true,
-          lockOnRestart: true,
-        },
-      })
-      return
-    }
-
-    if (path === "/api/auth/unlock" && request.method() === "POST") {
-      unlocked = true
-      await route.fulfill({
-        json: {
-          pinEnabled: true,
-          unlocked: true,
-          setupRequired: false,
-          pinLength: 4,
-          trustedForever: false,
-          sessionTtlMinutes: 60,
-          lanRequiresPin: true,
-          lockOnRestart: true,
-        },
-      })
-      return
+      protectedRequests.push(apiPath(request.url()))
     }
 
     if (path === "/api/settings") {
       await route.fulfill({ json: { libraryPaths: [], comicLibraryEnabled: false, photoLibraryEnabled: false } })
       return
     }
-    // 侧栏愿望计数与现有 AI 治理启动读取均使用受保护接口。
     if (path === "/api/wishlist/items") {
       await route.fulfill({ json: { items: [], total: 0, pendingCount: 0 } })
       return
@@ -344,6 +311,14 @@ test("locked startup defers protected hydration until a successful unlock", asyn
       await route.fulfill({ json: { tasks: [] } })
       return
     }
+    if (path === "/api/homepage/recommendations") {
+      await route.fulfill({ json: { items: [] } })
+      return
+    }
+    if (path === "/api/homepage/recommendations/feedback") {
+      await route.fulfill({ json: { items: [] } })
+      return
+    }
 
     unknownApiRequests.push(`${request.method()} ${apiPath(request.url())}`)
     await route.fulfill({
@@ -353,23 +328,11 @@ test("locked startup defers protected hydration until a successful unlock", asyn
   })
 
   await page.goto(`${WEB_BASE_URL}/#/library`, { waitUntil: "domcontentloaded" })
-  await page.waitForTimeout(500)
-  expect({ allApiRequests, consoleErrors, pageErrors }).toEqual({
-    allApiRequests: ["GET /api/auth/status"],
-    consoleErrors: [],
-    pageErrors: [],
-  })
-  await expect(page).toHaveURL(/#\/lock\?redirect=/)
-  await expect(page.locator("[data-pin-input]")).toBeAttached()
-
-  expect(protectedRequests).toEqual([])
-
-  await page.locator("[data-pin-input]").fill("1234")
-  await page.locator('form button[type="submit"]').click()
   await expect(page).toHaveURL(/#\/library$/)
+  await expect(page.locator("[data-pin-input]")).toHaveCount(0)
 
   await expect
-    .poll(() => [...new Set(protectedRequests.map((request) => request.path))].sort())
+    .poll(() => [...new Set(protectedRequests)].sort())
     .toEqual([
       "/api/library/played-movies",
       "/api/library/movies?limit=500&offset=0",
@@ -377,9 +340,14 @@ test("locked startup defers protected hydration until a successful unlock", asyn
       "/api/playback/progress",
       "/api/settings",
     ].sort())
-  expect(protectedRequests.every((request) => request.unlocked)).toBe(true)
+
+  await page.goto(`${WEB_BASE_URL}/#/lock`, { waitUntil: "domcontentloaded" })
+  await expect(page).toHaveURL(/#\/$/)
+
+  expect(authRequests).toEqual([])
   expect(unknownApiRequests).toEqual([])
   expect(consoleErrors).toEqual([])
+  expect(pageErrors).toEqual([])
 })
 
 test("maintenance backup flow creates verifies and preflights without online restore", async ({ page }) => {
@@ -430,21 +398,6 @@ test("maintenance backup flow creates verifies and preflights without online res
   await page.route(/^https?:\/\/[^/]+\/api\//, async (route: Route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
-    if (path === "/api/auth/status") {
-      await route.fulfill({
-        json: {
-          pinEnabled: true,
-          unlocked: true,
-          setupRequired: false,
-          pinLength: 4,
-          trustedForever: false,
-          sessionTtlMinutes: 60,
-          lanRequiresPin: true,
-          lockOnRestart: true,
-        },
-      })
-      return
-    }
     // 侧栏愿望计数与现有 AI 治理启动读取均使用受保护接口。
     if (path === "/api/wishlist/items") {
       await route.fulfill({ json: { items: [], total: 0, pendingCount: 0 } })

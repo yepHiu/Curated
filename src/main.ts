@@ -7,7 +7,6 @@ import "vue-virtual-scroller/dist/vue-virtual-scroller.css"
 import App from "./App.vue"
 import { ensureLocaleMessages, i18n, initialLocale } from "@/i18n"
 import { initClientLogger } from "@/lib/app-logger"
-import { startAuthIdleLockMonitor } from "@/services/auth-idle-lock-service"
 import { startProtectedWebStateBootstrap } from "@/services/protected-web-state-bootstrap"
 import router from "./router"
 import { installRouteLoadRecovery } from "@/router/route-load-recovery"
@@ -27,7 +26,6 @@ async function boot() {
   }
   installRouteLoadRecovery(router)
   app.use(i18n).use(router).mount("#app")
-  startAuthIdleLockMonitor(router)
   startProtectedWebStateBootstrap()
 }
 

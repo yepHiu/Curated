@@ -66,7 +66,7 @@ watch(() => props.supported && status.value?.state?.pending, (pending, _, onClea
   const timer = window.setInterval(async () => {
     if (waiting || busy.value) return
     waiting = true
-    try { await refresh() } catch { /* Retry after Server restart or unlock. */ } finally { waiting = false }
+    try { await refresh() } catch { /* Retry after Server restart. */ } finally { waiting = false }
   }, 4000)
   onCleanup(() => window.clearInterval(timer))
 })

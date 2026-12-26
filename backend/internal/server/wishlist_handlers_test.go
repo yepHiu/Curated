@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// TestWishlistIntakeScope 验证无凭证提交受开关控制，且不绕过应用其他路由的 PIN。
+// TestWishlistIntakeScope 验证无凭证提交受开关控制，且扩展 Origin 不能访问应用其他路由。
 func TestWishlistIntakeScope(t *testing.T) {
 	s, e := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "api.db"))
 	if e != nil {
@@ -72,12 +72,6 @@ func TestWishlistIntakeScope(t *testing.T) {
 	}
 	if w = request("GET", "/api/wishlist/items", ""); w.Code == http.StatusOK {
 		t.Fatal("token escaped scope")
-	}
-	r := httptest.NewRequest("GET", "/api/wishlist/items", nil)
-	locked := httptest.NewRecorder()
-	h.ServeHTTP(locked, r)
-	if locked.Code != http.StatusLocked {
-		t.Fatalf("PIN bypassed: %d", locked.Code)
 	}
 	ctl.enabled = false
 	if w = request("POST", wishlistIntakePath, `{"code":"SSIS-002"}`); w.Code != 403 {

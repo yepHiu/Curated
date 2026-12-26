@@ -194,9 +194,6 @@ vi.mock("@/components/jav-library/settings/SettingsOverviewSection.vue", () => (
 vi.mock("@/components/jav-library/settings/SettingsPlaybackSection.vue", () => ({
   default: { name: "SettingsPlaybackSection", template: "<section />" },
 }))
-vi.mock("@/components/jav-library/settings/SettingsSecuritySection.vue", () => ({
-  default: { name: "SettingsSecuritySection", template: "<section />" },
-}))
 
 function movie(overrides: Partial<Movie> = {}): Movie {
   return {
@@ -337,6 +334,15 @@ describe("SettingsPage movie CSV export", () => {
     await flushPromises()
     expect(wrapper.find("#settings-section-metadata").exists()).toBe(false)
     expect(replaceRoute).toHaveBeenCalledWith({ query: { section: "overview" } })
+    wrapper.unmount()
+  })
+
+  it("redirects the retired security deep link to overview", async () => {
+    routeState.query.section = "security"
+    const wrapper = await mountSettingsPage()
+    expect(replaceRoute).toHaveBeenCalledWith({ query: { section: "overview" } })
+    expect(wrapper.text()).not.toContain("settings.navSecurity")
+    expect(wrapper.find("#settings-section-overview").exists()).toBe(true)
     wrapper.unmount()
   })
 

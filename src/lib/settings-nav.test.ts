@@ -8,12 +8,12 @@ import {
 } from "./settings-nav"
 
 describe("settings navigation", () => {
-  it("includes the security section", () => {
-    expect(SETTINGS_NAV_ITEMS).toContainEqual({
-      slug: "security",
-      labelKey: "settings.navSecurity",
-    })
-    expect(isSettingsSectionSlug("security")).toBe(true)
+  it("omits the retired security section while keeping the access group", () => {
+    expect(SETTINGS_NAV_ITEMS.map((item) => item.slug)).not.toContain("security")
+    expect(isSettingsSectionSlug("security")).toBe(false)
+    expect(resolveSettingsSectionSlug("security")).toBeNull()
+    expect(SETTINGS_NAV_GROUPS.find((group) => group.labelKey === "settings.navGroupAccess")?.items)
+      .toEqual([{ slug: "network", labelKey: "settings.navNetwork" }])
   })
 
   it("groups content libraries and preserves legacy deep links", () => {

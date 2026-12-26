@@ -482,6 +482,35 @@ func (s *SQLiteStore) RevokeOtherTrustedAuthSessions(ctx context.Context, curren
 	return result.RowsAffected()
 }
 
+// ClearRetiredPINData removes legacy PIN secrets and sessions left behind by older versions.
+// It is idempotent and leaves already-clean rows untouched on subsequent startups.
+func (s *SQLiteStore) ClearRetiredPINData(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM auth_sessions`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE app_security_settings
+		SET
+			pin_enabled = 0,
+			pin_hash = '',
+			pin_salt = '',
+			pin_kdf = '',
+			pin_length = 0,
+			updated_at = ?
+		WHERE id = 1
+			AND (pin_enabled != 0 OR pin_hash != '' OR pin_salt != '' OR pin_kdf != '' OR pin_length != 0)
+	`, nowRFC3339(time.Now())); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // ApplyAuthStartupPolicy revokes regular sessions when restart locking is enabled.
 // Trusted-forever sessions intentionally survive restarts.
 func (s *SQLiteStore) ApplyAuthStartupPolicy(ctx context.Context) error {

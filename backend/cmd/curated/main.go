@@ -252,10 +252,10 @@ func startLibrary(ctx context.Context, cfg config.Config, dataLock *processlock.
 		_ = logger.Sync()
 		return nil, fmt.Errorf("run sqlite migrations: %w", err)
 	}
-	if err := store.ApplyAuthStartupPolicy(ctx); err != nil {
+	if err := store.ClearRetiredPINData(ctx); err != nil {
 		_ = store.Close()
 		_ = logger.Sync()
-		return nil, fmt.Errorf("apply auth startup policy: %w", err)
+		return nil, fmt.Errorf("clear retired pin data: %w", err)
 	}
 	if err := store.ReconcileLegacyAITranslationOwnership(ctx); err != nil {
 		_ = store.Close()
