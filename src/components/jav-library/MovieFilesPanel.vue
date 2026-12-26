@@ -74,7 +74,7 @@ async function load(append = false) {
   loading.value = true
   error.value = ""
   try {
-    // 单文件可能只有卡片摘要，必须获取实际文件 ID 后才能标记。
+    // 单文件可能只有卡片摘要，仍需读取详情中的文件信息。
     if (props.movie) {
       const detail = await service.loadMovieDetail(props.movie.id)
       if (!detail?.files) error.value = t("movieFiles.failed")
@@ -91,22 +91,6 @@ async function load(append = false) {
   }
 }
 onMounted(/* 回收站和缺少文件的轻量摘要才发起请求。 */ () => void load())
-
-/** 串行提交，失败时保留原来源，不影响播放器。 */
-async function toggleLtx(file: MovieFile) {
-  if (!props.movie || busy.value || loading.value) return
-  busy.value = true
-  error.value = ""
-  try {
-    const updated = await service.setMovieFileLtx(props.movie.id, file.id, !file.ltxManual)
-    if (updated) emit("updated", updated)
-    else error.value = t("movieFiles.refresh")
-  } catch {
-    error.value = t("ltx.failed")
-  } finally {
-    busy.value = false
-  }
-}
 
 /** 仅在确认成功后刷新列表，失败保留原始文件与错误提示。 */
 async function apply(file: MovieFile, restore = false) {
@@ -159,7 +143,7 @@ function closeConfirm() {
       v-for="file in files"
       :key="file.id"
       class="mx-auto max-w-4xl border border-border/70 bg-muted/25"
-      :class="movie ? 'grid gap-1 rounded-xl px-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-2' : 'space-y-3 rounded-2xl p-4'"
+      :class="movie ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl px-3 py-2' : 'space-y-3 rounded-2xl p-4'"
       data-movie-file
     >
       <div class="flex min-w-0 items-start" :class="movie ? 'gap-2' : 'gap-3'">
@@ -181,28 +165,21 @@ function closeConfirm() {
           <p v-if="inBin(file)" class="text-xs text-muted-foreground">{{ t('movieFiles.recycled', { date: new Date(file.trashedAt).toLocaleString(locale) }) }}</p>
         </div>
       </div>
-      <div class="flex flex-wrap items-center justify-end" :class="movie ? 'gap-1' : 'gap-2'">
-        <template v-if="inBin(file)">
-          <p v-if="file.movieTrashed || file.purgePending" class="mr-auto text-xs">{{ t(file.movieTrashed ? 'movieFiles.parent' : 'movieFiles.pending') }}</p>
-          <Button variant="outline" class="min-h-11 sm:min-h-9" :disabled="loading || busy || file.movieTrashed || file.purgePending" @click="apply(file, true)"><RotateCcw />{{ t('movieFiles.restore') }}</Button>
-          <Button variant="ghost" class="min-h-11 text-destructive sm:min-h-9" :disabled="loading || busy || file.movieTrashed || offline(file) || file.status === 'vanished'" @click="selected = file"><Trash2 />{{ t('movieFiles.purge') }}</Button>
-        </template>
-        <template v-else>
-          <Button v-if="file.ltxManual !== undefined && (!file.ltxAuto || file.ltxManual)" data-toggle-ltx
-            variant="outline" size="sm" class="text-xs max-sm:min-h-11" :disabled="busy" @click="toggleLtx(file)">
-            {{ t(file.ltxManual ? 'ltx.unmark' : 'ltx.mark') }}
-          </Button>
-          <Button
-            variant="ghost" size="icon-sm" class="text-destructive max-sm:size-11"
-            :aria-label="t('movieFiles.trash')" :title="t('movieFiles.trash')"
-            :disabled="busy || files.length < 2 || playing(file) || offline(file)"
-            @click="selected = file"
-          >
-            <Trash2 />
-          </Button>
-        </template>
+      <div v-if="inBin(file)" class="flex flex-wrap items-center justify-end gap-2">
+        <p v-if="file.movieTrashed || file.purgePending" class="mr-auto text-xs">{{ t(file.movieTrashed ? 'movieFiles.parent' : 'movieFiles.pending') }}</p>
+        <Button variant="outline" class="min-h-11 sm:min-h-9" :disabled="loading || busy || file.movieTrashed || file.purgePending" @click="apply(file, true)"><RotateCcw />{{ t('movieFiles.restore') }}</Button>
+        <Button variant="ghost" class="min-h-11 text-destructive sm:min-h-9" :disabled="loading || busy || file.movieTrashed || offline(file) || file.status === 'vanished'" @click="selected = file"><Trash2 />{{ t('movieFiles.purge') }}</Button>
       </div>
-      <p v-if="movie && playing(file)" class="text-xs text-muted-foreground sm:col-span-2">{{ t('movieFiles.busy') }}</p>
+      <Button
+        v-else
+        variant="ghost" size="icon-sm" class="text-destructive max-sm:size-11"
+        :aria-label="t('movieFiles.trash')" :title="t('movieFiles.trash')"
+        :disabled="busy || files.length < 2 || playing(file) || offline(file)"
+        @click="selected = file"
+      >
+        <Trash2 />
+      </Button>
+      <p v-if="movie && playing(file)" class="col-span-2 text-xs text-muted-foreground">{{ t('movieFiles.busy') }}</p>
     </article>
     <p v-if="movie && files.length === 1" class="text-xs leading-relaxed text-muted-foreground">{{ t('movieFiles.single') }}</p>
     <p v-if="loading" role="status" class="text-center text-sm">{{ t('movieFiles.loading') }}</p>

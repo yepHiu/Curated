@@ -1,38 +1,30 @@
 import { expect, test } from "@playwright/test"
 
-// 真实 Vue 路由与缓存，覆盖详情标记、刷新、筛选和撤销。
-test("manual LTX mark survives reload and drives the library filter", async ({ page }) => {
+// 个人标签可自行添加和移除，不影响文件识别出的系统标签。
+test("LTX can be added as a personal tag independently of the system tag", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("curated-locale", "zh-CN"))
+  await page.goto("http://127.0.0.1:4173/#/detail/mkb-100")
+  await page.locator("[data-detail-add-tag]").click()
+  const input = page.locator("[data-detail-new-tag-input]")
+  await input.fill("LTX")
+  await input.press("Enter")
+  const remove = page.getByRole("button", { name: "移除标签 LTX", exact: true })
+  await expect(remove).toBeVisible()
+  await expect(page.locator("[data-detail-ltx]")).toHaveCount(0)
+  await remove.click()
+  await expect(remove).toHaveCount(0)
+})
+
+// 系统标签筛选在刷新后仍仅显示带有该系统标签的影片。
+test("the LTX system filter survives reload", async ({ page }) => {
   await page.goto("http://127.0.0.1:4173/#/library")
-  const card = page.locator("[data-movie-card-id]:visible").filter({ hasNot: page.locator("[data-movie-ltx]") }).first()
-  await expect(card).toBeVisible()
-  const id = await card.getAttribute("data-movie-card-id")
-  const target = page.locator('[data-movie-card-id="' + id + '"]')
-  // 从同一影片入口操作，不能依赖筛选前后的下标。
-  async function toggle() {
-    await target.locator(":scope > button").first().click()
-    await page.locator("[data-detail-more]:visible").first().click()
-    await page.locator("[data-manage-movie-files]").click()
-    const row = page.locator("[data-movie-file]").first()
-    const action = row.locator("[data-toggle-ltx]")
-    const label = await action.innerText()
-    await action.click()
-    await expect(action).not.toHaveText(label)
-    await page.keyboard.press("Escape")
-    await page.goBack()
-  }
-  await toggle()
-  await expect(target.locator("[data-movie-ltx]")).toHaveText("LTX")
-  await page.reload()
-  await expect(target.locator("[data-movie-ltx]")).toBeVisible()
   await page.locator("[data-library-saved-view-actions] button").first().click()
   await page.locator("[data-library-tag-filter-toggle]").click()
   await page.locator('[data-library-tag-filter-kind="system"]').click()
   await expect(page).toHaveURL(/ltxOnly=1/)
-  await page.keyboard.press("Escape")
+  await page.reload()
+  await expect(page.locator("[data-movie-ltx]:visible").first()).toBeVisible()
   await expect(page.locator("[data-movie-card-id]:visible").filter({ hasNot: page.locator("[data-movie-ltx]") })).toHaveCount(0)
-  await toggle()
-  await expect(page).toHaveURL(/ltxOnly=1/)
-  await expect(target).toHaveCount(0)
 })
 
 // 窄屏明暗主题下，系统标签与同一行的普通标签共用外观，文字保持完整。
