@@ -257,6 +257,11 @@ func startLibrary(ctx context.Context, cfg config.Config, dataLock *processlock.
 		_ = logger.Sync()
 		return nil, fmt.Errorf("apply auth startup policy: %w", err)
 	}
+	if err := store.ReconcileLegacyAITranslationOwnership(ctx); err != nil {
+		_ = store.Close()
+		_ = logger.Sync()
+		return nil, fmt.Errorf("reconcile legacy ai translation ownership: %w", err)
+	}
 	if err := store.SeedLibraryPathsIfEmpty(ctx, cfg.LibraryPaths); err != nil {
 		_ = store.Close()
 		_ = logger.Sync()

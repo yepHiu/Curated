@@ -2735,7 +2735,8 @@
       "CHECKPOINT_FAILED": "保存整理进度失败，请检查服务器状态后重试。",
       "TRANSLATION_SOURCE_EMPTY": "没有可翻译的原文",
       "TRANSLATION_EMPTY": "模型未返回译文",
-      "TRANSLATION_SOURCE_CHANGED": "原文或展示内容已修改，未覆盖"
+      "TRANSLATION_SOURCE_CHANGED": "原文或展示内容已修改，未覆盖",
+      "TRANSLATION_FIELD_PROTECTED": "该字段受人工编辑保护，未覆盖；可解锁保护或在确认弹窗勾选「忽略缓存，重新整理所选项目」后重试"
     }
   },
   "subtitles": {
@@ -2976,6 +2977,8 @@
     "previewFailed": "暂时无法估算，开始后会重新检查缓存。",
     "translationHint": "译为当前界面语言。保留人工编辑的内容，相关字段会标为待处理。",
     "forceTranslation": "重新翻译会替换所选字段的人工编辑内容，刮削原文保留。",
+    "protectedWarning": "所选影片中有 {count} 项标题或简介受人工编辑保护，本次将跳过并标记为待处理；勾选上方「忽略缓存，重新整理所选项目」可直接覆盖。",
+    "forceProtectedHint": "将强制重新翻译并覆盖 {count} 项受保护的标题或简介，刮削原文保留。",
     "confirm": "确认并开始",
     "submitting": "正在提交…",
     "submitted": "已提交 AI 整理任务，可在任务中心查看。"

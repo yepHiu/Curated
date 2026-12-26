@@ -9,7 +9,13 @@ export interface LibraryTopic {
 }
 export interface HomepageTopicGroup { topic: LibraryTopic; movies: Movie[] }
 export type OrganizationTask = "tags" | "title" | "summary"
-export type OrganizationPreview = Record<OrganizationTask, number>
+export interface OrganizationPreview {
+  tags: number
+  title: number
+  summary: number
+  protectedTitle?: number
+  protectedSummary?: number
+}
 export interface TagOrganizationJob {
   forceRefresh?: boolean
   reusedTags?: number

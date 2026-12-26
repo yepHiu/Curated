@@ -228,3 +228,82 @@ func TestMetadataScrapeUndo_ConflictDetectionIncludingSameValueEditAndIdempotenc
 		t.Fatalf("unexpected repeat revert result: %+v", res2)
 	}
 }
+
+func TestReconcileLegacyAITranslationOwnership(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "legacy-ai.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	if err := store.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	seedMovie := func(code string) string {
+		t.Helper()
+		outcome, err := store.PersistScanMovie(ctx, contracts.ScanFileResultDTO{
+			TaskID: "scan-1", Path: filepath.Join(t.TempDir(), code+".mp4"), FileName: code + ".mp4", Number: code,
+		})
+		if err != nil {
+			t.Fatalf("persist %s: %v", code, err)
+		}
+		return outcome.MovieID
+	}
+	legacyAI := seedMovie("LEG-001")
+	manualOnly := seedMovie("MAN-001")
+	editedAfter := seedMovie("EDT-001")
+
+	if _, err := store.db.ExecContext(ctx, `
+		INSERT INTO ai_tag_organization_jobs (id, request_id, status, stage, trigger_reason, locale, created_at, updated_at)
+		VALUES ('legacy-job', 'legacy-req', 'completed', 'finished', 'manual', 'en', '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z')`); err != nil {
+		t.Fatalf("insert legacy job: %v", err)
+	}
+	if _, err := store.db.ExecContext(ctx, `
+		INSERT INTO ai_organization_translations (job_id, movie_id, kind, status, reason)
+		VALUES
+		  ('legacy-job', ?, 'title', 'succeeded', ''),
+		  ('legacy-job', ?, 'title', 'succeeded', '')`, legacyAI, editedAfter); err != nil {
+		t.Fatalf("insert legacy translations: %v", err)
+	}
+	if _, err := store.db.ExecContext(ctx, `
+		INSERT INTO movie_field_ownership (movie_id, field_name, source_kind, source_detail, protected, value_cleared, revision, updated_at)
+		VALUES
+		  (?, 'title', 'manual', '', 1, 0, 1, '2026-12-09T00:00:00Z'),
+		  (?, 'title', 'manual', '', 1, 0, 1, '2026-12-09T00:00:00Z'),
+		  (?, 'title', 'manual', '', 1, 0, 2, '2026-12-22T00:00:00Z')`, legacyAI, manualOnly, editedAfter); err != nil {
+		t.Fatalf("insert ownership rows: %v", err)
+	}
+
+	assertOwnership := func(movieID, wantSource string, wantProtected int, wantRevision int64) {
+		t.Helper()
+		var gotSource string
+		var gotProtected int
+		var gotRevision int64
+		if err := store.db.QueryRowContext(ctx, `
+			SELECT source_kind, protected, revision
+			FROM movie_field_ownership
+			WHERE movie_id = ? AND field_name = 'title'`, movieID).Scan(&gotSource, &gotProtected, &gotRevision); err != nil {
+			t.Fatalf("query ownership for %s: %v", movieID, err)
+		}
+		if gotSource != wantSource || gotProtected != wantProtected || gotRevision != wantRevision {
+			t.Fatalf("%s ownership = (%s, %d, %d), want (%s, %d, %d)",
+				movieID, gotSource, gotProtected, gotRevision, wantSource, wantProtected, wantRevision)
+		}
+	}
+
+	if err := store.ReconcileLegacyAITranslationOwnership(ctx); err != nil {
+		t.Fatalf("reconcile #1: %v", err)
+	}
+	assertOwnership(legacyAI, "ai_translation", 1, 1)
+	assertOwnership(manualOnly, "manual", 1, 1)
+	assertOwnership(editedAfter, "manual", 1, 2)
+
+	// Idempotent on repeat run.
+	if err := store.ReconcileLegacyAITranslationOwnership(ctx); err != nil {
+		t.Fatalf("reconcile #2: %v", err)
+	}
+	assertOwnership(legacyAI, "ai_translation", 1, 1)
+	assertOwnership(manualOnly, "manual", 1, 1)
+	assertOwnership(editedAfter, "manual", 1, 2)
+}

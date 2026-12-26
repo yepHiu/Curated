@@ -180,13 +180,25 @@ func TestOrganizationTranslationCacheAndManualOverride(t *testing.T) {
 	if err := a.store.PatchMovieUserPrefs(ctx, ids[0], contracts.PatchMovieInput{UserTitleSet: true, UserTitle: "Keep this edit"}); err != nil {
 		t.Fatal(err)
 	}
+	protectedPreview, err := a.PreviewTagOrganization(ctx, contracts.TagOrganizationRequest{Scope: "selected", Locale: "ja", MovieIDs: ids[:1]})
+	if err != nil || protectedPreview.ProtectedTitle != 1 {
+		t.Fatalf("expected protectedTitle=1, got %+v err=%v", protectedPreview, err)
+	}
 	run("edited", "ja", ids[:1], false, title, 0, 0, 1)
+	editedItems, err := a.store.TagOrganizationItems(ctx, "edited", false, 10, 0)
+	if err != nil || len(editedItems) != 1 || editedItems[0].Reason != "TRANSLATION_FIELD_PROTECTED" || len(editedItems[0].Translations) != 1 || editedItems[0].Translations[0].Reason != "TRANSLATION_FIELD_PROTECTED" {
+		t.Fatalf("expected TRANSLATION_FIELD_PROTECTED, got %+v err=%v", editedItems, err)
+	}
 	detail, err := a.GetMovieDetail(ctx, ids[0])
 	if err != nil || detail.Title != "Keep this edit" {
 		t.Fatal("manual edit overwritten", err)
 	}
 	if err = a.store.SetMovieFieldProtection(ctx, ids[0], "title", "unlock"); err != nil {
 		t.Fatal(err)
+	}
+	unlockedPreview, err := a.PreviewTagOrganization(ctx, contracts.TagOrganizationRequest{Scope: "selected", Locale: "ja", MovieIDs: ids[:1]})
+	if err != nil || unlockedPreview.ProtectedTitle != 0 {
+		t.Fatalf("expected protectedTitle=0 after unlock, got %+v err=%v", unlockedPreview, err)
 	}
 	run("unlocked", "ja", ids[:1], false, title, 0, 1, 0)
 }

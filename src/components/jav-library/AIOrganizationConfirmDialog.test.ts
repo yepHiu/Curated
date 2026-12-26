@@ -7,13 +7,14 @@ import AIOrganizationConfirmDialog from "./AIOrganizationConfirmDialog.vue"
 const start = vi.hoisted(() => vi.fn())
 const open = ref(true), busy = ref(false), error = ref(""), writeEnabled = ref(true)
 const selection = ref({ movieIds: ["one", "two"], movies: [{ id: "one", title: "First movie", code: "CODE-001" }, { id: "two", title: "Second movie", code: "CODE-002" }] })
-vi.mock("@/composables/use-tag-organization", () => ({ useTagOrganization: () => ({ dialogOpen: open, busy, error, selection, startSelected: start, previewSelected: async () => ({ tags: 1, title: 0, summary: 1 }) }) }))
+const previewSelected = vi.hoisted(() => vi.fn(async () => ({ tags: 1, title: 0, summary: 1 } as { tags: number; title: number; summary: number; protectedTitle?: number; protectedSummary?: number })))
+vi.mock("@/composables/use-tag-organization", () => ({ useTagOrganization: () => ({ dialogOpen: open, busy, error, selection, startSelected: start, previewSelected }) }))
 vi.mock("@/lib/ai-permissions", () => ({ useAIPermissions: () => ({ writeEnabled }) }))
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: { template: '<div><slot /></div>' }, DialogContent: { template: '<div><slot /></div>' }, DialogHeader: { template: '<header><slot /></header>' }, DialogTitle: { template: '<h2><slot /></h2>' }, DialogDescription: { template: '<p><slot /></p>' }, DialogFooter: { template: '<footer><slot /></footer>' },
 }))
-beforeEach(() => { vi.clearAllMocks(); open.value = true; busy.value = false; error.value = ""; writeEnabled.value = true })
+beforeEach(() => { vi.clearAllMocks(); previewSelected.mockResolvedValue({ tags: 1, title: 0, summary: 1 }); open.value = true; busy.value = false; error.value = ""; writeEnabled.value = true })
 
 it("confirms multiple identities and sends only the checked actions", async () => {
  const w = mount(AIOrganizationConfirmDialog)
@@ -63,5 +64,22 @@ it("previews reuse and explicitly bypasses the cache only for this selection", a
  expect(start).toHaveBeenCalledWith(['tags'], true)
  open.value = false; await flushPromises(); open.value = true; await flushPromises()
  expect(w.get('[data-force-refresh]').attributes('data-state')).toBe('unchecked')
+ w.unmount()
+})
+
+it("warns about protected title/summary fields and switches hint on forceRefresh", async () => {
+ previewSelected.mockResolvedValue({ tags: 0, title: 0, summary: 0, protectedTitle: 2, protectedSummary: 1 })
+ const w = mount(AIOrganizationConfirmDialog)
+ await flushPromises()
+ expect(w.find('[data-protected-preview]').exists()).toBe(false)
+ await w.get('[data-organization-task="title"]').trigger('click')
+ await flushPromises()
+ expect(w.get('[data-protected-preview]').text()).toContain('organizationConfirm.protectedWarning')
+ await w.get('[data-organization-task="summary"]').trigger('click')
+ await flushPromises()
+ expect(w.get('[data-protected-preview]').text()).toContain('organizationConfirm.protectedWarning')
+ await w.get('[data-force-refresh]').trigger('click')
+ await flushPromises()
+ expect(w.get('[data-protected-preview]').text()).toContain('organizationConfirm.forceProtectedHint')
  w.unmount()
 })

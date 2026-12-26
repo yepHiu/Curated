@@ -20,6 +20,10 @@ const preview = ref<OrganizationPreview>()
 const previewFailed = ref(false)
 const reusableTags = computed(() => selected.value.includes("tags") ? preview.value?.tags ?? 0 : 0)
 const reusableFields = computed(() => selected.value.reduce((n, task) => n + (task === "tags" ? 0 : preview.value?.[task] ?? 0), 0))
+const protectedFields = computed(() =>
+  (selected.value.includes("title") ? preview.value?.protectedTitle ?? 0 : 0) +
+  (selected.value.includes("summary") ? preview.value?.protectedSummary ?? 0 : 0),
+)
 watch([state.dialogOpen, state.selection], () => {
   if (state.dialogOpen.value) { selected.value = ["tags"]; forceRefresh.value = false }
 })
@@ -74,7 +78,11 @@ function close(open: boolean) { if (!state.busy.value) state.dialogOpen.value = 
           </Field>
           <p v-if="!forceRefresh && preview" class="text-xs text-muted-foreground" aria-live="polite" data-cache-preview>{{ t('organizationConfirm.preview', { tags: reusableTags, fields: reusableFields }) }}</p>
           <p v-else-if="!forceRefresh && previewFailed" class="text-xs text-muted-foreground">{{ t('organizationConfirm.previewFailed') }}</p>
-          <p v-if="selected.some(task => task !== 'tags')" class="text-xs text-muted-foreground">{{ t(forceRefresh ? 'organizationConfirm.forceTranslation' : 'organizationConfirm.translationHint') }}</p>
+          <template v-if="selected.some(task => task !== 'tags')">
+            <p v-if="!forceRefresh && protectedFields > 0" class="text-xs text-amber-600 dark:text-amber-400" aria-live="polite" data-protected-preview>{{ t('organizationConfirm.protectedWarning', { count: protectedFields }) }}</p>
+            <p v-else-if="forceRefresh && protectedFields > 0" class="text-xs text-muted-foreground" data-protected-preview>{{ t('organizationConfirm.forceProtectedHint', { count: protectedFields }) }}</p>
+            <p v-else class="text-xs text-muted-foreground">{{ t(forceRefresh ? 'organizationConfirm.forceTranslation' : 'organizationConfirm.translationHint') }}</p>
+          </template>
         </div>
         <Alert v-if="state.error.value || invalid || !writeEnabled" variant="destructive"><AlertDescription>{{ state.error.value || (invalid ? t('topics.selectionLimit') : t('topics.errors.AI_PERMISSION_REQUIRED')) }}</AlertDescription></Alert>
       </div>

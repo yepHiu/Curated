@@ -406,6 +406,34 @@ func (s *SQLiteStore) SetMovieFieldProtection(ctx context.Context, movieID, fiel
 	return tx.Commit()
 }
 
+// ReconcileLegacyAITranslationOwnership re-attributes untouched 0075 backfill rows
+// (manual, protected=1, revision=1) that originated from succeeded legacy
+// ai_organization_translations records without a movie_translation_cache entry.
+// Safe and idempotent to run after MigrateForStartup without breaking upgrade.Reconcile.
+func (s *SQLiteStore) ReconcileLegacyAITranslationOwnership(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE movie_field_ownership
+		SET source_kind = 'ai_translation'
+		WHERE field_name IN ('title', 'summary')
+		  AND source_kind = 'manual'
+		  AND source_detail = ''
+		  AND protected = 1
+		  AND value_cleared = 0
+		  AND revision = 1
+		  AND EXISTS (
+		    SELECT 1 FROM ai_organization_translations t
+		    WHERE t.movie_id = movie_field_ownership.movie_id
+		      AND t.kind = movie_field_ownership.field_name
+		      AND t.status = 'succeeded'
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM movie_translation_cache c
+		    WHERE c.movie_id = movie_field_ownership.movie_id
+		      AND c.kind = movie_field_ownership.field_name
+		  )`)
+	return err
+}
+
 // MetadataSaveOptions carries optional batch/task metadata when persisting scraped movie data.
 type MetadataSaveOptions struct {
 	BatchID     string

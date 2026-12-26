@@ -2735,7 +2735,8 @@
       "CHECKPOINT_FAILED": "Unable to save progress. Check server state and retry.",
       "TRANSLATION_SOURCE_EMPTY": "No source text to translate",
       "TRANSLATION_EMPTY": "The model returned no translation",
-      "TRANSLATION_SOURCE_CHANGED": "Source or display text changed; no overwrite"
+      "TRANSLATION_SOURCE_CHANGED": "Source or display text changed; no overwrite",
+      "TRANSLATION_FIELD_PROTECTED": "Protected as a manual edit; unlock it or check “Ignore cached results and run again” to overwrite"
     }
   },
   "subtitles": {
@@ -2976,6 +2977,8 @@
     "previewFailed": "Estimate unavailable. The cache will be checked when you start.",
     "translationHint": "Translate into the interface language. Manually edited fields are preserved and flagged for review.",
     "forceTranslation": "Retranslating replaces manual edits to selected fields. Scraped originals are preserved.",
+    "protectedWarning": "{count} selected title or synopsis field(s) are protected as manual edits and will be skipped unless “Ignore cached results and run again” is checked.",
+    "forceProtectedHint": "Retranslating will overwrite {count} protected title or synopsis field(s). Scraped originals are preserved.",
     "confirm": "Confirm and start",
     "submitting": "Submitting…",
     "submitted": "AI organization submitted. View it in the task center."

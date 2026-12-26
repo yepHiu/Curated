@@ -163,7 +163,7 @@ func (a *App) organizationTranslationResults(ctx context.Context, inputs []stora
 			continue
 		}
 		if !force && in.Manual {
-			results[i].reason = "TRANSLATION_SOURCE_CHANGED"
+			results[i].reason = "TRANSLATION_FIELD_PROTECTED"
 			continue
 		}
 		if cached[i] != "" {

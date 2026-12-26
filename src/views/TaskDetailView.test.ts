@@ -197,3 +197,32 @@ it("ignores a late movie item page after switching tasks", async () => {
   expect(wrapper.text()).not.toContain('Title 25')
   wrapper.unmount()
 })
+
+it("renders translation reason once without duplicating matching item.reason", async () => {
+  api.get.mockResolvedValue({ ...organization, organization: { ...organization.organization!, total: 1 } })
+  api.getTagOrganizationItems.mockResolvedValue([{
+    movieId: "movie-1",
+    title: "Movie 1",
+    status: "failed",
+    reason: "TRANSLATION_FIELD_PROTECTED",
+    evidence: [],
+    translations: [
+      { kind: "title", status: "failed", reason: "TRANSLATION_FIELD_PROTECTED" },
+      { kind: "summary", status: "failed", reason: "TRANSLATION_FIELD_PROTECTED" },
+    ],
+  }])
+  const wrapper = mount(TaskDetailContent, {
+    props: { taskKey: "organize:org" },
+    global: {
+      plugins: [i18n],
+      stubs: {
+        RouterLink: true,
+        TaskProcessingItem: { props: ["title", "status"], template: '<div data-item><slot /></div>' },
+      },
+    },
+  })
+  await flushPromises()
+  const matches = wrapper.get('[data-item]').text().match(/TRANSLATION_FIELD_PROTECTED/g) ?? []
+  expect(matches).toHaveLength(2)
+  wrapper.unmount()
+})

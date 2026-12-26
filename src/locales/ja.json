@@ -2735,7 +2735,8 @@
       "CHECKPOINT_FAILED": "進捗を保存できませんでした。サーバーを確認して再試行してください。",
       "TRANSLATION_SOURCE_EMPTY": "翻訳する原文がありません",
       "TRANSLATION_EMPTY": "翻訳結果が空です",
-      "TRANSLATION_SOURCE_CHANGED": "原文または表示内容が変更されたため上書きしませんでした"
+      "TRANSLATION_SOURCE_CHANGED": "原文または表示内容が変更されたため上書きしませんでした",
+      "TRANSLATION_FIELD_PROTECTED": "手動編集として保護されているため上書きしませんでした。保護を解除するか「キャッシュを使わずに再整理する」にチェックを入れて再試行してください"
     }
   },
   "subtitles": {
@@ -2976,6 +2977,8 @@
     "previewFailed": "再利用件数を取得できません。開始時に再確認します。",
     "translationHint": "表示言語に翻訳します。手動で編集した項目は保持し、要確認として表示します。",
     "forceTranslation": "再翻訳すると選択した項目の手動編集が上書きされます。取得元の原文は保持されます。",
+    "protectedWarning": "選択した作品のうち {count} 件のタイトルまたはあらすじは手動編集として保護されており、上の「キャッシュを使わずに再整理する」にチェックを入れない限りスキップされます。",
+    "forceProtectedHint": "保護されている {count} 件のタイトルまたはあらすじを再翻訳で上書きします。取得元の原文は保持されます。",
     "confirm": "確認して開始",
     "submitting": "送信中…",
     "submitted": "AI 整理を開始しました。タスクセンターで確認できます。"

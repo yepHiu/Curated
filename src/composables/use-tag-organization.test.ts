@@ -7,7 +7,7 @@ const toast = vi.hoisted(() => vi.fn())
 const notify = vi.hoisted(() => vi.fn())
 vi.mock("@/services/ai-service", () => ({ useAIService: () => api }))
 vi.mock("@/services/library-service", () => ({ useLibraryService: () => api }))
-vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string, values?: Record<string, unknown>) => values ? `${key}:${JSON.stringify(values)}` : key, te: (key: string) => key === "topics.errors.AI_ORGANIZATION_TIMEOUT" } } }))
+vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string, values?: Record<string, unknown>) => values ? `${key}:${JSON.stringify(values)}` : key, te: (key: string) => key === "topics.errors.AI_ORGANIZATION_TIMEOUT" || key === "topics.errors.TRANSLATION_FIELD_PROTECTED" } } }))
 vi.mock("@/composables/use-app-toast", () => ({ pushAppToast: toast }))
 vi.mock("@/composables/use-notification-center", () => ({ useNotificationCenter: () => ({ addNotification: notify }) }))
 import { startTagOrganizationTracking, stopTagOrganizationTracking, useTagOrganization, organizationProgressText, organizationProgressValue, organizationErrorText } from "./use-tag-organization"
@@ -77,6 +77,7 @@ describe("organization diagnostics", () => {
  })
  it("translates known failures and never exposes unknown provider messages", () => {
   expect(organizationErrorText("AI_ORGANIZATION_TIMEOUT")).toBe("topics.errors.AI_ORGANIZATION_TIMEOUT")
+  expect(organizationErrorText("TRANSLATION_FIELD_PROTECTED")).toBe("topics.errors.TRANSLATION_FIELD_PROTECTED")
   expect(organizationErrorText("private provider response")).toBe("topics.needsAttention")
  })
 })

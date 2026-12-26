@@ -61,6 +61,14 @@ func (a *App) PreviewTagOrganization(ctx context.Context, req contracts.TagOrgan
 	}
 	for i, text := range texts {
 		input := inputs[i]
+		if input.Available && input.Manual {
+			if input.Kind == "title" {
+				out.ProtectedTitle++
+			} else {
+				out.ProtectedSummary++
+			}
+			continue
+		}
 		if text != "" {
 			if input.Kind == "title" {
 				out.Title++
