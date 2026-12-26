@@ -9,6 +9,7 @@ test("manage individual movie files from the detail menu and trash", async ({ pa
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("http://127.0.0.1:4173/#/detail/mkb-100")
   const rows = page.locator("[data-movie-file]")
+  const trashButton = rows.first().getByRole("button", { name: "移入回收站" })
   const dialogs = page.getByRole("dialog")
   /** 从真实三点菜单打开弹窗。 */
   async function manage() {
@@ -21,11 +22,11 @@ test("manage individual movie files from the detail menu and trash", async ({ pa
   }
   /** 只回收第一份，确认剩余文件按钮已禁用。 */
   async function recycle() {
-    await rows.first().getByText("移入回收站").click()
+    await trashButton.click()
     await dialogs.last().getByRole("button", { name: "移入回收站" }).click()
     await expect(rows).toHaveCount(1)
     await expect(rows.first()).toContainText("E:/Vault")
-    await expect(rows.first().getByText("移入回收站")).toBeDisabled()
+    await expect(trashButton).toBeDisabled()
     await page.keyboard.press("Escape")
     await expect(dialogs).toHaveCount(0)
     await page.evaluate(/* 在同一应用内导航，保留演示缓存。 */ () => { location.hash = "/trash" })
@@ -34,7 +35,7 @@ test("manage individual movie files from the detail menu and trash", async ({ pa
     await expect(rows.first()).toContainText("D:/Media")
   }
   await manage()
-  await rows.first().getByText("移入回收站").click()
+  await trashButton.click()
   await dialogs.last().getByText("取消").click()
   await expect(rows).toHaveCount(2)
   await recycle()

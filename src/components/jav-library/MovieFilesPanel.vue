@@ -147,7 +147,7 @@ function closeConfirm() {
 </script>
 
 <template>
-  <div class="min-h-0 min-w-0 space-y-3 overflow-y-auto overscroll-contain" data-movie-files>
+  <div class="min-h-0 min-w-0 overflow-y-auto overscroll-contain" :class="movie ? 'space-y-1.5' : 'space-y-3'" data-movie-files>
     <p v-if="error && !selected" role="alert" class="text-sm text-destructive">
       {{ error }}
       <Button v-if="!movie?.files" variant="outline" @click="load()">{{ t('movieFiles.retry') }}</Button>
@@ -155,11 +155,17 @@ function closeConfirm() {
     <p v-if="!files.length && !loading && !error" class="py-10 text-center text-sm text-muted-foreground">
       {{ t(movie ? 'movieFiles.emptyDetail' : 'movieFiles.empty') }}
     </p>
-    <article v-for="file in files" :key="file.id" class="mx-auto max-w-4xl space-y-3 rounded-2xl border border-border/70 bg-muted/25 p-4" data-movie-file>
-      <div class="flex items-start gap-3">
-        <FileVideo class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-        <div class="min-w-0 flex-1 space-y-1">
-          <div class="flex flex-wrap items-center gap-2">
+    <article
+      v-for="file in files"
+      :key="file.id"
+      class="mx-auto max-w-4xl border border-border/70 bg-muted/25"
+      :class="movie ? 'grid gap-1 rounded-xl px-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-2' : 'space-y-3 rounded-2xl p-4'"
+      data-movie-file
+    >
+      <div class="flex min-w-0 items-start" :class="movie ? 'gap-2' : 'gap-3'">
+        <FileVideo class="mt-0.5 shrink-0 text-muted-foreground" :class="movie ? 'size-4' : 'size-5'" />
+        <div class="min-w-0 flex-1" :class="movie ? 'space-y-0.5' : 'space-y-1'">
+          <div class="flex flex-wrap items-center" :class="movie ? 'gap-x-1.5 gap-y-0.5' : 'gap-2'">
             <Badge v-if="inBin(file)" variant="outline">{{ file.code }}</Badge>
             <span class="break-all text-sm font-semibold">{{ file.fileName }}</span>
             <Badge v-if="file.partIndex > 0" variant="secondary">{{ t('player.partLabel', { number: file.partIndex }) }}</Badge>
@@ -171,26 +177,40 @@ function closeConfirm() {
             <Badge v-else-if="offline(file)" variant="outline">{{ t('settings.storageStatusOffline') }}</Badge>
           </div>
           <p class="text-xs text-muted-foreground tabular-nums">{{ metadata(file) }}</p>
-          <p class="select-text break-all text-xs leading-relaxed" dir="auto">{{ file.location }}</p>
+          <p class="select-text break-all text-xs" :class="{ 'leading-relaxed': !movie }" dir="auto">{{ file.location }}</p>
           <p v-if="inBin(file)" class="text-xs text-muted-foreground">{{ t('movieFiles.recycled', { date: new Date(file.trashedAt).toLocaleString(locale) }) }}</p>
         </div>
       </div>
-      <div class="flex flex-wrap items-center justify-end gap-2">
+      <div class="flex flex-wrap items-center justify-end" :class="movie ? 'gap-1' : 'gap-2'">
         <template v-if="inBin(file)">
           <p v-if="file.movieTrashed || file.purgePending" class="mr-auto text-xs">{{ t(file.movieTrashed ? 'movieFiles.parent' : 'movieFiles.pending') }}</p>
           <Button variant="outline" class="min-h-11 sm:min-h-9" :disabled="loading || busy || file.movieTrashed || file.purgePending" @click="apply(file, true)"><RotateCcw />{{ t('movieFiles.restore') }}</Button>
           <Button variant="ghost" class="min-h-11 text-destructive sm:min-h-9" :disabled="loading || busy || file.movieTrashed || offline(file) || file.status === 'vanished'" @click="selected = file"><Trash2 />{{ t('movieFiles.purge') }}</Button>
         </template>
         <template v-else>
-          <p v-if="playing(file)" class="mr-auto text-xs text-muted-foreground">{{ t('movieFiles.busy') }}</p>
           <Button v-if="file.ltxManual !== undefined && (!file.ltxAuto || file.ltxManual)" data-toggle-ltx
-            variant="outline" class="min-h-11 sm:min-h-9" :disabled="busy" @click="toggleLtx(file)">
+            variant="outline" size="sm" class="text-xs max-sm:min-h-11" :disabled="busy" @click="toggleLtx(file)">
             {{ t(file.ltxManual ? 'ltx.unmark' : 'ltx.mark') }}
           </Button>
-          <Button variant="outline" class="min-h-11 sm:min-h-9" :disabled="busy || offline(file) || file.status === 'vanished'" @click="emit('play', file.id)"><Play />{{ t('movieFiles.play') }}</Button>
-          <Button variant="ghost" class="min-h-11 text-destructive sm:min-h-9" :disabled="busy || files.length < 2 || playing(file) || offline(file)" @click="selected = file"><Trash2 />{{ t('movieFiles.trash') }}</Button>
+          <Button
+            variant="outline" size="icon-sm" class="max-sm:size-11"
+            :aria-label="t('movieFiles.play')" :title="t('movieFiles.play')"
+            :disabled="busy || offline(file) || file.status === 'vanished'"
+            @click="emit('play', file.id)"
+          >
+            <Play />
+          </Button>
+          <Button
+            variant="ghost" size="icon-sm" class="text-destructive max-sm:size-11"
+            :aria-label="t('movieFiles.trash')" :title="t('movieFiles.trash')"
+            :disabled="busy || files.length < 2 || playing(file) || offline(file)"
+            @click="selected = file"
+          >
+            <Trash2 />
+          </Button>
         </template>
       </div>
+      <p v-if="movie && playing(file)" class="text-xs text-muted-foreground sm:col-span-2">{{ t('movieFiles.busy') }}</p>
     </article>
     <p v-if="movie && files.length === 1" class="text-xs leading-relaxed text-muted-foreground">{{ t('movieFiles.single') }}</p>
     <p v-if="loading" role="status" class="text-center text-sm">{{ t('movieFiles.loading') }}</p>
