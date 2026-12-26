@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import ImportTargetPath from "./ImportTargetPath.vue"
-import { FilePlus2, FolderInput, UploadCloud, X } from "lucide-vue-next"
+import MediaImportPanel from "./MediaImportPanel.vue"
+import { formatImportBytes, relativePathForFile } from "@/lib/media-import"
+import { FilePlus2 } from "lucide-vue-next"
 import { HttpClientError } from "@/api/http-client"
 import type { LibraryPathStorageStatusDTO, MovieImportUploadProgress, ImportMovieCodeCheckItemDTO } from "@/api/types"
 import { pushAppToast } from "@/composables/use-app-toast"
@@ -14,12 +15,10 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Progress } from "@/components/ui/progress"
 import { isLtxFilename } from "@/lib/movie-number"
 import { matchesMovieImportUploadFiles } from "@/lib/movie-import-upload-ledger"
 import type { ResumableMovieImportSession } from "@/services/contracts/library-service"
@@ -33,7 +32,6 @@ const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: fa
 const emit = defineEmits<{ busy: [value: boolean]; completed: [] }>()
 const open = defineModel<boolean>("open", { default: false })
 const selectedFiles = ref<File[]>([])
-const dragActive = ref(false)
 const busy = ref(false)
 watch(busy, (value) => emit("busy", value), { flush: "sync" })
 const resumableSessions = ref<ResumableMovieImportSession[]>([])
@@ -46,9 +44,6 @@ const checking = ref(false)
 const keepBoth = ref(false)
 const checkItems = ref<ImportMovieCodeCheckItemDTO[]>([])
 let codeCheckSeq = 0
-
-const fileInputRef = ref<HTMLInputElement | null>(null)
-const folderInputRef = ref<HTMLInputElement | null>(null)
 
 // Mirrors backend/internal/contracts.SupportedVideoExtensions (scanner / watch /
 // import share one whitelist). Keep both lists in sync.
@@ -110,9 +105,6 @@ const triggerProgressDashOffset = computed(() => {
   const clamped = Math.min(100, Math.max(0, progressValue.value))
   return String(100 - clamped)
 })
-const selectedTotalBytes = computed(() =>
-  selectedFiles.value.reduce((sum, file) => sum + file.size, 0),
-)
 
 const matchedResumeSession = computed<ResumableMovieImportSession | null>(() => {
   if (!selectedFiles.value.length) return null
@@ -208,10 +200,6 @@ function fileExtension(name: string): string {
   return idx >= 0 ? name.slice(idx).toLowerCase() : ""
 }
 
-function relativePathForFile(file: File): string {
-  return (file as File & { webkitRelativePath?: string }).webkitRelativePath?.trim() || file.name
-}
-
 function isVideoFile(file: File): boolean {
   return videoExtensions.has(fileExtension(relativePathForFile(file)))
 }
@@ -274,8 +262,6 @@ function clearSelection() {
   codeCheckSeq += 1
   checking.value = false
   keepBoth.value = false
-  if (fileInputRef.value) fileInputRef.value.value = ""
-  if (folderInputRef.value) folderInputRef.value.value = ""
 }
 
 function removeFile(index: number) {
@@ -283,37 +269,6 @@ function removeFile(index: number) {
   selectedFiles.value = selectedFiles.value.filter((_, i) => i !== index)
   if (!file) return
   void refreshCodeCheck(selectedFiles.value)
-}
-
-function openFilePicker() {
-  fileInputRef.value?.click()
-}
-
-function openFolderPicker() {
-  folderInputRef.value?.click()
-}
-
-function onFileInput(event: Event) {
-  const input = event.target as HTMLInputElement
-  addFiles(Array.from(input.files ?? []))
-  input.value = ""
-}
-
-function onDrop(event: DragEvent) {
-  dragActive.value = false
-  addFiles(Array.from(event.dataTransfer?.files ?? []))
-}
-
-function formatBytes(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "0 B"
-  const units = ["B", "KB", "MB", "GB", "TB"]
-  let n = value
-  let unit = 0
-  while (n >= 1024 && unit < units.length - 1) {
-    n /= 1024
-    unit += 1
-  }
-  return unit === 0 ? `${Math.trunc(n)} ${units[unit]}` : `${n.toFixed(1)} ${units[unit]}`
 }
 
 function errorMessage(err: unknown): string {
@@ -356,7 +311,7 @@ async function submitImport() {
       percent: sessionPercent(resumeSession),
     }
   } else {
-    uploadProgress.value = { loaded: 0, total: selectedTotalBytes.value, percent: 0 }
+    uploadProgress.value = null
   }
   try {
     const task = await libraryService.importMovies(uploadFiles.value, {
@@ -436,7 +391,7 @@ async function submitImport() {
       </Button>
     </DialogTrigger>
 
-    <component :is="props.embedded ? 'div' : DialogContent" :class="props.embedded ? 'flex min-w-0 flex-col gap-4' : 'rounded-3xl border-border/50 sm:max-w-2xl'">
+    <component :is="props.embedded ? 'div' : DialogContent" :class="props.embedded ? 'min-w-0' : 'max-h-[calc(100dvh-2rem)] min-w-0 overflow-y-auto rounded-3xl border-border/50 sm:max-w-2xl'">
       <DialogHeader v-if="!props.embedded">
         <DialogTitle>{{ t("import.dialogTitle") }}</DialogTitle>
         <DialogDescription>
@@ -444,194 +399,94 @@ async function submitImport() {
         </DialogDescription>
       </DialogHeader>
 
-      <div class="flex flex-col gap-4">
-        <ImportTargetPath
-          :path="targetLibraryPath?.path"
-          :empty-message="t('import.noDefaultPath')"
-        />
-
-        <p
-          v-if="targetStorageUnavailableMessage"
-          class="text-sm text-amber-700 dark:text-amber-300"
-        >
-          {{ t("import.storageUnavailable") }} {{ targetStorageUnavailableMessage }}
-        </p>
-
-        <div
-          v-if="resumableSessions.length"
-          data-import-resumable
-          class="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted/25 px-3 py-2.5"
-        >
-          <span class="text-xs font-medium text-muted-foreground">
-            {{ t("import.resumableTitle") }}
-          </span>
+      <MediaImportPanel
+        kind="movie"
+        :path="targetLibraryPath?.path"
+        :storage-warning="targetStorageUnavailableMessage"
+        :files="selectedFiles"
+        :skipped="skippedCount"
+        :busy="busy"
+        :progress="uploadProgress"
+        :error="importError"
+        :can-submit="canSubmit"
+        @add="addFiles"
+        @remove="removeFile"
+        @clear="clearSelection"
+        @submit="submitImport"
+      >
+        <template #beforeDrop>
           <div
-            v-for="session in resumableSessions"
-            :key="session.uploadId"
-            data-import-resumable-item
-            class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/60 px-2.5 py-2"
+            v-if="resumableSessions.length"
+            data-import-resumable
+            class="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted/25 px-3 py-2.5"
           >
-            <div class="flex min-w-0 flex-col gap-0.5">
-              <span class="truncate text-sm">
-                {{ t("import.resumableSummary", {
-                  count: session.files.length,
-                  size: formatBytes(session.totalBytes),
-                }) }}
-              </span>
-              <span class="text-xs text-muted-foreground">
-                {{ t("import.resumableProgress", { percent: sessionPercent(session) }) }}
-                <template v-if="formatSessionExpiry(session)"> · {{ formatSessionExpiry(session) }}</template>
-              </span>
-            </div>
-            <Button v-if="session.committing" type="button" size="sm" :disabled="busy" data-import-finish-commit @click="finishCommit(session)">
-              {{ t("import.finishCommit") }}
-            </Button>
-            <Button
-              v-else
-              type="button"
-              variant="ghost"
-              size="sm"
-              class="h-8 shrink-0 rounded-lg px-2 text-xs text-muted-foreground hover:text-destructive"
-              :disabled="busy || abandonBusyId === session.uploadId"
-              :data-import-resumable-abandon="session.uploadId"
-              @click="abandonSession(session)"
+            <span class="text-xs font-medium text-muted-foreground">
+              {{ t("import.resumableTitle") }}
+            </span>
+            <div
+              v-for="session in resumableSessions"
+              :key="session.uploadId"
+              data-import-resumable-item
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/60 px-2.5 py-2"
             >
-              {{ abandonConfirmId === session.uploadId
-                ? t("import.abandonConfirm")
-                : t("import.abandon") }}
-            </Button>
+              <div class="flex min-w-0 flex-col gap-0.5">
+                <span class="truncate text-sm">
+                  {{ t("import.resumableSummary", {
+                    count: session.files.length,
+                    size: formatImportBytes(session.totalBytes),
+                  }) }}
+                </span>
+                <span class="text-xs text-muted-foreground">
+                  {{ t("import.resumableProgress", { percent: sessionPercent(session) }) }}
+                  <template v-if="formatSessionExpiry(session)"> · {{ formatSessionExpiry(session) }}</template>
+                </span>
+              </div>
+              <Button v-if="session.committing" type="button" size="sm" :disabled="busy" data-import-finish-commit @click="finishCommit(session)">
+                {{ t("import.finishCommit") }}
+              </Button>
+              <Button
+                v-else
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="h-8 shrink-0 rounded-lg px-2 text-xs text-muted-foreground hover:text-destructive"
+                :disabled="busy || abandonBusyId === session.uploadId"
+                :data-import-resumable-abandon="session.uploadId"
+                @click="abandonSession(session)"
+              >
+                {{ abandonConfirmId === session.uploadId
+                  ? t("import.abandonConfirm")
+                  : t("import.abandon") }}
+              </Button>
+            </div>
+            <p v-if="resumableSessions.some(session => !session.committing)" class="text-xs text-muted-foreground">
+              {{ t("import.resumableHint") }}
+            </p>
           </div>
-          <p v-if="resumableSessions.some(session => !session.committing)" class="text-xs text-muted-foreground">
-            {{ t("import.resumableHint") }}
-          </p>
-        </div>
-
-        <div
-          class="flex min-h-44 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-6 text-center transition-colors"
-          :class="dragActive ? 'border-primary bg-primary/10' : 'border-border bg-muted/20'"
-          @dragover.prevent="dragActive = true"
-          @dragleave.prevent="dragActive = false"
-          @drop.prevent="onDrop"
-        >
-          <UploadCloud class="size-9 text-muted-foreground" aria-hidden="true" />
-          <div class="flex flex-col gap-1">
-            <p class="text-sm font-medium">{{ t("import.dropTitle") }}</p>
-            <p class="text-xs text-muted-foreground">{{ t("import.dropHint") }}</p>
-          </div>
-          <div class="flex flex-wrap justify-center gap-2">
-            <Button type="button" variant="outline" size="sm" @click="openFilePicker">
-              <FilePlus2 data-icon="inline-start" />
-              {{ t("import.chooseFiles") }}
-            </Button>
-            <Button type="button" variant="outline" size="sm" @click="openFolderPicker">
-              <FolderInput data-icon="inline-start" />
-              {{ t("import.chooseFolder") }}
-            </Button>
-          </div>
-          <input
-            ref="fileInputRef"
-            data-import-file-input
-            class="sr-only"
-            type="file"
-            multiple
-            accept="video/*,.mkv,.iso,.m2ts,.rmvb"
-            @change="onFileInput"
-          >
-          <input
-            ref="folderInputRef"
-            data-import-folder-input
-            class="sr-only"
-            type="file"
-            multiple
-            webkitdirectory
-            @change="onFileInput"
-          >
-        </div>
-
-        <div v-if="selectedFiles.length" class="flex flex-col gap-2">
-          <div class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>{{ t("import.selectedSummary", { count: selectedFiles.length, size: formatBytes(selectedTotalBytes) }) }}</span>
-            <Button type="button" variant="ghost" size="sm" @click="clearSelection">
-              {{ t("import.clear") }}
-            </Button>
-          </div>
+        </template>
+        <template #selectionOptions>
           <label v-if="hasConflict" class="flex items-center gap-2 text-sm">
             <Checkbox v-model="keepBoth" data-import-keep-both :disabled="busy" />
             <span>{{ t("ltx.keepBoth") }} · {{ t("ltx.keepHint") }}</span>
           </label>
-          <div class="max-h-48 overflow-y-auto rounded-xl border border-border/70">
-            <div
-              v-for="(file, index) in selectedFiles"
-              :key="index"
-              class="flex items-center justify-between gap-3 border-b border-border/50 px-3 py-2 text-sm last:border-b-0"
-              :data-import-code-row="relativePathForFile(file)"
-            >
-              <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                <span class="min-w-0 truncate font-mono text-xs">{{ relativePathForFile(file) }}</span>
-                <Badge v-if="checkItems[index]?.ltxAuto ?? isLtxFilename(file.name)" variant="secondary" class="shrink-0">LTX</Badge>
-                <Badge v-if="checkItems[index]?.matches.length" data-import-already-imported variant="outline" class="shrink-0">
-                  {{ importHint(checkItems[index]) }}
-                </Badge>
-                <span v-if="checkItems[index]?.suggestedPath" class="w-full break-all text-xs text-muted-foreground">→ {{ checkItems[index]?.suggestedPath }}</span>
-              </div>
-              <div class="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                <span>{{ formatBytes(file.size) }}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  class="size-7 rounded-lg"
-                  :aria-label="t('import.removeFile')"
-                  @click="removeFile(index)"
-                >
-                  <X class="size-3.5" />
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <p v-if="skippedCount > 0" class="text-xs text-muted-foreground">
-          {{ t("import.skippedUnsupported", { count: skippedCount }) }}
-        </p>
-
-        <p
-          v-if="matchedResumeSession"
-          data-import-resume-match
-          class="rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-foreground"
-        >
-          {{ t("import.resumableMatched", { percent: sessionPercent(matchedResumeSession) }) }}
-        </p>
-
-        <div v-if="busy" class="flex flex-col gap-2">
-          <Progress :model-value="progressValue" />
-          <p class="text-xs text-muted-foreground">
-            {{ t("import.copyingProgress", {
-              percent: progressValue,
-              loaded: formatBytes(uploadProgress?.loaded ?? 0),
-              total: formatBytes(uploadProgress?.total ?? selectedTotalBytes),
-            }) }}
+        </template>
+        <template #fileDetails="{ file, index }">
+          <Badge v-if="checkItems[index]?.ltxAuto ?? isLtxFilename(file.name)" variant="secondary" class="max-w-full whitespace-normal wrap-anywhere">LTX</Badge>
+          <Badge v-if="checkItems[index]?.matches.length" data-import-already-imported variant="outline" class="max-w-full whitespace-normal wrap-anywhere">
+            {{ importHint(checkItems[index]) }}
+          </Badge>
+          <span v-if="checkItems[index]?.suggestedPath" class="w-full break-all text-xs text-muted-foreground">→ {{ checkItems[index]?.suggestedPath }}</span>
+        </template>
+        <template #afterSelection>
+          <p
+            v-if="matchedResumeSession"
+            data-import-resume-match
+            class="rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-foreground"
+          >
+            {{ t("import.resumableMatched", { percent: sessionPercent(matchedResumeSession) }) }}
           </p>
-        </div>
-
-        <p v-if="importError" class="text-sm text-destructive" role="alert">
-          {{ importError }}
-        </p>
-      </div>
-
-      <DialogFooter class="gap-2 sm:justify-between">
-        <p class="text-xs text-muted-foreground">
-          {{ t("import.footerHint") }}
-        </p>
-        <Button
-          data-import-submit
-          type="button"
-          :disabled="!canSubmit"
-          @click="submitImport"
-        >
-          {{ busy ? t("import.importing") : t("import.submit") }}
-        </Button>
-      </DialogFooter>
+        </template>
+      </MediaImportPanel>
     </component>
   </component>
 </template>

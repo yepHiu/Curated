@@ -27,7 +27,7 @@ vi.mock("vue-i18n", () => ({
 
 vi.mock("lucide-vue-next", () => ({
   BookOpen: { name: "BookOpen", template: "<span data-book-open />" },
-  FileArchive: { name: "FileArchive", template: "<span />" },
+  FilePlus2: { name: "FilePlus2", template: "<span />" },
   UploadCloud: { name: "UploadCloud", template: "<span />" },
   X: { name: "X", template: "<span />" },
 }))
@@ -95,7 +95,7 @@ describe("ComicImportDialog", () => {
     const zip = new File(["zip"], "Book One.zip", { type: "application/zip" })
     const cbz = new File(["cbz"], "Book Two.cbz", { type: "application/vnd.comicbook+zip" })
     const rar = new File(["rar"], "Book Three.rar", { type: "application/vnd.rar" })
-    const input = wrapper.get<HTMLInputElement>("[data-comic-import-file-input]")
+    const input = wrapper.get<HTMLInputElement>("[data-import-file-input]")
     Object.defineProperty(input.element, "files", {
       value: [zip, cbz, rar],
       configurable: true,
@@ -106,14 +106,14 @@ describe("ComicImportDialog", () => {
     expect(wrapper.text()).toContain("Book One.zip")
     expect(wrapper.text()).toContain("Book Two.cbz")
     expect(wrapper.text()).not.toContain("Book Three.rar")
-    expect(wrapper.text()).toContain("import.comicSkippedUnsupported")
+    expect(wrapper.text()).toContain("import.skippedUnsupported")
   })
 
   it("keeps long selected comic archive names inside the dialog bounds", async () => {
     const wrapper = mount(ComicImportDialog)
     const longName = `${"あらくれた者たち".repeat(18)} [中国翻訳] [DL版].zip`
     const file = new File(["zip"], longName, { type: "application/zip" })
-    const input = wrapper.get<HTMLInputElement>("[data-comic-import-file-input]")
+    const input = wrapper.get<HTMLInputElement>("[data-import-file-input]")
     Object.defineProperty(input.element, "files", {
       value: [file],
       configurable: true,
@@ -121,15 +121,15 @@ describe("ComicImportDialog", () => {
 
     await input.trigger("change")
 
-    const row = wrapper.get("[data-comic-import-file-row]")
-    const name = wrapper.get("[data-comic-import-file-name]")
-    const actions = wrapper.get("[data-comic-import-file-actions]")
+    const row = wrapper.get("[data-import-file-row]")
+    const name = wrapper.get("[data-import-file-name]")
+    const actions = wrapper.get("[data-import-file-actions]")
 
     expect(row.classes()).toEqual(
       expect.arrayContaining(["w-full", "max-w-full", "min-w-0", "overflow-hidden"]),
     )
     expect(name.classes()).toEqual(
-      expect.arrayContaining(["min-w-0", "basis-0", "flex-1", "truncate", "overflow-hidden"]),
+      expect.arrayContaining(["min-w-0", "max-w-full", "truncate", "overflow-hidden"]),
     )
     expect(name.attributes("title")).toBe(longName)
     expect(actions.classes()).toContain("shrink-0")
@@ -141,8 +141,8 @@ describe("ComicImportDialog", () => {
 
     const wrapper = mount(ComicImportDialog)
 
-    expect(wrapper.get("[data-comic-import-submit]").attributes("disabled")).toBeDefined()
-    expect(wrapper.text()).toContain("import.comicNoDefaultPath")
+    expect(wrapper.get("[data-import-submit]").attributes("disabled")).toBeDefined()
+    expect(wrapper.text()).toContain("import.noDefaultPath")
   })
 
   it("disables submit when default comic import storage is unavailable", async () => {
@@ -159,7 +159,7 @@ describe("ComicImportDialog", () => {
     ]
     const wrapper = mount(ComicImportDialog)
     const file = new File(["cbz"], "Book One.cbz", { type: "application/vnd.comicbook+zip" })
-    const input = wrapper.get<HTMLInputElement>("[data-comic-import-file-input]")
+    const input = wrapper.get<HTMLInputElement>("[data-import-file-input]")
     Object.defineProperty(input.element, "files", {
       value: [file],
       configurable: true,
@@ -167,7 +167,7 @@ describe("ComicImportDialog", () => {
 
     await input.trigger("change")
 
-    expect(wrapper.get("[data-comic-import-submit]").attributes("disabled")).toBeDefined()
+    expect(wrapper.get("[data-import-submit]").attributes("disabled")).toBeDefined()
     expect(wrapper.text()).toContain("import.storageUnavailable")
     expect(serviceState.importComics).not.toHaveBeenCalled()
   })
@@ -182,14 +182,14 @@ describe("ComicImportDialog", () => {
     })
     const wrapper = mount(ComicImportDialog)
     const file = new File(["cbz"], "Book One.cbz", { type: "application/vnd.comicbook+zip" })
-    const input = wrapper.get<HTMLInputElement>("[data-comic-import-file-input]")
+    const input = wrapper.get<HTMLInputElement>("[data-import-file-input]")
     Object.defineProperty(input.element, "files", {
       value: [file],
       configurable: true,
     })
 
     await input.trigger("change")
-    await wrapper.get("[data-comic-import-submit]").trigger("click")
+    await wrapper.get("[data-import-submit]").trigger("click")
     await flushPromises()
 
     expect(serviceState.checkComicLibraryPathStorageStatus).toHaveBeenCalledWith(["comic-path-a"])
@@ -216,14 +216,14 @@ describe("ComicImportDialog", () => {
     })
     const wrapper = mount(ComicImportDialog)
     const file = new File(["cbz"], "Book One.cbz", { type: "application/vnd.comicbook+zip" })
-    const input = wrapper.get<HTMLInputElement>("[data-comic-import-file-input]")
+    const input = wrapper.get<HTMLInputElement>("[data-import-file-input]")
     Object.defineProperty(input.element, "files", {
       value: [file],
       configurable: true,
     })
 
     await input.trigger("change")
-    await wrapper.get("[data-comic-import-submit]").trigger("click")
+    await wrapper.get("[data-import-submit]").trigger("click")
     await flushPromises()
 
     const triggerProgress = wrapper.get("[data-comic-import-trigger-progress]")

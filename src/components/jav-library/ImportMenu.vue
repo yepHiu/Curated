@@ -23,6 +23,11 @@ const active = ref("movie")
 const busy = ref(false)
 const comicEnabled = computed(() => comicService.comicLibraryEnabled.value)
 const photoEnabled = computed(() => photoService.photoLibraryEnabled.value)
+const mediaTabs = computed(() => [
+  { value: "movie", label: t("import.trigger"), enabled: true },
+  { value: "comic", label: t("import.comicTrigger"), enabled: comicEnabled.value },
+  { value: "photo", label: t("import.photoTrigger"), enabled: photoEnabled.value },
+].filter(tab => tab.enabled))
 
 /** Refresh gates independently; a failed settings request cannot enable a Tab. */
 async function refreshGates() {
@@ -50,17 +55,23 @@ defineExpose({ openDialog })
           <FilePlus2 data-icon="inline-start" /><span data-tool-label>{{ t("import.mediaTrigger") }}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent class="max-h-[calc(100dvh-2rem)] min-w-0 overflow-y-auto rounded-3xl sm:max-w-2xl" :show-close-button="!busy"
+      <DialogContent class="max-h-[calc(100dvh-2rem)] grid-cols-1 min-w-0 overflow-y-auto rounded-3xl p-4 sm:max-w-2xl sm:p-6" :show-close-button="!busy"
         @escape-key-down="busy && $event.preventDefault()" @interact-outside="busy && $event.preventDefault()">
         <DialogHeader>
           <DialogTitle>{{ t("import.mediaTrigger") }}</DialogTitle>
           <DialogDescription class="sr-only">{{ t("import.mediaDescription") }}</DialogDescription>
         </DialogHeader>
         <Tabs :model-value="active" class="min-w-0 gap-4" @update:model-value="selectMedia">
-          <TabsList class="w-full" :aria-label="t('import.mediaType')">
-            <TabsTrigger value="movie" class="flex-1" :disabled="busy">{{ t("import.trigger") }}</TabsTrigger>
-            <TabsTrigger v-if="comicEnabled" value="comic" class="flex-1" :disabled="busy">{{ t("import.comicTrigger") }}</TabsTrigger>
-            <TabsTrigger v-if="photoEnabled" value="photo" class="flex-1" :disabled="busy">{{ t("import.photoTrigger") }}</TabsTrigger>
+          <TabsList class="w-full max-lg:h-auto max-lg:min-h-12" :aria-label="t('import.mediaType')">
+            <TabsTrigger
+              v-for="tab in mediaTabs"
+              :key="tab.value"
+              :value="tab.value"
+              :disabled="busy"
+              class="min-w-0 flex-1 whitespace-normal max-lg:min-h-11 max-sm:flex-auto max-sm:px-1 max-sm:text-xs"
+            >
+              {{ tab.label }}
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="movie" force-mount v-show="active === 'movie'">
             <MovieImportDialog embedded :open="open && active === 'movie'" @busy="busy = $event" @completed="finishImport" />
