@@ -97,7 +97,6 @@ async function changeEnabled(enabled: boolean) {
         </CardContent>
       </Card>
     </div>
-    <p class="text-sm leading-relaxed text-muted-foreground">{{ t("captures.method") }}</p>
     <div class="flex items-center justify-between gap-4 rounded-2xl border border-border/70 glass-card p-4">
       <div class="space-y-1">
         <label for="capture-recommendations" class="text-sm font-medium">{{ t("captures.switch") }}</label>

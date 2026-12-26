@@ -204,7 +204,6 @@
     "locations": "{n} positions · {d} days",
     "titles": "{n} titles",
     "coverage": "Captured in {n} of {total} watched titles",
-    "method": "Positions group captures within 10 seconds of the first frame in each group per file. Cast and genres rank by distinct titles and can overlap. Cast credits cannot tell us who appeared in a frame.",
     "switch": "Use captures for daily recommendations",
     "privacy": "Only metadata is processed locally on your server. No images or AI are used. From the next request, recommendations can reflect cast and genres shared by at least three watched titles with captures in the past 90 days.",
     "readonly": "Connect locally on the computer running Curated Server to edit this setting.",
