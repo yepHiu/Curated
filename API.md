@@ -519,182 +519,34 @@ curl -X POST \
 
 如果运行时没有配置 provider，会返回 `{ "supported": false }`。
 
-### 4.2 Auth / PIN App Lock
+### 4.2 Auth / PIN App Lock（已下线）
+
+PIN App Lock 已于 2026-12-25 平滑下线，待后续新隐私体系重新设计。
+
+- 已移除：`POST /api/auth/setup-pin`、`POST /api/auth/unlock`、`POST /api/auth/change-pin`、`POST /api/auth/lock`、`PATCH /api/auth/settings`、`GET /api/auth/sessions`、`DELETE /api/auth/sessions/{publicId}`、`POST /api/auth/sessions/revoke-others`。
+- 后端不再执行 `withAuthLock` 拦截，即使旧库中存在 `pin_enabled=1` 也不再返回 `423 AUTH_LOCKED`。
+- 历史 SQLite 迁移（`0024`、`0025`、`0027`）与可移植快照清理逻辑保留。
 
 #### `GET /api/auth/status`
 
-用途：读取 PIN App Lock 状态和当前请求是否已解锁。
+用途：兼容旧客户端与 Desktop 的固定解锁状态响应。
 
 认证：公开。
 
 成功：`200 AuthStatusDTO`
-
-```json
-{
-  "pinEnabled": true,
-  "unlocked": false,
-  "setupRequired": false,
-  "pinLength": 4,
-  "trustedForever": false,
-  "sessionTtlMinutes": 60,
-  "lanRequiresPin": true,
-  "lockOnRestart": true
-}
-```
-
-`lanRequiresPin` 是旧客户端兼容字段，当前固定为 `true`；Curated 已统一采用全局 PIN 锁，不再提供“本机与 LAN 分叉”的可写策略。
-
-#### `POST /api/auth/setup-pin`
-
-用途：设置初始 PIN，或在已解锁状态下重设 PIN，并创建当前客户端会话。
-
-认证：公开；如果已经启用 PIN，则请求本身必须已解锁。
-
-Body：
-
-```json
-{
-  "pin": "1234",
-  "confirmPin": "1234",
-  "sessionTtlMinutes": 60,
-  "lockOnRestart": true,
-  "trustedForever": false
-}
-```
-
-约束：
-
-- `pin` 必须是 4 到 8 位数字。
-- `confirmPin` 必须一致。
-- 成功时设置 `curated_auth` cookie。
-
-成功：`200 AuthStatusDTO`
-
-常见错误：
-
-- `400 COMMON_BAD_REQUEST`：PIN 格式不合法或确认不一致。
-- `429 AUTH_RATE_LIMITED`：同一来源连续提交无效设置请求；响应含 `Retry-After` header 与 `details.retryAfterSeconds`。
-- `423 AUTH_LOCKED`：已经设置 PIN 且当前请求未解锁。
-
-#### `POST /api/auth/unlock`
-
-用途：校验 PIN 并创建解锁会话。
-
-认证：公开。
-
-Body：
-
-```json
-{
-  "pin": "1234",
-  "trustedForever": true
-}
-```
-
-成功：`200 AuthStatusDTO`，并设置 `curated_auth` cookie。
-
-错误：
-
-- `401 AUTH_INVALID_PIN`
-- `429 AUTH_RATE_LIMITED`：连续 PIN 失败触发指数退避；响应含 `Retry-After` header，body 的 `retryable=true` 且 `details.retryAfterSeconds` 给出建议等待秒数。成功解锁后清除当前 IP 与客户端指纹的失败计数。
-
-#### `POST /api/auth/change-pin`
-
-用途：已解锁状态下修改 PIN。
-
-Body：
-
-```json
-{
-  "currentPin": "1234",
-  "newPin": "5678",
-  "confirmPin": "5678"
-}
-```
-
-成功：`200 AuthStatusDTO`
-
-错误：
-
-- `401 AUTH_INVALID_PIN`：当前 PIN 错误。
-- `400 COMMON_BAD_REQUEST`：新 PIN 格式不合法或确认不一致。
-
-#### `POST /api/auth/lock`
-
-用途：撤销当前会话并清除 cookie。
-
-认证：公开。
-
-成功：`200 AuthStatusDTO`
-
-说明：会把当前请求携带的 `curated_auth` 会话从服务端撤销，包括 trusted-forever 会话。
-
-#### `PATCH /api/auth/settings`
-
-用途：更新非秘密安全设置。`pinEnabled: false` 关闭 PIN 锁：清空已存哈希，并撤销全部解锁会话。
-
-认证：需要已解锁会话。
-
-Body：
 
 ```json
 {
   "pinEnabled": false,
+  "unlocked": true,
+  "setupRequired": false,
+  "pinLength": 0,
+  "trustedForever": false,
   "sessionTtlMinutes": 60,
-  "lockOnRestart": true
+  "lanRequiresPin": false,
+  "lockOnRestart": false
 }
 ```
-
-所有字段可选；只发送要修改的字段。重新启用 PIN 必须走 `POST /api/auth/setup-pin`，不能只把 `pinEnabled` 设为 `true`。
-
-成功：`200 AuthStatusDTO`
-
-错误：
-
-- `400 AUTH_PIN_INVALID`：当前 PIN 不正确。
-- `400 COMMON_BAD_REQUEST`：JSON 无效，或尚未保存 PIN 哈希就尝试把 `pinEnabled` 设为 `true`。
-
-#### `GET /api/auth/sessions`
-
-用途：列出仍有效的 trusted-forever 会话。返回安全的 `publicId`、IP、User-Agent、创建/最近活动时间和 `current` 标识；不会返回可用作 cookie 的真实 session token。
-
-认证：需要已解锁会话。
-
-成功：`200 AuthSessionsDTO`
-
-```json
-{
-  "items": [
-    {
-      "publicId": "safe-public-reference",
-      "userAgent": "Mozilla/5.0 ...",
-      "ip": "192.168.1.20",
-      "createdAt": "2026-07-19T12:00:00Z",
-      "lastSeenAt": "2026-07-19T12:30:00Z",
-      "trustedForever": true,
-      "current": false
-    }
-  ]
-}
-```
-
-#### `DELETE /api/auth/sessions/{publicId}`
-
-用途：按非秘密 `publicId` 撤销一个 trusted-forever 会话。撤销当前会话时同时清除 `curated_auth` cookie。
-
-认证：需要已解锁会话。
-
-成功：`200 AuthSessionsDTO`（撤销后的列表）。
-
-错误：`404 COMMON_NOT_FOUND` 表示会话已不存在或已撤销。
-
-#### `POST /api/auth/sessions/revoke-others`
-
-用途：撤销除当前会话之外的所有 trusted-forever 会话；当前是普通短会话时会撤销全部 trusted-forever 会话。
-
-认证：需要已解锁会话。
-
-成功：`200 AuthSessionsDTO`（撤销后的列表）。
 
 ### 4.3 Connected Clients
 

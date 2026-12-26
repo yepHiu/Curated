@@ -7,6 +7,13 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-25 PIN App Lock 平滑下线（待新隐私体系重设计）
+
+- 移除前端「设置 → 安全」入口（保留 `navGroupAccess` 分组及「网络与设备」）、`/lock` 锁屏页（路由重定向至 `/`）、路由守卫、空闲锁、`auth-lock-service.ts` 及对应 API 客户端/类型/i18n。
+- 后端停止执行 `withAuthLock` 拦截与启动会话策略 `ApplyAuthStartupPolicy`，下线 `/api/auth/{setup-pin,unlock,change-pin,lock,settings,sessions*}` 变更与会话接口；保留 `GET /api/auth/status` 固定返回 `{ pinEnabled: false, unlocked: true, setupRequired: false, ... }` 以兼容 Desktop 与旧库（即使历史 DB `pin_enabled=1` 也不再锁住用户）。
+- 启动时在 `MigrateForStartup` 之后幂等调用 `ClearRetiredPINData` 物理清零 `app_security_settings` 的旧 PIN 字段并清空 `auth_sessions`；HTTP 中间件 `clearLegacyAuthCookie` 在任意携带旧 `curated_auth` cookie 的请求上回发 `Max-Age=-1` 清理浏览器/Desktop 遗留 cookie。
+- 保留 SQLite 历史迁移（`0024`、`0025`、`0027`）与 `storage/security_repository.go` / `portable.go` 快照清理逻辑，保障数据库升级对账与可移植导入导出兼容。
+
 ## 2026-12-21 MCP v2 能力治理与扩展（`<domain>_<verb>` · 7 Packs · Tiers · 多模态）
 
 - 废除旧 `mcp_` 前缀与平行双轨命名，所有 MCP 工具统一迁移为正交 `<domain>_<verb>`（如 `library_facets`、`movies_search`/`get`/`batch_get`/`related`/`batch_set_topics`、`views_create`/`run`、`wishlist_check`/`add`/`update`、`recommendations_get`/`feedback_submit`、`subtitles_list`/`read`/`search`、`frames_get_image`/`update_tags`、`movies_get_cover_image`、`changes_list`/`get`、`playback_launch` 等），新增 `core.RegisterTyped[In]` 泛型自动 Schema 与 `MCP_*` 可恢复错误码（含 `hint`）。
@@ -281,7 +288,7 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 - Saved Views 路由组：**`GET/POST /api/library/saved-views`**、**`PATCH/DELETE /api/library/saved-views/{savedViewId}`**、**`PUT /api/library/saved-views/order`**；错误码包含 `SAVED_VIEW_INVALID`、`SAVED_VIEW_NAME_CONFLICT`、`SAVED_VIEW_LIMIT_REACHED` 与 `COMMON_NOT_FOUND`。
 - Personal Insights 路由组：**`GET /api/insights/overview`**、**`GET /api/insights/breakdown`**；稳定参数错误码为 `INSIGHTS_INVALID_RANGE`、`INSIGHTS_INVALID_TIMEZONE`、`INSIGHTS_INVALID_DIMENSION`、`INSIGHTS_INVALID_LIMIT`。
 - **后端 SSE 事件流**：**`GET /api/events`** 返回 `text/event-stream`，通过现有 PIN Auth 保护；当前先发送 `hello`，随后把 `tasks.Manager` 的非阻塞 `task.updated` 快照推送给客户端，并定期发送 heartbeat。慢客户端可能丢中间快照，前端仍保留 `/tasks/{taskId}` 与 `/tasks/recent` 轮询 fallback。
-- **库路径存储在线检测**：新增 **`GET /api/library/paths/storage-status`**、**`POST /api/library/paths/storage-status/check`** 与 **`POST /api/library/paths/{id}/storage-binding/rebind`**。当前优先支持 Windows 卷身份检测；macOS/Linux 先走基础路径探测并作为未来适配项。状态包括 `online`、`offline`、`volume_mismatch`、`path_missing`、`permission_denied`、`unknown`，并返回 `canRescan` / `canImport` 供前端阻断扫描或导入。
+- **库路径存储在线检测**：影片侧提供 **`GET /api/library/paths/storage-status`**、**`POST /api/library/paths/storage-status/check`** 与 **`POST /api/library/paths/{id}/storage-binding/rebind`**；漫画与写真侧新增无绑定状态的 **`GET/POST /api/library/comics/paths/storage-status(/check)`** 与 **`GET/POST /api/library/photos/paths/storage-status(/check)`**（不写入仅关联 `library_paths` 的绑定表）。当前优先支持 Windows 卷身份检测；macOS/Linux 先走基础路径探测并作为未来适配项。状态包括 `online`、`offline`、`volume_mismatch`、`path_missing`、`permission_denied`、`unknown`，并返回 `canRescan` / `canImport` 供前端阻断扫描或导入。
 - **库行为持久化**：**`config/library-config.cfg`**（JSON）在启动时经 **`MergeLibrarySettingsFile`** 合并进内存配置；当前键包括 **`organizeLibrary`**、**`metadataMovieProvider`**、**`autoLibraryWatch`**（默认 **`true`**）、**`autoActorProfileScrape`**（默认 **`false`**）、**`autoDownloadUpdates`**（默认 **`false`**）、**`launchAtLogin`**（默认 **`false`**）、**`lanEnabled`**（默认 **`false`**；设置 → 网络与设备；不要求 PIN，改监听需完全退出）、**`curatedFrameExportFormat`**（默认 **`jpg`**；允许 **`jpg`** / **`webp`** / **`png`**）、**`curatedFrameExportMode`**（默认 **`raw`**；允许 **`raw`** / **`watermarked`**，控制通用萃取帧导出动作的默认样式）、**`logDir`** / **`logFilePrefix`** / **`logMaxAgeDays`** / **`logLevel`**、**`proxy`** 等。**`PATCH /api/settings`** 可部分更新并原子写回该文件（未知键保留）。
 - **备份目录持久化**：`library-config.cfg` 的 **`backupDirectory`** 保存最近一次成功创建备份所用的绝对目录；只保存目录，不保存 UTC 时间戳包名，空值表示未记住。**`GET/PATCH /api/settings`** 负责加载/写回，设置页刷新或后端重启后自动回填。
 - **网络与设备 → 服务器列表**：主页面直接添加、切换和忘记非当前服务器，独立连接窗口用于初次引导、发现和恢复，可手动唤出。两端共用 Desktop 连接记录和变更通知。

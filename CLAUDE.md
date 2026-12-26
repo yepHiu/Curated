@@ -248,8 +248,8 @@ src/
 - Mock data and types are in `src/lib/jav-library.ts`
 - Service layer with adapter pattern for backend communication
 - State management defaults to composables plus the service layer; Pinia may be introduced later through a small, bounded service/new feature, not a broad upfront migration
-- Routes: `library`, `favorites`, `recent` (redirects to library), `tags` (redirects to library, preserving query), `actors`, `history`, `detail/:id`, `player/:id`, `settings`, `lock`
-- PIN App Lock: Web API mode can enable a backend-enforced PIN gate. `src/services/auth-lock-service.ts` owns auth status including `pinLength`, `src/services/auth-idle-lock-service.ts` keeps regular sessions alive on user activity and redirects after idle expiry, `/lock` renders the keyboard-first lock screen with the configured number of PIN cells, and the route guard redirects locked pages to `/lock?redirect=...`.
+- Routes: `library`, `favorites`, `recent` (redirects to library), `tags` (redirects to library, preserving query), `actors`, `history`, `detail/:id`, `player/:id`, `settings`, `lock` (redirects to `/`)
+- PIN App Lock (retired 2026-12-25): Removed from Settings UI, `/lock`, router guard, idle lock, and API client while redesigning the privacy system. Backend no longer enforces `423 AUTH_LOCKED` or exposes mutating `/api/auth/*` routes; `GET /api/auth/status` returns a fixed unlocked payload for Desktop compatibility.
 - Playback progress: dual storage (backend SQLite in Web API mode, `localStorage` in Mock mode)
 - Daily watch-time: Settings -> Overview statistics use player-reported watch-time deltas; Web API mode stores per-day/per-movie aggregates in SQLite, Mock mode stores them in `localStorage`
 - History page: `src/views/HistoryView.vue` displays watch history grouped by date
@@ -290,15 +290,7 @@ The backend exposes these HTTP endpoints:
 
 ```
 GET    /api/health                          # Health check (name, numeric Server version, buildStamp, optional installerVersion, channel, databasePath)
-GET    /api/auth/status                     # PIN App Lock status for the current browser/session, including pinLength
-POST   /api/auth/setup-pin                  # Create or replace the app PIN; stores only an Argon2id salted hash
-POST   /api/auth/unlock                     # Verify PIN and issue HTTP-only curated_auth cookie; trustedForever creates a non-expiring trusted-device session
-POST   /api/auth/change-pin                 # Change the PIN after an unlocked session verifies the current PIN
-POST   /api/auth/lock                       # Revoke the current auth session and clear curated_auth
-PATCH  /api/auth/settings                   # Update non-secret PIN lock settings; pinEnabled=false disables PIN independently of LAN access
-GET    /api/auth/sessions                   # List active trusted-forever sessions by safe public ID (never exposes bearer tokens)
-DELETE /api/auth/sessions/{publicId}        # Revoke one trusted-forever session
-POST   /api/auth/sessions/revoke-others     # Revoke all trusted-forever sessions except the current session
+GET    /api/auth/status                     # Compatibility stub: always returns unlocked with pinEnabled=false (PIN App Lock retired 2026-12-25)
 GET    /api/connected-clients               # Process-lifetime client visibility for Settings overview (IP/UA metadata, no MAC)
 GET    /api/dev/performance                 # Dev-only CPU summary for the frontend monitor bar
 GET    /api/app-update/status               # Cached packaged-app update status vs latest GitHub Release
@@ -371,6 +363,10 @@ POST   /api/library/paths                   # Add library path (Server-local onl
 POST   /api/library/paths/{id}/reveal       # Open configured library root in OS file manager
 GET    /api/library/paths/storage-status    # List storage availability for configured library roots
 POST   /api/library/paths/storage-status/check # Fresh storage probe; optional body libraryPathIds narrows scope
+GET    /api/library/comics/paths/storage-status # List stateless storage availability for comic roots
+POST   /api/library/comics/paths/storage-status/check # Fresh comic root probe; optional body libraryPathIds
+GET    /api/library/photos/paths/storage-status # List stateless storage availability for photo roots
+POST   /api/library/photos/paths/storage-status/check # Fresh photo root probe; optional body libraryPathIds
 POST   /api/library/paths/{id}/storage-binding/rebind # Bind a library path to the currently detected backing volume
 PATCH  /api/library/paths/{id}              # Update library path (Server-local only)
 DELETE /api/library/paths/{id}              # Delete library path (Server-local only)
@@ -439,7 +435,7 @@ POST   /api/providers/ping-all              # Ping all providers
 
 **Async Task Pattern:** Long-running operations (scan, movie scrape, actor scrape) return a task ID. Poll `GET /api/tasks/{taskId}` for progress. Frontend uses `useScanTaskTracker()` composable for this.
 
-**PIN App Lock:** PIN lock is disabled by default. When enabled, all protected `/api/*` routes are guarded by backend middleware and return `423 AUTH_LOCKED` without a valid `curated_auth` HTTP-only cookie. PIN values are stored in SQLite only as Argon2id salted hashes; the non-secret PIN length is stored separately and returned as `pinLength` so `/lock` can render the correct number of keyboard-entry cells. Curated now uses one global PIN policy for local and LAN clients; the old `lanRequiresPin` status field remains fixed at `true` only for compatibility and is no longer writable or shown as a switch. Settings -> Security can turn PIN off through `PATCH /api/auth/settings` with `pinEnabled: false`, which clears the stored hash and revokes all sessions; a later enable must use `POST /api/auth/setup-pin`. LAN access does not prevent disabling PIN. Regular unlock sessions use `sessionTtlMinutes` as an idle-lock delay: protected API use and frontend activity refresh `/api/auth/status`, extending `sessionExpiresAt` instead of locking on a fixed countdown. Unlock can also use `{ "trustedForever": true }`, which leaves `sessionExpiresAt` empty and survives backend restart-lock cleanup until the current device is explicitly locked or the session is revoked. Trusted sessions have a separate random `public_id`, allowing list/revoke APIs and a Settings -> Security device/session manager without exposing the bearer token stored in the HTTP-only cookie; the UI marks the current device and confirms single/other-device revocation. `/api/health`, `/api/auth/status`, `/api/auth/setup-pin`, `/api/auth/unlock`, and `/api/auth/lock` remain public so the lock UI can render and recover; `POST /api/auth/change-pin` is protected and additionally verifies the current PIN. Invalid setup/unlock attempts are limited by source IP and hashed client key: after five consecutive failures the backend applies exponential backoff and returns `429 AUTH_RATE_LIMITED` with `Retry-After` plus `details.retryAfterSeconds`; successful setup/unlock clears the counters.
+**PIN App Lock (retired 2026-12-25):** The legacy PIN App Lock UI, router guard, idle-lock monitor, backend `withAuthLock` middleware, startup session policy, and mutating `/api/auth/{setup-pin,unlock,change-pin,lock,settings,sessions*}` endpoints have been retired ahead of a redesigned privacy system. On startup after `MigrateForStartup`, `ClearRetiredPINData` idempotently scrubs legacy PIN hashes/metadata from `app_security_settings` and deletes rows from `auth_sessions`; `clearLegacyAuthCookie` expires any stale `curated_auth` cookie sent by clients. `GET /api/auth/status` remains as a public compatibility stub returning `{ pinEnabled: false, unlocked: true, setupRequired: false, pinLength: 0, sessionTtlMinutes: 60, lanRequiresPin: false, lockOnRestart: false }` so Desktop and older clients continue working seamlessly (even against legacy databases where `pin_enabled=1`). Historical SQLite migrations (`0024`, `0025`, `0027`) and portable snapshot scrubbing remain intact.
 
 **Library directory watch (fsnotify):** When the main config allows it (`libraryWatchEnabled`, default on) and **`autoLibraryWatch`** is true (default, persisted in `library-config.cfg`), the backend watches library roots for new files and, after debounce, queues a scan with `trigger: fsnotify`. Turning **`autoLibraryWatch`** off stops the watch loop and ignores watch-driven enqueue; manual or interval full scans are unchanged. When **`autoActorProfileScrape`** is true, successful movie metadata scrapes also enqueue `scrape.actor` tasks for actors without a remote avatar URL or local avatar path. Automatic writes preserve existing profile fields. Background checks run on enable, about 20 seconds after startup and every 15 minutes thereafter. They skip pending actors and those attempted in the last 24 hours of the current Server session before selecting up to 50 actors.
 

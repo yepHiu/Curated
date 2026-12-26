@@ -689,7 +689,7 @@ Common keys:
 
 Server logs always use the application default directory: release uses `LOCALAPPDATA\Curated\logs`, development uses `backend/runtime/logs`. Legacy `logDir` overrides are ignored; existing files stay in their old locations. See [Server logging](#server-logging).
 
-Development and release builds default to loopback `127.0.0.1:8080` and `127.0.0.1:8081`. Settings → Network & devices can persist `"lanEnabled": true` in `library-config.cfg`; the next full restart binds `0.0.0.0` on the same port. A non-loopback `httpAddr` in the main runtime JSON still requires `"lanEnabled": true`. PIN lock is independent of LAN access. CORS allows same-origin, loopback development origins, and exact `corsAllowedOrigins`.
+Development and release builds default to loopback `127.0.0.1:8080` and `127.0.0.1:8081`. Settings → Network & devices can persist `"lanEnabled": true` in `library-config.cfg`; the next full restart binds `0.0.0.0` on the same port. A non-loopback `httpAddr` in the main runtime JSON still requires `"lanEnabled": true`. CORS allows same-origin, loopback development origins, and exact `corsAllowedOrigins`. (The legacy PIN App Lock was retired on 2026-12-25 while a redesigned privacy system is planned.)
 
 Library organization details: [docs/reference/2026-03-21-library-organize.md](reference/2026-03-21-library-organize.md).
 
@@ -708,7 +708,7 @@ The complete shipped/target catalog is [docs/features/2026-05-03-feature-invento
 | Actors | Browse, profile, tags, links, avatar cache, scrape, canonical aliases, audited merge |
 | Curated frames | Queued captures with preview/retry/undo, source-file frames, cursor browsing, JPG/WebP/PNG/ZIP export and GIF/MP4/WebM motion |
 | Homepage / insights | Daily recommendations with reason codes and local feedback; Personal Insights ranges and actor/studio/tag breakdowns |
-| Security | Optional PIN App Lock, HTTP-only sessions, trusted-forever devices, idle lock, Settings LAN access toggle |
+| Security | Legacy PIN App Lock retired (2026-12-25; `GET /api/auth/status` returns fixed unlocked status for Desktop compatibility); Settings LAN access toggle |
 | Desktop | Electron tray shell, Windows installer/portable, FFmpeg bundle, GitHub update check |
 
 On the homepage, the “Continue to Movies” button below the recent, recommendation, and continue-watching sections opens the Movies library. The library slides up over the homepage and starts at the top; the sidebar selection follows the Movies route. The button supports mouse, touch, and keyboard use. Scrolling at page boundaries keeps the current page open. The former Taste Radar section is no longer shown.
