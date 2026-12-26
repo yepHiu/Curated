@@ -252,71 +252,6 @@ function auditLine(entry: AIAuditEntry) {
     <p v-if="error" role="alert" class="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-ai-settings-error>{{ error }}</p>
     <p v-if="message" role="status" class="rounded-lg border border-border/50 bg-muted/30 px-3 py-2 text-sm text-muted-foreground">{{ message }}</p>
     <Button v-if="!ready" variant="outline" size="sm" class="self-end" @click="initialize">{{ t('aiSettings.retry') }}</Button>
-    <SettingsMCPSection />
-    <template v-if="ready">
-      <section class="glass-card rounded-3xl border border-border p-6" data-ai-enable-section>
-        <FieldGroup>
-          <Field orientation="horizontal" class="items-center justify-between">
-            <FieldLabel for="ai-enabled" class="text-lg font-semibold">{{ t('aiSettings.enabled') }}</FieldLabel>
-            <Switch id="ai-enabled" v-model="settings.enabled" :disabled="busy" data-ai-enabled />
-          </Field>
-        </FieldGroup>
-        <div v-if="!settings.enabled && settingsAutosave.error.value" class="mt-3 flex flex-wrap items-center justify-end gap-2 text-xs">
-          <p role="alert" class="text-destructive">{{ t('aiSettings.autoSaveFailed', { message: settingsAutosave.error.value }) }}</p>
-          <Button variant="outline" size="sm" class="rounded-full" data-ai-policy-retry @click="settingsAutosave.flush()">{{ t('aiSettings.retry') }}</Button>
-        </div>
-      </section>
-      <div v-show="settings.enabled" class="flex min-w-0 flex-col gap-6" data-ai-dependent-settings>
-      <Card class="gap-2" data-ai-governance-card>
-        <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0">
-          <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><ShieldCheck class="size-4" /></span>
-          <CardTitle class="flex flex-wrap items-center gap-2 min-w-0 text-lg tracking-tight">
-            <span>{{ t('aiSettings.governance') }}</span>
-            <SettingsScopeBadge scope="server" />
-          </CardTitle>
-        </CardHeader>
-        <CardContent class="flex flex-col gap-3 pt-0">
-          <section class="flex min-w-0 flex-col gap-3" data-ai-settings-block="policy">
-            <h3 class="text-sm font-semibold text-foreground">{{ t('aiSettings.policy') }}</h3>
-            <FieldGroup class="gap-3">
-              <Field orientation="horizontal" class="min-w-0 justify-between rounded-lg border border-border/50 bg-muted/5 p-4"><SettingsHint :text="[t('aiSettings.confirmationHint'), t('aiSettings.autoSaveHint')].join('\n\n')">
-                  <FieldLabel for="ai-readonly">{{ t('aiSettings.readOnly') }}</FieldLabel>
-                </SettingsHint><Switch id="ai-readonly" v-model="settings.readOnly" :disabled="busy" data-ai-readonly /></Field>
-            </FieldGroup>
-          </section>
-          <section class="flex min-w-0 flex-col gap-3" data-ai-settings-block="limits">
-            <h3 class="text-sm font-semibold text-foreground">{{ t('aiSettings.limits') }}</h3>
-            <FieldGroup class="gap-3">
-              <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><SettingsHint :text="t('aiSettings.privacyHint')">
-                  <FieldLabel for="ai-privacy">{{ t('aiSettings.privacy') }}</FieldLabel>
-                </SettingsHint>
-                <Select v-model="settings.privacy" :disabled="busy"><SelectTrigger id="ai-privacy" class="w-full min-w-0 sm:w-52 sm:shrink-0"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="auto">{{ t('aiSettings.privacyAuto') }}</SelectItem><SelectItem value="minimal">{{ t('aiSettings.privacyMinimal') }}</SelectItem></SelectGroup></SelectContent></Select>
-              </Field>
-              <FieldGroup class="gap-3" data-ai-limit-fields>
-                <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><FieldLabel for="ai-rate">{{ t('aiSettings.writeLimit') }}</FieldLabel><Input class="w-full min-w-0 sm:w-52 sm:shrink-0" id="ai-rate" v-model.number="settings.writePerMinute" :aria-invalid="!Number.isInteger(settings.writePerMinute) || settings.writePerMinute < 1 || settings.writePerMinute > 1000000" @blur="settingsAutosave.flush()" type="number" min="1" max="1000000" :disabled="busy" /></Field>
-                <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><SettingsHint :text="t('aiSettings.retentionHint')">
-                  <FieldLabel for="ai-retention">{{ t('aiSettings.retention') }}</FieldLabel>
-                </SettingsHint><Input class="w-full min-w-0 sm:w-52 sm:shrink-0" id="ai-retention" v-model.number="settings.retentionDays" :aria-invalid="!Number.isInteger(settings.retentionDays) || settings.retentionDays < 7 || settings.retentionDays > 365" @blur="settingsAutosave.flush()" type="number" min="7" max="365" :disabled="busy" /></Field>
-              </FieldGroup>
-            </FieldGroup>
-          </section>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-2 text-xs" data-ai-policy-save-status>
-              <p v-if="!validSettings" role="alert" class="text-destructive">{{ t('aiSettings.invalidLimits') }}</p>
-              <template v-else-if="settingsAutosave.error.value">
-                <p role="alert" class="break-words text-destructive">{{ t('aiSettings.autoSaveFailed', { message: settingsAutosave.error.value }) }}</p>
-                <Button variant="outline" size="sm" data-ai-policy-retry @click="settingsAutosave.flush()">{{ t('aiSettings.retry') }}</Button>
-              </template>
-              <p v-else-if="settingsAutosave.saving.value || settingsAutosave.dirty.value || settingsAutosave.saved.value" role="status" class="text-muted-foreground">{{ settingsAutosave.saving.value || settingsAutosave.dirty.value ? t('common.saving') : t('settings.autoPersistSaved') }}</p>
-            </div>
-            <Button variant="outline" size="sm" class="ml-auto rounded-full" :disabled="busy" data-ai-cleanup @click="cleanup">{{ t('aiSettings.cleanup') }}</Button>
-          </div>
-        </CardContent>
-      </Card>
-      <SettingsAIModels :use-web-api="useWebApi" @tested="refresh" />
-      </div>
-    </template>
-    <SettingsSubtitlesSection />
     <template v-if="ready">
       <Card class="min-w-0 gap-4" data-ai-statistics-card>
         <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-1 items-center gap-x-2.5 pb-0">
@@ -461,6 +396,71 @@ function auditLine(entry: AIAuditEntry) {
             </div>
           </section>
           </details>
+        </CardContent>
+      </Card>
+      <section class="glass-card rounded-3xl border border-border p-6" data-ai-enable-section>
+        <FieldGroup>
+          <Field orientation="horizontal" class="items-center justify-between">
+            <FieldLabel for="ai-enabled" class="text-lg font-semibold">{{ t('aiSettings.enabled') }}</FieldLabel>
+            <Switch id="ai-enabled" v-model="settings.enabled" :disabled="busy" data-ai-enabled />
+          </Field>
+        </FieldGroup>
+        <div v-if="!settings.enabled && settingsAutosave.error.value" class="mt-3 flex flex-wrap items-center justify-end gap-2 text-xs">
+          <p role="alert" class="text-destructive">{{ t('aiSettings.autoSaveFailed', { message: settingsAutosave.error.value }) }}</p>
+          <Button variant="outline" size="sm" class="rounded-full" data-ai-policy-retry @click="settingsAutosave.flush()">{{ t('aiSettings.retry') }}</Button>
+        </div>
+      </section>
+      <div v-show="settings.enabled" class="flex min-w-0 flex-col gap-6" data-ai-dependent-settings>
+        <SettingsAIModels :use-web-api="useWebApi" @tested="refresh" />
+      </div>
+    </template>
+    <SettingsMCPSection />
+    <SettingsSubtitlesSection />
+    <template v-if="ready">
+      <Card v-show="settings.enabled" class="gap-2" data-ai-governance-card>
+        <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0">
+          <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true"><ShieldCheck class="size-4" /></span>
+          <CardTitle class="flex flex-wrap items-center gap-2 min-w-0 text-lg tracking-tight">
+            <span>{{ t('aiSettings.governance') }}</span>
+            <SettingsScopeBadge scope="server" />
+          </CardTitle>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-3 pt-0">
+          <section class="flex min-w-0 flex-col gap-3" data-ai-settings-block="policy">
+            <h3 class="text-sm font-semibold text-foreground">{{ t('aiSettings.policy') }}</h3>
+            <FieldGroup class="gap-3">
+              <Field orientation="horizontal" class="min-w-0 justify-between rounded-lg border border-border/50 bg-muted/5 p-4"><SettingsHint :text="[t('aiSettings.confirmationHint'), t('aiSettings.autoSaveHint')].join('\n\n')">
+                  <FieldLabel for="ai-readonly">{{ t('aiSettings.readOnly') }}</FieldLabel>
+                </SettingsHint><Switch id="ai-readonly" v-model="settings.readOnly" :disabled="busy" data-ai-readonly /></Field>
+            </FieldGroup>
+          </section>
+          <section class="flex min-w-0 flex-col gap-3" data-ai-settings-block="limits">
+            <h3 class="text-sm font-semibold text-foreground">{{ t('aiSettings.limits') }}</h3>
+            <FieldGroup class="gap-3">
+              <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><SettingsHint :text="t('aiSettings.privacyHint')">
+                  <FieldLabel for="ai-privacy">{{ t('aiSettings.privacy') }}</FieldLabel>
+                </SettingsHint>
+                <Select v-model="settings.privacy" :disabled="busy"><SelectTrigger id="ai-privacy" class="w-full min-w-0 sm:w-52 sm:shrink-0"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="auto">{{ t('aiSettings.privacyAuto') }}</SelectItem><SelectItem value="minimal">{{ t('aiSettings.privacyMinimal') }}</SelectItem></SelectGroup></SelectContent></Select>
+              </Field>
+              <FieldGroup class="gap-3" data-ai-limit-fields>
+                <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><FieldLabel for="ai-rate">{{ t('aiSettings.writeLimit') }}</FieldLabel><Input class="w-full min-w-0 sm:w-52 sm:shrink-0" id="ai-rate" v-model.number="settings.writePerMinute" :aria-invalid="!Number.isInteger(settings.writePerMinute) || settings.writePerMinute < 1 || settings.writePerMinute > 1000000" @blur="settingsAutosave.flush()" type="number" min="1" max="1000000" :disabled="busy" /></Field>
+                <Field orientation="horizontal" class="flex min-w-0 flex-col items-stretch gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><SettingsHint :text="t('aiSettings.retentionHint')">
+                  <FieldLabel for="ai-retention">{{ t('aiSettings.retention') }}</FieldLabel>
+                </SettingsHint><Input class="w-full min-w-0 sm:w-52 sm:shrink-0" id="ai-retention" v-model.number="settings.retentionDays" :aria-invalid="!Number.isInteger(settings.retentionDays) || settings.retentionDays < 7 || settings.retentionDays > 365" @blur="settingsAutosave.flush()" type="number" min="7" max="365" :disabled="busy" /></Field>
+              </FieldGroup>
+            </FieldGroup>
+          </section>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-2 text-xs" data-ai-policy-save-status>
+              <p v-if="!validSettings" role="alert" class="text-destructive">{{ t('aiSettings.invalidLimits') }}</p>
+              <template v-else-if="settingsAutosave.error.value">
+                <p role="alert" class="break-words text-destructive">{{ t('aiSettings.autoSaveFailed', { message: settingsAutosave.error.value }) }}</p>
+                <Button variant="outline" size="sm" data-ai-policy-retry @click="settingsAutosave.flush()">{{ t('aiSettings.retry') }}</Button>
+              </template>
+              <p v-else-if="settingsAutosave.saving.value || settingsAutosave.dirty.value || settingsAutosave.saved.value" role="status" class="text-muted-foreground">{{ settingsAutosave.saving.value || settingsAutosave.dirty.value ? t('common.saving') : t('settings.autoPersistSaved') }}</p>
+            </div>
+            <Button variant="outline" size="sm" class="ml-auto rounded-full" :disabled="busy" data-ai-cleanup @click="cleanup">{{ t('aiSettings.cleanup') }}</Button>
+          </div>
         </CardContent>
       </Card>
     </template>

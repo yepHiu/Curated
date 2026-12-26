@@ -186,16 +186,34 @@ describe("SettingsAISection", () => {
       expect(wrapper.get(card).isVisible()).toBe(true)
     }
     expect(wrapper.get("[data-ai-dependent-settings]").attributes("style")).toContain("display: none")
+    expect(wrapper.get("[data-ai-governance-card]").attributes("style")).toContain("display: none")
     expect(mocks.saveSettings).not.toHaveBeenCalled()
     await wrapper.get("[data-ai-enabled]").trigger("click"); await flushPromises()
     expect(wrapper.get("[data-ai-dependent-settings]").attributes("style")).not.toContain("display: none")
+    expect(wrapper.get("[data-ai-governance-card]").attributes("style")).not.toContain("display: none")
     await wrapper.get("#ai-model").setValue("retained-model")
     await wrapper.get("[data-ai-enabled]").trigger("click"); await flushPromises()
     expect(wrapper.get("[data-ai-dependent-settings]").attributes("style")).toContain("display: none")
+    expect(wrapper.get("[data-ai-governance-card]").attributes("style")).toContain("display: none")
     expect(mocks.saveSettings).toHaveBeenLastCalledWith(defaultAIGovernance())
     await wrapper.get("[data-ai-enabled]").trigger("click"); await flushPromises()
     expect((wrapper.get("#ai-model").element as HTMLInputElement).value).toBe("retained-model")
     expect(wrapper.get("[data-ai-dependent-settings]").attributes("style")).not.toContain("display: none")
+    expect(wrapper.get("[data-ai-governance-card]").attributes("style")).not.toContain("display: none")
+    wrapper.unmount()
+  })
+  it("orders sections from top to bottom as usage, model config, MCP, and others", async () => {
+    const wrapper = await setup()
+    const selectors = [
+      "[data-ai-statistics-card]",
+      "[data-ai-enable-section]",
+      "[data-ai-provider-card]",
+      "[data-ai-mcp-card]",
+      "[data-subtitle-settings-card]",
+      "[data-ai-governance-card]",
+    ]
+    const ordered = wrapper.findAll(selectors.join(", "))
+    expect(ordered.map(node => selectors.find(selector => node.element.matches(selector)))).toEqual(selectors)
     wrapper.unmount()
   })
   it("preserves legacy step limits without applying them to specialist actions", async () => {
