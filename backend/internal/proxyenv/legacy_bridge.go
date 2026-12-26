@@ -46,6 +46,7 @@ func StartLegacyBridge() error {
 		transport.Proxy = ProxyFromEnvironment
 		// Install once, before SDK initialization. Live mode changes only swap policy.
 		http.DefaultTransport = transport
+		bridgeTransport.Store(transport)
 		handler := legacyBridgeHandler(password, transport)
 		server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 64 << 10}
 		go server.Serve(listener)

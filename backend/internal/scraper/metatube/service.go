@@ -43,14 +43,31 @@ func isFC2MovieProviderName(name string) bool { return fc2source.Supports(string
 
 // Service wraps the metatube-sdk-go engine for movie and actor scraping, with runtime provider health tracking.
 type Service struct {
-	logger      *zap.Logger
-	engine      *engine.Engine
-	healthMu    sync.RWMutex
-	health      map[string]ProviderRuntimeHealth
-	fc2Lookup   func(context.Context, string, string, string) (scraper.Metadata, error)
-	fc2Health   func(context.Context, string) error
-	movieSearch func(string, string, bool) ([]*model.MovieSearchResult, error)
-	movieInfo   func(providerid.ProviderID, bool) (*model.MovieInfo, error)
+	logger                *zap.Logger
+	engine                *engine.Engine
+	healthMu              sync.RWMutex
+	health                map[string]ProviderRuntimeHealth
+	cacheMu               sync.Mutex
+	movieCache            *ttlCache[scraper.Metadata]
+	actorCache            *ttlCache[scraper.ActorProfile]
+	movieFlight           flightGroup[scraper.Metadata]
+	actorFlight           flightGroup[scraper.ActorProfile]
+	now                   func() time.Time
+	providerNames         func() []string
+	providerPriority      func(string) float64
+	hasSDKProvider        func(string) bool
+	fc2Lookup             func(context.Context, string, string, string) (scraper.Metadata, error)
+	fc2Health             func(context.Context, string) error
+	movieSearch           func(string, string, bool) ([]*model.MovieSearchResult, error)
+	movieInfo             func(providerid.ProviderID, bool) (*model.MovieInfo, error)
+	actorSearch           func(string, bool) ([]*model.ActorSearchResult, error)
+	actorInfo             func(providerid.ProviderID, bool) (*model.ActorInfo, error)
+	autoMaxProviders      int
+	autoRaceConcurrency   int
+	moviePositiveCacheTTL time.Duration
+	movieNegativeCacheTTL time.Duration
+	actorPositiveCacheTTL time.Duration
+	actorNegativeCacheTTL time.Duration
 }
 
 // ProviderRuntimeHealth tracks the outcome of recent provider health probes for cooldown decisions.
@@ -93,6 +110,8 @@ func NewService(logger *zap.Logger, requestTimeout time.Duration) (*Service, err
 		fc2Health:   fc2Client.CheckHealth,
 		movieSearch: eng.SearchMovie,
 		movieInfo:   eng.GetMovieInfoByProviderID,
+		actorSearch: eng.SearchActorAll,
+		actorInfo:   eng.GetActorInfoByProviderID,
 	}, nil
 }
 
@@ -198,7 +217,7 @@ func (s *Service) rankMovieSearchResults(keyword string, results []*model.MovieS
 	return ps.SortFunc(sort.Stable).Slice()
 }
 
-// Scrape fetches movie metadata via a provider chain, single provider, or automatic search depending on options and FC2 detection.
+// Scrape fetches movie metadata via a provider chain, single provider, or bounded auto-global race depending on options and FC2 detection.
 func (s *Service) Scrape(ctx context.Context, movieID string, number string, opts scraper.MovieScrapeOptions) (scraper.Metadata, error) {
 	select {
 	case <-ctx.Done():
@@ -206,6 +225,51 @@ func (s *Service) Scrape(ctx context.Context, movieID string, number string, opt
 	default:
 	}
 
+	explicitSingle := len(opts.ProviderChain) == 0 && strings.TrimSpace(opts.Provider) != ""
+	cacheKey := movieScrapeCacheKey(number, opts)
+	if entry, ok := s.getMovieCacheEntry(cacheKey); ok {
+		if !entry.negative {
+			return cloneMetadataForMovie(entry.val, movieID), nil
+		}
+		if !explicitSingle {
+			return scraper.Metadata{}, entry.err
+		}
+	}
+
+	result, err := s.movieFlight.Do(ctx, cacheKey, func(flightCtx context.Context) (scraper.Metadata, error) {
+		if entry, ok := s.getMovieCacheEntry(cacheKey); ok {
+			if !entry.negative {
+				return cloneMetadataForMovie(entry.val, movieID), nil
+			}
+			if !explicitSingle {
+				return scraper.Metadata{}, entry.err
+			}
+		}
+		md, scrapeErr := s.scrapeUncached(flightCtx, movieID, number, opts, explicitSingle)
+		now := s.nowTime()
+		if scrapeErr == nil {
+			s.setMovieCacheEntry(cacheKey, cacheEntry[scraper.Metadata]{
+				val:       cloneMetadataForMovie(md, ""),
+				expiresAt: now.Add(s.effectiveMoviePositiveCacheTTL()),
+			})
+			return md, nil
+		}
+		if isDefinitiveEmptyError(scrapeErr) {
+			s.setMovieCacheEntry(cacheKey, cacheEntry[scraper.Metadata]{
+				err:       scrapeErr,
+				negative:  true,
+				expiresAt: now.Add(s.effectiveMovieNegativeCacheTTL()),
+			})
+		}
+		return scraper.Metadata{}, scrapeErr
+	})
+	if err != nil {
+		return scraper.Metadata{}, err
+	}
+	return cloneMetadataForMovie(result, movieID), nil
+}
+
+func (s *Service) scrapeUncached(ctx context.Context, movieID string, number string, opts scraper.MovieScrapeOptions, explicitSingle bool) (scraper.Metadata, error) {
 	isFC2 := mtnum.IsFC2(mtnum.Trim(number))
 	if isFC2 {
 		return s.scrapeFC2(ctx, movieID, number, opts)
@@ -214,31 +278,28 @@ func (s *Service) Scrape(ctx context.Context, movieID string, number string, opt
 	// Determine provider chain to use
 	chain := s.resolveProviderChain(opts, isFC2)
 	hasChain := len(chain) > 0
+	if hasChain && opts.Automatic {
+		chain = s.sortProvidersByHealth(chain)
+	}
 
 	// Log scraping strategy
 	if hasChain {
-		s.logger.Info("scraping metadata with provider chain",
+		s.logInfo("scraping metadata with provider chain",
 			zap.String("number", number),
 			zap.String("movieId", movieID),
 			zap.Strings("chain", chain),
 			zap.Bool("fc2", isFC2),
 		)
-	} else if isFC2 {
-		s.logger.Info("scraping metadata",
-			zap.String("number", number),
-			zap.String("movieId", movieID),
-			zap.String("metadataProvider", "fc2-providers"),
-		)
 	} else {
-		s.logger.Info("scraping metadata", zap.String("number", number), zap.String("movieId", movieID), zap.String("metadataProvider", "auto"))
+		s.logInfo("scraping metadata", zap.String("number", number), zap.String("movieId", movieID), zap.String("metadataProvider", "auto"))
 	}
 
 	// Try providers in sequence if chain is specified
 	if hasChain {
-		return s.scrapeWithChain(ctx, movieID, number, chain)
+		return s.scrapeWithChain(ctx, movieID, number, chain, !explicitSingle)
 	}
 
-	// Fall back to original logic (single provider or auto)
+	// Fall back to bounded auto-global race or single provider
 	return s.scrapeSingleOrAuto(ctx, movieID, number, opts.Provider, isFC2)
 }
 
@@ -278,7 +339,7 @@ func (s *Service) resolveProviderChain(opts scraper.MovieScrapeOptions, isFC2 bo
 }
 
 // scrapeWithChain tries each provider in the chain sequentially until one succeeds.
-func (s *Service) scrapeWithChain(ctx context.Context, movieID, number string, chain []string) (scraper.Metadata, error) {
+func (s *Service) scrapeWithChain(ctx context.Context, movieID, number string, chain []string, allowCooldownSkip bool) (scraper.Metadata, error) {
 	var failures []error
 	for i, providerName := range chain {
 		select {
@@ -287,33 +348,45 @@ func (s *Service) scrapeWithChain(ctx context.Context, movieID, number string, c
 		default:
 		}
 
-		if _, err := s.engine.GetMovieProviderByName(providerName); err != nil {
+		if !s.hasRegisteredSDKProvider(providerName) {
 			if isFC2MovieProviderName(providerName) {
 				failures = append(failures, fmt.Errorf("provider %q currently supports FC2 metadata only", providerName))
 			} else {
 				failures = append(failures, fmt.Errorf("unknown provider %q", providerName))
 			}
-			s.logger.Warn("skipping unknown provider in chain",
+			s.logWarn("skipping unknown provider in chain",
 				zap.String("provider", providerName),
 				zap.Int("index", i),
 			)
 			continue
 		}
 
-		s.logger.Info("trying provider in chain",
+		if allowCooldownSkip {
+			if inCooldown, until := s.isProviderInCooldown(providerName); inCooldown {
+				failures = append(failures, fmt.Errorf("%s skipped: provider cooldown until %s", providerName, until.Format(time.RFC3339)))
+				s.logInfo("skipping cooled-down provider in chain",
+					zap.String("number", number),
+					zap.String("provider", providerName),
+					zap.String("cooldownUntil", until.Format(time.RFC3339)),
+				)
+				continue
+			}
+		}
+
+		s.logInfo("trying provider in chain",
 			zap.String("number", number),
 			zap.String("provider", providerName),
 			zap.Int("index", i),
 			zap.Int("total", len(chain)),
 		)
 
-		start := time.Now()
-		results, err := s.movieSearch(number, providerName, false)
-		latency := time.Since(start).Milliseconds()
+		start := s.nowTime()
+		results, err := s.searchMovie(number, providerName, false)
+		latency := s.nowTime().Sub(start).Milliseconds()
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s search failed: %w", providerName, err))
 			s.recordProviderFailure(providerName, latency, err)
-			s.logger.Warn("search failed in chain",
+			s.logWarn("search failed in chain",
 				zap.String("number", number),
 				zap.String("provider", providerName),
 				zap.Error(err),
@@ -323,17 +396,17 @@ func (s *Service) scrapeWithChain(ctx context.Context, movieID, number string, c
 
 		first := firstValidMovieSearchResult(results)
 		if first == nil {
-			emptyErr := fmt.Errorf("no results from %s", providerName)
+			emptyErr := newProviderEmptyError(providerName, fmt.Sprintf("no results from %s", providerName))
 			failures = append(failures, emptyErr)
 			s.recordProviderFailure(providerName, latency, emptyErr)
-			s.logger.Warn("no results from provider in chain",
+			s.logWarn("no results from provider in chain",
 				zap.String("number", number),
 				zap.String("provider", providerName),
 			)
 			continue
 		}
 		// Found a valid result
-		s.logger.Info("search result selected from chain",
+		s.logInfo("search result selected from chain",
 			zap.String("number", number),
 			zap.String("provider", first.Provider),
 			zap.String("providerMovieId", first.ID),
@@ -342,11 +415,11 @@ func (s *Service) scrapeWithChain(ctx context.Context, movieID, number string, c
 		)
 
 		metadata, err := s.fetchMovieInfo(ctx, movieID, number, first)
-		latency = time.Since(start).Milliseconds()
+		latency = s.nowTime().Sub(start).Milliseconds()
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s detail failed: %w", providerName, err))
 			s.recordProviderFailure(providerName, latency, err)
-			s.logger.Warn("detail failed in provider chain", zap.String("number", number), zap.String("provider", providerName), zap.Error(err))
+			s.logWarn("detail failed in provider chain", zap.String("number", number), zap.String("provider", providerName), zap.Error(err))
 			continue
 		}
 		s.recordProviderSuccess(providerName, latency)
@@ -357,30 +430,29 @@ func (s *Service) scrapeWithChain(ctx context.Context, movieID, number string, c
 	return scraper.Metadata{}, fmt.Errorf("all providers in chain failed for %s: %w", number, errors.Join(failures...))
 }
 
-// scrapeSingleOrAuto handles single provider or automatic (all sources) scraping.
+// scrapeSingleOrAuto handles single provider or bounded automatic racing.
 func (s *Service) scrapeSingleOrAuto(ctx context.Context, movieID, number, prefer string, isFC2 bool) (scraper.Metadata, error) {
+	if prefer == "" && !isFC2 {
+		return s.scrapeAutoGlobal(ctx, movieID, number)
+	}
+
 	var (
 		results []*model.MovieSearchResult
 		err     error
 	)
 	if prefer != "" {
-		if _, gerr := s.engine.GetMovieProviderByName(prefer); gerr != nil {
+		if !s.hasRegisteredSDKProvider(prefer) {
 			return scraper.Metadata{}, fmt.Errorf("unknown movie metadata provider %q", prefer)
 		}
-		start := time.Now()
-		results, err = s.movieSearch(number, prefer, false)
-		latency := time.Since(start).Milliseconds()
+		start := s.nowTime()
+		results, err = s.searchMovie(number, prefer, false)
+		latency := s.nowTime().Sub(start).Milliseconds()
 		if err != nil {
 			s.recordProviderFailure(prefer, latency, err)
 			return scraper.Metadata{}, fmt.Errorf("search failed for %s on provider %q: %w", number, prefer, err)
 		}
-	} else if isFC2 {
-		results, err = s.searchMovieFC2Providers(ctx, number)
-		if err != nil {
-			return scraper.Metadata{}, fmt.Errorf("search failed for %s: %w", number, err)
-		}
 	} else {
-		results, err = s.engine.SearchMovieAll(number, false)
+		results, err = s.searchMovieFC2Providers(ctx, number)
 		if err != nil {
 			return scraper.Metadata{}, fmt.Errorf("search failed for %s: %w", number, err)
 		}
@@ -389,11 +461,11 @@ func (s *Service) scrapeSingleOrAuto(ctx context.Context, movieID, number, prefe
 	first := firstValidMovieSearchResult(results)
 	if first == nil {
 		if prefer != "" {
-			return scraper.Metadata{}, fmt.Errorf("no results found for %s on metadata provider %q (try automatic provider selection in settings)", number, prefer)
+			return scraper.Metadata{}, newProviderEmptyError(prefer, fmt.Sprintf("no results found for %s on metadata provider %q (try automatic provider selection in settings)", number, prefer))
 		}
-		return scraper.Metadata{}, fmt.Errorf("no results found for %s", number)
+		return scraper.Metadata{}, newProviderEmptyError("", fmt.Sprintf("no results found for %s", number))
 	}
-	s.logger.Info("search result selected",
+	s.logInfo("search result selected",
 		zap.String("number", number),
 		zap.String("provider", first.Provider),
 		zap.String("providerMovieId", first.ID),
@@ -406,13 +478,13 @@ func (s *Service) scrapeSingleOrAuto(ctx context.Context, movieID, number, prefe
 		if result == nil || !result.IsValid() {
 			continue
 		}
-		start := time.Now()
+		start := s.nowTime()
 		metadata, detailErr := s.fetchMovieInfo(ctx, movieID, number, result)
 		if detailErr == nil {
-			s.recordProviderSuccess(result.Provider, time.Since(start).Milliseconds())
+			s.recordProviderSuccess(result.Provider, s.nowTime().Sub(start).Milliseconds())
 			return metadata, nil
 		}
-		s.recordProviderFailure(result.Provider, time.Since(start).Milliseconds(), detailErr)
+		s.recordProviderFailure(result.Provider, s.nowTime().Sub(start).Milliseconds(), detailErr)
 		detailErrors = append(detailErrors, fmt.Errorf("%s detail failed: %w", result.Provider, detailErr))
 		if err := ctx.Err(); err != nil {
 			return scraper.Metadata{}, err
@@ -548,15 +620,71 @@ func (s *Service) ScrapeActor(ctx context.Context, displayName string) (scraper.
 	default:
 	}
 
+	cacheKey := actorScrapeCacheKey(out.DisplayName)
+	if entry, ok := s.getActorCacheEntry(cacheKey); ok {
+		if !entry.negative {
+			prof := entry.val
+			prof.DisplayName = out.DisplayName
+			return prof, nil
+		}
+		return out, entry.err
+	}
+
+	prof, err := s.actorFlight.Do(ctx, cacheKey, func(flightCtx context.Context) (scraper.ActorProfile, error) {
+		if entry, ok := s.getActorCacheEntry(cacheKey); ok {
+			if !entry.negative {
+				return entry.val, nil
+			}
+			return scraper.ActorProfile{}, entry.err
+		}
+		fetched, scrapeErr := s.scrapeActorUncached(flightCtx, out.DisplayName)
+		now := s.nowTime()
+		if scrapeErr == nil {
+			s.setActorCacheEntry(cacheKey, cacheEntry[scraper.ActorProfile]{
+				val:       fetched,
+				expiresAt: now.Add(s.effectiveActorPositiveCacheTTL()),
+			})
+			return fetched, nil
+		}
+		if isDefinitiveEmptyError(scrapeErr) {
+			s.setActorCacheEntry(cacheKey, cacheEntry[scraper.ActorProfile]{
+				err:       scrapeErr,
+				negative:  true,
+				expiresAt: now.Add(s.effectiveActorNegativeCacheTTL()),
+			})
+		}
+		return scraper.ActorProfile{}, scrapeErr
+	})
+	if err != nil {
+		return out, err
+	}
+	prof.DisplayName = out.DisplayName
+	return prof, nil
+}
+
+func (s *Service) scrapeActorUncached(ctx context.Context, displayName string) (scraper.ActorProfile, error) {
+	out := scraper.ActorProfile{DisplayName: strings.TrimSpace(displayName)}
+	searchFn := s.actorSearch
+	if searchFn == nil && s.engine != nil {
+		searchFn = s.engine.SearchActorAll
+	}
+	infoFn := s.actorInfo
+	if infoFn == nil && s.engine != nil {
+		infoFn = s.engine.GetActorInfoByProviderID
+	}
+	if searchFn == nil || infoFn == nil {
+		return out, fmt.Errorf("actor metadata engine unavailable")
+	}
+
 	var (
 		results []*model.ActorSearchResult
 		lastErr error
 	)
 	for _, kw := range actorSearchKeywords(out.DisplayName) {
-		rs, err := s.engine.SearchActorAll(kw, true)
+		rs, err := searchFn(kw, true)
 		if err != nil {
 			lastErr = err
-			s.logger.Info("actor search keyword skipped",
+			s.logInfo("actor search keyword skipped",
 				zap.String("displayName", out.DisplayName),
 				zap.String("keyword", kw),
 				zap.Error(err),
@@ -565,7 +693,7 @@ func (s *Service) ScrapeActor(ctx context.Context, displayName string) (scraper.
 		}
 		if len(rs) > 0 {
 			results = rs
-			s.logger.Info("actor search hit",
+			s.logInfo("actor search hit",
 				zap.String("displayName", out.DisplayName),
 				zap.String("keyword", kw),
 				zap.Int("results", len(rs)),
@@ -577,12 +705,12 @@ func (s *Service) ScrapeActor(ctx context.Context, displayName string) (scraper.
 		if lastErr != nil {
 			return out, fmt.Errorf("actor search failed for %q: %w", out.DisplayName, lastErr)
 		}
-		return out, fmt.Errorf("no actor search results for %q", out.DisplayName)
+		return out, newProviderEmptyError("", fmt.Sprintf("no actor search results for %q", out.DisplayName))
 	}
 
 	best := pickBestActorSearchResult(results, out.DisplayName)
 	if best == nil {
-		return out, fmt.Errorf("no valid actor search results for %q", out.DisplayName)
+		return out, newProviderEmptyError("", fmt.Sprintf("no valid actor search results for %q", out.DisplayName))
 	}
 	pid, err := providerid.New(best.Provider, best.ID)
 	if err != nil {
@@ -596,12 +724,12 @@ func (s *Service) ScrapeActor(ctx context.Context, displayName string) (scraper.
 	}
 
 	// lazy=false avoids treating cached stale actor_metadata as valid results, preventing missed live fetches and Gfriends avatar injection.
-	info, err := s.engine.GetActorInfoByProviderID(pid, false)
+	info, err := infoFn(pid, false)
 	if err != nil {
 		return out, fmt.Errorf("get actor info failed for %q (provider=%s): %w", out.DisplayName, best.Provider, err)
 	}
 
-	s.logger.Info("actor metadata fetched",
+	s.logInfo("actor metadata fetched",
 		zap.String("displayName", out.DisplayName),
 		zap.String("provider", info.Provider),
 		zap.String("providerActorId", info.ID),
@@ -826,9 +954,12 @@ func (s *Service) CheckProviderHealth(ctx context.Context, name string) (status 
 }
 
 func (s *Service) recordProviderSuccess(name string, latencyMs int64) {
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := s.nowTime().UTC().Format(time.RFC3339)
 	s.healthMu.Lock()
 	defer s.healthMu.Unlock()
+	if s.health == nil {
+		s.health = make(map[string]ProviderRuntimeHealth)
+	}
 	cur := s.health[name]
 	cur.LastOKAt = now
 	cur.ErrorCategory = ""
@@ -843,20 +974,28 @@ func (s *Service) recordProviderSuccess(name string, latencyMs int64) {
 }
 
 func (s *Service) recordProviderFailure(name string, latencyMs int64, err error) {
-	now := time.Now().UTC().Format(time.RFC3339)
+	nowTime := s.nowTime().UTC()
+	now := nowTime.Format(time.RFC3339)
+	category := classifyProviderError(err)
 	s.healthMu.Lock()
 	defer s.healthMu.Unlock()
+	if s.health == nil {
+		s.health = make(map[string]ProviderRuntimeHealth)
+	}
 	cur := s.health[name]
 	cur.LastFailAt = now
-	cur.ConsecutiveFailures++
-	cur.ErrorCategory = classifyProviderError(err)
+	cur.ErrorCategory = category
 	if cur.AvgLatencyMs <= 0 {
 		cur.AvgLatencyMs = latencyMs
 	} else {
 		cur.AvgLatencyMs = (cur.AvgLatencyMs*3 + latencyMs) / 4
 	}
-	if cur.ConsecutiveFailures >= 3 {
-		cur.CooldownUntil = time.Now().UTC().Add(10 * time.Minute).Format(time.RFC3339)
+	// Empty search responses mean the provider answered normally; do not trip cooldown for obscure codes.
+	if category != "provider_empty_result" {
+		cur.ConsecutiveFailures++
+		if cur.ConsecutiveFailures >= 3 {
+			cur.CooldownUntil = nowTime.Add(providerCooldownDuration).Format(time.RFC3339)
+		}
 	}
 	s.health[name] = cur
 }

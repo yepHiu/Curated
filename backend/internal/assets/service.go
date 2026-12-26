@@ -19,6 +19,7 @@ import (
 	"go.uber.org/zap"
 
 	"curated-backend/internal/browserheaders"
+	"curated-backend/internal/proxyenv"
 	"curated-backend/internal/scraper"
 )
 
@@ -35,6 +36,14 @@ type ImageFetchOptions struct {
 	Referer string
 }
 
+type avatarFlightCall struct {
+	done       chan struct{}
+	cancel     context.CancelFunc
+	waiters    int
+	httpStatus int
+	err        error
+}
+
 // Service downloads and caches remote assets with controlled concurrency and body size limits.
 type Service struct {
 	logger          *zap.Logger
@@ -43,6 +52,8 @@ type Service struct {
 	maxConcurrent   int
 	downloadSem     chan struct{}
 	maxResponseBody int64
+	flightMu        sync.Mutex
+	avatarFlight    map[string]*avatarFlightCall
 }
 
 // NewService creates an asset downloader. Pass 0 for maxConcurrentDownloads to default to 3,
@@ -63,11 +74,13 @@ func NewService(logger *zap.Logger, cacheDir string, requestTimeout time.Duratio
 		logger:   logger,
 		cacheDir: cacheDir,
 		client: &http.Client{
-			Timeout: requestTimeout,
+			Timeout:   requestTimeout,
+			Transport: proxyenv.DynamicTransport(),
 		},
 		maxConcurrent:   maxConcurrentDownloads,
 		downloadSem:     make(chan struct{}, maxConcurrentDownloads),
 		maxResponseBody: maxBytes,
+		avatarFlight:    make(map[string]*avatarFlightCall),
 	}
 }
 
@@ -78,18 +91,25 @@ func (s *Service) DownloadAll(ctx context.Context, metadata scraper.Metadata) ([
 }
 
 // DownloadAllTo downloads cover, thumb, and preview images into destDir (e.g. library番号 folder).
+// Duplicate URLs within the same batch (e.g. cover == thumb or repeated previews) are downloaded once and copied locally.
 func (s *Service) DownloadAllTo(ctx context.Context, metadata scraper.Metadata, destDir string) ([]DownloadedAsset, error) {
 	specs := make([]DownloadedAsset, 0, 2+len(metadata.PreviewImages))
-	if metadata.CoverURL != "" {
-		specs = append(specs, DownloadedAsset{Type: "cover", SourceURL: metadata.CoverURL})
+	if coverURL := strings.TrimSpace(metadata.CoverURL); coverURL != "" {
+		specs = append(specs, DownloadedAsset{Type: "cover", SourceURL: coverURL})
 	}
-	if metadata.ThumbURL != "" {
-		specs = append(specs, DownloadedAsset{Type: "thumb", SourceURL: metadata.ThumbURL})
+	if thumbURL := strings.TrimSpace(metadata.ThumbURL); thumbURL != "" {
+		specs = append(specs, DownloadedAsset{Type: "thumb", SourceURL: thumbURL})
 	}
-	for _, previewURL := range metadata.PreviewImages {
+	seenPreview := make(map[string]struct{}, len(metadata.PreviewImages))
+	for _, rawPreviewURL := range metadata.PreviewImages {
+		previewURL := strings.TrimSpace(rawPreviewURL)
 		if previewURL == "" {
 			continue
 		}
+		if _, dup := seenPreview[previewURL]; dup {
+			continue
+		}
+		seenPreview[previewURL] = struct{}{}
 		specs = append(specs, DownloadedAsset{Type: "preview_image", SourceURL: previewURL})
 	}
 
@@ -105,12 +125,13 @@ func (s *Service) DownloadAllTo(ctx context.Context, metadata scraper.Metadata, 
 		}
 		priority = append(priority, spec)
 	}
+	downloadedByURL := make(map[string]string, len(specs))
 	// 封面和缩略图先占用进程级名额，避免同一批预览图挤掉海报。
-	downloaded, err := s.downloadBatch(ctx, destDir, metadata.Number, priority)
+	downloaded, err := s.downloadBatch(ctx, destDir, metadata.Number, priority, downloadedByURL)
 	if err != nil {
 		return nil, err
 	}
-	rest, err := s.downloadBatch(ctx, destDir, metadata.Number, previews)
+	rest, err := s.downloadBatch(ctx, destDir, metadata.Number, previews, downloadedByURL)
 	if err != nil {
 		return nil, err
 	}
@@ -118,38 +139,83 @@ func (s *Service) DownloadAllTo(ctx context.Context, metadata scraper.Metadata, 
 }
 
 // downloadBatch 下载一批图片。并发名额来自 Service，而不是这次调用自己的信号量。
-func (s *Service) downloadBatch(ctx context.Context, destDir, number string, specs []DownloadedAsset) ([]DownloadedAsset, error) {
+// 同批或前序阶段已下载的相同 SourceURL 直接本地原子复制，避免重复 HTTP 请求。
+func (s *Service) downloadBatch(ctx context.Context, destDir, number string, specs []DownloadedAsset, downloadedByURL map[string]string) ([]DownloadedAsset, error) {
 	if len(specs) == 0 {
 		return nil, nil
 	}
+	type plannedItem struct {
+		index int
+		seq   int
+		spec  DownloadedAsset
+	}
 	results := make([]DownloadedAsset, len(specs))
 	errs := make([]error, len(specs))
-	var wg sync.WaitGroup
+	var toFetch []plannedItem
+	var toCopy []plannedItem
+	queuedURL := make(map[string]struct{}, len(specs))
 	previewIndex := 0
 	for i, spec := range specs {
-		i, spec := i, spec
 		seq := i + 1
 		if spec.Type == "preview_image" {
 			previewIndex++
 			seq = previewIndex
 		}
+		item := plannedItem{index: i, seq: seq, spec: spec}
+		if _, exists := downloadedByURL[spec.SourceURL]; exists {
+			toCopy = append(toCopy, item)
+			continue
+		}
+		if _, queued := queuedURL[spec.SourceURL]; queued {
+			toCopy = append(toCopy, item)
+			continue
+		}
+		queuedURL[spec.SourceURL] = struct{}{}
+		toFetch = append(toFetch, item)
+	}
+
+	var wg sync.WaitGroup
+	for _, item := range toFetch {
 		wg.Add(1)
-		go func(i int, spec DownloadedAsset, seq int) {
+		go func(item plannedItem) {
 			defer wg.Done()
-			localPath, err := s.downloadOne(ctx, destDir, number, spec.Type, seq, spec.SourceURL)
+			localPath, err := s.downloadOne(ctx, destDir, number, item.spec.Type, item.seq, item.spec.SourceURL)
 			if err != nil {
-				errs[i] = err
+				errs[item.index] = err
 				return
 			}
-			spec.LocalPath = localPath
-			results[i] = spec
-		}(i, spec, seq)
+			item.spec.LocalPath = localPath
+			results[item.index] = item.spec
+		}(item)
 	}
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
 			return nil, err
 		}
+	}
+	for _, item := range toFetch {
+		res := results[item.index]
+		if res.LocalPath != "" {
+			downloadedByURL[res.SourceURL] = res.LocalPath
+		}
+	}
+	for _, item := range toCopy {
+		srcPath := downloadedByURL[item.spec.SourceURL]
+		if srcPath == "" {
+			continue
+		}
+		if err := os.MkdirAll(destDir, 0o755); err != nil {
+			return nil, err
+		}
+		dstPath := filepath.Join(destDir, buildFileName(item.spec.Type, item.seq, item.spec.SourceURL))
+		if srcPath != dstPath {
+			if err := copyFileAtomically(srcPath, dstPath); err != nil {
+				return nil, err
+			}
+		}
+		item.spec.LocalPath = dstPath
+		results[item.index] = item.spec
 	}
 	out := make([]DownloadedAsset, 0, len(results))
 	for _, result := range results {
@@ -304,6 +370,66 @@ func (s *Service) FetchRemoteImage(ctx context.Context, sourceURL string, opts I
 }
 
 func (s *Service) downloadWithHeaders(ctx context.Context, sourceURL, localPath string, opts ImageFetchOptions) (int, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	flightKey := localPath + "\x00" + sourceURL
+	s.flightMu.Lock()
+	if s.avatarFlight == nil {
+		s.avatarFlight = make(map[string]*avatarFlightCall)
+	}
+	if call, exists := s.avatarFlight[flightKey]; exists {
+		call.waiters++
+		s.flightMu.Unlock()
+		select {
+		case <-call.done:
+			return call.httpStatus, call.err
+		case <-ctx.Done():
+			s.releaseAvatarFlightWaiter(flightKey, call)
+			return 0, ctx.Err()
+		}
+	}
+	flightCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	call := &avatarFlightCall{done: make(chan struct{}), cancel: cancel, waiters: 1}
+	s.avatarFlight[flightKey] = call
+	s.flightMu.Unlock()
+
+	go func() {
+		defer cancel()
+		status, err := s.downloadWithHeadersDirect(flightCtx, sourceURL, localPath, opts)
+		s.flightMu.Lock()
+		if s.avatarFlight[flightKey] == call {
+			delete(s.avatarFlight, flightKey)
+		}
+		call.httpStatus = status
+		call.err = err
+		close(call.done)
+		s.flightMu.Unlock()
+	}()
+
+	select {
+	case <-call.done:
+		return call.httpStatus, call.err
+	case <-ctx.Done():
+		s.releaseAvatarFlightWaiter(flightKey, call)
+		return 0, ctx.Err()
+	}
+}
+
+func (s *Service) releaseAvatarFlightWaiter(flightKey string, call *avatarFlightCall) {
+	s.flightMu.Lock()
+	call.waiters--
+	shouldCancel := call.waiters == 0 && s.avatarFlight[flightKey] == call
+	if shouldCancel {
+		delete(s.avatarFlight, flightKey)
+	}
+	s.flightMu.Unlock()
+	if shouldCancel {
+		call.cancel()
+	}
+}
+
+func (s *Service) downloadWithHeadersDirect(ctx context.Context, sourceURL, localPath string, opts ImageFetchOptions) (int, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, sourceURL, nil)
 	if err != nil {
 		return 0, err
@@ -375,6 +501,37 @@ func replaceFileAtomically(tmpPath, finalPath string) error {
 	if err := os.Rename(tmpPath, finalPath); err != nil {
 		return fmt.Errorf("replace asset file: %w", err)
 	}
+	return nil
+}
+
+func copyFileAtomically(srcPath, dstPath string) error {
+	src, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	tmpFile, err := os.CreateTemp(filepath.Dir(dstPath), ".asset-cp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmpFile.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := io.Copy(tmpFile, src); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		return err
+	}
+	if err := replaceFileAtomically(tmpPath, dstPath); err != nil {
+		return err
+	}
+	cleanupTmp = false
 	return nil
 }
 

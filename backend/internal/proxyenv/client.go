@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -13,6 +14,36 @@ import (
 )
 
 var activeProxy atomic.Pointer[config.ProxyConfig]
+var dynamicTransportOnce sync.Once
+var dynamicTransport atomic.Pointer[http.Transport]
+var bridgeTransport atomic.Pointer[http.Transport]
+
+// DynamicTransport returns a shared *http.Transport that resolves the active Server proxy per request.
+func DynamicTransport() *http.Transport {
+	dynamicTransportOnce.Do(func() {
+		var tr *http.Transport
+		if dt, ok := http.DefaultTransport.(*http.Transport); ok {
+			tr = dt.Clone()
+		} else {
+			tr = &http.Transport{}
+		}
+		tr.Proxy = ProxyFromEnvironment
+		dynamicTransport.Store(tr)
+	})
+	return dynamicTransport.Load()
+}
+
+func closeIdleSharedTransports() {
+	if dt, ok := http.DefaultTransport.(*http.Transport); ok && dt != nil {
+		dt.CloseIdleConnections()
+	}
+	if tr := dynamicTransport.Load(); tr != nil {
+		tr.CloseIdleConnections()
+	}
+	if tr := bridgeTransport.Load(); tr != nil {
+		tr.CloseIdleConnections()
+	}
+}
 
 // ProxyFromEnvironment is the shared dynamic Server policy, including legacy SDK requests.
 func ProxyFromEnvironment(request *http.Request) (*url.URL, error) {

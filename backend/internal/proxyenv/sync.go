@@ -21,6 +21,7 @@ func Sync(cfg config.ProxyConfig, logger *zap.Logger) {
 		}
 	}
 	activeProxy.Store(&normalized)
+	closeIdleSharedTransports()
 	if logger != nil {
 		logger.Info("outbound proxy mode applied", zap.String("mode", normalized.Mode))
 	}

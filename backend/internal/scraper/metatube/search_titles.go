@@ -2,8 +2,10 @@ package metatube
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	mtnum "github.com/metatube-community/metatube-sdk-go/common/number"
 	"github.com/metatube-community/metatube-sdk-go/model"
@@ -39,7 +41,7 @@ func (s *Service) SearchTitles(ctx context.Context, keyword string, limit int) (
 	if mtnum.IsFC2(mtnum.Trim(keyword)) {
 		results, err = s.searchMovieFC2Providers(ctx, keyword)
 	} else {
-		results, err = s.engine.SearchMovieAll(keyword, false)
+		results, err = s.searchTitlesBounded(ctx, keyword)
 	}
 	if err != nil {
 		return nil, err
@@ -68,4 +70,74 @@ func (s *Service) SearchTitles(ctx context.Context, keyword string, limit int) (
 		}
 	}
 	return out, nil
+}
+
+func (s *Service) searchTitlesBounded(ctx context.Context, keyword string) ([]*model.MovieSearchResult, error) {
+	candidates, skipped := s.selectAutoGlobalProviders()
+	if len(candidates) == 0 {
+		if len(skipped) > 0 {
+			return nil, fmt.Errorf("all providers in cooldown: %w", errors.Join(skipped...))
+		}
+		return nil, nil
+	}
+	jobs := make(chan string, len(candidates))
+	for _, provider := range candidates {
+		jobs <- provider
+	}
+	close(jobs)
+
+	workers := s.effectiveAutoRaceConcurrency()
+	if workers > len(candidates) {
+		workers = len(candidates)
+	}
+	if workers < 1 {
+		workers = 1
+	}
+
+	var (
+		mu       sync.Mutex
+		combined []*model.MovieSearchResult
+		errs     []error
+		wg       sync.WaitGroup
+	)
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				if ctx.Err() != nil {
+					return
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case provider, ok := <-jobs:
+					if !ok {
+						return
+					}
+					start := s.nowTime()
+					rs, err := s.searchMovie(keyword, provider, false)
+					latency := s.nowTime().Sub(start).Milliseconds()
+					if err != nil {
+						s.recordProviderFailure(provider, latency, err)
+						mu.Lock()
+						errs = append(errs, err)
+						mu.Unlock()
+						continue
+					}
+					if len(rs) > 0 {
+						s.recordProviderSuccess(provider, latency)
+					}
+					mu.Lock()
+					combined = append(combined, rs...)
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if len(combined) == 0 && len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	return combined, nil
 }

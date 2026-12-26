@@ -2,6 +2,8 @@ package assets
 
 import (
 	"context"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,8 @@ import (
 
 	"go.uber.org/zap"
 
+	"curated-backend/internal/config"
+	"curated-backend/internal/proxyenv"
 	"curated-backend/internal/scraper"
 )
 
@@ -306,4 +310,146 @@ func TestDownloadSlotWaitCanBeCancelled(t *testing.T) {
 	if err := <-holderDone; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestDownloadDeduplicatesIdenticalCoverAndThumbURL(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	pathHits := map[string]int{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		pathHits[r.URL.Path]++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = io.WriteString(w, "image-bytes-"+r.URL.Path)
+	}))
+	defer server.Close()
+
+	cacheDir := filepath.Join(t.TempDir(), "cache")
+	service := NewService(zap.NewNop(), cacheDir, 5*time.Second, 3, 1)
+	posterURL := server.URL + "/poster.jpg"
+	previewURL := server.URL + "/preview.jpg"
+
+	results, err := service.DownloadAll(context.Background(), scraper.Metadata{
+		MovieID:       "dedupe-1",
+		Number:        "DED-001",
+		CoverURL:      posterURL,
+		ThumbURL:      posterURL,
+		PreviewImages: []string{posterURL, previewURL, previewURL},
+	})
+	if err != nil {
+		t.Fatalf("download failed: %v", err)
+	}
+	if len(results) != 4 {
+		t.Fatalf("expected 4 asset records (cover, thumb, preview-01, preview-02), got %d: %+v", len(results), results)
+	}
+	mu.Lock()
+	posterHits := pathHits["/poster.jpg"]
+	previewHits := pathHits["/preview.jpg"]
+	mu.Unlock()
+	if posterHits != 1 || previewHits != 1 {
+		t.Fatalf("expected 1 GET per unique URL, got poster=%d preview=%d", posterHits, previewHits)
+	}
+	for _, asset := range results {
+		b, err := os.ReadFile(asset.LocalPath)
+		if err != nil || len(b) == 0 {
+			t.Fatalf("missing or empty file %s: %v", asset.LocalPath, err)
+		}
+	}
+	t.Logf("G6 URL dedupe: assets_saved=%d http_requests=%d (raw_urls=5)", len(results), posterHits+previewHits)
+}
+
+func TestDownloadActorAvatarSingleflight(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-release
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(make([]byte, 128))
+	}))
+	defer server.Close()
+
+	service := NewService(zap.NewNop(), t.TempDir(), 5*time.Second, 3, 1)
+	avatarURL := server.URL + "/actor.jpg"
+	var wg sync.WaitGroup
+	errs := make(chan error, 6)
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _, err := service.DownloadActorAvatar(context.Background(), "Alice", avatarURL, ImageFetchOptions{})
+			errs <- err
+		}()
+	}
+	<-started
+	time.Sleep(40 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("avatar download failed: %v", err)
+		}
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("expected 1 HTTP GET for 6 concurrent avatar downloads, got %d", hits.Load())
+	}
+	t.Logf("G6 actor avatar singleflight: concurrent=6 http_requests=%d", hits.Load())
+}
+
+func TestDownloadAllFollowsLiveProxySync(t *testing.T) {
+	t.Cleanup(func() { proxyenv.Sync(config.ProxyConfig{Mode: config.ProxyModeDirect}, nil) })
+
+	var proxyHits, directHits atomic.Int32
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHits.Add(1)
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = io.WriteString(w, "via-proxy")
+	}))
+	defer proxySrv.Close()
+	directSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		directHits.Add(1)
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = io.WriteString(w, "via-direct")
+	}))
+	defer directSrv.Close()
+
+	tr := proxyenv.DynamicTransport()
+	origDial := tr.DialContext
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == "img.invalid:80" {
+			addr = directSrv.Listener.Addr().String()
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	t.Cleanup(func() { tr.DialContext = origDial; tr.CloseIdleConnections() })
+
+	service := NewService(zap.NewNop(), t.TempDir(), 5*time.Second, 2, 1)
+	proxyenv.Sync(config.ProxyConfig{Mode: config.ProxyModeManual, URL: proxySrv.URL}, nil)
+	res1, err := service.DownloadAll(context.Background(), scraper.Metadata{MovieID: "px-1", Number: "PX-1", CoverURL: "http://img.invalid/cover.jpg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(res1[0].LocalPath); string(b) != "via-proxy" {
+		t.Fatalf("expected via-proxy, got %q", string(b))
+	}
+	proxyenv.Sync(config.ProxyConfig{Mode: config.ProxyModeDirect}, nil)
+	res2, err := service.DownloadAll(context.Background(), scraper.Metadata{MovieID: "px-2", Number: "PX-2", CoverURL: "http://img.invalid/cover.jpg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(res2[0].LocalPath); string(b) != "via-direct" {
+		t.Fatalf("expected via-direct, got %q", string(b))
+	}
+	if proxyHits.Load() != 1 || directHits.Load() != 1 {
+		t.Fatalf("unexpected hits: proxy=%d direct=%d", proxyHits.Load(), directHits.Load())
+	}
+	t.Logf("G5 asset live proxy sync: proxy=%d direct=%d", proxyHits.Load(), directHits.Load())
 }
