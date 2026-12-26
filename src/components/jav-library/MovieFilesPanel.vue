@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from "vue"
 import { useI18n } from "vue-i18n"
-import { FileVideo, Play, RotateCcw, Trash2 } from "lucide-vue-next"
+import { FileVideo, RotateCcw, Trash2 } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -11,7 +11,7 @@ import { useLibraryService } from "@/services/library-service"
 import type { Movie, MovieFile, TrashedMovieFile } from "@/domain/movie/types"
 
 const props = defineProps<{ movie?: Movie }>()
-const emit = defineEmits<{ updated: [movie: Movie]; play: [id: string] }>()
+const emit = defineEmits<{ updated: [movie: Movie] }>()
 const service = useLibraryService()
 const host = usePlaybackHost()
 const { t, locale } = useI18n()
@@ -191,14 +191,6 @@ function closeConfirm() {
           <Button v-if="file.ltxManual !== undefined && (!file.ltxAuto || file.ltxManual)" data-toggle-ltx
             variant="outline" size="sm" class="text-xs max-sm:min-h-11" :disabled="busy" @click="toggleLtx(file)">
             {{ t(file.ltxManual ? 'ltx.unmark' : 'ltx.mark') }}
-          </Button>
-          <Button
-            variant="outline" size="icon-sm" class="max-sm:size-11"
-            :aria-label="t('movieFiles.play')" :title="t('movieFiles.play')"
-            :disabled="busy || offline(file) || file.status === 'vanished'"
-            @click="emit('play', file.id)"
-          >
-            <Play />
           </Button>
           <Button
             variant="ghost" size="icon-sm" class="text-destructive max-sm:size-11"

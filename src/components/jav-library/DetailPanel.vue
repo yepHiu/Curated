@@ -867,7 +867,7 @@ watch(
         <FileDialogTitle>{{ t('movieFiles.title') }}</FileDialogTitle>
         <FileDialogDescription>{{ movie.code }} · {{ t('player.fileCount', { count: movie.files?.length ?? 0 }) }}</FileDialogDescription>
       </FileDialogHeader>
-      <MovieFilesPanel :key="movie.id" :movie="movie" @updated="emit('filesUpdated', $event)" @play="emit('openPlayer', movie.id, $event)" />
+      <MovieFilesPanel :key="movie.id" :movie="movie" @updated="emit('filesUpdated', $event)" />
     </FileDialogContent>
   </FileDialog>
   <SubtitleJobDialog v-if="subtitleOpen" v-model:open="subtitleOpen" :movie="movie" :initial-file-id="selectedPartId" />
