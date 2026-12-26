@@ -44,7 +44,10 @@ function mountCard(withFeedback = false) {
       entry: {
         movie,
         score: 45,
-        reasons: [{ code: "shared_actor", entityType: "actor", entityValue: "Actor A" }],
+        reasons: [
+          { code: "capture_tag", entityType: "tag", entityValue: "Tag A" },
+          { code: "capture_actor", entityType: "actor", entityValue: "Actor A" },
+        ],
       },
       feedback: withFeedback
         ? [{
@@ -75,6 +78,10 @@ function buttonContaining(wrapper: ReturnType<typeof mountCard>, text: string) {
 }
 
 describe("HomeRecommendationCard", () => {
+  it("shows the movie without capture-based recommendation explanations", () => {
+    expect(mountCard().text()).toBe(movie.title)
+  })
+
   it("offers an immediate undo for active feedback", async () => {
     const wrapper = mountCard(true)
     await buttonContaining(wrapper, "home.recommendationUndo").trigger("click")

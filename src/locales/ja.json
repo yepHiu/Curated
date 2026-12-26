@@ -625,8 +625,6 @@
       "well_rated": "高評価",
       "rediscovery": "しばらく未推薦",
       "catalog_discovery": "ライブラリ探索",
-      "capture_actor": "{value} の出演作品を複数キャプチャしました",
-      "capture_tag": "「{value}」の作品を複数キャプチャしました",
       "shared_actor": "好みの出演者：{value}",
       "shared_studio": "好みのスタジオ：{value}",
       "shared_tag": "好みのタグ：{value}"

@@ -625,8 +625,6 @@
       "well_rated": "评分较高",
       "rediscovery": "久未推荐",
       "catalog_discovery": "资料库探索",
-      "capture_actor": "你曾在多部由 {value} 参演的作品中萃取",
-      "capture_tag": "你曾在多部「{value}」作品中萃取",
       "shared_actor": "偏好演员：{value}",
       "shared_studio": "偏好片商：{value}",
       "shared_tag": "偏好标签：{value}"

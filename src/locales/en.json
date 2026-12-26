@@ -625,8 +625,6 @@
       "well_rated": "Highly rated",
       "rediscovery": "Not recommended lately",
       "catalog_discovery": "Library discovery",
-      "capture_actor": "You saved frames from several titles featuring {value}",
-      "capture_tag": "You saved frames from several titles tagged {value}",
       "shared_actor": "Actor you follow: {value}",
       "shared_studio": "Studio you follow: {value}",
       "shared_tag": "Tag you follow: {value}"
