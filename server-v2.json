@@ -1,34 +1,34 @@
 {
   "schema": 1,
   "component": "server",
-  "version": "2.0.0",
-  "sourceCommit": "5214081a3ec49289686d09f07d63d8da6ed03097",
+  "version": "2.0.1",
+  "sourceCommit": "0722a58ee2a883a1a54de5d86fec07197c5004d8",
   "artifacts": [
     {
       "component": "server",
       "variant": "standalone",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "channel": "stable",
       "platform": "windows",
       "arch": "x64",
       "format": "exe",
-      "fileName": "Curated-Server-Setup-2.0.0-windows-x64.exe",
-      "sha256": "976eddbff8189bdac35c15b59b3d71ba7ab76fcef5250d25604140f9ebc56b01",
-      "sourceCommit": "5214081a3ec49289686d09f07d63d8da6ed03097",
-      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261221-3/Curated-Server-Setup-2.0.0-windows-x64.exe"
+      "fileName": "Curated-Server-Setup-2.0.1-windows-x64.exe",
+      "sha256": "0d87582bdb2f455525e5d075aa9a3c986fd98e871c0fca5163ae74a15ebcf77f",
+      "sourceCommit": "0722a58ee2a883a1a54de5d86fec07197c5004d8",
+      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261227/Curated-Server-Setup-2.0.1-windows-x64.exe"
     },
     {
       "component": "server",
       "variant": "standalone",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "channel": "stable",
       "platform": "windows",
       "arch": "x64",
       "format": "zip",
-      "fileName": "Curated-Server-2.0.0-windows-x64.zip",
-      "sha256": "c1a629b6f1e9c62d91fb25ea6b8cd3a4d6ad3b10937e67724950dc8788055a86",
-      "sourceCommit": "5214081a3ec49289686d09f07d63d8da6ed03097",
-      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261221-3/Curated-Server-2.0.0-windows-x64.zip"
+      "fileName": "Curated-Server-2.0.1-windows-x64.zip",
+      "sha256": "41a34521b7c7331712037dd46527208ab218cf052bddfa0eaba0d211b42d7677",
+      "sourceCommit": "0722a58ee2a883a1a54de5d86fec07197c5004d8",
+      "url": "https://github.com/yepHiu/Curated/releases/download/release-20261227/Curated-Server-2.0.1-windows-x64.zip"
     }
   ]
 }
