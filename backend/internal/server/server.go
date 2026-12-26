@@ -51,6 +51,8 @@ type Handler struct {
 	defaultImportLibraryPathCtl    DefaultImportLibraryPathController
 	backupDirectoryCtl             BackupDirectoryController
 	libraryPathStorageStatus       LibraryPathStorageStatusProvider
+	comicLibraryPathStorageStatus  ComicLibraryPathStorageStatusProvider
+	photoLibraryPathStorageStatus  PhotoLibraryPathStorageStatusProvider
 	metadataScrapeCtl              MetadataScrapeSettings
 	providerHealthChecker          ProviderHealthChecker
 	proxyCtl                       ProxyController
@@ -119,7 +121,9 @@ type Deps struct {
 	BackupDirectoryCtl               BackupDirectoryController
 	ComicSettingsCtl                 ComicSettingsController
 	PhotoSettingsCtl                 PhotoSettingsController
-	LibraryPathStorageStatusProvider LibraryPathStorageStatusProvider
+	LibraryPathStorageStatusProvider      LibraryPathStorageStatusProvider
+	ComicLibraryPathStorageStatusProvider ComicLibraryPathStorageStatusProvider
+	PhotoLibraryPathStorageStatusProvider PhotoLibraryPathStorageStatusProvider
 	MetadataScrapeCtl                MetadataScrapeSettings
 	ProviderHealthChecker            ProviderHealthChecker
 	ProxyCtl                         ProxyController
@@ -176,6 +180,18 @@ func NewHandler(deps Deps) *Handler {
 	if strings.TrimSpace(deps.Cfg.CacheDir) != "" {
 		imageRoot = filepath.Join(deps.Cfg.CacheDir, "movie-images-v1")
 	}
+	comicStorageStatus := deps.ComicLibraryPathStorageStatusProvider
+	if comicStorageStatus == nil {
+		if p, ok := deps.LibraryPathStorageStatusProvider.(ComicLibraryPathStorageStatusProvider); ok {
+			comicStorageStatus = p
+		}
+	}
+	photoStorageStatus := deps.PhotoLibraryPathStorageStatusProvider
+	if photoStorageStatus == nil {
+		if p, ok := deps.LibraryPathStorageStatusProvider.(PhotoLibraryPathStorageStatusProvider); ok {
+			photoStorageStatus = p
+		}
+	}
 	h := &Handler{
 		movieImages:                    movieimages.New(deps.RuntimeContext, imageRoot),
 		comicScanStarter:               deps.ComicScanStarter,
@@ -205,6 +221,8 @@ func NewHandler(deps Deps) *Handler {
 		defaultImportLibraryPathCtl:    deps.DefaultImportLibraryPathCtl,
 		backupDirectoryCtl:             deps.BackupDirectoryCtl,
 		libraryPathStorageStatus:       deps.LibraryPathStorageStatusProvider,
+		comicLibraryPathStorageStatus:  comicStorageStatus,
+		photoLibraryPathStorageStatus:  photoStorageStatus,
 		metadataScrapeCtl:              deps.MetadataScrapeCtl,
 		providerHealthChecker:          deps.ProviderHealthChecker,
 		proxyCtl:                       deps.ProxyCtl,
@@ -374,10 +392,14 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/library/paths/{id}", localLibraryPathManagement(h.handleDeleteLibraryPath))
 	mux.HandleFunc("POST /api/scans", h.handleStartScan)
 	mux.HandleFunc("GET /api/library/comics/paths", h.handleListComicLibraryPaths)
+	mux.HandleFunc("GET /api/library/comics/paths/storage-status", h.handleGetComicLibraryPathStorageStatus)
+	mux.HandleFunc("POST /api/library/comics/paths/storage-status/check", h.handleCheckComicLibraryPathStorageStatus)
 	mux.HandleFunc("POST /api/library/comics/paths", localLibraryPathManagement(h.handleAddComicLibraryPath))
 	mux.HandleFunc("PATCH /api/library/comics/paths/{id}", localLibraryPathManagement(h.handlePatchComicLibraryPath))
 	mux.HandleFunc("DELETE /api/library/comics/paths/{id}", localLibraryPathManagement(h.handleDeleteComicLibraryPath))
 	mux.HandleFunc("GET /api/library/photos/paths", h.handleListPhotoLibraryPaths)
+	mux.HandleFunc("GET /api/library/photos/paths/storage-status", h.handleGetPhotoLibraryPathStorageStatus)
+	mux.HandleFunc("POST /api/library/photos/paths/storage-status/check", h.handleCheckPhotoLibraryPathStorageStatus)
 	mux.HandleFunc("POST /api/library/photos/paths", localLibraryPathManagement(h.handleAddPhotoLibraryPath))
 	mux.HandleFunc("PATCH /api/library/photos/paths/{id}", localLibraryPathManagement(h.handlePatchPhotoLibraryPath))
 	mux.HandleFunc("DELETE /api/library/photos/paths/{id}", localLibraryPathManagement(h.handleDeletePhotoLibraryPath))

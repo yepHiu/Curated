@@ -12,6 +12,7 @@ const comicApiMocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   patchComicSettings: vi.fn(),
   listComicLibraryPaths: vi.fn(),
+  checkComicLibraryPathStorageStatus: vi.fn(),
   addComicLibraryPath: vi.fn(),
   updateComicLibraryPathTitle: vi.fn(),
   deleteComicLibraryPath: vi.fn(),
@@ -422,4 +423,32 @@ it("successful path removal clears stale books even if refresh fails", async () 
   await service.removeComicLibraryPath("removed")
   expect(service.comics.value).toEqual([])
   expect(service.comicsLoaded.value).toBe(false)
+})
+
+it("checks comic library path storage status through comic API", async () => {
+  const { webComicLibraryService: service } = await import("./web-comic-library-service")
+  comicApiMocks.checkComicLibraryPathStorageStatus.mockResolvedValueOnce({
+    items: [
+      {
+        libraryPathId: "comic-path-1",
+        path: "D:/Comics",
+        title: "Comics",
+        status: "offline",
+        message: "offline",
+        checkedAt: "2026-12-25T00:00:00Z",
+        canRescan: false,
+        canImport: false,
+      },
+    ],
+  })
+  await service.checkComicLibraryPathStorageStatus()
+  expect(comicApiMocks.checkComicLibraryPathStorageStatus).toHaveBeenCalledWith(undefined)
+  expect(service.comicLibraryPathStorageStatuses.value).toMatchObject([
+    { libraryPathId: "comic-path-1", status: "offline", canRescan: false },
+  ])
+
+  comicApiMocks.deleteComicLibraryPath.mockResolvedValueOnce(undefined)
+  comicApiMocks.listComics.mockResolvedValueOnce({ items: [], total: 0 })
+  await service.removeComicLibraryPath("comic-path-1")
+  expect(service.comicLibraryPathStorageStatuses.value).toEqual([])
 })

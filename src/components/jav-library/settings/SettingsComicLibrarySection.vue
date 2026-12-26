@@ -4,7 +4,7 @@ import SettingsHint from "./SettingsHint.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { computed, nextTick, onMounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { FolderOpen } from "lucide-vue-next"
+import { Database } from "lucide-vue-next"
 import { HttpClientError } from "@/api/http-client"
 import type { ComicCacheStatusDTO } from "@/api/types"
 import type {
@@ -15,7 +15,6 @@ import type {
 import { isAbsoluteLibraryPath } from "@/lib/path-validation"
 import { pickLibraryDirectory } from "@/lib/pick-directory"
 import { useComicLibraryService } from "@/services/comic-library-service"
-import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardContent,
@@ -27,6 +26,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import SettingsComicCacheSection from "./SettingsComicCacheSection.vue"
 import SettingsComicLibraryPathsSection from "./SettingsComicLibraryPathsSection.vue"
 import SettingsComicReaderSection from "./SettingsComicReaderSection.vue"
+import SettingsMediaAutoWatchCard from "./SettingsMediaAutoWatchCard.vue"
 
 const { t } = useI18n()
 const { isServerLocal } = useServerLocalAccess()
@@ -35,6 +35,9 @@ const comicService = useComicLibraryService()
 const comicLibraryEnabled = computed(() => comicService.comicLibraryEnabled.value)
 const autoComicLibraryWatch = computed(() => comicService.autoComicLibraryWatch.value)
 const comicLibraryPaths = computed(() => comicService.comicLibraryPaths.value)
+const comicLibraryPathStorageStatuses = computed(
+  () => comicService.comicLibraryPathStorageStatuses.value,
+)
 const defaultComicImportLibraryPathId = computed(
   () => comicService.defaultComicImportLibraryPathId.value,
 )
@@ -52,6 +55,16 @@ const cacheCleanupBusy = ref(false)
 const enableError = ref("")
 const autoWatchError = ref("")
 const pathError = ref("")
+const pathActionError = ref("")
+const storageStatusBusy = ref(false)
+const storageStatusError = ref("")
+const editingLibraryPathId = ref<string | null>(null)
+const editLibraryTitleDraft = ref("")
+const editTitleBusy = ref(false)
+const editTitleError = ref("")
+const removePathDialogOpen = ref(false)
+const removePathPending = ref<ComicLibrarySetting | null>(null)
+const removePathBusy = ref(false)
 const readerError = ref("")
 const cacheError = ref("")
 const comicCacheStatus = ref<ComicCacheStatusDTO | null>(null)
@@ -86,9 +99,16 @@ function errorMessage(err: unknown, fallbackKey = "settings.errSaveTitle"): stri
 }
 
 onMounted(() => {
-  void comicService.refreshSettings().catch((err) => {
-    enableError.value = errorMessage(err)
-  })
+  void comicService
+    .refreshSettings()
+    .then(() => {
+      if (comicLibraryEnabled.value && comicLibraryPaths.value.length > 0) {
+        void checkStorageStatus()
+      }
+    })
+    .catch((err) => {
+      enableError.value = errorMessage(err)
+    })
 })
 
 watch(addPathDialogOpen, (open) => {
@@ -100,6 +120,13 @@ watch(addPathDialogOpen, (open) => {
   }
 })
 
+watch(removePathDialogOpen, (open) => {
+  if (!open) {
+    removePathPending.value = null
+    removePathBusy.value = false
+  }
+})
+
 /** 持久化漫画 Beta 开关；允许先启用再配置资料库路径。 */
 async function setComicLibraryEnabled(value: boolean) {
   if (enableBusy.value) return
@@ -107,6 +134,9 @@ async function setComicLibraryEnabled(value: boolean) {
   try {
     enableBusy.value = true
     await comicService.setComicLibraryEnabled(value)
+    if (value && comicLibraryPaths.value.length > 0) {
+      void checkStorageStatus()
+    }
   } catch (err) {
     enableError.value = errorMessage(err)
   } finally {
@@ -153,6 +183,19 @@ async function browseForDirectory() {
   }
 }
 
+async function checkStorageStatus(libraryPathIds?: string[]) {
+  if (storageStatusBusy.value) return
+  storageStatusError.value = ""
+  try {
+    storageStatusBusy.value = true
+    await comicService.checkComicLibraryPathStorageStatus(libraryPathIds)
+  } catch (err) {
+    storageStatusError.value = errorMessage(err)
+  } finally {
+    storageStatusBusy.value = false
+  }
+}
+
 async function submitAddPath() {
   pathError.value = ""
   const trimmed = newPath.value.trim()
@@ -168,6 +211,7 @@ async function submitAddPath() {
     pathBusy.value = true
     await comicService.addComicLibraryPath(trimmed, newPathTitle.value.trim() || undefined)
     await comicService.refreshSettings()
+    void checkStorageStatus()
     newPath.value = ""
     newPathTitle.value = ""
     addPathDialogOpen.value = false
@@ -178,40 +222,79 @@ async function submitAddPath() {
   }
 }
 
-async function removeComicPath(id: string) {
-  pathError.value = ""
+function startEditLibraryTitle(path: ComicLibrarySetting) {
+  editingLibraryPathId.value = path.id
+  editLibraryTitleDraft.value = path.title
+  editTitleError.value = ""
+}
+
+function cancelEditLibraryTitle() {
+  editingLibraryPathId.value = null
+  editLibraryTitleDraft.value = ""
+  editTitleError.value = ""
+}
+
+async function saveLibraryPathTitle(id: string) {
+  editTitleError.value = ""
   try {
-    pathBusy.value = true
-    await comicService.removeComicLibraryPath(id)
+    editTitleBusy.value = true
+    await comicService.updateComicLibraryPathTitle(id, editLibraryTitleDraft.value)
+    cancelEditLibraryTitle()
+  } catch (err) {
+    editTitleError.value = errorMessage(err)
+  } finally {
+    editTitleBusy.value = false
+  }
+}
+
+function openRemovePathConfirm(id: string) {
+  const entry = comicLibraryPaths.value.find((item) => item.id === id) ?? null
+  if (!entry) return
+  pathActionError.value = ""
+  removePathPending.value = entry
+  removePathDialogOpen.value = true
+}
+
+async function confirmRemoveComicPath() {
+  const pending = removePathPending.value
+  if (!pending) return
+  pathActionError.value = ""
+  try {
+    removePathBusy.value = true
+    await comicService.removeComicLibraryPath(pending.id)
+    if (editingLibraryPathId.value === pending.id) {
+      cancelEditLibraryTitle()
+    }
+    removePathDialogOpen.value = false
     await comicService.refreshSettings()
   } catch (err) {
-    pathError.value = errorMessage(err)
+    pathActionError.value = errorMessage(err)
   } finally {
-    pathBusy.value = false
+    removePathBusy.value = false
   }
 }
 
 async function scanComicPath(path: ComicLibrarySetting) {
-  pathError.value = ""
+  pathActionError.value = ""
   const target = path.path.trim()
   if (!target) return
   try {
     pathScanBusy.value = target
     await comicService.scanComics([target])
   } catch (err) {
-    pathError.value = errorMessage(err)
+    pathActionError.value = errorMessage(err)
   } finally {
     pathScanBusy.value = null
   }
 }
 
 async function changeDefaultPath(id: string) {
-  pathError.value = ""
+  pathActionError.value = ""
   try {
     defaultPathBusy.value = true
     await comicService.setDefaultComicImportLibraryPathId(id)
   } catch (err) {
-    pathError.value = errorMessage(err)
+    pathActionError.value = errorMessage(err)
   } finally {
     defaultPathBusy.value = false
   }
@@ -256,7 +339,7 @@ async function cleanupCache() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex w-full flex-col gap-6">
     <section
       class="glass-card rounded-3xl border border-border p-6"
       data-comic-enable-section
@@ -271,7 +354,6 @@ async function cleanupCache() {
               </FieldLabel>
             </SettingsHint>
             <SettingsScopeBadge scope="server" />
-            <Badge variant="secondary">Beta</Badge>
           </div>
           <Switch
             v-if="isServerLocal"
@@ -291,59 +373,30 @@ async function cleanupCache() {
     </section>
 
     <Card v-if="comicLibraryEnabled" data-comic-storage-settings class="gap-2">
-      <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0">
+      <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 pb-0">
         <span
           class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary"
           aria-hidden="true"
         >
-          <FolderOpen class="size-4" />
+          <Database class="size-[1.15rem]" />
         </span>
         <CardTitle class="flex min-w-0 flex-wrap items-center gap-2 text-lg tracking-tight">
-          <span>{{ t("settings.storagePathSettings") }}</span>
+          <span>{{ t("settings.storageCardTitle") }}</span>
           <SettingsScopeBadge scope="server" />
         </CardTitle>
       </CardHeader>
       <CardContent class="flex flex-col gap-3 pt-0">
-        <template v-if="isServerLocal">
-          <div
-            data-comic-auto-watch
-            class="flex flex-col gap-3 rounded-lg border border-border/50 bg-muted/5 p-4 sm:flex-row sm:items-center sm:justify-between"
-            :aria-busy="autoWatchBusy"
-          >
-            <div class="flex min-w-0 flex-col gap-1">
-              <SettingsHint :text="t('settings.comicAutoWatchDesc')">
-                <p class="text-sm font-semibold text-foreground">
-                  {{ t("settings.comicAutoWatchTitle") }}
-                </p>
-              </SettingsHint>
-              <p
-                v-if="autoWatchBusy"
-                class="text-xs text-muted-foreground motion-safe:animate-pulse"
-              >
-                {{ t("settings.comicAutoWatchSyncing") }}
-              </p>
-            </div>
-            <Switch
-              data-comic-auto-watch-switch
-              class="motion-safe:transition-colors motion-safe:duration-200"
-              :model-value="autoComicLibraryWatch"
-              :disabled="autoWatchBusy"
-              :aria-label="t('settings.comicAutoWatchTitle')"
-              @update:model-value="changeAutoComicLibraryWatch"
-            />
-          </div>
-          <p v-if="autoWatchError" class="text-sm text-destructive">{{ autoWatchError }}</p>
-        </template>
-
-        <h3 class="text-sm font-semibold text-foreground">
-          {{ t("settings.storageDirectoriesListTitle") }}
-        </h3>
         <SettingsComicLibraryPathsSection
           :paths="comicLibraryPaths"
+          :storage-statuses="comicLibraryPathStorageStatuses"
+          :storage-status-busy="storageStatusBusy"
+          :storage-status-error="storageStatusError"
           :default-import-library-path-id="defaultComicImportLibraryPathId"
           v-model:add-path-dialog-open="addPathDialogOpen"
           v-model:new-path="newPath"
           v-model:new-path-title="newPathTitle"
+          v-model:edit-library-title-draft="editLibraryTitleDraft"
+          v-model:remove-path-dialog-open="removePathDialogOpen"
           :pick-directory-busy="pickDirectoryBusy"
           :directory-hint-display="directoryHintDisplay"
           :add-busy="pathBusy"
@@ -351,18 +404,39 @@ async function cleanupCache() {
           :default-saving="defaultPathBusy"
           :scan-path-busy="pathScanBusy"
           :path-add-error="pathError"
+          :path-action-error="pathActionError"
+          :editing-library-path-id="editingLibraryPathId"
+          :edit-title-busy="editTitleBusy"
+          :edit-title-error="editTitleError"
+          :remove-path-pending="removePathPending"
+          :remove-path-busy="removePathBusy"
           dialog-content-class="rounded-3xl border-border/50 sm:max-w-md"
           @clear-error="clearPathAddError"
           @browse="browseForDirectory"
           @submit="submitAddPath"
+          @edit-path="startEditLibraryTitle"
+          @save-title="saveLibraryPathTitle"
+          @cancel-edit="cancelEditLibraryTitle"
           @scan-path="scanComicPath"
-          @remove-path="removeComicPath"
+          @remove-path="openRemovePathConfirm"
+          @confirm-remove="confirmRemoveComicPath"
+          @check-storage="checkStorageStatus()"
           @change-default-import-path="changeDefaultPath"
         />
       </CardContent>
     </Card>
 
     <template v-if="comicLibraryEnabled && isServerLocal">
+      <SettingsMediaAutoWatchCard
+        kind="comic"
+        :enabled="autoComicLibraryWatch"
+        :busy="autoWatchBusy"
+        :error="autoWatchError"
+        :switch-title="t('settings.comicAutoWatchTitle')"
+        :switch-desc="t('settings.comicAutoWatchDesc')"
+        :syncing-text="t('settings.comicAutoWatchSyncing')"
+        @change="changeAutoComicLibraryWatch"
+      />
       <SettingsComicReaderSection
         :reader="comicReader"
         :saving="readerBusy"

@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { useLibraryPathAccess } from "@/composables/use-library-path-access"
 import { useI18n } from "vue-i18n"
+import type { LibraryPathStorageStatusDTO } from "@/api/types"
 import type { PhotoLibrarySetting } from "@/domain/photo/types"
-import { cn } from "@/lib/utils"
-import SettingsLibraryPathAddDialog from "@/components/jav-library/settings/SettingsLibraryPathAddDialog.vue"
-import SettingsPhotoLibraryPathActions from "@/components/jav-library/settings/SettingsPhotoLibraryPathActions.vue"
+import SettingsMediaLibraryPathsSection from "@/components/jav-library/settings/SettingsMediaLibraryPathsSection.vue"
 
 const props = defineProps<{
   paths: readonly PhotoLibrarySetting[]
+  storageStatuses?: readonly LibraryPathStorageStatusDTO[]
+  storageStatusBusy?: boolean
+  storageStatusError?: string
   defaultImportLibraryPathId: string
   addPathDialogOpen: boolean
   newPath: string
@@ -15,95 +16,98 @@ const props = defineProps<{
   pickDirectoryBusy: boolean
   directoryHintDisplay: string
   pathAddError: string
+  pathActionError?: string
   addBusy: boolean
   canSaveNewPath: boolean
   defaultSaving: boolean
   scanPathBusy: string | null
   dialogContentClass: string
+  editingLibraryPathId?: string | null
+  editLibraryTitleDraft?: string
+  editTitleBusy?: boolean
+  editTitleError?: string
+  removePathDialogOpen?: boolean
+  removePathPending?: PhotoLibrarySetting | null
+  removePathBusy?: boolean
 }>()
 
 const emit = defineEmits<{
   "update:addPathDialogOpen": [open: boolean]
   "update:newPath": [path: string]
   "update:newPathTitle": [title: string]
+  "update:editLibraryTitleDraft": [title: string]
+  "update:removePathDialogOpen": [open: boolean]
   clearError: []
   browse: []
   submit: []
+  editPath: [path: PhotoLibrarySetting]
+  saveTitle: [id: string]
+  cancelEdit: []
   scanPath: [path: PhotoLibrarySetting]
   removePath: [id: string]
+  confirmRemove: []
+  checkStorage: []
   changeDefaultImportPath: [id: string]
 }>()
 
 const { t } = useI18n()
-const { canManagePaths } = useLibraryPathAccess()
-
 </script>
 
 <template>
-  <div
-    data-photo-paths
-    class="flex flex-col gap-3"
-  >
-    <div v-if="props.paths.length > 0" class="flex flex-col gap-2" :aria-busy="props.defaultSaving">
-      <div
-        v-for="path in props.paths"
-        :key="path.id"
-        :class="cn(
-          'flex min-w-0 items-center gap-2 rounded-lg border bg-muted/5 px-3 py-1.5',
-          path.id === defaultImportLibraryPathId ? 'border-success/70' : 'border-border/50',
-        )"
-        :data-library-path="path.id"
-        :data-default-import-path="path.id === defaultImportLibraryPathId || undefined"
-      >
-        <div class="flex min-w-0 flex-1 items-center gap-3" :title="path.path">
-          <p v-if="path.title && path.title !== path.path" class="max-w-[35%] truncate text-sm font-medium" :title="path.title">{{ path.title }}</p>
-          <p class="min-w-0 flex-1 truncate text-sm text-muted-foreground">{{ path.path }}</p>
-        </div>
-        <span v-if="path.id === defaultImportLibraryPathId" class="sr-only">{{ t('settings.defaultImportPathLabel') }}</span>
-        <SettingsPhotoLibraryPathActions
-          v-if="canManagePaths"
-          :path="path"
-          :is-default="path.id === defaultImportLibraryPathId"
-          :default-import-path-saving="props.defaultSaving"
-          :scan-busy="props.scanPathBusy === path.path"
-          @set-default="emit('changeDefaultImportPath', $event)"
-          @scan="emit('scanPath', $event)"
-          @remove="emit('removePath', $event)"
-        />
-      </div>
-    </div>
-    <p v-else class="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-      {{ t("settings.photoLibraryPathsEmpty") }}
-    </p>
-
-    <div v-if="canManagePaths" class="flex flex-wrap justify-end gap-2 pt-1">
-      <SettingsLibraryPathAddDialog
-        :open="props.addPathDialogOpen"
-        :new-path="props.newPath"
-        :new-path-title="props.newPathTitle"
-        :pick-directory-busy="props.pickDirectoryBusy"
-        :directory-hint-display="props.directoryHintDisplay"
-        :path-add-error="props.pathAddError"
-        :add-busy="props.addBusy"
-        :can-save-new-path="props.canSaveNewPath"
-        :content-class="props.dialogContentClass"
-        :trigger-label="t('settings.photoLibraryPathAdd')"
-        :dialog-title="t('settings.photoLibraryPathDialogTitle')"
-        :dialog-description="t('settings.photoLibraryPathDialogDesc')"
-        :path-label="t('settings.photoLibraryPathLabel')"
-        :path-placeholder="t('settings.photoLibraryPathPlaceholder')"
-        path-input-id="new-photo-lib-path"
-        :title-label="t('settings.photoLibraryPathTitleLabel')"
-        :title-placeholder="t('settings.photoLibraryPathTitlePlaceholder')"
-        title-input-id="new-photo-lib-title"
-        :example-paths="['D:\\Photos', '/home/user/Photos']"
-        @update:open="emit('update:addPathDialogOpen', $event)"
-        @update:new-path="emit('update:newPath', $event)"
-        @update:new-path-title="emit('update:newPathTitle', $event)"
-        @clear-error="emit('clearError')"
-        @browse="emit('browse')"
-        @submit="emit('submit')"
-      />
-    </div>
-  </div>
+  <SettingsMediaLibraryPathsSection
+    kind="photo"
+    :paths="props.paths"
+    :storage-statuses="props.storageStatuses"
+    :storage-status-busy="props.storageStatusBusy"
+    :storage-status-error="props.storageStatusError"
+    :default-import-library-path-id="props.defaultImportLibraryPathId"
+    :add-path-dialog-open="props.addPathDialogOpen"
+    :new-path="props.newPath"
+    :new-path-title="props.newPathTitle"
+    :pick-directory-busy="props.pickDirectoryBusy"
+    :directory-hint-display="props.directoryHintDisplay"
+    :path-add-error="props.pathAddError"
+    :path-action-error="props.pathActionError"
+    :add-busy="props.addBusy"
+    :can-save-new-path="props.canSaveNewPath"
+    :default-saving="props.defaultSaving"
+    :scan-path-busy="props.scanPathBusy"
+    :dialog-content-class="props.dialogContentClass"
+    :editing-library-path-id="props.editingLibraryPathId"
+    :edit-library-title-draft="props.editLibraryTitleDraft"
+    :edit-title-busy="props.editTitleBusy"
+    :edit-title-error="props.editTitleError"
+    :remove-path-dialog-open="props.removePathDialogOpen"
+    :remove-path-pending="props.removePathPending"
+    :remove-path-busy="props.removePathBusy"
+    :empty-text="t('settings.photoLibraryPathsEmpty')"
+    :scan-label="t('settings.photoLibraryPathScan')"
+    :remove-label="t('settings.photoLibraryPathRemove')"
+    :add-trigger-label="t('settings.photoLibraryPathAdd')"
+    :add-dialog-title="t('settings.photoLibraryPathDialogTitle')"
+    :add-dialog-description="t('settings.photoLibraryPathDialogDesc')"
+    :path-label="t('settings.photoLibraryPathLabel')"
+    :path-placeholder="t('settings.photoLibraryPathPlaceholder')"
+    path-input-id="new-photo-lib-path"
+    :title-label="t('settings.photoLibraryPathTitleLabel')"
+    :title-placeholder="t('settings.photoLibraryPathTitlePlaceholder')"
+    title-input-id="new-photo-lib-title"
+    :example-paths="['D:\\Photos', '/home/user/Photos']"
+    @update:add-path-dialog-open="emit('update:addPathDialogOpen', $event)"
+    @update:new-path="emit('update:newPath', $event)"
+    @update:new-path-title="emit('update:newPathTitle', $event)"
+    @update:edit-library-title-draft="emit('update:editLibraryTitleDraft', $event)"
+    @update:remove-path-dialog-open="emit('update:removePathDialogOpen', $event)"
+    @clear-error="emit('clearError')"
+    @browse="emit('browse')"
+    @submit="emit('submit')"
+    @edit-path="emit('editPath', $event)"
+    @save-title="emit('saveTitle', $event)"
+    @cancel-edit="emit('cancelEdit')"
+    @scan-path="emit('scanPath', $event)"
+    @remove-path="emit('removePath', $event)"
+    @confirm-remove="emit('confirmRemove')"
+    @check-storage="emit('checkStorage')"
+    @change-default-import-path="emit('changeDefaultImportPath', $event)"
+  />
 </template>

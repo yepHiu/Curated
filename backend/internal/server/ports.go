@@ -194,6 +194,18 @@ type LibraryPathStorageStatusProvider interface {
 	RebindLibraryPathStorage(ctx context.Context, libraryPathID string) (contracts.LibraryPathStorageStatusDTO, error)
 }
 
+// ComicLibraryPathStorageStatusProvider checks whether configured comic library paths' backing storage is available.
+type ComicLibraryPathStorageStatusProvider interface {
+	ListComicLibraryPathStorageStatus(ctx context.Context) (contracts.LibraryPathStorageStatusListDTO, error)
+	CheckComicLibraryPathStorageStatus(ctx context.Context, libraryPathIDs []string) (contracts.LibraryPathStorageStatusListDTO, error)
+}
+
+// PhotoLibraryPathStorageStatusProvider checks whether configured photo library paths' backing storage is available.
+type PhotoLibraryPathStorageStatusProvider interface {
+	ListPhotoLibraryPathStorageStatus(ctx context.Context) (contracts.LibraryPathStorageStatusListDTO, error)
+	CheckPhotoLibraryPathStorageStatus(ctx context.Context, libraryPathIDs []string) (contracts.LibraryPathStorageStatusListDTO, error)
+}
+
 // LibraryWatchReloader rebuilds fsnotify watches after library roots change.
 type LibraryWatchReloader interface {
 	ReloadLibraryWatches(ctx context.Context) error

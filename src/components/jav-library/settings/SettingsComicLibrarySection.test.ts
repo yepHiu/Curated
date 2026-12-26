@@ -36,8 +36,11 @@ vi.mock("lucide-vue-next", () => ({
   FolderOpen: { name: "FolderOpen", template: "<span />" },
   FolderPlus: { name: "FolderPlus", template: "<span />" },
   FolderArchive: { name: "FolderArchive", template: "<span />" },
+  HardDrive: { name: "HardDrive", template: "<span />" },
+  Layers: { name: "Layers", template: "<span />" },
   MoreVertical: { name: "MoreVertical", template: "<span />" },
   PanelsTopLeft: { name: "PanelsTopLeft", template: "<span />" },
+  Pencil: { name: "Pencil", template: "<span />" },
   RefreshCw: { name: "RefreshCw", template: "<span />" },
   Trash2: { name: "Trash2", template: "<span />" },
 }))
@@ -145,6 +148,7 @@ function createComicServiceMock(
     comicLibraryEnabled: computed(() => false),
     autoComicLibraryWatch: computed(() => true),
     comicLibraryPaths: computed(() => []),
+    comicLibraryPathStorageStatuses: computed(() => []),
     defaultComicImportLibraryPathId: computed(() => ""),
     comicReader: computed(() => ({
       mode: "page" as const,
@@ -155,6 +159,7 @@ function createComicServiceMock(
       maxBytes: 2 * 1024 * 1024 * 1024,
     })),
     refreshSettings: vi.fn().mockResolvedValue(undefined),
+    checkComicLibraryPathStorageStatus: vi.fn().mockResolvedValue(undefined),
     setComicLibraryEnabled: vi.fn().mockResolvedValue(undefined),
     setAutoComicLibraryWatch: vi.fn().mockResolvedValue(undefined),
     addComicLibraryPath: vi.fn().mockResolvedValue(null),
@@ -204,6 +209,7 @@ describe("SettingsComicLibrarySection", () => {
       mockState.comicService = createComicServiceMock({ comicLibraryEnabled: computed(() => true) })
       const wrapper = mount(SettingsComicLibrarySection)
       expect(wrapper.find("[data-comic-beta-switch]").exists()).toBe(false)
+      expect(wrapper.find("[data-comic-auto-watch-card]").exists()).toBe(false)
       expect(wrapper.find("[data-comic-auto-watch]").exists()).toBe(false)
       expect(wrapper.findComponent({ name: "SettingsComicCacheSection" }).exists()).toBe(false)
       wrapper.unmount()
@@ -214,6 +220,7 @@ describe("SettingsComicLibrarySection", () => {
     const wrapper = mount(SettingsComicLibrarySection)
 
     expect(wrapper.text()).toContain("settings.comicLibraryEnable")
+    expect(wrapper.text()).not.toContain("Beta")
     expect(wrapper.text()).not.toContain("settings.comicLibraryDisabledDesc")
     expect(wrapper.findAllComponents({ name: "SettingsHint" }).some(hint => hint.props("text") === "settings.comicLibraryDisabledDesc")).toBe(true)
     expect(wrapper.find("[data-comic-beta-switch]").exists()).toBe(true)
@@ -245,6 +252,8 @@ describe("SettingsComicLibrarySection", () => {
     const wrapper = mount(SettingsComicLibrarySection)
 
     expect(wrapper.find("[data-comic-paths]").exists()).toBe(true)
+    expect(wrapper.find("[data-comic-storage-settings]").find("[data-comic-auto-watch]").exists()).toBe(false)
+    expect(wrapper.find("[data-comic-auto-watch-card]").exists()).toBe(true)
     expect(wrapper.find("[data-comic-auto-watch]").exists()).toBe(true)
     expect(wrapper.find("[data-comic-reader]").exists()).toBe(true)
     expect(wrapper.find("[data-comic-cache]").exists()).toBe(true)
@@ -308,6 +317,7 @@ describe("SettingsComicLibrarySection", () => {
     expect(wrapper.text()).toContain("settings.comicCachePreset2gb")
     expect(wrapper.text()).toContain("settings.comicCachePreset5gb")
     expect(wrapper.text()).toContain("settings.comicCachePreset10gb")
+    expect(wrapper.text()).toContain("settings.comicCachePreset20gb")
     expect(wrapper.text()).toContain("settings.comicCachePresetUnlimited")
   })
 
@@ -324,8 +334,65 @@ describe("SettingsComicLibrarySection", () => {
     })
     const wrapper = mount(SettingsComicLibrarySection)
 
+    expect(wrapper.get("[data-comic-storage-settings]").text()).toContain("settings.storageCardTitle")
     await wrapper.get("[data-scan-comic-path='comic-path-1']").trigger("click")
 
     expect(mockState.comicService?.scanComics).toHaveBeenCalledWith(["D:/Comics"])
+  })
+
+  it("edits a comic path title inline and confirms removal before deleting", async () => {
+    mockState.comicService = createComicServiceMock({
+      comicLibraryEnabled: computed(() => true),
+      comicLibraryPaths: computed(() => [
+        {
+          id: "comic-path-1",
+          path: "D:/Comics",
+          title: "Comics",
+        },
+      ]),
+    })
+    const wrapper = mount(SettingsComicLibrarySection)
+
+    await wrapper.get("[data-edit-comic-path='comic-path-1']").trigger("click")
+    await wrapper.get("#edit-title-comic-comic-path-1").setValue("Manga")
+    await wrapper.get("[data-save-library-path-title='comic-path-1']").trigger("click")
+
+    expect(mockState.comicService?.updateComicLibraryPathTitle).toHaveBeenCalledWith("comic-path-1", "Manga")
+
+    await wrapper.get("[data-remove-comic-path='comic-path-1']").trigger("click")
+    expect(mockState.comicService?.removeComicLibraryPath).not.toHaveBeenCalled()
+    await wrapper.get("[data-remove-path-confirm]").trigger("click")
+
+    expect(mockState.comicService?.removeComicLibraryPath).toHaveBeenCalledWith("comic-path-1")
+    expect(mockState.comicService?.refreshSettings).toHaveBeenCalled()
+  })
+
+  it("displays comic storage statuses and triggers manual recheck", async () => {
+    const checkMock = vi.fn().mockResolvedValue(undefined)
+    mockState.comicService = createComicServiceMock({
+      comicLibraryEnabled: computed(() => true),
+      comicLibraryPaths: computed(() => [
+        { id: "comic-path-1", path: "D:/Comics", title: "Comics" },
+      ]),
+      comicLibraryPathStorageStatuses: computed(() => [
+        {
+          libraryPathId: "comic-path-1",
+          path: "D:/Comics",
+          title: "Comics",
+          status: "offline",
+          message: "offline",
+          checkedAt: "2026-12-25T00:00:00Z",
+          canRescan: false,
+          canImport: false,
+        },
+      ]),
+      checkComicLibraryPathStorageStatus: checkMock,
+    })
+    const wrapper = mount(SettingsComicLibrarySection)
+
+    expect(wrapper.get("[data-library-path='comic-path-1']").text()).toContain("settings.storageStatusOffline")
+    expect(wrapper.get("[data-scan-comic-path='comic-path-1']").attributes("disabled")).toBeDefined()
+    await wrapper.get("[data-check-storage-status]").trigger("click")
+    expect(checkMock).toHaveBeenCalledWith(undefined)
   })
 })

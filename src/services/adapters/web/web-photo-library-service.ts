@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, type Ref } from "vue"
 import { photoApi } from "@/api/photo-endpoints"
 import type {
+  LibraryPathStorageStatusDTO,
   PatchPhotoBookBody,
   PhotoBookDetailDTO,
   PhotoBookListItemDTO,
@@ -31,6 +32,7 @@ const loadErrorState = ref<string | null>(null)
 const photoLibraryEnabledState = ref(false)
 const autoPhotoLibraryWatchState = ref(true)
 const photoLibraryPathsState = ref<PhotoLibrarySetting[]>([])
+const photoLibraryPathStorageStatusesState: Ref<LibraryPathStorageStatusDTO[]> = ref([])
 const defaultPhotoImportLibraryPathIdState = ref("")
 const photoViewerState = ref<PhotoViewerSettings>({
   mode: "page",
@@ -190,6 +192,7 @@ function createWebPhotoLibraryService(): PhotoLibraryService {
     photoLibraryEnabled: computed(() => photoLibraryEnabledState.value),
     autoPhotoLibraryWatch: computed(() => autoPhotoLibraryWatchState.value),
     photoLibraryPaths: computed(() => photoLibraryPathsState.value),
+    photoLibraryPathStorageStatuses: computed(() => photoLibraryPathStorageStatusesState.value),
     defaultPhotoImportLibraryPathId: computed(() => defaultPhotoImportLibraryPathIdState.value),
     photoViewer: computed(() => photoViewerState.value),
     photoCache: computed(() => photoCacheState.value),
@@ -197,6 +200,24 @@ function createWebPhotoLibraryService(): PhotoLibraryService {
     async refreshSettings() {
       const settings = await photoApi.getSettings()
       applySettingsFromDTO(settings)
+    },
+
+    async checkPhotoLibraryPathStorageStatus(libraryPathIds?: string[]) {
+      const cleaned = libraryPathIds?.map((id) => id.trim()).filter(Boolean) ?? []
+      const dto = await photoApi.checkPhotoLibraryPathStorageStatus(
+        cleaned.length > 0 ? { libraryPathIds: cleaned } : undefined,
+      )
+      if (cleaned.length === 0) {
+        photoLibraryPathStorageStatusesState.value = dto.items ?? []
+        return
+      }
+      const next = new Map(
+        photoLibraryPathStorageStatusesState.value.map((item) => [item.libraryPathId, item]),
+      )
+      for (const item of dto.items ?? []) {
+        next.set(item.libraryPathId, item)
+      }
+      photoLibraryPathStorageStatusesState.value = [...next.values()]
     },
 
     async setPhotoLibraryEnabled(value: boolean) {
@@ -240,6 +261,10 @@ function createWebPhotoLibraryService(): PhotoLibraryService {
       photoLibraryPathsState.value = photoLibraryPathsState.value.filter(
         (item) => item.id !== trimmed,
       )
+      photoLibraryPathStorageStatusesState.value =
+        photoLibraryPathStorageStatusesState.value.filter(
+          (status) => status.libraryPathId !== trimmed,
+        )
       if (defaultPhotoImportLibraryPathIdState.value === trimmed) {
         defaultPhotoImportLibraryPathIdState.value = ""
       }

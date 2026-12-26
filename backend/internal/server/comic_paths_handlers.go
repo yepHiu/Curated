@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -142,4 +143,47 @@ func (h *Handler) handleDeleteComicLibraryPath(w http.ResponseWriter, r *http.Re
 	}
 	h.reloadComicLibraryWatchIfAny(r.Context())
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) handleGetComicLibraryPathStorageStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
+		return
+	}
+	if h.comicLibraryPathStorageStatus == nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "comic library path storage status is not available")
+		return
+	}
+	dto, err := h.comicLibraryPathStorageStatus.ListComicLibraryPathStorageStatus(r.Context())
+	if err != nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to read comic library path storage status")
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
+}
+
+func (h *Handler) handleCheckComicLibraryPathStorageStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
+		return
+	}
+	if h.comicLibraryPathStorageStatus == nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "comic library path storage status is not available")
+		return
+	}
+
+	var body contracts.CheckLibraryPathStorageStatusRequest
+	if r.Body != nil && r.Body != http.NoBody {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid storage status check request")
+			return
+		}
+	}
+
+	dto, err := h.comicLibraryPathStorageStatus.CheckComicLibraryPathStorageStatus(r.Context(), body.LibraryPathIDs)
+	if err != nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to check comic library path storage status")
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
 }

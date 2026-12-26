@@ -17,7 +17,7 @@ export function settingsSectionDomId(slug: SettingsSectionSlug): string {
   return `settings-section-${slug}`
 }
 
-type SettingsNavItem = { slug: SettingsSectionSlug; labelKey: string; beta?: boolean }
+type SettingsNavItem = { slug: SettingsSectionSlug; labelKey: string }
 
 export const SETTINGS_OVERVIEW_NAV_ITEM: SettingsNavItem = {
   slug: "overview",
@@ -37,10 +37,10 @@ export const SETTINGS_NAV_GROUPS: { labelKey: string; items: SettingsNavItem[] }
   {
     labelKey: "settings.navGroupLibrary",
     items: [
-      { slug: "library", labelKey: "settings.navLibrary" },
       { slug: "metadata", labelKey: "settings.navMetadata" },
-      { slug: "comics", labelKey: "settings.navComics", beta: true },
-      { slug: "photos", labelKey: "settings.navPhotos", beta: true },
+      { slug: "library", labelKey: "settings.navLibrary" },
+      { slug: "comics", labelKey: "settings.navComics" },
+      { slug: "photos", labelKey: "settings.navPhotos" },
     ],
   },
   {

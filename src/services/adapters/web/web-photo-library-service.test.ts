@@ -5,6 +5,7 @@ const photoApiMocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   patchPhotoSettings: vi.fn(),
   addPhotoLibraryPath: vi.fn(),
+  checkPhotoLibraryPathStorageStatus: vi.fn(),
   updatePhotoLibraryPathTitle: vi.fn(),
   deletePhotoLibraryPath: vi.fn(),
   startPhotoScan: vi.fn(),
@@ -482,4 +483,32 @@ it("maps optional actor matches on photo details", async () => {
   expect((await service.loadPhotoDetail("p"))?.modelActorMatches).toEqual(modelActorMatches)
   photoApiMocks.getPhoto.mockResolvedValueOnce({ ...photoListItem("p"), pages: [] })
   expect((await service.loadPhotoDetail("p"))?.modelActorMatches).toBeUndefined()
+})
+
+it("checks photo library path storage status through photo API", async () => {
+  const { webPhotoLibraryService: service } = await import("./web-photo-library-service")
+  photoApiMocks.checkPhotoLibraryPathStorageStatus.mockResolvedValueOnce({
+    items: [
+      {
+        libraryPathId: "photo-path-1",
+        path: "D:/Photos",
+        title: "Photos",
+        status: "online",
+        message: "online",
+        checkedAt: "2026-12-25T00:00:00Z",
+        canRescan: true,
+        canImport: true,
+      },
+    ],
+  })
+  await service.checkPhotoLibraryPathStorageStatus()
+  expect(photoApiMocks.checkPhotoLibraryPathStorageStatus).toHaveBeenCalledWith(undefined)
+  expect(service.photoLibraryPathStorageStatuses.value).toMatchObject([
+    { libraryPathId: "photo-path-1", status: "online", canRescan: true },
+  ])
+
+  photoApiMocks.deletePhotoLibraryPath.mockResolvedValueOnce(undefined)
+  photoApiMocks.listPhotos.mockResolvedValueOnce({ items: [], total: 0 })
+  await service.removePhotoLibraryPath("photo-path-1")
+  expect(service.photoLibraryPathStorageStatuses.value).toEqual([])
 })

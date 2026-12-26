@@ -38,9 +38,12 @@ vi.mock("lucide-vue-next", () => ({
   FolderOpen: { name: "FolderOpen", template: "<span />" },
   FolderPlus: { name: "FolderPlus", template: "<span />" },
   Images: { name: "Images", template: "<span />" },
+  Layers: { name: "Layers", template: "<span />" },
   Database: { name: "Database", template: "<span />" },
+  HardDrive: { name: "HardDrive", template: "<span />" },
   MoreVertical: { name: "MoreVertical", template: "<span />" },
   PanelsTopLeft: { name: "PanelsTopLeft", template: "<span />" },
+  Pencil: { name: "Pencil", template: "<span />" },
   RefreshCw: { name: "RefreshCw", template: "<span />" },
   Trash2: { name: "Trash2", template: "<span />" },
 }))
@@ -145,6 +148,7 @@ function createPhotoServiceMock(
     photoLibraryEnabled: computed(() => false),
     autoPhotoLibraryWatch: computed(() => true),
     photoLibraryPaths: computed(() => []),
+    photoLibraryPathStorageStatuses: computed(() => []),
     defaultPhotoImportLibraryPathId: computed(() => ""),
     photoViewer: computed(() => ({
       mode: "page" as const,
@@ -155,6 +159,7 @@ function createPhotoServiceMock(
       maxBytes: 5 * 1024 * 1024 * 1024,
     })),
     refreshSettings: vi.fn().mockResolvedValue(undefined),
+    checkPhotoLibraryPathStorageStatus: vi.fn().mockResolvedValue(undefined),
     setPhotoLibraryEnabled: vi.fn().mockResolvedValue(undefined),
     setAutoPhotoLibraryWatch: vi.fn().mockResolvedValue(undefined),
     addPhotoLibraryPath: vi.fn().mockResolvedValue(null),
@@ -184,6 +189,7 @@ describe("SettingsPhotoLibrarySection", () => {
       mockState.photoService = createPhotoServiceMock({ photoLibraryEnabled: computed(() => true) })
       const wrapper = mount(SettingsPhotoLibrarySection)
       expect(wrapper.find("[data-photo-beta-switch]").exists()).toBe(false)
+      expect(wrapper.find("[data-photo-auto-watch-card]").exists()).toBe(false)
       expect(wrapper.find("[data-photo-auto-watch]").exists()).toBe(false)
       expect(wrapper.findComponent({ name: "SettingsPhotoCacheSection" }).exists()).toBe(false)
       wrapper.unmount()
@@ -194,6 +200,7 @@ describe("SettingsPhotoLibrarySection", () => {
     const wrapper = mount(SettingsPhotoLibrarySection)
 
     expect(wrapper.text()).toContain("settings.photoLibraryEnable")
+    expect(wrapper.text()).not.toContain("Beta")
     expect(wrapper.text()).not.toContain("settings.photoLibraryDisabledDesc")
     expect(wrapper.findAllComponents({ name: "SettingsHint" }).some(hint => hint.props("text") === "settings.photoLibraryDisabledDesc")).toBe(true)
     expect(wrapper.text()).not.toContain("settings.photoLibraryPathsEmpty")
@@ -227,7 +234,7 @@ describe("SettingsPhotoLibrarySection", () => {
     expect(mockState.photoService?.setPhotoLibraryEnabled).toHaveBeenCalledWith(true)
   })
 
-  it("renders photo path controls and removes a configured path", async () => {
+  it("renders photo path controls, edits title inline, and confirms before removing a path", async () => {
     mockState.photoService = createPhotoServiceMock({
       photoLibraryEnabled: computed(() => true),
       photoLibraryPaths: computed(() => [
@@ -241,8 +248,17 @@ describe("SettingsPhotoLibrarySection", () => {
     })
     const wrapper = mount(SettingsPhotoLibrarySection)
 
+    expect(wrapper.get("[data-photo-storage-settings]").text()).toContain("settings.storageCardTitle")
     expect(wrapper.text()).toContain("settings.defaultImportPathLabel")
+
+    await wrapper.get("[data-edit-photo-path='photo-path-1']").trigger("click")
+    await wrapper.get("#edit-title-photo-photo-path-1").setValue("Albums")
+    await wrapper.get("[data-save-library-path-title='photo-path-1']").trigger("click")
+    expect(mockState.photoService?.updatePhotoLibraryPathTitle).toHaveBeenCalledWith("photo-path-1", "Albums")
+
     await wrapper.get("[data-remove-photo-path='photo-path-1']").trigger("click")
+    expect(mockState.photoService?.removePhotoLibraryPath).not.toHaveBeenCalled()
+    await wrapper.get("[data-remove-path-confirm]").trigger("click")
 
     expect(mockState.photoService?.removePhotoLibraryPath).toHaveBeenCalledWith("photo-path-1")
     expect(mockState.photoService?.refreshSettings).toHaveBeenCalled()
@@ -287,10 +303,55 @@ describe("SettingsPhotoLibrarySection", () => {
 
     const wrapper = mount(SettingsPhotoLibrarySection)
 
+    expect(wrapper.find("[data-photo-storage-settings]").find("[data-photo-auto-watch]").exists()).toBe(false)
+    expect(wrapper.find("[data-photo-auto-watch-card]").exists()).toBe(true)
     expect(wrapper.find("[data-photo-viewer]").exists()).toBe(true)
     expect(wrapper.find("[data-photo-viewer-settings-list]").exists()).toBe(true)
     expect(wrapper.text()).toContain("settings.photoViewerMode")
     expect(wrapper.text()).toContain("settings.photoViewerFit")
     expect(wrapper.text()).toContain("settings.photoViewerDirection")
+  })
+
+  it("offers unified photo cache size presets", () => {
+    mockState.photoService = createPhotoServiceMock({
+      photoLibraryEnabled: computed(() => true),
+    })
+
+    const wrapper = mount(SettingsPhotoLibrarySection)
+
+    expect(wrapper.text()).toContain("settings.photoCachePreset1gb")
+    expect(wrapper.text()).toContain("settings.photoCachePreset2gb")
+    expect(wrapper.text()).toContain("settings.photoCachePreset5gb")
+    expect(wrapper.text()).toContain("settings.photoCachePreset10gb")
+    expect(wrapper.text()).toContain("settings.photoCachePreset20gb")
+    expect(wrapper.text()).toContain("settings.photoCachePresetUnlimited")
+  })
+
+  it("displays photo storage statuses and triggers manual recheck", async () => {
+    const checkMock = vi.fn().mockResolvedValue(undefined)
+    mockState.photoService = createPhotoServiceMock({
+      photoLibraryEnabled: computed(() => true),
+      photoLibraryPaths: computed(() => [
+        { id: "photo-path-1", path: "D:/Photos", title: "Photos" },
+      ]),
+      photoLibraryPathStorageStatuses: computed(() => [
+        {
+          libraryPathId: "photo-path-1",
+          path: "D:/Photos",
+          title: "Photos",
+          status: "online",
+          message: "online",
+          checkedAt: "2026-12-25T00:00:00Z",
+          canRescan: true,
+          canImport: true,
+        },
+      ]),
+      checkPhotoLibraryPathStorageStatus: checkMock,
+    })
+    const wrapper = mount(SettingsPhotoLibrarySection)
+
+    expect(wrapper.get("[data-library-path='photo-path-1']").text()).toContain("settings.storageStatusOnline")
+    await wrapper.get("[data-check-storage-status]").trigger("click")
+    expect(checkMock).toHaveBeenCalledWith(undefined)
   })
 })

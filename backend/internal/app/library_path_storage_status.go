@@ -48,6 +48,88 @@ func (a *App) CheckLibraryPathStorageStatus(ctx context.Context, libraryPathIDs 
 	return contracts.LibraryPathStorageStatusListDTO{Items: items}, nil
 }
 
+// ListComicLibraryPathStorageStatus checks every configured comic library path's backing storage.
+func (a *App) ListComicLibraryPathStorageStatus(ctx context.Context) (contracts.LibraryPathStorageStatusListDTO, error) {
+	return a.CheckComicLibraryPathStorageStatus(ctx, nil)
+}
+
+// CheckComicLibraryPathStorageStatus checks configured comic library paths without persisting volume bindings.
+func (a *App) CheckComicLibraryPathStorageStatus(ctx context.Context, libraryPathIDs []string) (contracts.LibraryPathStorageStatusListDTO, error) {
+	if a == nil || a.store == nil {
+		return contracts.LibraryPathStorageStatusListDTO{Items: []contracts.LibraryPathStorageStatusDTO{}}, nil
+	}
+	comicPaths, err := a.store.ListComicLibraryPaths(ctx)
+	if err != nil {
+		return contracts.LibraryPathStorageStatusListDTO{}, err
+	}
+	paths := make([]contracts.LibraryPathDTO, 0, len(comicPaths))
+	for _, p := range comicPaths {
+		paths = append(paths, contracts.LibraryPathDTO{
+			ID:                      p.ID,
+			Path:                    p.Path,
+			Title:                   p.Title,
+			FirstLibraryScanPending: p.FirstLibraryScanPending,
+		})
+	}
+	return a.checkStatelessLibraryPathsStorageStatus(ctx, paths, libraryPathIDs)
+}
+
+// ListPhotoLibraryPathStorageStatus checks every configured photo library path's backing storage.
+func (a *App) ListPhotoLibraryPathStorageStatus(ctx context.Context) (contracts.LibraryPathStorageStatusListDTO, error) {
+	return a.CheckPhotoLibraryPathStorageStatus(ctx, nil)
+}
+
+// CheckPhotoLibraryPathStorageStatus checks configured photo library paths without persisting volume bindings.
+func (a *App) CheckPhotoLibraryPathStorageStatus(ctx context.Context, libraryPathIDs []string) (contracts.LibraryPathStorageStatusListDTO, error) {
+	if a == nil || a.store == nil {
+		return contracts.LibraryPathStorageStatusListDTO{Items: []contracts.LibraryPathStorageStatusDTO{}}, nil
+	}
+	photoPaths, err := a.store.ListPhotoLibraryPaths(ctx)
+	if err != nil {
+		return contracts.LibraryPathStorageStatusListDTO{}, err
+	}
+	paths := make([]contracts.LibraryPathDTO, 0, len(photoPaths))
+	for _, p := range photoPaths {
+		paths = append(paths, contracts.LibraryPathDTO{
+			ID:                      p.ID,
+			Path:                    p.Path,
+			Title:                   p.Title,
+			FirstLibraryScanPending: p.FirstLibraryScanPending,
+		})
+	}
+	return a.checkStatelessLibraryPathsStorageStatus(ctx, paths, libraryPathIDs)
+}
+
+func (a *App) checkStatelessLibraryPathsStorageStatus(ctx context.Context, paths []contracts.LibraryPathDTO, libraryPathIDs []string) (contracts.LibraryPathStorageStatusListDTO, error) {
+	wanted := make(map[string]struct{}, len(libraryPathIDs))
+	for _, id := range libraryPathIDs {
+		id = strings.TrimSpace(id)
+		if id != "" {
+			wanted[id] = struct{}{}
+		}
+	}
+
+	items := make([]contracts.LibraryPathStorageStatusDTO, 0, len(paths))
+	for _, path := range paths {
+		if len(wanted) > 0 {
+			if _, ok := wanted[path.ID]; !ok {
+				continue
+			}
+		}
+		if a.storageHealth == nil {
+			items = append(items, unavailableLibraryPathStorageStatus(path))
+			continue
+		}
+		item, err := a.storageHealth.CheckPathWithoutBinding(ctx, path)
+		if err != nil {
+			return contracts.LibraryPathStorageStatusListDTO{}, err
+		}
+		items = append(items, item)
+	}
+
+	return contracts.LibraryPathStorageStatusListDTO{Items: items}, nil
+}
+
 // RebindLibraryPathStorage stores the current backing storage identity as the expected identity for one library path.
 func (a *App) RebindLibraryPathStorage(ctx context.Context, libraryPathID string) (contracts.LibraryPathStorageStatusDTO, error) {
 	if a == nil || a.store == nil {

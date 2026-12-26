@@ -94,6 +94,40 @@ func (c *Checker) CheckPath(ctx context.Context, path contracts.LibraryPathDTO) 
 	return out, nil
 }
 
+// CheckPathWithoutBinding probes and classifies one library path without reading or writing volume bindings.
+func (c *Checker) CheckPathWithoutBinding(ctx context.Context, path contracts.LibraryPathDTO) (contracts.LibraryPathStorageStatusDTO, error) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	out := contracts.LibraryPathStorageStatusDTO{
+		LibraryPathID: path.ID,
+		Path:          path.Path,
+		Title:         path.Title,
+		Status:        contracts.LibraryPathStorageStatusUnknown,
+		CheckedAt:     now,
+		CanRescan:     false,
+		CanImport:     false,
+	}
+	if c == nil || c.probe == nil {
+		out.Message = "Storage status checker is not available."
+		return out, nil
+	}
+
+	probed, err := c.probe.Probe(ctx, path.Path)
+	if err != nil {
+		return out, err
+	}
+	out.RootPath = probed.RootPath
+	out.DriveType = probed.DriveType
+	out.VolumeLabel = probed.VolumeLabel
+	out.FileSystem = probed.FileSystem
+	out.IdentityConfidence = probed.IdentityConfidence
+	out.CurrentVolumeID = probed.VolumeID
+	out.Status = classify(probed, Binding{}, false)
+	out.Message = statusMessage(out.Status, probed.ErrorMessage)
+	out.CanRescan = out.Status == contracts.LibraryPathStorageStatusOnline
+	out.CanImport = out.Status == contracts.LibraryPathStorageStatusOnline
+	return out, nil
+}
+
 // RebindPath replaces the expected backing-volume identity with the current probe result.
 func (c *Checker) RebindPath(ctx context.Context, path contracts.LibraryPathDTO) (contracts.LibraryPathStorageStatusDTO, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)

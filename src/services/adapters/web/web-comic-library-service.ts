@@ -241,15 +241,21 @@ function createWebComicLibraryService(): ComicLibraryService {
     },
 
     async checkComicLibraryPathStorageStatus(libraryPathIds?: string[]) {
-      const ids = libraryPathIds?.map((id) => id.trim()).filter(Boolean) ?? []
-      if (ids.length === 0) {
-        comicLibraryPathStorageStatusesState.value = []
+      const cleaned = libraryPathIds?.map((id) => id.trim()).filter(Boolean) ?? []
+      const dto = await comicApi.checkComicLibraryPathStorageStatus(
+        cleaned.length > 0 ? { libraryPathIds: cleaned } : undefined,
+      )
+      if (cleaned.length === 0) {
+        comicLibraryPathStorageStatusesState.value = dto.items ?? []
         return
       }
-      comicLibraryPathStorageStatusesState.value =
-        comicLibraryPathStorageStatusesState.value.filter((status) =>
-          ids.includes(status.libraryPathId),
-        )
+      const next = new Map(
+        comicLibraryPathStorageStatusesState.value.map((item) => [item.libraryPathId, item]),
+      )
+      for (const item of dto.items ?? []) {
+        next.set(item.libraryPathId, item)
+      }
+      comicLibraryPathStorageStatusesState.value = [...next.values()]
     },
 
     async setComicLibraryEnabled(value: boolean) {
@@ -293,6 +299,10 @@ function createWebComicLibraryService(): ComicLibraryService {
       comicLibraryPathsState.value = comicLibraryPathsState.value.filter(
         (item) => item.id !== trimmed,
       )
+      comicLibraryPathStorageStatusesState.value =
+        comicLibraryPathStorageStatusesState.value.filter(
+          (status) => status.libraryPathId !== trimmed,
+        )
       if (defaultComicImportLibraryPathIdState.value === trimmed) {
         defaultComicImportLibraryPathIdState.value = ""
       }

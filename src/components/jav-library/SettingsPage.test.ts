@@ -352,6 +352,7 @@ describe("SettingsPage movie CSV export", () => {
     expect(wrapper.text()).toContain("settings.navComics")
     expect(wrapper.text()).toContain("settings.navGroupLibrary")
     expect(wrapper.text()).not.toContain("settings.navExperimental")
+    expect(wrapper.text()).not.toContain("Beta")
   })
 
   it("places photo settings in the library navigation", async () => {

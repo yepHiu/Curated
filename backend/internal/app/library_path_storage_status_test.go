@@ -130,6 +130,99 @@ func TestRebindLibraryPathStorageUpdatesBinding(t *testing.T) {
 	}
 }
 
+func TestComicAndPhotoLibraryPathStorageStatusWithoutBindings(t *testing.T) {
+	ctx := context.Background()
+	a, store, probe := newStorageStatusTestApp(t)
+
+	comicOnline, err := store.AddComicLibraryPath(ctx, filepath.Join(t.TempDir(), "comics-online"), "Comics Online")
+	if err != nil {
+		t.Fatalf("AddComicLibraryPath online: %v", err)
+	}
+	comicOffline, err := store.AddComicLibraryPath(ctx, filepath.Join(t.TempDir(), "comics-offline"), "Comics Offline")
+	if err != nil {
+		t.Fatalf("AddComicLibraryPath offline: %v", err)
+	}
+	photoMissing, err := store.AddPhotoLibraryPath(ctx, filepath.Join(t.TempDir(), "photos-missing"), "Photos Missing")
+	if err != nil {
+		t.Fatalf("AddPhotoLibraryPath missing: %v", err)
+	}
+	photoOnline, err := store.AddPhotoLibraryPath(ctx, filepath.Join(t.TempDir(), "photos-online"), "Photos Online")
+	if err != nil {
+		t.Fatalf("AddPhotoLibraryPath online: %v", err)
+	}
+
+	probe.results[comicOnline.Path] = onlineStorageProbeResult(`E:\`, "VOL-C1")
+	probe.results[comicOffline.Path] = storagehealth.ProbeResult{RootPath: `F:\`, RootAvailable: false}
+	probe.results[photoMissing.Path] = storagehealth.ProbeResult{RootPath: `G:\`, RootAvailable: true, PathExists: false}
+	probe.results[photoOnline.Path] = onlineStorageProbeResult(`H:\`, "VOL-P1")
+
+	comicList, err := a.ListComicLibraryPathStorageStatus(ctx)
+	if err != nil {
+		t.Fatalf("ListComicLibraryPathStorageStatus: %v", err)
+	}
+	if len(comicList.Items) != 2 {
+		t.Fatalf("comic items = %d, want 2", len(comicList.Items))
+	}
+	comicByID := map[string]contracts.LibraryPathStorageStatusDTO{}
+	for _, item := range comicList.Items {
+		comicByID[item.LibraryPathID] = item
+		if _, found, err := store.GetLibraryPathStorageBinding(ctx, item.LibraryPathID); err != nil || found {
+			t.Fatalf("expected no binding persisted for comic path %s (found=%v err=%v)", item.LibraryPathID, found, err)
+		}
+	}
+	if comicByID[comicOnline.ID].Status != contracts.LibraryPathStorageStatusOnline || !comicByID[comicOnline.ID].CanRescan {
+		t.Fatalf("comic online = %+v", comicByID[comicOnline.ID])
+	}
+	if comicByID[comicOffline.ID].Status != contracts.LibraryPathStorageStatusOffline || comicByID[comicOffline.ID].CanRescan {
+		t.Fatalf("comic offline = %+v", comicByID[comicOffline.ID])
+	}
+
+	photoList, err := a.ListPhotoLibraryPathStorageStatus(ctx)
+	if err != nil {
+		t.Fatalf("ListPhotoLibraryPathStorageStatus: %v", err)
+	}
+	if len(photoList.Items) != 2 {
+		t.Fatalf("photo items = %d, want 2", len(photoList.Items))
+	}
+	photoByID := map[string]contracts.LibraryPathStorageStatusDTO{}
+	for _, item := range photoList.Items {
+		photoByID[item.LibraryPathID] = item
+		if _, found, err := store.GetLibraryPathStorageBinding(ctx, item.LibraryPathID); err != nil || found {
+			t.Fatalf("expected no binding persisted for photo path %s (found=%v err=%v)", item.LibraryPathID, found, err)
+		}
+	}
+	if photoByID[photoMissing.ID].Status != contracts.LibraryPathStorageStatusPathMissing || photoByID[photoMissing.ID].CanRescan {
+		t.Fatalf("photo missing = %+v", photoByID[photoMissing.ID])
+	}
+	if photoByID[photoOnline.ID].Status != contracts.LibraryPathStorageStatusOnline || !photoByID[photoOnline.ID].CanRescan {
+		t.Fatalf("photo online = %+v", photoByID[photoOnline.ID])
+	}
+
+	probe.calls = nil
+	filteredComic, err := a.CheckComicLibraryPathStorageStatus(ctx, []string{comicOffline.ID})
+	if err != nil {
+		t.Fatalf("CheckComicLibraryPathStorageStatus: %v", err)
+	}
+	if len(filteredComic.Items) != 1 || filteredComic.Items[0].LibraryPathID != comicOffline.ID {
+		t.Fatalf("filtered comic = %+v", filteredComic.Items)
+	}
+	if len(probe.calls) != 1 || probe.calls[0] != comicOffline.Path {
+		t.Fatalf("probe calls = %+v, want only %q", probe.calls, comicOffline.Path)
+	}
+
+	probe.calls = nil
+	filteredPhoto, err := a.CheckPhotoLibraryPathStorageStatus(ctx, []string{photoOnline.ID})
+	if err != nil {
+		t.Fatalf("CheckPhotoLibraryPathStorageStatus: %v", err)
+	}
+	if len(filteredPhoto.Items) != 1 || filteredPhoto.Items[0].LibraryPathID != photoOnline.ID {
+		t.Fatalf("filtered photo = %+v", filteredPhoto.Items)
+	}
+	if len(probe.calls) != 1 || probe.calls[0] != photoOnline.Path {
+		t.Fatalf("probe calls = %+v, want only %q", probe.calls, photoOnline.Path)
+	}
+}
+
 func onlineStorageProbeResult(root string, volumeID string) storagehealth.ProbeResult {
 	return storagehealth.ProbeResult{
 		RootPath:           root,

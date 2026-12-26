@@ -1,29 +1,10 @@
 <script setup lang="ts">
-import SettingsHint from "./SettingsHint.vue"
-import SettingsScopeBadge from "./SettingsScopeBadge.vue"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { Database } from "lucide-vue-next"
 import type { ComicCacheStatusDTO } from "@/api/types"
-import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import SettingsMediaCacheCard from "./SettingsMediaCacheCard.vue"
 
 const GB = 1024 * 1024 * 1024
-
-const CACHE_PRESETS = [
-  { maxBytes: 1 * GB, labelKey: "settings.comicCachePreset1gb" },
-  { maxBytes: 2 * GB, labelKey: "settings.comicCachePreset2gb" },
-  { maxBytes: 5 * GB, labelKey: "settings.comicCachePreset5gb" },
-  { maxBytes: 10 * GB, labelKey: "settings.comicCachePreset10gb" },
-  { maxBytes: -1, labelKey: "settings.comicCachePresetUnlimited" },
-]
 
 const props = defineProps<{
   maxBytes: number
@@ -40,93 +21,43 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const modelValue = computed(() => String(props.maxBytes))
+const presets = computed(() => [
+  { maxBytes: 1 * GB, label: t("settings.comicCachePreset1gb") },
+  { maxBytes: 2 * GB, label: t("settings.comicCachePreset2gb") },
+  { maxBytes: 5 * GB, label: t("settings.comicCachePreset5gb") },
+  { maxBytes: 10 * GB, label: t("settings.comicCachePreset10gb") },
+  { maxBytes: 20 * GB, label: t("settings.comicCachePreset20gb") },
+  { maxBytes: -1, label: t("settings.comicCachePresetUnlimited") },
+])
 
-function onPreset(value: unknown) {
-  if (typeof value !== "string") return
-  const next = Number(value)
-  if (Number.isFinite(next)) {
-    emit("changeMaxBytes", next)
-  }
-}
+const usageText = computed(() =>
+  props.status
+    ? t("settings.comicCacheUsage", {
+        used: props.status.usedBytes,
+        entries: props.status.entryCount,
+      })
+    : t("settings.comicCacheUsageUnknown"),
+)
 </script>
 
 <template>
-  <Card
-    data-comic-cache
-    class="gap-2"
-    :aria-busy="saving || cleanupBusy"
-  >
-    <CardHeader class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 pb-0">
-      <span
-        class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary"
-        aria-hidden="true"
-      >
-        <Database class="size-4" />
-      </span>
-      <SettingsHint :text="t('settings.comicCacheDesc')">
-        <CardTitle class="flex min-w-0 flex-wrap items-center gap-2 text-lg tracking-tight">
-          <span>{{ t("settings.comicCacheTitle") }}</span>
-          <SettingsScopeBadge scope="server" />
-        </CardTitle>
-      </SettingsHint>
-    </CardHeader>
-    <CardContent class="flex flex-col gap-3 pt-0">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex min-w-0 flex-col gap-1">
-          <SettingsHint :text="t('settings.comicCacheLimitDesc')">
-            <p class="text-sm font-medium text-foreground">
-              {{ t("settings.comicCacheLimit") }}
-            </p>
-          </SettingsHint>
-        </div>
-        <Select :model-value="modelValue" :disabled="saving" @update:model-value="onPreset">
-          <SelectTrigger
-            size="sm"
-            class="h-9 w-full min-w-[12rem] rounded-xl border-border/50 sm:w-52"
-            :aria-label="t('settings.comicCacheLimit')"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end" class="rounded-xl border-border/50">
-            <SelectItem
-              v-for="preset in CACHE_PRESETS"
-              :key="preset.maxBytes"
-              :value="String(preset.maxBytes)"
-            >
-              {{ t(preset.labelKey) }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p class="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-          {{
-            status
-              ? t("settings.comicCacheUsage", {
-                  used: status.usedBytes,
-                  entries: status.entryCount,
-                })
-              : t("settings.comicCacheUsageUnknown")
-          }}
-        </p>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          class="h-8 self-end shrink-0"
-          :disabled="cleanupBusy"
-          @click="emit('cleanup')"
-        >
-          {{ cleanupBusy ? t("settings.comicCacheCleaning") : t("settings.comicCacheCleanup") }}
-        </Button>
-      </div>
-
-      <p v-if="saving" class="text-xs text-muted-foreground motion-safe:animate-pulse">
-        {{ t("settings.comicCacheSyncing") }}
-      </p>
-      <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
-    </CardContent>
-  </Card>
+  <SettingsMediaCacheCard
+    kind="comic"
+    :max-bytes="props.maxBytes"
+    :presets="presets"
+    :saving="props.saving"
+    :error="props.error"
+    :title="t('settings.comicCacheTitle')"
+    :desc="t('settings.comicCacheDesc')"
+    :limit-label="t('settings.comicCacheLimit')"
+    :limit-desc="t('settings.comicCacheLimitDesc')"
+    :syncing-text="t('settings.comicCacheSyncing')"
+    show-cleanup
+    :usage-text="usageText"
+    :cleanup-label="t('settings.comicCacheCleanup')"
+    :cleaning-label="t('settings.comicCacheCleaning')"
+    :cleanup-busy="props.cleanupBusy"
+    @change-max-bytes="emit('changeMaxBytes', $event)"
+    @cleanup="emit('cleanup')"
+  />
 </template>

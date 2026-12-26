@@ -1,7 +1,7 @@
 import type { BookMetadata } from "@/api/types"
 import { readMockBookMetadata, writeMockBookMetadata } from "@/lib/mock-book-metadata"
 import { computed, ref } from "vue"
-import type { PutBookCommentBody, TaskDTO } from "@/api/types"
+import type { LibraryPathStorageStatusDTO, PutBookCommentBody, TaskDTO } from "@/api/types"
 import type { PhotoLibraryService } from "@/services/contracts/photo-library-service"
 import type {
   PhotoCacheSettings,
@@ -132,6 +132,8 @@ function readMockPhotoRatings(): Record<string, number | null> {
   }
 }
 
+const photoLibraryPathStorageStatusesMock = ref<LibraryPathStorageStatusDTO[]>([])
+
 const savedRatings = readMockPhotoRatings()
 for (const photo of photosState.value) {
   if (Object.prototype.hasOwnProperty.call(savedRatings, photo.id)) {
@@ -186,12 +188,45 @@ export const mockPhotoLibraryService: PhotoLibraryService = {
   photoLibraryEnabled: computed(() => photoLibraryEnabled.value),
   autoPhotoLibraryWatch: computed(() => autoPhotoLibraryWatch.value),
   photoLibraryPaths: computed(() => photoLibraryPaths.value),
+  photoLibraryPathStorageStatuses: computed(() => photoLibraryPathStorageStatusesMock.value),
   defaultPhotoImportLibraryPathId: computed(() => defaultPhotoImportLibraryPathId.value),
   photoViewer: computed(() => photoViewer.value),
   photoCache: computed(() => photoCache.value),
   async refreshSettings() {},
   /** Mock 列表已在内存中，暖页短路无需请求。 */
   async ensurePhotosLoaded() {},
+  async checkPhotoLibraryPathStorageStatus(libraryPathIds?: string[]) {
+    const selected = new Set(libraryPathIds?.map((id) => id.trim()).filter(Boolean) ?? [])
+    const paths = selected.size > 0
+      ? photoLibraryPaths.value.filter((path) => selected.has(path.id))
+      : photoLibraryPaths.value
+    const checked = paths.map((path) => {
+      const existing = photoLibraryPathStorageStatusesMock.value.find(
+        (status) => status.libraryPathId === path.id,
+      )
+      return existing ?? {
+        libraryPathId: path.id,
+        path: path.path,
+        title: path.title,
+        status: "online" as const,
+        message: "online",
+        checkedAt: new Date().toISOString(),
+        canRescan: true,
+        canImport: true,
+      }
+    })
+    if (selected.size === 0) {
+      photoLibraryPathStorageStatusesMock.value = checked
+      return
+    }
+    const next = new Map(
+      photoLibraryPathStorageStatusesMock.value.map((item) => [item.libraryPathId, item]),
+    )
+    for (const item of checked) {
+      next.set(item.libraryPathId, item)
+    }
+    photoLibraryPathStorageStatusesMock.value = [...next.values()]
+  },
   async setPhotoLibraryEnabled(value: boolean) {
     photoLibraryEnabled.value = value
   },
@@ -220,6 +255,9 @@ export const mockPhotoLibraryService: PhotoLibraryService = {
   async removePhotoLibraryPath(id: string) {
     const trimmed = id.trim()
     photoLibraryPaths.value = photoLibraryPaths.value.filter((path) => path.id !== trimmed)
+    photoLibraryPathStorageStatusesMock.value = photoLibraryPathStorageStatusesMock.value.filter(
+      (status) => status.libraryPathId !== trimmed,
+    )
     if (defaultPhotoImportLibraryPathId.value === trimmed) {
       defaultPhotoImportLibraryPathId.value = ""
     }

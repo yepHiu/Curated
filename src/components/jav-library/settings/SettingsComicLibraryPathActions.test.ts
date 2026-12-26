@@ -18,6 +18,7 @@ vi.mock("lucide-vue-next", () => ({
   Check: { name: "Check", template: "<span />" },
   Download: { name: "Download", template: "<span />" },
   MoreVertical: { name: "MoreVertical", template: "<span />" },
+  Pencil: { name: "Pencil", template: "<span />" },
   RefreshCw: { name: "RefreshCw", template: "<span />" },
   Trash2: { name: "Trash2", template: "<span />" },
 }))
@@ -69,12 +70,22 @@ describe("SettingsComicLibraryPathActions", () => {
     expect(wrapper.text()).toContain("Remove")
   })
 
-  it("emits scan and remove actions for the selected comic path", async () => {
+  it("emits edit, scan, and remove actions for the selected comic path", async () => {
     const wrapper = await mountComponent()
 
+    await wrapper.get("[data-edit-comic-path='comic-path-a']").trigger("click")
     await wrapper.get("[data-scan-comic-path='comic-path-a']").trigger("click")
     await wrapper.get("[data-remove-comic-path='comic-path-a']").trigger("click")
 
+    expect(wrapper.emitted("edit")).toEqual([
+      [
+        {
+          id: "comic-path-a",
+          title: "comic",
+          path: "D:/Comics",
+        },
+      ],
+    ])
     expect(wrapper.emitted("scan")).toEqual([
       [
         {

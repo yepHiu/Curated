@@ -3,6 +3,8 @@ import type {
   AddPhotoLibraryPathBody,
   AddPhotoLibraryPathResultDTO,
   BookCommentDTO,
+  CheckLibraryPathStorageStatusBody,
+  LibraryPathStorageStatusListDTO,
   ListPhotoBooksParams,
   PatchPhotoSettingsBody,
   PhotoBookDetailDTO,
@@ -50,6 +52,19 @@ export const photoApi = {
 
   listPhotoLibraryPaths(): Promise<PhotoLibraryPathDTO[]> {
     return httpClient.get<PhotoLibraryPathDTO[]>("/library/photos/paths")
+  },
+
+  listPhotoLibraryPathStorageStatus(): Promise<LibraryPathStorageStatusListDTO> {
+    return httpClient.get<LibraryPathStorageStatusListDTO>("/library/photos/paths/storage-status")
+  },
+
+  checkPhotoLibraryPathStorageStatus(
+    body?: CheckLibraryPathStorageStatusBody,
+  ): Promise<LibraryPathStorageStatusListDTO> {
+    return httpClient.post<LibraryPathStorageStatusListDTO>(
+      "/library/photos/paths/storage-status/check",
+      body ?? {},
+    )
   },
 
   addPhotoLibraryPath(body: AddPhotoLibraryPathBody): Promise<AddPhotoLibraryPathResultDTO> {

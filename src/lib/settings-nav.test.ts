@@ -17,10 +17,12 @@ describe("settings navigation", () => {
   })
 
   it("groups content libraries and preserves legacy deep links", () => {
+    expect(SETTINGS_NAV_GROUPS.find((group) => group.labelKey === "settings.navGroupLibrary")?.items.map((item) => item.slug))
+      .toEqual(["metadata", "library", "comics", "photos"])
     expect(SETTINGS_NAV_GROUPS.find((group) => group.labelKey === "settings.navGroupLibrary")?.items)
       .toEqual(expect.arrayContaining([
-        { slug: "comics", labelKey: "settings.navComics", beta: true },
-        { slug: "photos", labelKey: "settings.navPhotos", beta: true },
+        { slug: "comics", labelKey: "settings.navComics" },
+        { slug: "photos", labelKey: "settings.navPhotos" },
       ]))
     expect(SETTINGS_NAV_ITEMS.map((item) => item.slug)).not.toContain("experimental")
     expect(resolveSettingsSectionSlug("experimental")).toBe("comics")

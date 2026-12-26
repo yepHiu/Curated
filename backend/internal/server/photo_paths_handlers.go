@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -156,4 +157,47 @@ func (h *Handler) handleDeletePhotoLibraryPath(w http.ResponseWriter, r *http.Re
 	}
 	h.reloadPhotoLibraryWatchIfAny(r.Context())
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) handleGetPhotoLibraryPathStorageStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
+		return
+	}
+	if h.photoLibraryPathStorageStatus == nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "photo library path storage status is not available")
+		return
+	}
+	dto, err := h.photoLibraryPathStorageStatus.ListPhotoLibraryPathStorageStatus(r.Context())
+	if err != nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to read photo library path storage status")
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
+}
+
+func (h *Handler) handleCheckPhotoLibraryPathStorageStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeAppError(w, http.StatusMethodNotAllowed, contracts.ErrorCodeBadRequest, "method not allowed")
+		return
+	}
+	if h.photoLibraryPathStorageStatus == nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "photo library path storage status is not available")
+		return
+	}
+
+	var body contracts.CheckLibraryPathStorageStatusRequest
+	if r.Body != nil && r.Body != http.NoBody {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid storage status check request")
+			return
+		}
+	}
+
+	dto, err := h.photoLibraryPathStorageStatus.CheckPhotoLibraryPathStorageStatus(r.Context(), body.LibraryPathIDs)
+	if err != nil {
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "failed to check photo library path storage status")
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
 }

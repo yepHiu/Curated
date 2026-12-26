@@ -2,11 +2,13 @@ import { httpClient } from "./http-client"
 import type {
   AddComicLibraryPathBody,
   AddComicLibraryPathResultDTO,
+  CheckLibraryPathStorageStatusBody,
   ComicBookDetailDTO,
   ComicBooksPageDTO,
   ComicCacheStatusDTO,
   ComicImportUploadProgress,
   ComicLibraryPathDTO,
+  LibraryPathStorageStatusListDTO,
   ComicPageDTO,
   ComicReadingPreferencesDTO,
   ComicReadingProgressDTO,
@@ -57,6 +59,19 @@ export const comicApi = {
 
   listComicLibraryPaths(): Promise<ComicLibraryPathDTO[]> {
     return httpClient.get<ComicLibraryPathDTO[]>("/library/comics/paths")
+  },
+
+  listComicLibraryPathStorageStatus(): Promise<LibraryPathStorageStatusListDTO> {
+    return httpClient.get<LibraryPathStorageStatusListDTO>("/library/comics/paths/storage-status")
+  },
+
+  checkComicLibraryPathStorageStatus(
+    body?: CheckLibraryPathStorageStatusBody,
+  ): Promise<LibraryPathStorageStatusListDTO> {
+    return httpClient.post<LibraryPathStorageStatusListDTO>(
+      "/library/comics/paths/storage-status/check",
+      body ?? {},
+    )
   },
 
   addComicLibraryPath(body: AddComicLibraryPathBody): Promise<AddComicLibraryPathResultDTO> {

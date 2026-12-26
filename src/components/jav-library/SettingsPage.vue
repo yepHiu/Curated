@@ -451,7 +451,7 @@ async function setLocaleFromSelect(value: string) {
           <option :value="settingsOverviewNavItem.slug">{{ t(settingsOverviewNavItem.labelKey) }}</option>
           <optgroup v-for="group in settingsNavGroups" :key="group.labelKey" :label="t(group.labelKey)">
             <option v-for="item in group.items" :key="item.slug" :value="item.slug">
-              {{ t(item.labelKey) }}{{ item.beta ? " · Beta" : "" }}
+              {{ t(item.labelKey) }}
             </option>
           </optgroup>
         </select>
@@ -473,11 +473,10 @@ async function setLocaleFromSelect(value: string) {
             v-for="item in group.items"
             :key="`desk-${item.slug}`"
             :value="item.slug"
-            :aria-label="`${t(group.labelKey)}，${t(item.labelKey)}${item.beta ? ' Beta' : ''}`"
+            :aria-label="`${t(group.labelKey)}，${t(item.labelKey)}`"
             class="h-auto w-full cursor-pointer flex-initial justify-start rounded-full border border-transparent px-3 py-2 text-left text-sm shadow-none transition-colors duration-150 data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground data-[state=active]:border-transparent data-[state=active]:bg-(--glass-selection) data-[state=active]:font-medium data-[state=active]:text-primary data-[state=active]:shadow-none"
           >
             {{ t(item.labelKey) }}
-            <span v-if="item.beta" class="ml-auto rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">Beta</span>
           </TabsTrigger>
         </template>
       </TabsList>

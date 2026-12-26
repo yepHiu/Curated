@@ -21,6 +21,7 @@ vi.mock("lucide-vue-next", () => ({
   Download: { name: "Download", template: "<span />" },
   FolderArchive: { name: "FolderArchive", template: "<span />" },
   MoreVertical: { name: "MoreVertical", template: "<span />" },
+  Pencil: { name: "Pencil", template: "<span />" },
   RefreshCw: { name: "RefreshCw", template: "<span />" },
   Trash2: { name: "Trash2", template: "<span />" },
 }))
@@ -46,6 +47,32 @@ vi.mock("@/components/ui/dropdown-menu", () => ({
     emits: ["click"],
     template:
       "<button v-bind='$attrs' :disabled='disabled' :data-variant='variant' @click=\"$emit('click', $event)\"><slot /></button>",
+  },
+}))
+
+vi.mock("@/components/ui/badge", () => ({
+  Badge: {
+    name: "Badge",
+    props: ["variant"],
+    template: "<span data-badge :data-variant='variant'><slot /></span>",
+  },
+}))
+
+vi.mock("@/components/ui/input", () => ({
+  Input: {
+    name: "Input",
+    props: ["modelValue"],
+    emits: ["update:modelValue"],
+    template: "<input v-bind='$attrs' :value='modelValue' @input=\"$emit('update:modelValue', $event.target.value)\" />",
+  },
+}))
+
+vi.mock("./SettingsLibraryPathRemoveDialog.vue", () => ({
+  default: {
+    name: "SettingsLibraryPathRemoveDialog",
+    props: ["open", "pending", "busy", "contentClass"],
+    emits: ["update:open", "confirm"],
+    template: "<div v-if='open' data-remove-dialog><button data-remove-path-confirm @click=\"$emit('confirm')\">confirm</button></div>",
   },
 }))
 
@@ -156,6 +183,7 @@ describe.each([
     await wrapper.get("[data-clear-error]").trigger("click")
     await wrapper.get("[data-browse]").trigger("click")
     await wrapper.get("[data-submit]").trigger("click")
+    await wrapper.get(`[data-edit-${kind}-path='comic-path-a']`).trigger("click")
     await wrapper.get(`[data-scan-${kind}-path='comic-path-a']`).trigger("click")
     await wrapper.get(`[data-remove-${kind}-path='comic-path-a']`).trigger("click")
 
@@ -166,8 +194,66 @@ describe.each([
     expect(wrapper.emitted("clearError")).toHaveLength(1)
     expect(wrapper.emitted("browse")).toHaveLength(1)
     expect(wrapper.emitted("submit")).toHaveLength(1)
+    expect(wrapper.emitted("editPath")).toEqual([[comicPath]])
     expect(wrapper.emitted("scanPath")).toEqual([[comicPath]])
     expect(wrapper.emitted("removePath")).toEqual([["comic-path-a"]])
+  })
+
+  it("renders inline title editor matching video storage and emits save/cancel", async () => {
+    const wrapper = mount(component, {
+      props: {
+        ...baseProps,
+        editingLibraryPathId: "comic-path-a",
+        editLibraryTitleDraft: "Main comics",
+      },
+    })
+
+    expect(wrapper.text()).toContain("settings.pathReadonly")
+    await wrapper.get(`#edit-title-${kind}-comic-path-a`).setValue("Updated")
+    await wrapper.get("[data-save-library-path-title='comic-path-a']").trigger("click")
+    await wrapper.get("[data-cancel-library-path-title='comic-path-a']").trigger("click")
+
+    expect(wrapper.emitted("update:editLibraryTitleDraft")).toEqual([["Updated"]])
+    expect(wrapper.emitted("saveTitle")).toEqual([["comic-path-a"]])
+    expect(wrapper.emitted("cancelEdit")).toHaveLength(1)
+  })
+
+  it("shows storage status badges, disables scan when offline, and emits checkStorage", async () => {
+    const wrapper = mount(component, {
+      props: {
+        ...baseProps,
+        storageStatuses: [
+          {
+            libraryPathId: "comic-path-a",
+            path: "D:/Comics",
+            title: "Main comics",
+            status: "online",
+            message: "online",
+            checkedAt: "2026-12-25T00:00:00Z",
+            canRescan: true,
+            canImport: true,
+          },
+          {
+            libraryPathId: "comic-path-b",
+            path: "E:/Inbox/Comics",
+            title: "Inbox",
+            status: "offline",
+            message: "offline",
+            checkedAt: "2026-12-25T00:00:00Z",
+            canRescan: false,
+            canImport: false,
+          },
+        ],
+      },
+    })
+
+    expect(wrapper.get("[data-library-path='comic-path-a']").text()).toContain("settings.storageStatusOnline")
+    expect(wrapper.get("[data-library-path='comic-path-b']").text()).toContain("settings.storageStatusOffline")
+    expect(wrapper.get(`[data-scan-${kind}-path='comic-path-a']`).attributes("disabled")).toBeUndefined()
+    expect(wrapper.get(`[data-scan-${kind}-path='comic-path-b']`).attributes("disabled")).toBeDefined()
+
+    await wrapper.get("[data-check-storage-status]").trigger("click")
+    expect(wrapper.emitted("checkStorage")).toHaveLength(1)
   })
 
   it("blocks redundant and concurrent default changes and updates the selected row", async () => {
