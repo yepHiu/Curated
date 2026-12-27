@@ -28,6 +28,8 @@ In **Settings → General → Login startup**, you can [start Desktop and Server
 
 ## What you can do
 
+- [Repair movie folders](docs/guide.md#repair-movie-folders) on the Server computer. Preview loose videos and artwork paths before applying changes.
+
 - **Add media.** Import movies, comics, and photo collections in one dialog. Curated queues only the newly added files for scanning. Large movie uploads can resume and finish in the background. [Import and recovery](docs/guide.md#添加媒体2026-09-11)
 - [Message center](docs/guide.md#message-center) shows active work, items that need attention and recent results.
 - **Browse and organize.** Find movies by actor, tag, or favorite. Multi-part movies share one poster. You can choose a part and resume where you left off in that file.

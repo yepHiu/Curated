@@ -1833,6 +1833,12 @@ Success: `204 No Content`
 
 Note: does not delete the directory on disk.
 
+#### `POST /api/library/paths/{id}/directory-repair`
+
+Direct Server-local requests only. Send `{"action":"preview"}` for a read-only preview of one configured movie root. On confirmation send `{"action":"apply","previewId":"…"}` with the 64-character hexadecimal ID from the preview. Server recomputes the plan and accepts no client-supplied source or destination paths. Only loose videos directly under the root move. Name conflicts get a numeric suffix. Artwork references require a matching catalog code in the NFO and an existing image.
+
+Returns `200 DirectoryRepairReport`, `400` for malformed requests, `403` for remote clients or `409` for busy scans, unavailable folders or stale previews. Each item commits separately. Check item results and preview again after an interruption.
+
 #### `POST /api/library/paths/{id}/reveal`
 
 Purpose: open the configured library root in the OS file manager on the Server machine (direct-local only).
@@ -3611,9 +3617,13 @@ interface ActorMergeValuesSummaryDTO {
 }
 ```
 
+### 5.12 `DirectoryRepairReport`
+
+`previewId` and `items[]`. Each item has `source`, optional `target` (relative path), `status`, optional image counts `images` and `unresolved`, and optional `subtitleWarning`. Preview statuses are `ready`, `relink`, `unknown` and `blocked`. Apply changes actionable items to `moved`, `linked`, `retained` (path updated, source remains) or `failed`.
+
 ## 6. Complete Route Table
 
-This table maps 1:1 to all **234** routes currently registered across `backend/internal/server/server.go`, `wishlist_handlers.go`, `subtitle_handlers.go`, and `task_center_handlers.go` (`POST/DELETE /api/mcp` corresponds to one method-agnostic `HandleFunc("/api/mcp")` registration).
+This table maps 1:1 to all **235** routes currently registered across `backend/internal/server/server.go`, `wishlist_handlers.go`, `subtitle_handlers.go`, and `task_center_handlers.go` (`POST/DELETE /api/mcp` corresponds to one method-agnostic `HandleFunc("/api/mcp")` registration).
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -3739,6 +3749,7 @@ This table maps 1:1 to all **234** routes currently registered across `backend/i
 | `POST` | `/api/library/paths` | `AddLibraryPathResponse` (local only) |
 | `GET` | `/api/library/paths/storage-status` | `LibraryPathStorageStatusListDTO` |
 | `POST` | `/api/library/paths/storage-status/check` | `LibraryPathStorageStatusListDTO` |
+| `POST` | `/api/library/paths/{id}/directory-repair` | `DirectoryRepairReport` (local only) |
 | `POST` | `/api/library/paths/{id}/reveal` | `204` (local only) |
 | `POST` | `/api/library/paths/{id}/storage-binding/rebind` | `LibraryPathStorageStatusDTO` (local only) |
 | `PATCH` | `/api/library/paths/{id}` | `LibraryPathDTO` (local only) |
