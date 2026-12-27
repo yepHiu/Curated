@@ -9,7 +9,7 @@ Use this Skill for public REST paths, request/response DTOs, error codes, task s
 
 ## Contract first
 
-Read `.cursor/rules/backend-api-contracts.mdc`, `project-facts.mdc`, `API.md`, `CLAUDE.md`, and the closest contract. Define frontend-consumable DTOs and stable error codes before handler wiring. Keep contracts transport-agnostic: HTTP is the current adapter, not permission to couple renderers to storage or filesystems.
+Read `.cursor/rules/backend-api-contracts.mdc`, `project-facts.mdc`, `API.md`, `API.zh-CN.md`, `CLAUDE.md`, and the closest contract. Define frontend-consumable DTOs and stable error codes before handler wiring. Keep contracts transport-agnostic: HTTP is the current adapter, not permission to couple renderers to storage or filesystems.
 
 For asynchronous work, return a task-oriented result and expose status/progress rather than holding a synchronous request open. Validate inputs at the boundary and avoid returning raw database rows or provider payloads.
 
@@ -21,7 +21,7 @@ Trace each changed field and behavior through:
 - frontend types and `LibraryService` contract;
 - Web adapter and Mock adapter behavior;
 - callers, loading/error states, and user copy;
-- `API.md`, `CLAUDE.md`, `.cursor/rules/project-facts.mdc`, and other docs required by the repository's documentation rule.
+- `API.md`, `API.zh-CN.md`, `CLAUDE.md`, `.cursor/rules/project-facts.mdc`, and other docs required by the repository's documentation rule.
 
 Maintain backwards compatibility when an existing client may still send an old supported form. If a breaking change is necessary, identify migration/rollout consequences before editing and do not silently alter wire semantics.
 

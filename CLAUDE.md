@@ -91,7 +91,7 @@ Commands: `pnpm native-player:prepare` (pinned QA binary, 7-Zip), `pnpm dev:elec
 **CD:** `cd-release.yml` consumes an immutable release batch and builds the selected independent Windows and Mac packages into one dated Release. Per-component feeds remain independent; see guide §8 for the Server upgrade bridge, Latest and recovery.
 
 
-**Public docs rule:** Root `README.md` is the short English entry, `README.zh-CN.md` and `README.ja-JP.md` are full translations, `docs/guide.md` is the detailed handbook and documentation index, and root `API.md` is the single public API reference. Do not rebuild the full API table or operational long-form content inside the README.
+**Public docs rule:** Root `README.md` is the short English entry, `README.zh-CN.md` and `README.ja-JP.md` are full translations, `docs/guide.md` is the detailed handbook and documentation index, and root `API.md` (English) and `API.zh-CN.md` (Simplified Chinese) are the public HTTP API references (update both together on API changes). Do not rebuild the full API table or operational long-form content inside the README.
 
 ## Tech Stack
 
@@ -493,7 +493,7 @@ POST   /api/providers/ping-all              # Ping all providers
 
 Reference these docs in `docs/` for detailed specifications:
 
-- `API.md` - Public HTTP API reference; update this when public API behavior changes
+- `API.md` / `API.zh-CN.md` - Public HTTP API references (English & Simplified Chinese); update both when public API behavior changes
 - `docs/guide.md` - Detailed handbook and documentation index; keep operational long-form content here instead of the root README
 
 - `docs/product/2026-03-20-jav-libary.md` - Complete product design document (domain models, UI design, task system)
@@ -884,10 +884,13 @@ On Server startup, interrupted running subtitle records are requeued before the 
 ### Book metadata AI (2026-10-17)
 
 - `GET/PATCH /api/ai/settings`: `writePerMinute` accepts 1–1,000,000, default 10,000 globally; existing explicit values persist. The settings UI and gateway fallback use the same default.
-- `POST /api/ai/book-organizations`: local-only task submission, `{kind: comic|photo, bookIds: [1–600 IDs], locale, requestId}`. The organization worker uses the configured model for each book to generate a durable proposal for review.
+- `GET /api/ai/book-organizations?kind=comic|photo&limit=50`: recent book organization tasks (`no-store`).
+- `GET /api/ai/book-organizations/stats?kind=comic|photo`: mutually exclusive coverage counts (`total`, `organized`, `unorganized`, `needsAttention`) for `detached=0` books; non-empty `metadata_json` (AI or manual/MCP) counts as organized (`no-store`).
+- `GET /api/ai/book-organizations/issues?kind=comic|photo&limit=25&offset=0`: paged books whose latest organization attempt failed or conflicted without structured metadata (`no-store`).
+- `POST /api/ai/book-organizations`: local-only task submission, `{kind: comic|photo, scope?: selected|unorganized|issues|all, bookIds?: [1–600 IDs for selected], locale, requestId}`. Scoped runs snapshot targets in the transaction (`BOOK_ORGANIZATION_NO_BOOKS` when empty, `AI_ORGANIZATION_ACTIVE` when active). The organization worker automatically applies recognized metadata via the confirmation gateway (`applied` / `unchanged` / `conflict` / `failed`) instead of stopping at `needs_confirmation`.
 - `GET /api/ai/book-organizations/{jobId}/items?limit=25&offset=0`: persisted original values, metadata, evidence, status and revision; never invokes a model.
 - `POST /api/ai/book-organizations/{jobId}/{cancel|retry}`: local-only lifecycle controls; retry skips applied/discarded/ready items.
-- `POST /api/ai/book-organizations/{jobId}/review`: local-only `{bookId,revision,decision:apply|discard}`. Reissues a gateway ticket from the saved proposal, checks source/version and applies metadata, receipt and item state in one transaction. No model call or dependence on an old ticket.
+- `POST /api/ai/book-organizations/{jobId}/review`: local-only `{bookId,revision,decision:apply|discard}` compatibility endpoint for legacy `ready` proposals. Reissues a gateway ticket from the saved proposal, checks source/version and applies metadata, receipt and item state in one transaction. No model call or dependence on an old ticket.
 - Task Center projects `book-organize:{id}` as kind `organize`, unit `books`; `needs_confirmation` is an attention state. Submit one book from detail More or the card context menu; submit selected books from Batch management. No AI action in the normal library toolbar and no implicit filtered-list scope. Review in shared task details. Proposals survive page close and Server restart.
 - Existing comic/photo list `tag` filters match either personal tags or exact confirmed credit names (comic authors/circles; photo models/photographers). Detail author/model badges use the same tag navigation; circles/photographers are hidden in detail and review displays, while stored metadata and search remain available. Pending proposals are excluded; metadata names are derived without modifying personal tags or adding migrations.
 - Internal recognition continues through `POST /api/ai/actions/recognize_book_metadata` and existing `update_book_metadata` confirmation tool. Only original titles/filenames are sent to the provider; roles require source evidence. Migration 0068 stores book metadata; 0069 stores task proposals. No cfg change. Mock tasks/results persist in localStorage and are explicitly simulated.

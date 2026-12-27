@@ -243,7 +243,7 @@ python3 scripts/release/release_cli.py package-macos-desktop --output-dir releas
 
 This is the detailed project handbook. Root `README.md` stays a short GitHub entry; this file holds the operational detail that used to live in the README, and it is the index for deeper articles under `docs/`.
 
-Public HTTP API remains in root [`API.md`](../API.md). Folder policy for new documents remains in [`docs/README.md`](README.md).
+Public HTTP API references live in root [`API.md`](../API.md) (English) and [`API.zh-CN.md`](../API.zh-CN.md) (Simplified Chinese). Folder policy for new documents remains in [`docs/README.md`](README.md).
 
 If this handbook and current code disagree, treat the code as the source of truth.
 
@@ -767,7 +767,7 @@ FFmpeg is paced and suspended/resumed when it runs far ahead of requested segmen
 
 ## 6. API
 
-Curated exposes a Go HTTP API under `/api`. The full public reference is [`API.md`](../API.md).
+Curated exposes a Go HTTP API under `/api`. The full public references are [`API.md`](../API.md) (English) and [`API.zh-CN.md`](../API.zh-CN.md) (Simplified Chinese).
 
 Contract and task design:
 
@@ -893,7 +893,7 @@ Use this table as the citation hub. Dated `docs/plan/*.md` files are working pap
 | [README.md](../README.md) | Short public entry |
 | [docs/guide.md](guide.md) | This handbook and index |
 | [docs/README.md](README.md) | Where new docs belong |
-| [API.md](../API.md) | Public HTTP API |
+| [API.md](../API.md) / [API.zh-CN.md](../API.zh-CN.md) | Public HTTP API (English / Simplified Chinese) |
 | [Feature inventory](features/2026-05-03-feature-inventory.md) | Shipped vs target feature catalog |
 | [Agent build and test](ops/2026-04-08-agent-build-and-test.md) | Install, run, test, and cache rules |
 
@@ -972,7 +972,7 @@ Do not treat an undated or status-less plan file as approved work. Prefer the PR
 
 开关及路径在 Web 模式下刷新或重启后保留；Mock 开关仅当前会话有效。写真暂未实现单册进度/偏好 API 或独立缓存清理，缩略图使用最长边 420px 的 JPEG，进程内缓存最多 32 MiB；设置中的磁盘缓存上限仍为预留项。支持 ZIP/CBZ，不支持 RAR/CBR/7z。
 
-旧实验 worktree 和数据保留，合并不会搬移其运行数据库或真实媒体。迁移使用 `0046_comic_library.sql`、`0047_photo_library.sql`、`0048_photo_books.sql`、`0049_comic_photo_comments.sql`。详情见 [Beta 整合与验收记录](plan/2026-09-10-comic-photo-beta-integration.md)、[配置说明](reference/2026-03-21-library-organize.md) 与 [API](../API.md#comic-and-photo-library-beta)。
+旧实验 worktree 和数据保留，合并不会搬移其运行数据库或真实媒体。迁移使用 `0046_comic_library.sql`、`0047_photo_library.sql`、`0048_photo_books.sql`、`0049_comic_photo_comments.sql`。详情见 [Beta 整合与验收记录](plan/2026-09-10-comic-photo-beta-integration.md)、[配置说明](reference/2026-03-21-library-organize.md) 与 [API](../API.md#422-comic-and-photo-library-beta)（[中文](../API.zh-CN.md#422-漫画与写真资料库beta)）。
 
 ### AI and MCP for media Beta
 
