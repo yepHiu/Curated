@@ -85,6 +85,55 @@ afterEach(() => {
 })
 
 describe("ComicReader", () => {
+  it("turns once per vertical wheel gesture in RTL and saves the resulting page", async () => {
+    const saveProgress = vi.fn().mockResolvedValue({})
+    const wrapper = mount(ComicReader, {
+      props: { comic: makeComic(), readerDefaults: { ...defaults, direction: "rtl" }, saveProgress },
+    })
+    const image = () => wrapper.get("[data-reader-page-image]")
+    const index = () => wrapper.get("[data-reader-page-index]").text()
+    await image().trigger("wheel", { deltaY: -120 })
+    expect(index()).toBe("0")
+    await image().trigger("wheel", { deltaY: 120 })
+    expect(index()).toBe("1")
+    for (const deltaY of [80, 50, 30, 10]) {
+      await vi.advanceTimersByTimeAsync(40)
+      await image().trigger("wheel", { deltaY })
+    }
+    expect(index()).toBe("1")
+    await vi.advanceTimersByTimeAsync(120)
+    await image().trigger("wheel", { deltaY: 5 })
+    expect(index()).toBe("1")
+    await image().trigger("wheel", { deltaY: 12 })
+    expect(index()).toBe("2")
+    await image().trigger("wheel", { deltaY: -1, deltaMode: WheelEvent.DOM_DELTA_LINE })
+    expect(index()).toBe("1")
+    wrapper.unmount()
+    expect(saveProgress).toHaveBeenCalledExactlyOnceWith("reader-comic", 1, false)
+  })
+
+  it("leaves scrolling and zoom alone and turns past a temporary spread", async () => {
+    const wrapper = mount(ComicReader, {
+      props: { comic: makeComic(), readerDefaults: { ...defaults, mode: "scroll", fit: "width" } },
+    })
+    const surface = wrapper.get("[data-reader-surface]").element
+    const wheel = (options: WheelEventInit = {}) => surface.dispatchEvent(
+      new WheelEvent("wheel", { cancelable: true, deltaY: 120, ...options }),
+    )
+    expect(wheel()).toBe(true)
+    await wrapper.get("[data-reader-stitch]").trigger("click")
+    wrapper.getComponent(BookStitchPicker).vm.$emit("select", 1)
+    await flushPromises()
+    expect(wheel({ ctrlKey: true })).toBe(true)
+    expect(wheel({ deltaX: 150 })).toBe(true)
+    expect(wheel()).toBe(false)
+    await flushPromises()
+    expect(wrapper.get("[data-reader-page-index]").text()).toBe("2")
+    expect(wrapper.findAll("[data-reader-visible-page]")).toHaveLength(1)
+    expect(wheel()).toBe(true)
+    wrapper.unmount()
+  })
+
   it("advances and goes back with LTR arrow keys", async () => {
     const wrapper = mount(ComicReader, {
       props: {
