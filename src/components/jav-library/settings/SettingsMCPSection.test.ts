@@ -337,6 +337,48 @@ describe("SettingsMCPSection", () => {
     }
   })
 
+  it("copies the issued token when writeText is denied and reports a failed retry without exposing the browser error", async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    const command = Object.getOwnPropertyDescriptor(document, "execCommand")
+    const writeText = vi.fn().mockRejectedValue(new DOMException("Write permission denied.", "NotAllowedError"))
+    let copied = ""
+    const execCommand = vi.fn().mockImplementationOnce((action: string) => {
+      const field = document.activeElement
+      if (action !== "copy" || !(field instanceof HTMLTextAreaElement)) return false
+      copied = field.value.slice(field.selectionStart, field.selectionEnd)
+      return true
+    }).mockReturnValue(false)
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand })
+    const wrapper = mount(SettingsMCPSection, { attachTo: document.body })
+    try {
+      await flushPromises()
+      await wrapper.get("[data-ai-mcp-enabled]").trigger("click")
+      await flushPromises()
+      const button = wrapper.get<HTMLButtonElement>("[data-ai-mcp-copy-token]")
+      button.element.focus()
+      await button.trigger("click")
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith("cmcp_secret_token_abcd")
+      expect(copied).toBe("cmcp_secret_token_abcd")
+      expect(button.text()).toContain("aiSettings.mcp.copied")
+      expect(document.activeElement).toBe(button.element)
+      expect(document.querySelector("textarea")).toBeNull()
+
+      await button.trigger("click")
+      await flushPromises()
+      expect(wrapper.get("[data-ai-mcp-error]").text()).toBe("aiSettings.mcp.copyFailed")
+      expect(button.text()).toContain("aiSettings.mcp.copyToken")
+      expect(document.querySelector("textarea")).toBeNull()
+    } finally {
+      wrapper.unmount()
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard)
+      else Reflect.deleteProperty(navigator, "clipboard")
+      if (command) Object.defineProperty(document, "execCommand", command)
+      else Reflect.deleteProperty(document, "execCommand")
+    }
+  })
+
   it("copies a remote connection with the Server socket address on an HTTP LAN page", async () => {
     const url = "http://192.168.10.20:9123/api/mcp"
     currentState = baseSettings({ enabled: true, hasToken: true, canManage: false, lanEndpointUrl: url, serverName: "Curated-mcp" })

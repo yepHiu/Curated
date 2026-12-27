@@ -15,6 +15,7 @@ import SettingsMCPSnapshotsPanel from "./SettingsMCPSnapshotsPanel.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { resolveApiBaseUrl } from "@/api/http-client"
 import { AI_TOOL_I18N_KEYS } from "@/lib/ai-tool-labels"
+import { copyTextToClipboard } from "@/lib/clipboard"
 import { useMCPService } from "@/services/mcp-service"
 import { clampMCPWriteLimit, defaultMCPSettings, MCP_WRITE_LIMIT_MAX, type MCPPrivacyMode, type MCPSettings } from "@/services/contracts/mcp-service"
 
@@ -167,33 +168,18 @@ function revokeToken() {
 
 async function copyText(kind: "token" | "config", text: string) {
   if (!text) return
+  clearCopiedTimer()
+  copiedKind.value = null
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-    } else {
-      // The Clipboard API is unavailable on ordinary HTTP LAN pages.
-      const field = document.createElement("textarea")
-      const previousFocus = document.activeElement
-      field.value = text
-      field.style.position = "fixed"
-      field.style.opacity = "0"
-      document.body.appendChild(field)
-      try {
-        field.select()
-        if (!document.execCommand?.("copy")) throw new Error(t("aiSettings.mcp.copyFailed"))
-      } finally {
-        field.remove()
-        if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true })
-      }
-    }
+    await copyTextToClipboard(text)
+    if (disposed) return
     error.value = ""
     copiedKind.value = kind
-    clearCopiedTimer()
     copiedTimer = setTimeout(() => {
       copiedKind.value = null
     }, 2500)
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
+  } catch {
+    if (!disposed) error.value = t("aiSettings.mcp.copyFailed")
   }
 }
 
