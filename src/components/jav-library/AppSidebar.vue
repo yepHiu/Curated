@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { showRecentSelections } from "@/composables/use-agent-selection"
 import type { Component } from "vue"
 import { computed, onMounted } from "vue"
 import { useI18n } from "vue-i18n"
 import {
+  Send,
   Camera,
   Clapperboard,
   ChartNoAxesColumnIncreasing,
@@ -226,6 +228,7 @@ const getNavigationTarget = (page: AppPage) => {
   }
   return buildBrowseRouteTarget(page as LibraryMode, route.query)
 }
+const emitReference = defineEmits<{ openReferences: [] }>()
 </script>
 
 <template>
@@ -366,6 +369,12 @@ const getNavigationTarget = (page: AppPage) => {
       />
     </div>
 
+    <Button v-if="backendUseWebApi" data-recent-references variant="ghost" :title="t('references.recent')"
+      :aria-label="t('references.recent')" class="min-h-11 shrink-0 rounded-full lg:min-h-10"
+      :class="props.compact ? 'mx-auto size-10 p-0' : 'w-full justify-start px-3'"
+      @click="emitReference('openReferences'); showRecentSelections()">
+      <Send class="size-5 shrink-0" /><span v-if="!props.compact">{{ t('references.recent') }}</span>
+    </Button>
     <RouterLink
       data-sidebar-nav-link
       :to="getNavigationTarget('settings')"

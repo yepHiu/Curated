@@ -434,9 +434,9 @@ export const httpClient = {
   },
 
   /** 删除资源并等待响应读取完成。 */
-  async delete<T = void>(path: string): Promise<T> {
+  async delete<T = void>(path: string, headers?: Record<string, string>): Promise<T> {
     return monitoredRequest("DELETE", path, {
-      headers: { "Accept": "application/json" },
+      headers: { "Accept": "application/json", ...headers },
     }, handleResponse<T>)
   },
 

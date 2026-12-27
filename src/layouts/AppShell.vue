@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AgentSelectionDialog from "@/components/jav-library/AgentSelectionDialog.vue"
 import { computed, onMounted, defineAsyncComponent, onBeforeUnmount, provide, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { onKeyStroke, useFullscreen, useMediaQuery } from "@vueuse/core"
@@ -563,6 +564,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
       </div>
     </div>
 
+    <AgentSelectionDialog />
     <TagOrganizationDialog />
     <SubtitleJobDialog v-if="subtitleJobs.movie.value && subtitleJobs.dialogOpen.value" v-model:open="subtitleJobs.dialogOpen.value" :movie="subtitleJobs.movie.value" :initial-file-id="subtitleJobs.fileId.value" />
     <ScanProgressDock />
@@ -601,7 +603,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
           @touchcancel="onDrawerTouchCancel"
         >
           <div class="min-h-0 flex-1 overflow-hidden p-3 pt-4">
-            <AppSidebar />
+            <AppSidebar @open-references="mobileSidebarOpen = false" />
           </div>
         </aside>
       </div>
