@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from "lucide-vue-next"
 import type { PhotoBook } from "@/domain/photo/types"
+import PhotoModelCard from "./PhotoModelCard.vue"
 import DetailTagAddControl from "../DetailTagAddControl.vue"
 import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOrganizationConfirmDialog.vue"
 import BookMetadataFacts from "@/components/jav-library/books/BookMetadataFacts.vue"
@@ -50,6 +51,14 @@ function addTag(tag: string, done: (error?: unknown) => void) {
 }
 
 const coverSrc = computed(() => props.photo.coverUrl ?? props.photo.pages?.[0]?.thumbUrl ?? "")
+
+const models = computed(() => {
+  const names = new Set(props.photo.metadata?.models?.map(model => model.name.trim()).filter(Boolean))
+  return Array.from(names, name => {
+    const match = props.photo.modelActorMatches?.[name]
+    return { name, actorName: typeof match === "string" ? match.trim() : undefined }
+  })
+})
 
 /** 把详情评分卡的选择交给写真详情页写入。 */
 function commitRating(value: number | null) {
@@ -135,7 +144,21 @@ function browseByTag(tag: string) {
           </Button>
         </div>
 
-        <BookMetadataFacts :metadata="photo.metadata" :model-actor-matches="photo.modelActorMatches" browseable @browse-by-tag="browseByTag" />
+        <BookMetadataFacts :metadata="photo.metadata" :roles="[]" />
+
+        <section data-photo-detail-models class="flex min-w-0 flex-col gap-2">
+          <h2 class="text-sm font-medium">{{ t("bookAI.models") }}</h2>
+          <ul v-if="models.length" class="flex flex-wrap gap-2">
+            <PhotoModelCard
+              v-for="model in models"
+              :key="model.name"
+              :name="model.name"
+              :actor-name="model.actorName"
+              @browse-by-tag="browseByTag"
+            />
+          </ul>
+          <p v-else class="text-sm text-muted-foreground">{{ t("photos.noModels") }}</p>
+        </section>
 
         <div data-photo-detail-tags class="flex flex-col gap-2">
           <p class="text-sm font-medium">{{ t("photos.detailTagsLabel") }}</p>

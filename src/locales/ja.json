@@ -2577,6 +2577,7 @@
     "pageCount": "{count} 枚",
     "noRating": "未評価",
     "detailRatingLabel": "評価",
+    "noModels": "モデル情報はありません",
     "detailTagsLabel": "タグ",
     "noTags": "タグはまだありません。",
     "startBrowsing": "最初から見る",

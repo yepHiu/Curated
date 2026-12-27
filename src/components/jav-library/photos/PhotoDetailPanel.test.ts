@@ -1,8 +1,11 @@
-import { mount } from "@vue/test-utils"
+import { RouterLinkStub, flushPromises, mount } from "@vue/test-utils"
 import { describe, expect, it, vi } from "vitest"
 import type { PhotoBook } from "@/domain/photo/types"
 import PhotoDetailPanel from "./PhotoDetailPanel.vue"
 import BookMediaInfoDialog from "../books/BookMediaInfoDialog.vue"
+
+const getActorProfile = vi.hoisted(() => vi.fn())
+vi.mock("@/services/library-service", () => ({ useLibraryService: () => ({ getActorProfile }) }))
 
 vi.mock("vue-i18n", () => ({
   useI18n: () => ({
@@ -140,6 +143,7 @@ describe("PhotoDetailPanel", () => {
     })
 
     expect(wrapper.text()).toContain("Summer Frame")
+    expect(wrapper.get("[data-photo-detail-models]").text()).toContain("photos.noModels")
     expect(wrapper.text()).toContain("portrait")
     expect(wrapper.text()).toContain("outdoor")
     expect(wrapper.find("[data-photo-detail-rating]").exists()).toBe(true)
@@ -221,12 +225,47 @@ describe("PhotoDetailPanel", () => {
   })
 })
 
-it("routes confirmed credit tags through existing library tag browsing", async () => {
-  const wrapper = mount(PhotoDetailPanel, { props: { photo: makePhoto({
-    metadata: { cleanTitle: "作品", translatedTitle: "作品", models: [{ name: "青井", evidence: "青井" }] },
-  }) } })
-  await wrapper.get('[data-book-credit-tag="青井"]').trigger("click")
-  expect(wrapper.emitted("browseByTag")).toEqual([[{ tag: "青井" }]])
-  expect(wrapper.emitted("patch")).toBeUndefined()
+it("shows model credits separately and filters by the original name even when an actor matches", async () => {
+  getActorProfile.mockResolvedValueOnce({ name: "Aoi Sora", birthday: "1992-01-03", height: 168 })
+  const wrapper = mount(PhotoDetailPanel, {
+    props: { photo: makePhoto({
+      metadata: {
+        cleanTitle: "星空", translatedTitle: "星空",
+        models: [{ name: "青井空", evidence: "青井空写真集" }, { name: "未匹配", evidence: "未匹配" }],
+        photographers: [{ name: "摄影师名", evidence: "摄影师名" }],
+      },
+      modelActorMatches: { 青井空: "Aoi Sora" },
+    }) },
+    global: { stubs: { RouterLink: RouterLinkStub } },
+  })
+  await flushPromises()
+  const models = wrapper.get("[data-photo-detail-models]")
+  expect(wrapper.findAll("[data-book-credit-tag]")).toHaveLength(2)
+  expect(models.text()).toContain("未匹配")
+  expect(models.text()).not.toContain("摄影师名")
+  expect(models.get('[data-book-credit-tag="青井空"]').attributes("aria-describedby")).toBeTruthy()
+  expect(models.text()).toContain("1992-01-03")
+  expect(models.text()).toContain("168 cm")
+  expect(getActorProfile).toHaveBeenCalledExactlyOnceWith("Aoi Sora")
+  expect(wrapper.findAllComponents(RouterLinkStub)).toHaveLength(1)
+  expect(wrapper.getComponent(RouterLinkStub).props("to")).toEqual({ name: "actor-detail", params: { actorName: "Aoi Sora" } })
+  await models.get('[data-book-credit-tag="青井空"]').trigger("click")
+  expect(wrapper.emitted("browseByTag")).toEqual([[{ tag: "青井空" }]])
+  wrapper.unmount()
+})
+
+it("keeps a credit without a clean title usable when profile lookup fails", async () => {
+  getActorProfile.mockRejectedValueOnce(new Error("Unavailable"))
+  const wrapper = mount(PhotoDetailPanel, {
+    props: { photo: makePhoto({
+      metadata: { models: [{ name: "Mina Kaze", evidence: "Mina Kaze" }] },
+      modelActorMatches: { "Mina Kaze": "Mina Kaze" },
+    }) },
+    global: { stubs: { RouterLink: RouterLinkStub } },
+  })
+  await flushPromises()
+  await wrapper.get('[data-book-credit-tag="Mina Kaze"]').trigger("click")
+  expect(wrapper.emitted("browseByTag")).toEqual([[{ tag: "Mina Kaze" }]])
+  expect(wrapper.text()).not.toContain("photos.noModels")
   wrapper.unmount()
 })
