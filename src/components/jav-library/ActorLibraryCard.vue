@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Check } from "lucide-vue-next"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRouter } from "vue-router"
@@ -8,6 +9,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 const props = defineProps<{
   actor: ActorListItemDTO
   compact?: boolean
+  batch?: boolean
+  selected?: boolean
 }>()
 
 const { t } = useI18n()
@@ -23,7 +26,12 @@ const initials = computed(() => {
   return n.slice(0, 2).toUpperCase()
 })
 
-function goFilmography() {
+const emit = defineEmits<{ toggle: [id: string, shift: boolean] }>()
+function goFilmography(event: MouseEvent) {
+  if (props.batch) {
+    if (props.actor.actorId) emit("toggle", props.actor.actorId, event.shiftKey)
+    return
+  }
   void router.push({
     name: "actor-detail",
     params: { actorName: props.actor.name },
@@ -34,12 +42,17 @@ function goFilmography() {
 <template>
   <button
     type="button"
-    class="group flex w-full min-w-0 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    :aria-pressed="batch ? selected : undefined"
+    :disabled="batch && !actor.actorId"
+    class="group relative select-none aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2 aria-pressed:ring-offset-background flex w-full min-w-0 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     :class="compact ? 'items-center gap-3 p-1 hover:bg-muted' : 'flex-col gap-1.5'"
     :aria-label="`${actor.name} · ${t('actors.movieCount', { n: actor.movieCount })}`"
     :title="actor.name"
     @click="goFilmography"
   >
+    <span v-if="batch" aria-hidden="true" class="absolute top-2 right-2 z-[3] grid size-5 place-items-center rounded-full border shadow-sm" :class="selected ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground bg-background/90'">
+      <Check v-if="selected" class="size-4" />
+    </span>
     <Avatar
       class="rounded-[0.625rem] bg-muted"
       :class="compact ? 'size-14' : 'aspect-square h-auto w-full'"

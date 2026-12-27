@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { copyForAgent } from "@/composables/use-agent-selection"
+import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { HttpClientError } from "@/api/http-client"
@@ -405,6 +407,7 @@ onUnmounted(() => {
         </Avatar>
         <div class="min-w-0 flex-1 space-y-2">
           <div>
+            <AgentSelectionButton v-if="profile.actorId" class="float-right rounded-full" @click="copyForAgent('actor', [profile.actorId])" />
             <p class="text-lg font-semibold tracking-tight">
               {{ profile.name }}
             </p>
