@@ -899,6 +899,7 @@
     "batchClearSelection": "Clear selection",
     "batchToolbarAria": "Library batch actions",
     "batchCardToggleAria": "Select movie for batch actions",
+    "copyCode": "Copy code",
     "batchCopyCodes": "Copy selected movie codes",
     "movieCodesCopied": "Movie codes copied: {n}",
     "noMovieCodes": "No movie codes to copy",

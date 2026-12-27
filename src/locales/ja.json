@@ -899,6 +899,7 @@
     "batchClearSelection": "選択を解除",
     "batchToolbarAria": "ライブラリ一括操作",
     "batchCardToggleAria": "一括操作用に作品を選択",
+    "copyCode": "品番をコピー",
     "batchCopyCodes": "選択した作品の品番をコピー",
     "movieCodesCopied": "品番を{n}件コピーしました",
     "noMovieCodes": "コピーできる品番がありません",

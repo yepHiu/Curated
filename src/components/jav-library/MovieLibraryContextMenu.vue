@@ -2,7 +2,7 @@
 import CardActionMenu from "./CardActionMenu.vue"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { FolderOpen, Heart, HeartOff, Pencil, Play, RefreshCw, Sparkles, Trash2 } from "lucide-vue-next"
+import { Copy, FolderOpen, Heart, HeartOff, Pencil, Play, RefreshCw, Sparkles, Trash2 } from "lucide-vue-next"
 import type { Movie } from "@/domain/movie/types"
 import { cn } from "@/lib/utils"
 import { useAIPermissions } from "@/lib/ai-permissions"
@@ -17,6 +17,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
+  copyCode: [movie: Movie]
   play: [movieId: string]
   toggleFavorite: [payload: { movieId: string; nextValue: boolean }]
   edit: []
@@ -92,6 +93,15 @@ function onPermanent() {
 
 <template>
   <CardActionMenu v-slot="{ touch }" :title="movie.code" :x="x" :y="y" close-on-leave @close="close">
+    <button
+      type="button"
+      role="menuitem"
+      :class="itemClass"
+      @click="emit('copyCode', movie); close()"
+    >
+      <Copy aria-hidden="true" />
+      {{ t("library.copyCode") }}
+    </button>
     <template v-if="!isTrashed">
       <template v-if="touch">
         <button type="button" role="menuitem" :class="itemClass" @click="emit('play', movie.id); close()">

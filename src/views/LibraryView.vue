@@ -854,6 +854,7 @@ const useLibraryOverlay = computed(() =>
       :y="libraryContextMenu.y"
       :metadata-refresh-busy="metadataRefreshBusy"
       @close="closeLibraryContextMenu"
+      @copy-code="copyMovieCodes([$event])"
       @play="openPlayer"
       @toggle-favorite="toggleFavorite"
       @edit="onContextEdit"

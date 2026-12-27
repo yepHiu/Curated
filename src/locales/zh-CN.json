@@ -899,6 +899,7 @@
     "batchClearSelection": "清空选择",
     "batchToolbarAria": "资料库批量操作",
     "batchCardToggleAria": "选择影片以批量操作",
+    "copyCode": "复制番号",
     "batchCopyCodes": "复制所选影片番号",
     "movieCodesCopied": "已复制 {n} 个番号",
     "noMovieCodes": "没有可复制的番号",
