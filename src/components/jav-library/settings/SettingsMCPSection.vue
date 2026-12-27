@@ -131,7 +131,8 @@ const availablePacks = computed(() => cfg.value.availablePacks ?? [])
 const enabledPackSet = computed(() => new Set(cfg.value.enabledPacks ?? []))
 
 function packLabel(pack: string) {
-  return t(`aiSettings.mcp.packs.${pack}`)
+  // Pack IDs contain dots but each ID is a single translation key.
+  return t(`aiSettings.mcp.packs["${pack}"]`)
 }
 
 function togglePack(pack: string, enabled: boolean) {
