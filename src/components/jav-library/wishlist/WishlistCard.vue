@@ -1,17 +1,21 @@
 <script setup lang="ts">
+import { Check } from "lucide-vue-next"
 import type { WishlistItem } from "@/domain/wishlist/types"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card"
 import MediaStill from "@/components/jav-library/MediaStill.vue"
 import MovieReleaseBadge from "@/components/jav-library/MovieReleaseBadge.vue"
 import { useI18n } from "vue-i18n"
-defineProps<{ item: WishlistItem; image?: string }>()
-defineEmits<{ open: [id: string] }>()
+defineProps<{ item: WishlistItem; image?: string; batch?: boolean; selected?: boolean }>()
+defineEmits<{ open: [id: string]; toggle: [id: string, shift: boolean] }>()
 const { t } = useI18n()
 </script>
 <template>
-  <Card class="group min-w-0 gap-0 overflow-hidden rounded-[1.2rem] border-border/70 bg-card/80 py-0 shadow-md shadow-black/5 transition-[box-shadow,border-color] duration-150 hover:border-primary/25 hover:shadow-lg motion-reduce:transition-none">
-    <button type="button" class="flex w-full min-w-0 flex-col rounded-[1.2rem] text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring" @click="$emit('open', item.id)">
+  <Card :class="selected && 'ring-2 ring-primary'" class="group min-w-0 gap-0 overflow-hidden rounded-[1.2rem] border-border/70 bg-card/80 py-0 shadow-md shadow-black/5 transition-[box-shadow,border-color] duration-150 hover:border-primary/25 hover:shadow-lg motion-reduce:transition-none">
+    <button type="button" :aria-pressed="batch ? selected : undefined" class="relative select-none flex w-full min-w-0 flex-col rounded-[1.2rem] text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring" @click="batch ? $emit('toggle', item.id, $event.shiftKey) : $emit('open', item.id)">
+      <span v-if="batch" aria-hidden="true" class="absolute top-2 right-2 z-[3] grid size-5 place-items-center rounded-full border shadow-sm" :class="selected ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground bg-background/90'">
+      <Check v-if="selected" class="size-4" />
+    </span>
       <div class="w-full p-[var(--movie-card-padding)] pb-0">
         <div class="relative aspect-[358/537] w-full overflow-hidden rounded-[0.95rem] border border-border/60 bg-muted/30">
           <MediaStill v-if="image" :src="image" :alt="item.code" />
