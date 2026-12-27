@@ -6,8 +6,8 @@ import {
   Check,
   FilePlus2,
   LayoutDashboard,
+  Mail,
   Menu,
-  MessageSquare,
   Moon,
   MoreHorizontal,
   PanelLeftClose,
@@ -509,7 +509,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
                           class="min-h-11 gap-2.5 rounded-xl px-3"
                           @select="openMobileNotifications"
                         >
-                          <MessageSquare class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <Mail class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                           <span class="min-w-0 flex-1 truncate">{{ t('notificationCenter.title') }}</span>
                           <Badge v-if="notificationUnreadCount > 0" class="h-4 min-w-4 px-1 py-0 text-[10px] tabular-nums">
                             {{ unreadBadgeLabel }}
