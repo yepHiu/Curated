@@ -1241,6 +1241,12 @@
     "removePathFailed": "Failed to remove the library root. Try again later.",
     "includeInMetadataRefresh": "Include \"{title}\" in batch metadata refresh",
     "organizeTitle": "Automated management",
+    "aiOrganizationTitle": "Organization progress",
+    "aiOrganizationMovieDesc": "View movie AI tag and topic organization coverage and run scoped background tasks.",
+    "aiOrganizationBookDesc": {
+      "comic": "View comic metadata AI organization coverage and run scoped background tasks.",
+      "photo": "View photo book metadata AI organization coverage and run scoped background tasks."
+    },
     "organizeDesc": "Provides automated management for your library.",
     "organizeSwitch": "Auto-organize movie files",
     "organizeHelpAria": "More about auto-organizing movie files",
@@ -2921,7 +2927,7 @@
   "bookAI": {
     "actorMatch": "View matching actor “{name}”",
     "action": "AI metadata",
-    "description": "Submit a background organization task. Review and confirm changes in Task Center → task details after recognition.",
+    "description": "Submit a background organization task. Recognized results are applied automatically; track progress and details in Task Center.",
     "mock": "Mock preview. No real AI request; simulated results are stored only in this browser.",
     "select": "Select {title}",
     "cleanTitle": "Original main title",
@@ -2972,7 +2978,29 @@
     "providerFailed": "The model request failed. Check the AI connection settings and retry.",
     "truncatedResult": "The model output was truncated before the metadata was complete. Retry the task or choose another model.",
     "results": "Recognition results",
-    "recognizing": "Extract and translate book metadata"
+    "recognizing": "Extract and translate book metadata",
+    "appliedSummary": "{applied} applied · {failed} need attention",
+    "coverageTitle": "Organization status",
+    "bookCount": "{count} books",
+    "coverage": {
+      "organized": "Organized",
+      "unorganized": "Unorganized",
+      "needsAttention": "Needs attention"
+    },
+    "coverageFailed": "Unable to load organization status. Please retry.",
+    "progress": "{done} / {total} processed",
+    "allBooks": "All library books",
+    "startUnorganized": "Organize unorganized ({count})",
+    "reorganizeAll": "Reorganize all books",
+    "allOrganized": "All library books are organized.",
+    "localOnly": "AI organization tasks can only be started on the Server computer.",
+    "issuesTitle": "Books needing attention ({count})",
+    "retryIssues": "Retry failed books",
+    "historyTitle": "Recent organization tasks",
+    "errors": {
+      "noBooks": "There are no books to organize in this scope. Refresh the counts.",
+      "applyFailed": "Failed to apply metadata automatically. Retry the task."
+    }
   },
   "metadataProtection": {
     "menuEntry": "Metadata provenance & protection",

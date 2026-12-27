@@ -117,10 +117,10 @@ async function showResults(id: string, more = false) {
           {{ t("topics.coverageFailed") }}
           <Button variant="ghost" size="sm" class="min-h-11 rounded-full lg:min-h-8" @click="state.refreshStats">{{ t("topics.retryLoad") }}</Button>
         </p>
-        <dl v-else-if="state.stats.value" class="grid grid-cols-2 gap-3 rounded-lg border border-border/60 p-3 sm:grid-cols-4">
-          <div v-for="kind in (['organized', 'unorganized', 'outdated', 'needsAttention'] as const)" :key="kind" class="flex min-w-0 flex-col gap-1">
-            <dt class="text-xs text-muted-foreground">{{ t(`topics.coverage.${kind}`) }}</dt>
-            <dd class="text-lg font-medium tabular-nums" :data-organization-count="kind">{{ state.stats.value[kind] }}</dd>
+        <dl v-else-if="state.stats.value" class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div v-for="kind in (['organized', 'unorganized', 'outdated', 'needsAttention'] as const)" :key="kind" class="min-w-0 rounded-lg border border-border/50 bg-muted/5 px-3 py-2.5">
+            <dt class="text-xs font-medium text-muted-foreground">{{ t(`topics.coverage.${kind}`) }}</dt>
+            <dd class="mt-1 text-lg font-semibold tabular-nums" :data-organization-count="kind">{{ state.stats.value[kind] }}</dd>
           </div>
         </dl>
         <p v-else role="status" class="text-sm text-muted-foreground">{{ t("topics.loading") }}</p>

@@ -19,6 +19,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import SettingsMediaAutoWatchCard from "./SettingsMediaAutoWatchCard.vue"
+import SettingsBookAIOrganizationCard from "./SettingsBookAIOrganizationCard.vue"
 import SettingsPhotoCacheSection from "./SettingsPhotoCacheSection.vue"
 import SettingsPhotoLibraryPathsSection from "./SettingsPhotoLibraryPathsSection.vue"
 import SettingsPhotoViewerSection from "./SettingsPhotoViewerSection.vue"
@@ -407,6 +408,8 @@ async function patchCache(maxBytes: number) {
         />
       </CardContent>
     </Card>
+
+    <SettingsBookAIOrganizationCard v-if="photoLibraryEnabled" kind="photo" />
 
     <template v-if="photoLibraryEnabled && isServerLocal">
       <SettingsMediaAutoWatchCard

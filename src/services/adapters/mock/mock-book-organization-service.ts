@@ -1,5 +1,14 @@
 import { randomUuid } from "@/lib/random-uuid"
-import type { BookKind, BookOrganizationJob, BookOrganizationItem, BookOrganizationService, BookOrganizationRequest } from "@/services/contracts/book-organization-service"
+import type { BookMetadata } from "@/api/types"
+import type {
+  BookKind,
+  BookOrganizationIssue,
+  BookOrganizationJob,
+  BookOrganizationItem,
+  BookOrganizationService,
+  BookOrganizationStats,
+  BookOrganizationRequest,
+} from "@/services/contracts/book-organization-service"
 import { useAIPermissions } from "@/lib/ai-permissions"
 import { mockComicLibraryService, applyMockComicMetadata } from "./mock-comic-library-service"
 import { mockPhotoLibraryService, applyMockPhotoMetadata } from "./mock-photo-library-service"
@@ -14,6 +23,37 @@ function bookState(kind: BookKind, id: string): BookOrganizationItem["before"] {
   if (!book) throw new Error("BOOK_NOT_FOUND")
   return { title: book.title, originalTitle: book.originalTitle || book.title, sourceFileName: book.sourceFileName, metadata: book.metadata }
 }
+function allBooks(kind: BookKind) {
+  return kind === "comic" ? mockComicLibraryService.comics.value : mockPhotoLibraryService.photos.value
+}
+function hasStructuredMetadata(metadata?: BookMetadata): boolean {
+  if (!metadata) return false
+  return Boolean(
+    metadata.cleanTitle?.trim()
+    || metadata.translatedTitle?.trim()
+    || metadata.authors?.length
+    || metadata.circles?.length
+    || metadata.models?.length
+    || metadata.photographers?.length
+    || metadata.uncertainty?.trim(),
+  )
+}
+type CoverageEntry = { bookId: string; title: string; status: "organized" | "unorganized" | "issues"; reason: string }
+function computeCoverage(kind: BookKind, records = read()): CoverageEntry[] {
+  const relevant = records
+    .filter(r => r.job.kind === kind)
+    .sort((a, b) => b.job.updatedAt.localeCompare(a.job.updatedAt) || b.job.createdAt.localeCompare(a.job.createdAt) || b.job.id.localeCompare(a.job.id))
+  return allBooks(kind).map(book => {
+    if (hasStructuredMetadata(book.metadata)) {
+      return { bookId: book.id, title: book.title, status: "organized", reason: "" }
+    }
+    const latest = relevant.map(r => r.items.find(i => i.bookId === book.id)).find(Boolean)
+    if (latest && (latest.status === "failed" || latest.status === "conflict")) {
+      return { bookId: book.id, title: book.title, status: "issues", reason: latest.reason }
+    }
+    return { bookId: book.id, title: book.title, status: "unorganized", reason: "" }
+  })
+}
 function recount(record: Record) {
   const { job, items } = record
   job.processed = items.filter(i => i.status !== "pending").length
@@ -24,32 +64,68 @@ function recount(record: Record) {
   job.stage = job.pendingReview ? "reviewing" : "done"
   job.updatedAt = new Date().toISOString()
 }
-function simulate(record: Record) {
+async function simulateAndApply(record: Record) {
   for (const item of record.items.filter(i => ["pending", "failed", "conflict"].includes(i.status))) {
     item.revision++; item.reason = ""
     try {
       item.before = bookState(record.job.kind, item.bookId)
       item.metadata = { cleanTitle: item.before.originalTitle, translatedTitle: `Mock: ${item.before.originalTitle}`, uncertainty: "Mock — no real translation or identity recognition." }
-      item.status = "ready"
+      if (record.job.kind === "comic") await applyMockComicMetadata(item.bookId, item.metadata)
+      else await applyMockPhotoMetadata(item.bookId, item.metadata)
+      item.status = "applied"
     } catch { item.status = "failed"; item.reason = "BOOK_RECOGNITION_FAILED" }
   }
   recount(record)
 }
 export function listMockBookOrganizations() { return read().map(record => record.job) }
 export const mockBookOrganizationService: BookOrganizationService = {
+  async stats(kind): Promise<BookOrganizationStats> {
+    const entries = computeCoverage(kind)
+    return {
+      total: entries.length,
+      organized: entries.filter(e => e.status === "organized").length,
+      unorganized: entries.filter(e => e.status === "unorganized").length,
+      needsAttention: entries.filter(e => e.status === "issues").length,
+    }
+  },
+  async list(kind) {
+    return read()
+      .filter(r => r.job.kind === kind)
+      .map(r => r.job)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+      .slice(0, 50)
+  },
+  async issues(kind, offset = 0): Promise<BookOrganizationIssue[]> {
+    return computeCoverage(kind)
+      .filter(e => e.status === "issues")
+      .slice(offset, offset + 25)
+      .map(({ bookId, title, reason }) => ({ bookId, title, reason }))
+  },
   async start(request) {
     permitted()
     const records = read(), existing = records.find(r => r.request.requestId === request.requestId)
     if (existing) {
-      if (JSON.stringify(existing.request) !== JSON.stringify(request)) throw new Error("AI_WRITE_CONFLICT")
+      if (existing.request.kind !== request.kind || existing.request.locale !== request.locale) throw new Error("AI_WRITE_CONFLICT")
       return existing.job
     }
-    if (!request.bookIds.length || request.bookIds.length > 600 || new Set(request.bookIds).size !== request.bookIds.length) throw new Error("BAD_REQUEST")
+    const scope = request.scope ?? "selected"
+    let bookIds: string[]
+    if (scope === "unorganized" || scope === "issues" || scope === "all") {
+      if (request.bookIds?.length) throw new Error("BAD_REQUEST")
+      if (records.some(r => r.job.kind === request.kind && ["queued", "running"].includes(r.job.status))) throw new Error("AI_ORGANIZATION_ACTIVE")
+      bookIds = computeCoverage(request.kind, records)
+        .filter(e => scope === "all" || e.status === scope)
+        .map(e => e.bookId)
+      if (!bookIds.length) throw new Error("BOOK_ORGANIZATION_NO_BOOKS")
+    } else {
+      bookIds = request.bookIds ?? []
+      if (!bookIds.length || bookIds.length > 600 || new Set(bookIds).size !== bookIds.length) throw new Error("BAD_REQUEST")
+    }
     const now = new Date().toISOString()
-    const job: BookOrganizationJob = { id: randomUuid(), kind: request.kind, locale: request.locale, status: "queued", stage: "queued", total: request.bookIds.length, processed: 0, pendingReview: 0, applied: 0, failed: 0, createdAt: now, updatedAt: now }
-    const record: Record = { job, request, items: request.bookIds.map(bookId => { const before = bookState(request.kind, bookId); return { bookId, title: before.title, before, metadata: { cleanTitle: "", translatedTitle: "" }, status: "pending", revision: 0, reason: "" } }) }
-    // Mock resolves immediately and persists reviewable results; reads never generate work.
-    simulate(record); records.push(record); save(records)
+    const job: BookOrganizationJob = { id: randomUuid(), kind: request.kind, locale: request.locale, status: "queued", stage: "queued", total: bookIds.length, processed: 0, pendingReview: 0, applied: 0, failed: 0, createdAt: now, updatedAt: now }
+    const record: Record = { job, request: { ...request, scope }, items: bookIds.map(bookId => { const before = bookState(request.kind, bookId); return { bookId, title: before.title, before, metadata: { cleanTitle: "", translatedTitle: "" }, status: "pending", revision: 0, reason: "" } }) }
+    // Mock resolves and applies immediately; reads never generate work.
+    await simulateAndApply(record); records.push(record); save(records)
     return job
   },
   async items(id, offset = 0) { const record = read().find(r => r.job.id === id); if (!record) throw new Error("TASK_NOT_FOUND"); return record.items.slice(offset, offset + 25) },
@@ -58,7 +134,7 @@ export const mockBookOrganizationService: BookOrganizationService = {
     const records = read(), record = records.find(r => r.job.id === id)
     if (!record) throw new Error("TASK_NOT_FOUND")
     if (operation === "cancel") { if (!["queued", "running"].includes(record.job.status)) throw new Error("AI_WRITE_CONFLICT"); record.job.status = "cancelled" }
-    else { if (["queued", "running", "completed"].includes(record.job.status)) throw new Error("AI_WRITE_CONFLICT"); simulate(record) }
+    else { if (["queued", "running", "completed"].includes(record.job.status)) throw new Error("AI_WRITE_CONFLICT"); await simulateAndApply(record) }
     save(records)
   },
   async review(id, review) {
