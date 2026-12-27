@@ -76,6 +76,10 @@ export function createMockLibraryPathsImport(state: MockLibraryState): LibraryPa
       state.libraryPathStorageStatusesMock.value = [...next.values()]
     },
 
+    async repairMovieDirectory() {
+      throw mockHttpError(501, "COMMON_NOT_IMPLEMENTED", "Requires Curated Server")
+    },
+
     async rebindLibraryPathStorage(id: string) {
       const trimmed = id.trim()
       const path = state.libraryPathsState.value.find((entry) => entry.id === trimmed)

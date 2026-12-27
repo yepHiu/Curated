@@ -1,5 +1,6 @@
 import type { ComputedRef } from "vue"
 import type {
+  DirectoryRepairReport,
   ImportMovieCodeCheckDTO,
   LibraryPathStorageStatusDTO,
   MetadataRefreshQueuedDTO,
@@ -25,6 +26,7 @@ export interface LibraryPathsImportContract {
   libraryPathStorageStatuses: ComputedRef<readonly LibraryPathStorageStatusDTO[]>
   defaultImportLibraryPathId: ComputedRef<string>
   checkLibraryPathStorageStatus(libraryPathIds?: string[]): Promise<void>
+  repairMovieDirectory(id: string, previewId?: string): Promise<DirectoryRepairReport>
   rebindLibraryPathStorage(id: string): Promise<void>
   /** Web：后端会尝试对该路径启动初次扫描，返回任务供上层轮询；Mock 恒为 null */
   addLibraryPath(path: string, title?: string): Promise<TaskDTO | null>
