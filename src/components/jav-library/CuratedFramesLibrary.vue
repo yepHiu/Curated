@@ -47,6 +47,7 @@ import {
   buildCuratedFrameDialogNavigationEntries,
 } from "@/lib/curated-frames/dialog-navigation"
 import { batchSelectionRange } from "@/lib/library-batch-selection"
+import { copyTextToClipboard } from "@/lib/clipboard"
 import { pushAppToast } from "@/composables/use-app-toast"
 import { useLibraryService } from "@/services/library-service"
 
@@ -58,7 +59,7 @@ const libraryService = useLibraryService()
 const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
 const curatedPageLimit = 60
 
-/** 与资料库「批量管理」一致：选择卡片并配合底部工具栏导出 */
+/** 选择卡片后，可在底部工具栏复制 ID、导出或删除。 */
 const batchMode = ref(false)
 
 const mainTab = ref<"timeline" | "actors" | "movies">("timeline")
@@ -276,6 +277,28 @@ async function runExport(
     }
   } finally {
     exportBusy.value = false
+  }
+}
+
+async function copySelectedFrameIds() {
+  const remaining = new Set(selectedFrameIds.value)
+  if (!remaining.size) return
+
+  // 同一帧可能出现在多个演员分组，按选中分组的顺序只取一次。
+  const actor = mainTab.value === "actors" ? namedActorForExport.value ?? noActorLabel.value : null
+  const ids: string[] = []
+  for (const { item, sectionActor } of dialogNavigationEntries.value) {
+    if (sectionActor !== actor) continue
+    if (remaining.delete(item.row.id)) ids.push(item.row.id)
+    if (!remaining.size) break
+  }
+  // 筛选后暂时不可见的帧仍计入工具栏的已选数量。
+  ids.push(...remaining)
+  try {
+    await copyTextToClipboard(ids.join(" "))
+    pushAppToast(t("curated.frameIdsCopied", { n: ids.length }), { variant: "success", durationMs: 2000 })
+  } catch {
+    pushAppToast(t("curated.copyFrameIdsFailed"), { variant: "destructive" })
   }
 }
 
@@ -807,6 +830,7 @@ defineExpose({
   batchDeleteBusy,
   exportToolbarError,
   clearExportSelection,
+  copySelectedFrameIds,
   deleteSelectedFrames: () => {
     openDeleteConfirmForSelectedFrames()
   },

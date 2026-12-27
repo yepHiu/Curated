@@ -471,6 +471,40 @@ test("curated frame images toggle selection in batch mode and open details after
   await expect(dialog).toBeVisible()
 })
 
+test("curated frames copy only selected IDs in gallery order for external agents", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("curated-locale", "zh-CN")
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => sessionStorage.setItem("clipboard", text) },
+    })
+  })
+  await openFrameGallery(page, true)
+  const tabs = page.locator("[data-shell-header]").getByRole("tab")
+  const cards = page.locator("[data-frame-batch-toggle]")
+  const copy = page.getByRole("button", { name: "复制所选萃取帧 ID" })
+  for (const [index, expected] of [
+    "frame-23 frame-22 frame-21",
+    "frame-23 frame-21 frame-19",
+    "frame-23 frame-21 frame-19",
+  ].entries()) {
+    await tabs.nth(index).click()
+    await page.locator("[data-curated-batch-trigger]").click()
+    await expect(copy).toBeDisabled()
+    await cards.nth(2).click()
+    await cards.first().click({ modifiers: ["Shift"] })
+    await page.evaluate(() => sessionStorage.removeItem("clipboard"))
+    await copy.click()
+    expect(await page.evaluate(() => sessionStorage.getItem("clipboard"))).toBe(expected)
+    await expect(page.locator('[data-frame-batch-toggle][aria-pressed="true"]')).toHaveCount(3)
+  }
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error("denied") }
+    document.execCommand = () => false
+  })
+  await copy.click()
+  await expect(page.getByText("复制失败，请检查剪贴板权限。")).toBeVisible()
+})
+
 test("curated frame Shift selection follows gallery order and stays within one actor", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1050 })
   await openFrameGallery(page, true)

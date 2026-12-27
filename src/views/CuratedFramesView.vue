@@ -15,6 +15,7 @@ type CuratedFramesLibraryExpose = {
   batchDeleteBusy: Ref<boolean>
   exportToolbarError: Ref<string>
   clearExportSelection: () => void
+  copySelectedFrameIds: () => Promise<void>
   deleteSelectedFrames: () => void
   exportSelected: () => void | Promise<void>
   exportSelectedWatermarked: () => void | Promise<void>
@@ -67,6 +68,7 @@ function onCuratedBatchDeleteSelected() {
         :use-web-api="useWebApi"
         :export-error="batchExportError"
         @clear-selection="onCuratedBatchClear"
+        @copy-ids="curatedLibRef?.copySelectedFrameIds()"
         @delete-selected="onCuratedBatchDeleteSelected"
         @export="onCuratedBatchExport"
         @export-watermarked="onCuratedBatchExportWatermarked"

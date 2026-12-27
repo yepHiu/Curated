@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
-import { Download, Sparkles, Trash2 } from "lucide-vue-next"
+import { Copy, Download, Sparkles, Trash2 } from "lucide-vue-next"
 import BatchActionToolbar from "@/components/jav-library/BatchActionToolbar.vue"
 import { Button } from "@/components/ui/button"
 
@@ -15,6 +15,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   clearSelection: []
+  copyIds: []
   deleteSelected: []
   export: []
   exportWatermarked: []
@@ -34,6 +35,16 @@ const disabled = computed(() => props.selectedCount === 0 || props.exportBusy ||
     :disabled="disabled"
     @clear-selection="emit('clearSelection')"
   >
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      :disabled="disabled"
+      @click="emit('copyIds')"
+    >
+      <Copy aria-hidden="true" />
+      {{ t("curated.copySelectedFrameIds") }}
+    </Button>
     <Button
       type="button"
       variant="ghost"

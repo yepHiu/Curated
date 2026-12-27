@@ -9,6 +9,21 @@ vi.mock("vue-i18n", () => ({
 }))
 
 describe("CuratedFramesBatchActionBar", () => {
+  it("allows copying selected IDs unless the selection is empty or busy", async () => {
+    const wrapper = mount(CuratedFramesBatchActionBar, {
+      props: { selectedCount: 0, exportBusy: false, deleteBusy: false, useWebApi: true, exportError: "" },
+    })
+    const copy = wrapper.findAll("button").find(button => button.text() === "curated.copySelectedFrameIds")!
+    expect(copy.element.disabled).toBe(true)
+    await wrapper.setProps({ selectedCount: 2 })
+    await copy.trigger("click")
+    expect(wrapper.emitted("copyIds")).toHaveLength(1)
+    await wrapper.setProps({ exportBusy: true })
+    expect(copy.element.disabled).toBe(true)
+    await wrapper.setProps({ exportBusy: false, deleteBusy: true })
+    expect(copy.element.disabled).toBe(true)
+  })
+
   it("renders raw and watermarked export buttons", async () => {
     const wrapper = mount(CuratedFramesBatchActionBar, {
       props: {
