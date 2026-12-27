@@ -1241,6 +1241,12 @@
     "removePathFailed": "移除库根失败，请稍后重试。",
     "includeInMetadataRefresh": "将「{title}」纳入批量元数据刷新",
     "organizeTitle": "自动化管理",
+    "aiOrganizationTitle": "作品整理进度",
+    "aiOrganizationMovieDesc": "查看影片 AI 标签与题材整理覆盖情况，并按范围发起后台整理任务。",
+    "aiOrganizationBookDesc": {
+      "comic": "查看漫画元数据 AI 整理覆盖情况，并按范围发起后台整理任务。",
+      "photo": "查看写真元数据 AI 整理覆盖情况，并按范围发起后台整理任务。"
+    },
     "organizeDesc": "提供资料库自动化管理功能。",
     "organizeSwitch": "影片自动整理",
     "organizeHelpAria": "影片自动整理说明",
@@ -2921,7 +2927,7 @@
   "bookAI": {
     "actorMatch": "查看匹配演员「{name}」",
     "action": "AI 整理资料",
-    "description": "提交后台整理任务。识别完成后，请在任务中心的任务详情中核对并确认修改。",
+    "description": "提交后台整理任务。识别完成后自动应用写入，可在任务中心查看进度与明细。",
     "mock": "当前为模拟预览，不调用真实 AI；模拟结果仅保存在此浏览器。",
     "select": "选择 {title}",
     "cleanTitle": "原文主标题",
@@ -2972,7 +2978,29 @@
     "providerFailed": "模型请求失败，请检查 AI 连接设置后重试。",
     "truncatedResult": "模型输出被截断，未生成完整资料。请重试任务或更换模型。",
     "results": "识别结果",
-    "recognizing": "提取与翻译标题资料"
+    "recognizing": "提取与翻译标题资料",
+    "appliedSummary": "已应用 {applied} 本 · 需处理 {failed} 本",
+    "coverageTitle": "作品整理状态",
+    "bookCount": "共 {count} 本",
+    "coverage": {
+      "organized": "已整理",
+      "unorganized": "未整理",
+      "needsAttention": "待处理"
+    },
+    "coverageFailed": "无法读取整理统计，请重试。",
+    "progress": "已处理 {done} / {total} 本",
+    "allBooks": "全部在库作品",
+    "startUnorganized": "整理未整理作品（{count}）",
+    "reorganizeAll": "重新整理全部作品",
+    "allOrganized": "当前在库作品已全部整理完成。",
+    "localOnly": "仅支持在服务端本机发起 AI 整理任务。",
+    "issuesTitle": "待处理作品（{count}）",
+    "retryIssues": "重试问题作品",
+    "historyTitle": "最近整理记录",
+    "errors": {
+      "noBooks": "当前范围没有需要整理的作品，请刷新统计。",
+      "applyFailed": "自动写入元数据失败，请重试任务。"
+    }
   },
   "metadataProtection": {
     "menuEntry": "元数据来源与保护",

@@ -116,6 +116,21 @@ it("pauses after bounded quota retries instead of looping indefinitely", async (
   wrapper.unmount()
 })
 
+it("hides review controls and checkboxes for auto-applied tasks", async () => {
+  api.items.mockResolvedValue([{ ...rows[0], status: "applied" }, { ...rows[1], status: "failed", metadata: {}, reason: "BOOK_METADATA_PROVIDER_FAILED" }])
+  const wrapper = mount(BookOrganizationResults, {
+    props: { job: { ...job, status: "partial_failed", stage: "done", pendingReview: 0, applied: 1, failed: 1 }, canWrite: true },
+    global: { plugins: [i18n] },
+  })
+  await flushPromises()
+  expect(wrapper.text()).toContain("已应用 1 本 · 需处理 1 本")
+  expect(wrapper.text()).not.toContain("待确认 0 本")
+  expect(wrapper.find('[role="checkbox"]').exists()).toBe(false)
+  expect(wrapper.findAll("button").some(b => b.text().includes("确认应用"))).toBe(false)
+  expect(wrapper.findAll("button").some(b => b.text().includes("忽略"))).toBe(false)
+  wrapper.unmount()
+})
+
 it.each(['comic', 'photo'] as const)("paginates compact %s items without mixing page selections", async kind => {
   const all = Array.from({ length: 51 }, (_, i) => ({ ...rows[0]!, bookId: `book-${i}`, title: `Book ${i}` }))
   api.items.mockImplementation(async (_id: string, offset = 0) => all.slice(offset, offset + 25))

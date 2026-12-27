@@ -20,6 +20,7 @@ const { t } = useI18n(), service = useBookOrganizationService()
 const items = ref<BookOrganizationItem[]>([]), selected = ref<Record<string, number>>({})
 const busy = ref(false), loading = ref(false), error = ref(""), feedback = ref(""), offset = ref(0)
 const ready = computed(() => items.value.filter(item => item.status === "ready"))
+const hasPendingReview = computed(() => props.job.pendingReview > 0 || ready.value.length > 0)
 const chosen = computed(() => ready.value.filter(item => selected.value[item.bookId] === item.revision))
 const mockMode = import.meta.env.VITE_USE_WEB_API !== "true"
 const quotaSeconds = ref(0)
@@ -114,13 +115,15 @@ async function review(decision: "apply" | "discard") {
 
 <template>
   <Card data-book-organization-results><CardHeader><CardTitle>{{ t('bookAI.results') }}</CardTitle></CardHeader><CardContent class="flex flex-col gap-4">
-    <p class="text-sm text-muted-foreground">{{ t('bookAI.reviewSummary', { pending: job.pendingReview, applied: job.applied, failed: job.failed }) }}</p>
+    <p class="text-sm text-muted-foreground">{{ hasPendingReview ? t('bookAI.reviewSummary', { pending: job.pendingReview, applied: job.applied, failed: job.failed }) : t('bookAI.appliedSummary', { applied: job.applied, failed: job.failed }) }}</p>
     <Alert v-if="mockMode"><AlertDescription>{{ t('bookAI.mock') }}</AlertDescription></Alert>
-    <p class="text-sm text-muted-foreground">{{ t('bookAI.reviewHint') }}</p>
+    <p v-if="hasPendingReview" class="text-sm text-muted-foreground">{{ t('bookAI.reviewHint') }}</p>
     <div class="flex flex-wrap gap-2">
-      <Button variant="outline" size="sm" :disabled="busy || loading || !ready.length || !canWrite" @click="selected = Object.fromEntries(ready.map(i => [i.bookId, i.revision]))">{{ t('bookAI.selectPage') }}</Button>
-      <Button size="sm" :disabled="busy || loading || !chosen.length || !canWrite" @click="review('apply')">{{ t('bookAI.apply', { count: chosen.length }) }}</Button>
-      <Button variant="outline" size="sm" :disabled="busy || loading || !chosen.length || !canWrite" @click="review('discard')">{{ t('bookAI.discard', { count: chosen.length }) }}</Button>
+      <template v-if="hasPendingReview">
+        <Button variant="outline" size="sm" :disabled="busy || loading || !ready.length || !canWrite" @click="selected = Object.fromEntries(ready.map(i => [i.bookId, i.revision]))">{{ t('bookAI.selectPage') }}</Button>
+        <Button size="sm" :disabled="busy || loading || !chosen.length || !canWrite" @click="review('apply')">{{ t('bookAI.apply', { count: chosen.length }) }}</Button>
+        <Button variant="outline" size="sm" :disabled="busy || loading || !chosen.length || !canWrite" @click="review('discard')">{{ t('bookAI.discard', { count: chosen.length }) }}</Button>
+      </template>
       <Button variant="ghost" size="sm" :disabled="busy || loading" @click="error = ''; load()">{{ t('tasks.reload') }}</Button>
     </div>
     <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
@@ -131,7 +134,7 @@ async function review(decision: "apply" | "discard") {
     </div>
     <p v-else-if="busy || loading" class="text-sm text-muted-foreground" role="status">{{ t('tasks.loading') }}</p>
     <ul class="divide-y divide-border" :aria-busy="loading"><li v-for="item in items" :key="item.bookId" class="flex min-w-0 items-start gap-1 py-0.5">
-      <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+      <label v-if="hasPendingReview" class="flex size-11 shrink-0 cursor-pointer items-center justify-center">
         <Checkbox :model-value="selected[item.bookId] === item.revision" :disabled="item.status !== 'ready' || busy || loading || !canWrite" :aria-label="t('bookAI.select', { title: item.title })" @update:model-value="select(item, $event)" />
       </label>
       <TaskProcessingItem :title="item.title || item.bookId" :status="t(`bookAI.status.${item.status}`)" :warning="['failed', 'conflict'].includes(item.status)">

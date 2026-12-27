@@ -2,9 +2,23 @@ package contracts
 
 type BookOrganizationRequest struct {
 	Kind      string   `json:"kind"`
-	BookIDs   []string `json:"bookIds"`
+	Scope     string   `json:"scope,omitempty"`
+	BookIDs   []string `json:"bookIds,omitempty"`
 	Locale    string   `json:"locale"`
 	RequestID string   `json:"requestId"`
+}
+
+type BookOrganizationStatsDTO struct {
+	Total          int `json:"total"`
+	Organized      int `json:"organized"`
+	Unorganized    int `json:"unorganized"`
+	NeedsAttention int `json:"needsAttention"`
+}
+
+type BookOrganizationIssueDTO struct {
+	BookID string `json:"bookId"`
+	Title  string `json:"title"`
+	Reason string `json:"reason"`
 }
 type BookOrganizationJob struct {
 	ID            string `json:"id"`

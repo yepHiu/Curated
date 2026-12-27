@@ -53,7 +53,7 @@ func TestBookCreditTagsFollowConfirmedMetadata(t *testing.T) {
 			if _, err := s.CreateBookOrganization(ctx, "job", contracts.BookOrganizationRequest{Kind: kind, BookIDs: []string{id}, Locale: "zh-CN", RequestID: "r"}); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.SaveBookOrganizationProposal(ctx, "job", id, "ready", string(snapshot), metadata, ""); err != nil {
+			if _, err := s.SaveBookOrganizationProposal(ctx, "job", id, "ready", string(snapshot), metadata, ""); err != nil {
 				t.Fatal(err)
 			}
 			check("青井", "", 0) // A proposed name and a title hit are not confirmed tags.

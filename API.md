@@ -1,126 +1,54 @@
-# Curated 后端 API 使用指南
+<p align="center">
+  English · <a href="API.zh-CN.md">简体中文</a>
+</p>
 
-## Metadata protection, file recovery & upgrade maintenance — 2026-12-21
+# Curated Backend HTTP API Guide
 
-All endpoints follow existing PIN/session authentication. Mutating endpoints marked **local** require direct loopback access (`isDirectLocalRequest`).
+This document is the public HTTP API guide for the Curated repository, serving the Web frontend, Android app, LAN clients, and other derivative clients connecting to the same Go backend.
 
-| Method / path | Contract |
-|---|---|
-| `POST /api/library/movies/{movieId}/field-protection` | **local**. Protect (`confirm`), unlock (`unlock`), or protectively clear (`clear`) one of the 9 tracked scraped fields (`title`, `studio`, `summary`, `release_date`, `runtime_minutes`, `director`, `rating`, `metadata_tags`, `actors`). Returns refreshed `MovieDetailDTO` with `fieldProvenance`. |
-| `GET /api/metadata/scrape-batches?limit=&offset=` | Lists recorded metadata scrape batches with applied/skipped/reverted counters. |
-| `GET /api/metadata/scrape-batches/{batchId}` | Returns one batch header and its field-level diffs and protected skip reasons. |
-| `POST /api/metadata/scrape-batches/{batchId}/revert` | **local**. Revision-checked, idempotent undo for selected `changeIds` (or all applied changes when omitted). Skips fields modified after the scrape. |
-| `GET /api/maintenance/file-recovery/candidates` | Read-only snapshot of vanished `movie_files` and pending/resolved recovery candidates. |
-| `POST /api/maintenance/file-recovery/candidates/{candidateId}/confirm` | **local**. Re-verifies candidate exists on disk with matching size, then atomically relinks keeping the original `file_id`, progress, frames, and subtitle links. |
-| `POST /api/maintenance/file-recovery/candidates/{candidateId}/reject` | **local**. Marks candidate rejected, keeping vanished record and new file independent. |
+It describes only endpoints currently implemented by the Go HTTP backend and introduces no new API behavior.
 
-Playback of a `vanished` file returns `409 MOVIE_FILE_VANISHED`. Offline CLI supports `-maintenance upgrade-status`, `-maintenance upgrade-verify`, and `-maintenance upgrade-rollback-check`.
+Implementation entry points:
 
-## AI subtitles — 2026-10-16
+- Route registration: `backend/internal/server/server.go`
+- Split handlers: `backend/internal/server/*.go`
+- Backend DTOs / error codes: `backend/internal/contracts/contracts.go`
+- Frontend API wrappers: `src/api/endpoints.ts`
+- Frontend types: `src/api/types.ts`
 
-All business calls use existing authentication/PIN rules. The write/test/reveal operations below require direct Server-local access; remote authenticated clients can read and download. `fileId` always belongs to the selected movie. Models: `configured-ai`, `qwen-flash`, `qwen-plus`.
+Last verified: 2026-12-27.
 
-| Method / path | Contract |
-|---|---|
-| `GET /api/subtitles/settings` | Redacted settings: enabled; apiKeyConfigured; translationModel; configuredModel; request-specific canManage. Never returns the key. |
-| `PATCH /api/settings` | Optional subtitleProvider: enabled; apiKey; translationModel. Omit apiKey to retain it; explicit empty string clears it. Local only. |
-| `POST /api/subtitles/provider/test` | Local; checks saved-key temporary upload authorization only. Does not upload audio or call ASR. |
-| `GET /api/library/movies/{movieId}/subtitle-audio-tracks?fileId=…` | Audio-relative index; language/title/codec/channels. |
-| `POST /api/library/movies/{movieId}/subtitle-jobs` | Local; JSON requestId (8–128 chars); fileId; translationModel; audioTrack (audio-relative index). Returns 202 job; same request/file reuses existing job. |
-| `GET /api/library/movies/{movieId}/subtitle-jobs` | Persisted jobs and validated output metadata. |
-| `GET /api/subtitle-jobs/{jobId}` | State; stage; completed/total for that stage; error; timestamps; assets. |
-| `POST /api/subtitle-jobs/{jobId}/{cancel or retry}` | Local; durable cancellation or retry from checkpoints. |
-| `POST /api/subtitle-jobs/{jobId}/restart` | Local; requeues the same failed/blocked/cancelled job from preparing with the same ID/file/audio track and creation time. Clears progress/errors/expiry, freezes current subtitle defaults/prompt and uses a fresh checkpoint namespace. Existing outputs remain; expired checkpoints are allowed. Already active returns the same job unchanged; another active job for the file or a full queue returns 409. Superseded legacy failures cannot retry/restart. |
-| `GET /api/library/movies/{movieId}/subtitles?fileId=…` | Latest usable completed generation for selected file. |
-| `GET /api/subtitles/{assetId}/content` | UTF-8 subtitle/text body; optional download=1 attachment. Metadata-backed ID only; size/hash/source validated. |
-| `POST /api/subtitles/{assetId}/reveal` | Local; system file browser for registered output, no path input. |
-
-Job states: queued; running; completed; failed; partial_failed; blocked; cancelled. Stages: preparing; extracting; uploading; recognizing; translating; saving; done. Counts belong to the current stage, rather than an invented whole-job percentage. Closing a dialog does not cancel work. Subtitle jobs are not projected to the generic task-center SSE stream; clients poll persisted metadata (UI every two seconds).
-
-Migration 0066 stores metadata in subtitle_jobs; cues/audio are temporary cache checkpoints. Final files are next to the video under sub/. See the handbook and implementation record for recovery/retention and validation limits.
-
-本文档是 Curated 仓库的公开 HTTP API 指南，用于当前 Web 前端、后续 Android App、局域网客户端以及其他衍生项目对接同一个 Go 后端。
-
-本文只描述当前 Go HTTP 后端已经实现的接口，不引入新 API 行为。
-
-实现入口：
-
-- 路由注册：`backend/internal/server/server.go`
-- 分散 handler：`backend/internal/server/*.go`
-- 后端 DTO / 错误码：`backend/internal/contracts/contracts.go`
-- 当前前端调用封装：`src/api/endpoints.ts`
-- 当前前端类型：`src/api/types.ts`
-
-最后核对日期：2026-06-07。
-
-## LTX movie versions (REQ-0089)
-
-- Movie list, detail and summary cards expose `hasLtx`. Detail and recycled files expose `ltxAuto` and `ltxManual`. Either source qualifies. Recycled files retain their flags but do not count. Vanished files keep their version.
-- `GET /api/library/movies?ltxOnly=1` filters before counting and pagination. The optional saved-view field `ltxOnly` is boolean. Both respect the existing category and other filters.
-- `PUT /api/library/movies/{movieId}/files/{fileId}/ltx` accepts `{"manual":true}` or `{"manual":false}` and returns `{ movieId, fileId, ltxAuto, ltxManual, hasLtx }`. The write is idempotent. Invalid input returns 400, missing or mismatched ownership returns 404 and a recycled movie or file returns 409. Clearing manual selection preserves automatic detection.
-- `POST /api/import/movies/code-check` returns `ltxAuto` and an optional `suggestedPath` per row in input order. The relative destination is only a suggestion. After user confirmation the client uses it consistently for the upload and resume manifest. Publishing never replaces an occupied path.
-
-## Individual movie file trash (REQ-0090)
-
-- `GET /api/library/trashed-movie-files?offset=0` returns `{ items, hasMore }` in pages of 50. Each item includes file details, `movieId`, `code`, `trashedAt`, `movieTrashed` and `purgePending`.
-- `DELETE /api/library/movies/{movieId}/files/{fileId}` recycles one file. The last active file must be handled through the movie menu. A recycled path stays on disk and is excluded from active lists, counts, scans and playback.
-- `POST /api/library/movies/{movieId}/files/{fileId}/restore?trashedAt={stamp}` restores a file. `DELETE /api/library/movies/{movieId}/files/{fileId}?permanent=true&trashedAt={stamp}` permanently deletes it. Send the exact URL-encoded timestamp from the listing. Require separate confirmation for permanent deletion. Retry a pending purge with the same identity and timestamp.
-- Writes return 204. A 409 with `MOVIE_FILE_LAST`, `MOVIE_FILE_BUSY`, `MOVIE_FILE_CHANGED` or `MOVIE_FILE_CONFLICT` indicates a protected last file, active playback, unavailable or replaced media, or stale state. Refresh after a conflict. Restore a trashed parent before managing its individually recycled files.
-
-## FC2 and movie file selection
-
-2026-10-04 extension, locally verified source:
-
-- `GET /api/library/movies?mode=fc2` returns FC2 only. Explicit ordinary browse modes exclude FC2; trash includes both. Omitted mode retains a shared full-library query. Category filtering precedes pagination and total counting. Saved View filters accept `mode: "fc2"` and `favoriteOnly: true`.
-- Movie list items add optional `fileCount`; `GET /api/library/movies/{id}` adds ordered `files: [{ id, partIndex, fileName, location }]`. File IDs are stable, scoped to their movie. Same normalized catalog code appends files; a rescan of the same path is idempotent.
-- `partIndex` recognizes explicit numeric part markers, numeric suffixes such as `FC2-PPV-4942041-2.mp4`, and a single A-Z letter attached to a standard catalog code (`STAR-684B-C.mp4` is `STAR-684`, part 2). Separated `-C` / `-UC` version markers do not denote parts; unnumbered files use 0. Import checks compare the resolved indexes, so A and CD1 both identify part 1.
-- Pass optional **query `fileId`** to `GET .../{id}/playback`, `GET .../{id}/stream`, `POST .../{id}/playback-session`, `POST .../{id}/native-play`, `POST .../{id}/frame`, `POST .../{id}/clips` and `PUT /api/playback/progress/{movieId}`. For the progress PUT, a JSON `fileId` selects the same part when the query omits it; if both are present the query wins. Omitted fileId preserves old clients by choosing last-played or first file. Unknown/foreign files are rejected before media access. Playback descriptors and history progress items include the actual `fileId`.
-- `POST /api/curated-frames` metadata and frame list responses accept/include `fileId`. Omitted capture fileId binds the first file for legacy clients. Clips attached through curatedFrameId must use the same movie/file as the frame. New captures and playback links should always carry fileId. JPG/PNG/WebP exports also embed optional fileId in their metadata.
-- Import code checks add optional `fileStatus: "same-code" | "new-part" | "part-exists"`; this is catalog/part-index evidence, separate from physical destination collision checks.
-
-Migration `0064_movie_files.sql` binds old paths/progress/captures to their actual original file. Older index paths already overwritten need rescanning; no new configuration or endpoint is required. File-specific progress is retained while list history has one last-played row per movie.
-
-## User cover from curated frames
-
-2026-12-01. One optional user cover per movie, stored apart from scraped `media_assets`. The HTTP API is not limited to FC2; the current detail entry is.
-
-- `POST /api/library/movies/{movieId}/user-cover/preview` bakes 2–8 curated frames. Body: `{ canvasWidth, canvasHeight, items: [{ frameId, x, y, width, height, z }] }`. Canvas edges are 64–4096. Items stay inside the canvas. Response: `{ previewToken, width, height, imagePath }`. The preview lives in process memory for 15 minutes.
-- `GET /api/library/movies/{movieId}/user-cover/preview/{token}` returns that JPEG with `Cache-Control: private, no-store`. A missing or expired token is `409 USER_COVER_PREVIEW_EXPIRED`.
-- `POST /api/library/movies/{movieId}/user-cover` saves the cover. Single frame: `{ sourceKind: "single_frame", frameId, crop }`. Composition: `{ sourceKind: "composition", previewToken, crop }`. `crop` is `{ x, y, width, height }` normalized to the full image and must be 2:3. The response is the updated `MovieDetailDTO`.
-- `DELETE /api/library/movies/{movieId}/user-cover` removes the user cover and returns the detail with scraped poster URLs. Missing cover is `404 COMMON_NOT_FOUND`.
-- Frames must already belong to the movie. Any of the movie's files may supply them. A frame from another movie is `404 USER_COVER_FRAME_NOT_FOUND`. A bad crop or layout is `400 USER_COVER_INVALID`.
-- While a user cover exists, `GET .../asset/cover` serves the full frame or baked composition, and `GET .../asset/thumb` serves the 2:3 JPEG. List and detail poster URLs, including derived width variants, use those bytes. Scraped cover and thumb files stay in `media_assets`. Metadata refresh may replace those scraped files and must not change the user cover. `userCover` on the detail DTO is `{ sourceKind, updatedAt }` when active.
-- Migration `0072_movie_user_covers.sql`. No new library-config key. Preview images cannot be selected as sources.
-
-## 1. 快速接入
+## 1. Quick Start
 
 ### 1.1 Base URL
 
-所有 HTTP API 都挂在 `/api` 前缀下。
+All HTTP API endpoints are mounted under the `/api` prefix (except the optional UPnP discovery XML at `/discovery/description.xml`).
 
-常见地址：
+Common addresses:
 
-| 场景 | API Base URL |
+| Scenario | API Base URL |
 | --- | --- |
-| Go 后端开发模式 | `http://127.0.0.1:8080/api` |
-| Vite 前端代理 | 前端同源 `/api`，由 Vite 转发到 `127.0.0.1:8080` |
-| 打包后的本机后端 | 通常为 `http://127.0.0.1:8081/api`，以发布配置为准 |
-| Android / 局域网客户端 | `http://<运行后端的电脑IP>:<端口>/api`，例如 `http://192.168.1.23:8080/api` |
+| Go backend dev mode | `http://127.0.0.1:8080/api` |
+| Vite frontend proxy | Same-origin `/api`, proxied by Vite to `127.0.0.1:8080` |
+| Packaged local backend | Usually `http://127.0.0.1:8081/api`, per release config |
+| Android / LAN clients | `http://<server-host-ip>:<port>/api`, e.g. `http://192.168.1.23:8080/api` |
 
-衍生客户端建议把 Base URL 做成可配置项，并在保存前统一去掉末尾 `/`。
+Derivative clients should make the Base URL configurable and strip any trailing `/` before saving.
 
-### 1.2 最小连通性检查
+### 1.2 Minimal Connectivity Check
 
 ```bash
 curl http://127.0.0.1:8080/api/health
 ```
 
-典型返回：
+Typical response:
 
 ```json
 {
+  "canManageLibraryPaths": true,
   "name": "curated-dev",
   "version": "git.abcdef0",
+  "buildStamp": "2026-12-27T00:00:00Z",
   "channel": "dev",
   "installerVersion": "0.0.0",
   "transport": "http",
@@ -128,24 +56,24 @@ curl http://127.0.0.1:8080/api/health
 }
 ```
 
-### 1.3 Android / 非浏览器客户端建议
+### 1.3 Android / Non-Browser Client Notes
 
-Android App 使用 OkHttp、Retrofit、Ktor Client 或其他 HTTP 客户端时，需要注意：
+When using OkHttp, Retrofit, Ktor Client, or another HTTP client on Android:
 
-- Base URL 指向服务端电脑 IP：`http://<server-ip>:8080/api`。
-- 开发期如果使用明文 HTTP，需要在 Android 网络安全配置中允许对应 IP 的 cleartext traffic。
-- PIN 解锁依赖 `Set-Cookie: curated_auth=...; HttpOnly; SameSite=Lax`。非浏览器客户端不需要读取 cookie 内容，但必须用 CookieJar 保存并自动回传 `Cookie`。
-- DTO 中的媒体 URL 可能是相对路径，例如 `/api/library/movies/{id}/stream`。客户端必须用后端 origin 解析成绝对 URL：`http://<server-ip>:8080/api/...`。
-- 路径参数必须 URL encode，尤其是演员名、影片 ID、精选帧 ID、HLS 文件名。
-- 大文件上传、视频播放、图片资源、导出下载不要按 JSON 解析。
+- Point the Base URL at the Server machine IP: `http://<server-ip>:8080/api`.
+- During development over plain HTTP, allow cleartext traffic for that IP in Android's network security config.
+- PIN App Lock was retired on 2026-12-25 (`GET /api/auth/status` returns a fixed unlocked compatibility payload). Regular HTTP APIs no longer require a `curated_auth` cookie; however, direct-local-only management endpoints (`localServerManagement` / `localLibraryPathManagement`) return `403` for non-loopback LAN clients.
+- Media URLs in DTOs may be relative paths, e.g. `/api/library/movies/{id}/stream`. Resolve them against the backend origin: `http://<server-ip>:8080/api/...`.
+- Always URL-encode path parameters, especially actor names, movie IDs, curated frame IDs, and HLS filenames.
+- Do not parse large uploads, video streams, image assets, or export downloads as JSON.
 
-## 2. 通用协议约定
+## 2. General Protocol Conventions
 
-### 2.1 成功响应不是统一 envelope
+### 2.1 Success Responses Have No Envelope
 
-HTTP API 成功时直接返回 DTO 本体，不包 `{ "ok": true, "data": ... }`。
+Successful HTTP API calls return the DTO directly rather than wrapping it in `{ "ok": true, "data": ... }`.
 
-示例：
+Example:
 
 ```json
 {
@@ -156,11 +84,11 @@ HTTP API 成功时直接返回 DTO 本体，不包 `{ "ok": true, "data": ... }`
 }
 ```
 
-空成功响应使用 `204 No Content`，例如删除、恢复、记录播放、更新播放进度等。
+Empty success responses use `204 No Content` (for example deletes, restores, recording played movies, and updating playback progress).
 
-### 2.2 错误响应
+### 2.2 Error Responses
 
-失败响应统一返回 `AppError` JSON：
+Failed requests return an `AppError` JSON payload:
 
 ```json
 {
@@ -173,98 +101,91 @@ HTTP API 成功时直接返回 DTO 本体，不包 `{ "ok": true, "data": ... }`
 }
 ```
 
-字段含义：
+Fields:
 
-| 字段 | 含义 |
+| Field | Meaning |
 | --- | --- |
-| `code` | 稳定机器可读错误码 |
-| `message` | 面向调用方的简短说明 |
-| `retryable` | 后端按状态码推导；`5xx` 通常为 `true` |
-| `details` | 可选结构化调试信息 |
+| `code` | Stable machine-readable error code |
+| `message` | Brief caller-facing description |
+| `retryable` | Derived by the backend from status code; `5xx` is typically `true` |
+| `details` | Optional structured debug details |
 
-常见 HTTP 状态：
+Common HTTP statuses:
 
-| 状态 | 场景 |
+| Status | Scenario |
 | --- | --- |
-| `200 OK` | 普通查询 / 更新后返回 DTO |
-| `201 Created` | 创建上传会话、添加库路径、创建播放会话 |
-| `202 Accepted` | 扫描、导入、刮削等异步任务已接受 |
-| `204 No Content` | 操作成功但无响应体 |
-| `400 Bad Request` | 参数、JSON、文件、业务前置条件不合法 |
-| `401 Unauthorized` | PIN 错误 |
-| `404 Not Found` | 资源不存在 |
-| `409 Conflict` | 状态冲突，例如扫描进行中、目标文件已存在、回收站状态冲突 |
-| `423 Locked` | PIN App Lock 已启用且当前请求没有有效解锁会话 |
-| `500 Internal Server Error` | 后端内部错误或运行时能力未配置 |
+| `200 OK` | Standard query or update returning a DTO |
+| `201 Created` | Created upload session, library path, or playback session |
+| `202 Accepted` | Async task accepted (scan, import, scrape, etc.) |
+| `204 No Content` | Operation succeeded with no response body |
+| `400 Bad Request` | Invalid parameter, JSON, file, or business precondition |
+| `401 Unauthorized` | Invalid or missing Bearer Token on `/api/mcp` (legacy PIN checks are retired) |
+| `403 Forbidden` | Rejected Origin / Host, remote call to a local-only management endpoint, or disabled browser plugin integration |
+| `404 Not Found` | Resource not found |
+| `409 Conflict` | State conflict (e.g. scan in progress, target file exists, trash conflict) |
+| `423 Locked` | Reserved for compatibility (PIN App Lock is retired; no longer returned) |
+| `429 Too Many Requests` | Rate limit reached (e.g. wishlist external intake or AI write/model limits) |
+| `500 Internal Server Error` | Internal backend error or unconfigured runtime capability |
 
-核心错误码：
+Core error codes:
 
-| 错误码 | 常见含义 |
+| Error code | Typical meaning |
 | --- | --- |
-| `COMMON_BAD_REQUEST` | 请求参数、JSON、文件或字段值不合法 |
-| `COMMON_FORBIDDEN` | 请求的浏览器 Origin 或 Host 不在服务端允许范围内 |
-| `COMMON_NOT_FOUND` | 资源不存在 |
-| `COMMON_INTERNAL` | 后端内部错误 |
-| `COMMON_CONFLICT` | 当前状态不允许该操作 |
-| `AUTH_LOCKED` | 应用已锁定，需要先解锁 |
-| `AUTH_INVALID_PIN` | PIN 校验失败 |
-| `AUTH_PIN_REQUIRED_FOR_LAN` | 保留兼容，当前不再返回；局域网访问与 PIN 互相独立 |
-| `IMPORT_TARGET_NOT_CONFIGURED` | 未配置默认导入库路径 |
-| `IMPORT_TARGET_UNAVAILABLE` | 默认导入库路径不可用 |
-| `IMPORT_CONFLICT` | 导入目标文件已存在 |
-| `IMPORT_NOT_ENOUGH_SPACE` | 磁盘空间不足 |
-| `IMPORT_COPY_FAILED` | 导入复制失败 |
-| `IMPORT_SCAN_FAILED` | 文件已导入但后续扫描启动失败 |
-| `IMPORT_UPLOAD_PERSIST_FAILED` | 分片已经写盘，但上传范围或会话状态未能持久化；调用方可安全重传同一范围 |
-| `IMPORT_UPLOAD_UNRECOVERABLE` | 上传暂存文件或提交结果无法与 SQLite 会话记录安全协调 |
-| `IMPORT_UPLOAD_EXPIRED` | 上传会话超过滑动有效期，已进入过期清理流程 |
-| `APP_UPDATE_DOWNLOAD_FAILED` | 更新安装包下载失败 |
-| `APP_UPDATE_INSTALL_FAILED` | 更新安装启动失败 |
-| `CURATED_EXPORT_ACTOR_MISMATCH` | 精选帧导出时 `actorName` 不属于某一帧 |
-| `PROVIDER_NOT_FOUND` | 元数据 provider 名称不存在 |
-| `PROVIDER_PING_FAILED` | provider 连通性测试失败 |
+| `COMMON_BAD_REQUEST` | Invalid query param, JSON, file, or field value |
+| `COMMON_FORBIDDEN` | Browser Origin or Host is not permitted by the server |
+| `COMMON_NOT_FOUND` | Resource not found |
+| `COMMON_INTERNAL` | Internal backend error |
+| `COMMON_CONFLICT` | Operation not allowed in current state |
+| `COMMON_RATE_LIMITED` | Rate limit exceeded (e.g. 60 wishlist intake submissions/min per IP) |
+| `SERVER_SETTINGS_READ_ONLY` | Remote client called a local-only server settings/management endpoint (`403`) |
+| `LIBRARY_PATHS_READ_ONLY` | Remote client tried to modify/reveal/rebind library root paths (`403`) |
+| `APP_UPDATE_REMOTE_DISABLED` | Remote client tried to download/install/clear an update installer (`403`) |
+| `BROWSER_PLUGIN_DISABLED` | `browserPluginEnabled=false`; rejects browser plugin wishlist integration requests (`403`) |
+| `AI_RATE_LIMITED` | AI organization job or gateway hit a rate limit (`429`) |
+| `AUTH_LOCKED` | Reserved compatibility code; no longer returned after PIN App Lock retirement |
+| `AUTH_INVALID_PIN` | Reserved compatibility code; no longer returned after PIN App Lock retirement |
+| `AUTH_PIN_REQUIRED_FOR_LAN` | Reserved compatibility code; LAN access is independent of PIN |
+| `IMPORT_TARGET_NOT_CONFIGURED` | No default import library path is configured |
+| `IMPORT_TARGET_UNAVAILABLE` | Default import library path is unavailable |
+| `IMPORT_CONFLICT` | Target file already exists |
+| `IMPORT_NOT_ENOUGH_SPACE` | Insufficient disk space |
+| `IMPORT_COPY_FAILED` | Import copy failed |
+| `IMPORT_SCAN_FAILED` | File imported, but follow-up scan failed to start |
+| `IMPORT_UPLOAD_PERSIST_FAILED` | Chunk written to disk, but range or session state failed to persist; safe to retry the same range |
+| `IMPORT_UPLOAD_UNRECOVERABLE` | Upload staging file or commit result cannot be safely reconciled with SQLite |
+| `IMPORT_UPLOAD_EXPIRED` | Upload session exceeded its sliding TTL and entered expiry cleanup |
+| `APP_UPDATE_DOWNLOAD_FAILED` | Update installer download failed |
+| `APP_UPDATE_INSTALL_FAILED` | Update installer failed to launch |
+| `CURATED_EXPORT_ACTOR_MISMATCH` | `actorName` does not belong to one of the exported curated frames |
+| `PROVIDER_NOT_FOUND` | Metadata provider name does not exist |
+| `PROVIDER_PING_FAILED` | Provider connectivity check failed |
 
-### 2.3 认证与 Cookie
+### 2.3 Authentication and Access Boundaries
 
-Curated 的 PIN App Lock 默认可关闭。开启后，除公开端点外，所有 `/api/*` 都需要有效 `curated_auth` cookie。
+PIN App Lock was retired on 2026-12-25. The backend removed `withAuthLock` along with `POST /api/auth/setup-pin`, `POST /api/auth/unlock`, `POST /api/auth/change-pin`, `POST /api/auth/lock`, `PATCH /api/auth/settings`, and `/api/auth/sessions*`. `clearLegacyAuthCookie` automatically expires any stale `curated_auth` cookie sent by clients. `GET /api/auth/status` remains only as a public compatibility stub returning an unlocked status (see §4.2).
 
-公开端点：
+Active access boundaries:
 
-| Method | Path |
-| --- | --- |
-| `GET` | `/api/health` |
-| `GET` | `/api/auth/status` |
-| `POST` | `/api/auth/setup-pin` |
-| `POST` | `/api/auth/unlock` |
-| `POST` | `/api/auth/lock` |
-| `OPTIONS` | 任意路径，用于 CORS preflight |
+1. **Host / CORS security middleware** (`withRequestSecurity`, see §2.4): permits only same-origin, loopback development origins, or exact origins listed in `corsAllowedOrigins`. Disallowed origins receive `403 COMMON_FORBIDDEN`.
+2. **Direct loopback local management** (`isDirectLocalRequest`):
+   - `localServerManagement`-guarded endpoints (settings, backups, health repairs, AI admin, subtitle key/job controls, etc.) return `403 SERVER_SETTINGS_READ_ONLY` for remote clients.
+   - `localLibraryPathManagement`-guarded root path create/update/delete/reveal/rebind endpoints return `403 LIBRARY_PATHS_READ_ONLY` for remote clients.
+   - Update download/install/cache-delete return `403 APP_UPDATE_REMOTE_DISABLED` for remote clients.
+   - `GET /api/health` exposes request-local `canManageLibraryPaths` so clients know whether local management is available.
+3. **MCP Bearer Token**: `/api/mcp` authenticates with a separately issued random Bearer Token (see §4.16).
+4. **Browser plugin wishlist integration**: only `POST /api/integrations/wishlist/items` and `POST /api/integrations/wishlist/status` allow browser extension origins (`chrome-extension://`, `moz-extension://`), gated by the live `browserPluginEnabled` setting (`403 BROWSER_PLUGIN_DISABLED` when off).
 
-Cookie：
+### 2.4 CORS and Client Identification Headers
 
-- 名称：`curated_auth`
-- `HttpOnly`
-- `Path=/`
-- `SameSite=Lax`
-- 普通会话使用浏览器 session cookie，服务端保存 idle deadline。
-- `trustedForever=true` 会设置约 10 年 `Max-Age` 和 `Expires`，直到当前设备显式 lock 或未来会话管理能力撤销。
+CORS behavior:
 
-客户端处理建议：
+- Only three classes of browser `Origin` are allowed: same-origin requests, `localhost` / loopback development origins, and exact origins configured in `corsAllowedOrigins` in the main runtime JSON.
+- Allowed origins receive matching `Access-Control-Allow-Origin` and `Access-Control-Allow-Credentials: true`; arbitrary origins are never echoed and wildcard `*` is never returned.
+- Disallowed origins return `403 COMMON_FORBIDDEN` and cannot read API responses.
+- Non-browser clients may omit `Origin`; `Host` must still match the current loopback / LAN listener policy to prevent DNS rebinding.
+- Allowed methods: `GET, POST, PUT, PATCH, DELETE, OPTIONS`
 
-- Web：`fetch` 必须带 `credentials: "include"`。
-- Android：OkHttp 必须配置 CookieJar；Retrofit 只负责接口声明，cookie 仍由底层 client 管理。
-- 收到 `423 AUTH_LOCKED` 时跳转到解锁页或弹出解锁流程，成功后重试原请求。
-
-### 2.4 CORS 与客户端识别 Header
-
-后端 CORS 行为：
-
-- 浏览器 Origin 只有三类会被允许：请求同源、`localhost` / loopback 开发 Origin、主运行时 JSON 中 `corsAllowedOrigins` 配置的精确 Origin。
-- 允许的 Origin 返回同值 `Access-Control-Allow-Origin` 与 `Access-Control-Allow-Credentials: true`；不会再对任意 Origin 回显，也不会返回通配符 `*`。
-- 未列入允许范围的 Origin 返回 `403 COMMON_FORBIDDEN`，不能读取 API response。
-- 非浏览器客户端可以不发送 `Origin`；Host 仍必须符合当前 loopback / LAN 监听策略，避免 DNS rebinding。
-- 允许方法：`GET, POST, PUT, PATCH, DELETE, OPTIONS`
-
-允许的请求头：
+Allowed request headers:
 
 ```text
 Content-Type
@@ -280,7 +201,7 @@ Sec-CH-UA-Platform
 Sec-CH-UA-Platform-Version
 ```
 
-衍生客户端可发送：
+Derivative clients may send:
 
 ```text
 X-Curated-Client: android
@@ -289,160 +210,155 @@ X-Curated-OS: Android
 X-Curated-OS-Version: 15
 ```
 
-这些字段主要用于 `/api/connected-clients` 识别客户端类型，不参与鉴权。
+These headers identify the client type in `/api/connected-clients` and are not used for authentication.
 
-### 2.5 URL、时间、分页
+### 2.5 URLs, Timestamps, and Pagination
 
-路径参数：
+Path parameters:
 
-- `movieId`、`sessionId`、`uploadId`、`fileId`、`id`、`name`、`file` 都必须 URL encode。
-- 演员名如果包含空格、斜杠、日文、中文，必须 encode。
+- Always URL-encode `movieId`, `sessionId`, `uploadId`, `fileId`, `id`, `name`, and `file`.
+- Actor names containing spaces, slashes, Japanese, or Chinese characters must be URL-encoded.
 
-时间：
+Timestamps:
 
-- 后端大多数时间字段为 RFC3339 或 RFC3339Nano 字符串。
-- `dayKey` 使用本地日历日 `YYYY-MM-DD`。
-- 首页推荐使用 UTC 日期 `dateUtc`。
+- Most backend timestamps are RFC3339 or RFC3339Nano strings.
+- `dayKey` uses local calendar date `YYYY-MM-DD`.
+- Homepage recommendations use UTC date `dateUtc`.
 
-分页：
+Pagination:
 
-| 字段 | 含义 |
+| Field | Meaning |
 | --- | --- |
-| `limit` | 页大小；不同资源默认值不同 |
-| `offset` | 从 0 开始的偏移 |
-| `total` | 当前过滤条件下总数 |
+| `limit` | Page size; default varies by resource |
+| `offset` | Zero-based offset |
+| `total` | Total count under current filters |
 
-列表接口默认：
+Default list limits:
 
-| 接口 | 默认 `limit` | 上限 |
+| Endpoint | Default `limit` | Cap |
 | --- | --- | --- |
-| `GET /library/movies` | 50 | 当前 HTTP handler 不强制上限 |
-| `GET /library/actors` | 50 | 当前 handler 不强制上限 |
+| `GET /library/movies` | 50 | Not currently capped by HTTP handler |
+| `GET /library/actors` | 50 | Not currently capped by HTTP handler |
 | `GET /library/actors/merge-audits` | 50 | 100 |
 | `GET /insights/breakdown` | 10 | 25 |
 | `GET /curated-frames` | 50 | 200 |
-| `GET /tasks/recent` | 30 | 最多 100 条 |
-| `GET /playback/sessions/recent` | 20 | 当前 handler 不强制上限 |
-| `GET /playback/watch-time/daily` | 91 天 | 91 天 |
+| `GET /tasks/recent` | 30 | Max 100 |
+| `GET /playback/sessions/recent` | 20 | Not currently capped by HTTP handler |
+| `GET /playback/watch-time/daily` | 91 days | 91 days |
 
-### 2.6 媒体、Blob 与 Range
+### 2.6 Media, Blobs, and Range Requests
 
-这些端点不是 JSON：
+These endpoints do not return JSON:
 
-| 端点 | 内容类型 |
+| Endpoint | Content type |
 | --- | --- |
-| `GET /api/library/movies/{movieId}/stream` | 视频文件，`http.ServeContent`，支持 Range / 206 |
-| `GET /api/library/movies/{movieId}/asset/{kind}` | 本地封面 / 缩略图 |
-| `GET /api/library/movies/{movieId}/asset/preview/{index}` | 预览图，可能从本地缓存或远端代理返回 |
-| `GET /api/library/actors/{name}/asset/avatar` | 演员头像 |
+| `GET /api/library/movies/{movieId}/stream` | Video file via `http.ServeContent`, supports Range / 206 |
+| `GET /api/library/movies/{movieId}/asset/{kind}` | Local cover / thumbnail |
+| `GET /api/library/movies/{movieId}/asset/preview/{index}` | Preview image, from local cache or remote proxy |
+| `GET /api/library/actors/{name}/asset/avatar` | Actor avatar |
 | `GET /api/playback/sessions/{sessionId}/hls/{file}` | HLS playlist / segment |
 | `GET /api/events` | Server-Sent Events (`text/event-stream`) |
-| `GET /api/curated-frames/{id}/image` | 精选帧原图 |
-| `GET /api/curated-frames/{id}/thumbnail` | 精选帧缩略图 |
-| `POST /api/curated-frames/export` | 单图 `image/jpeg` / `image/png` / `image/webp`，多图 `application/zip` |
+| `GET /api/curated-frames/{id}/image` | Curated frame original image |
+| `GET /api/curated-frames/{id}/thumbnail` | Curated frame thumbnail |
+| `POST /api/curated-frames/export` | Single image: `image/jpeg` / `image/png` / `image/webp`; multiple: `application/zip` |
 
-播放客户端建议：
+Playback client recommendations:
 
-- 优先调用 `/library/movies/{movieId}/playback` 获取播放描述，不直接拼 stream URL。
-- `mode=direct` 时使用 `url` 播放；若为相对路径，按后端 origin 解析。
-- `mode=hls` 时使用 `url` 指向的 `.m3u8`，并让播放器继续请求同一 session 下的 segment。
-- Android 推荐使用 Media3 / ExoPlayer；直放 URL 支持 Range，HLS URL 需要按标准 HLS 播放。
+- Call `/library/movies/{movieId}/playback` first instead of manually constructing a stream URL.
+- For `mode=direct`, play `url`; resolve relative URLs against the backend origin.
+- For `mode=hls`, pass the `.m3u8` `url` to an HLS player and let it fetch segments under the same session.
+- On Android, Media3 / ExoPlayer is recommended; direct URLs support Range requests and HLS URLs use standard HLS playback.
 
-### 2.7 异步任务
+### 2.7 Async Tasks
 
-扫描、导入、元数据刮削、部分更新下载流程使用 `TaskDTO`。
+Scans, imports, metadata scrapes, and some update download workflows use `TaskDTO`.
 
-通用流程：
+Standard flow:
 
-1. 调用触发接口，收到 `202 Accepted` 和 `TaskDTO`。
-2. 用 `taskId` 轮询 `GET /api/tasks/{taskId}`。
-3. 如果只关心最近完成任务，调用 `GET /api/tasks/recent?limit=30`。
+1. Call the trigger endpoint and receive `202 Accepted` with a `TaskDTO`.
+2. Poll `GET /api/tasks/{taskId}` using `taskId`.
+3. To inspect recently finished tasks only, call `GET /api/tasks/recent?limit=30`.
 
-实时更新：Web API 客户端可以同时订阅 `GET /api/events`。当前 SSE 流会发送 `hello` 连接确认、`task.updated` 任务快照事件，以及 comment heartbeat；轮询端点仍保留为断线或不支持 SSE 时的 fallback。
+Real-time updates: Web API clients can also subscribe to `GET /api/events`, which sends `hello`, `task.updated` snapshots, and comment heartbeats. Polling endpoints remain the fallback when SSE disconnects or is unsupported.
 
-任务状态：
+Task states:
 
-| 状态 | 含义 |
+| State | Meaning |
 | --- | --- |
-| `pending` | 已创建但未开始 |
-| `running` | 运行中 |
-| `completed` | 成功完成 |
-| `partial_failed` | 部分失败，例如导入成功但扫描失败 |
-| `failed` | 失败 |
-| `cancelled` | 已取消 |
+| `pending` | Created, not yet started |
+| `running` | In progress |
+| `completed` | Completed successfully |
+| `partial_failed` | Partially failed (e.g. import succeeded, follow-up scan failed) |
+| `failed` | Failed |
+| `cancelled` | Cancelled |
 
-`TaskDTO.metadata` 是面向场景的扩展字段，导入任务会包含拷贝进度、目标路径、失败文件等。
+`TaskDTO.metadata` carries scenario-specific fields; import tasks include copy progress, destination path, failed files, etc.
 
-## 3. 推荐客户端工作流
+## 3. Recommended Client Workflows
 
-### 3.1 启动连接与认证
+### 3.1 Connect and Probe Capabilities
 
-1. `GET /health` 判断服务端是否可达，并读取版本。
-2. `GET /auth/status` 判断是否需要 PIN。
-3. 如果 `pinEnabled=true` 且 `unlocked=false`，调用 `POST /auth/unlock`。
-4. 后续所有请求都自动带 cookie。
-5. 任意 protected 请求返回 `423 AUTH_LOCKED` 时，重新执行解锁流程。
+1. Call `GET /api/health` to verify reachability and read version, `buildStamp`, `channel`, and request-local `canManageLibraryPaths`.
+2. (Optional) Call `GET /api/server-info` to read the stable `serverId`, protocol version, and `capabilities`.
+3. (Optional) `GET /api/auth/status` is retained as a legacy compatibility stub always returning `pinEnabled=false` and `unlocked=true`.
 
-示例：
+Example:
 
 ```bash
+curl -i http://127.0.0.1:8080/api/health
+curl -i http://127.0.0.1:8080/api/server-info
 curl -i http://127.0.0.1:8080/api/auth/status
-
-curl -i \
-  -H "Content-Type: application/json" \
-  -d "{\"pin\":\"1234\",\"trustedForever\":true}" \
-  http://127.0.0.1:8080/api/auth/unlock
 ```
 
-### 3.2 浏览影片
+### 3.2 Browse Movies
 
-1. `GET /library/movies?limit=50&offset=0` 获取影片页。
-2. 需要搜索时加 `q`，需要筛选演员或片商时加 `actor` / `studio`。
-3. 详情页调用 `GET /library/movies/{movieId}`。
-4. 封面、缩略图、预览图直接使用 DTO 中的 URL；相对 URL 解析为后端绝对 URL。
-5. 收藏、评分、标签、展示字段覆盖使用 `PATCH /library/movies/{movieId}`。
+1. Call `GET /library/movies?limit=50&offset=0` for a page of movies.
+2. Add `q` to search, or `actor` / `studio` to filter.
+3. Call `GET /library/movies/{movieId}` for detail view.
+4. Use cover, thumb, and preview URLs from the DTO directly; resolve relative URLs against the backend origin.
+5. Update favorite, rating, tags, and display overrides with `PATCH /library/movies/{movieId}`.
 
-示例：
+Example:
 
 ```bash
 curl "http://127.0.0.1:8080/api/library/movies?q=ABC&limit=24&offset=0"
 ```
 
-### 3.3 播放影片
+### 3.3 Play Movies
 
-1. 调用 `GET /library/movies/{movieId}/playback`。
-2. 如果返回 `mode=direct`，将 `url` 传给播放器。
-3. 如果返回 `mode=hls`，将 `url` 传给 HLS 播放器。
-4. 播放中周期性调用 `PUT /playback/progress/{movieId}`，建议 5 到 15 秒一次或在 pause / background 时保存。
-5. 为统计热力图调用 `POST /playback/watch-time/daily`，单次 `watchedSec` 必须 `0 < watchedSec <= 300`。
-6. 播放到达业务意义上的“已看”阈值时调用 `POST /library/played-movies/{movieId}`。
+1. Call `GET /library/movies/{movieId}/playback`.
+2. For `mode=direct`, pass `url` to the player.
+3. For `mode=hls`, pass `url` to the HLS player.
+4. Periodically call `PUT /playback/progress/{movieId}` during playback (every 5–15 seconds, plus on pause/background).
+5. Report watch-time deltas via `POST /playback/watch-time/daily` (`0 < watchedSec <= 300`).
+6. Mark the movie as played via `POST /library/played-movies/{movieId}` once your threshold is reached.
 
-示例：
+Example:
 
 ```bash
 curl http://127.0.0.1:8080/api/library/movies/MOVIE_ID/playback
 ```
 
-### 3.4 导入影片
+### 3.4 Import Movies
 
-普通导入适合较小文件：
+Standard upload (smaller files):
 
-1. `GET /settings` 获取 `defaultImportLibraryPathId`。
-2. 如果未配置，通过 `PATCH /settings` 设置默认导入库路径。
-3. `POST /import/movies` 上传 `multipart/form-data`。
-4. 收到 `TaskDTO` 后轮询任务。
+1. Call `GET /settings` to read `defaultImportLibraryPathId`.
+2. If unset, configure it via `PATCH /settings`.
+3. Upload `multipart/form-data` to `POST /import/movies`.
+4. Poll the returned `TaskDTO`.
 
-大文件导入推荐分片：
+Resumable chunked upload (large files):
 
-1. `POST /import/movies/uploads` 创建上传会话。
-2. 按返回 `chunkSize` 切分文件。
-3. 每片调用 `PUT /import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}`。
-4. 全部完成后 `POST /import/movies/uploads/{uploadId}/commit?async=1`。用原任务 ID 跟踪提交，随后按 `metadata.scanTaskId` 跟踪入库。
-5. 用户取消时 `DELETE /import/movies/uploads/{uploadId}`。
+1. Call `POST /import/movies/uploads` to create an upload session.
+2. Split each file according to the returned `chunkSize`.
+3. Upload each chunk with `PUT /import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}`.
+4. Call `POST /import/movies/uploads/{uploadId}/commit?async=1` when complete. Track commit via the original task ID, then follow `metadata.scanTaskId` for indexing.
+5. Call `DELETE /import/movies/uploads/{uploadId}` to cancel.
 
-### 3.5 扫描与元数据刷新
+### 3.5 Scan and Metadata Refresh
 
-库扫描：
+Library scan:
 
 ```bash
 curl -X POST \
@@ -451,13 +367,13 @@ curl -X POST \
   http://127.0.0.1:8080/api/scans
 ```
 
-单片元数据刷新：
+Single movie metadata refresh:
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/library/movies/MOVIE_ID/scrape
 ```
 
-按库路径批量刷新：
+Batch refresh by library paths:
 
 ```bash
 curl -X POST \
@@ -466,47 +382,77 @@ curl -X POST \
   http://127.0.0.1:8080/api/library/metadata-scrape
 ```
 
-### 3.6 精选帧
+### 3.6 Curated Frames
 
-当前精选帧流程：
+Typical workflow:
 
-1. 播放器截帧后调用 `POST /curated-frames` 保存图片和元数据。
-2. 列表页调用 `GET /curated-frames`。
-3. 缩略图调用 `GET /curated-frames/{id}/thumbnail`。
-4. 原图调用 `GET /curated-frames/{id}/image`。
-5. 标签编辑调用 `PATCH /curated-frames/{id}/tags`。
-6. 导出调用 `POST /curated-frames/export`，按响应 `Content-Type` 保存文件。
+1. Capture a frame in the player and upload image + metadata via `POST /curated-frames`.
+2. List frames with `GET /curated-frames`.
+3. Load thumbnails via `GET /curated-frames/{id}/thumbnail`.
+4. Load full images via `GET /curated-frames/{id}/image`.
+5. Edit tags via `PATCH /curated-frames/{id}/tags`.
+6. Export via `POST /curated-frames/export` and save according to `Content-Type`.
 
 ## 4. Endpoint Reference
 
-除 2.3 中列出的公开端点外，本章所有端点都受 PIN App Lock 保护。
+All endpoints in this chapter are guarded by the Host/CORS security middleware (§2.4); endpoints marked **local** / direct-local also require `isDirectLocalRequest` (§2.3). PIN App Lock is retired (§4.2).
 
-### 4.1 Health / Runtime
+### 4.1 Health, Server Info & Discovery
 
 #### `GET /api/health`
 
-用途：检查后端进程、版本、通道、数据库路径。
+Purpose: inspect backend process identity, version, channel, and database path.
 
-认证：公开。
+Auth: public.
 
-成功：`200 HealthDTO`
+Success: `200 HealthDTO`
 
-字段：
+Fields:
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 | --- | --- | --- |
-| `name` | string | `curated-dev` 或 `curated` |
-| `version` | string | 构建戳、git 标识或 `unknown` |
-| `channel` | string | `dev` 或 `release` |
-| `installerVersion` | string | 安装包版本；开发态常为 `0.0.0` |
-| `transport` | string | 当前为 `http` |
-| `databasePath` | string | SQLite 数据库路径 |
+| `canManageLibraryPaths` | boolean | Request-local flag (`no-store`) indicating direct-local path management permission |
+| `name` | string | `curated-dev` or `curated` |
+| `version` | string | Independent numeric Server SemVer |
+| `buildStamp` | string | UTC build timestamp (`vcs.time` / git or `unknown`) |
+| `channel` | string | `dev` or `release` |
+| `installerVersion` | string | Installer version; often `0.0.0` in dev builds |
+| `transport` | string | Currently `http` |
+| `databasePath` | string | SQLite database path |
+
+#### `GET /api/server-info`
+
+Purpose: return persistent server identity, protocol version, and capability list (`Cache-Control: no-store`).
+
+Success: `200 ServerInfoDTO`
+
+```json
+{
+  "product": "curated-server",
+  "serverId": "00000000-0000-0000-0000-000000000000",
+  "name": "Curated Server",
+  "version": "2.0.1",
+  "protocolVersion": 1,
+  "desktopBridgeVersion": 1,
+  "capabilities": ["web-ui", "movie-cards-v1", "movie-image-variants-v1"]
+}
+```
+
+Includes `native-playback-v1` when the runtime supports native playback resolution. Returns `503 SERVER_IDENTITY_UNAVAILABLE` if `serverId` is not initialized.
+
+#### `GET /discovery/description.xml`
+
+Purpose: serve UPnP / SSDP device description XML (`deviceType`: `urn:curated:device:LibraryServer:1`), with `Cache-Control: no-store`.
+
+Success: `200 application/xml; charset=utf-8`
+
+Returns `404` when `lanEnabled=false`, the listen address is loopback, `discoveryEnabled=false`, or `serverId` is empty.
 
 #### `GET /api/dev/performance`
 
-用途：开发态性能监控摘要。
+Purpose: development-only CPU performance summary.
 
-成功：`200 DevPerformanceSummaryDTO`
+Success: `200 DevPerformanceSummaryDTO`
 
 ```json
 {
@@ -517,23 +463,23 @@ curl -X POST \
 }
 ```
 
-如果运行时没有配置 provider，会返回 `{ "supported": false }`。
+Returns `{ "supported": false }` when no provider is configured at runtime.
 
-### 4.2 Auth / PIN App Lock（已下线）
+### 4.2 Auth / PIN App Lock (Retired)
 
-PIN App Lock 已于 2026-12-25 平滑下线，待后续新隐私体系重新设计。
+PIN App Lock was retired on 2026-12-25 ahead of a redesigned privacy system.
 
-- 已移除：`POST /api/auth/setup-pin`、`POST /api/auth/unlock`、`POST /api/auth/change-pin`、`POST /api/auth/lock`、`PATCH /api/auth/settings`、`GET /api/auth/sessions`、`DELETE /api/auth/sessions/{publicId}`、`POST /api/auth/sessions/revoke-others`。
-- 后端不再执行 `withAuthLock` 拦截，即使旧库中存在 `pin_enabled=1` 也不再返回 `423 AUTH_LOCKED`。
-- 历史 SQLite 迁移（`0024`、`0025`、`0027`）与可移植快照清理逻辑保留。
+- Removed endpoints: `POST /api/auth/setup-pin`, `POST /api/auth/unlock`, `POST /api/auth/change-pin`, `POST /api/auth/lock`, `PATCH /api/auth/settings`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/{publicId}`, `POST /api/auth/sessions/revoke-others`.
+- The backend no longer enforces `withAuthLock` and never returns `423 AUTH_LOCKED`, even against legacy databases containing `pin_enabled=1`.
+- Historical SQLite migrations (`0024`, `0025`, `0027`) and portable snapshot scrubbing remain intact.
 
 #### `GET /api/auth/status`
 
-用途：兼容旧客户端与 Desktop 的固定解锁状态响应。
+Purpose: compatibility stub returning a fixed unlocked payload for Desktop and older clients.
 
-认证：公开。
+Auth: public.
 
-成功：`200 AuthStatusDTO`
+Success: `200 AuthStatusDTO`
 
 ```json
 {
@@ -552,9 +498,9 @@ PIN App Lock 已于 2026-12-25 平滑下线，待后续新隐私体系重新设�
 
 #### `GET /api/connected-clients`
 
-用途：列出当前后端进程生命周期内访问过 API 的客户端。
+Purpose: list clients that accessed the HTTP API during this backend process lifetime (direct-local only).
 
-成功：`200 ConnectedClientsDTO`
+Success: `200 ConnectedClientsDTO`
 
 ```json
 {
@@ -583,43 +529,43 @@ PIN App Lock 已于 2026-12-25 平滑下线，待后续新隐私体系重新设�
 }
 ```
 
-说明：
+Notes:
 
-- 数据只保存在内存中，重启后端会清空。
-- 当前最多保留 50 个最近客户端。
-- 不采集 MAC 地址。
+- Stored in memory only; cleared on backend restart.
+- Retains at most the 50 most recent clients.
+- Does not collect MAC addresses.
 
 ### 4.4 App Update
 
-这些接口用于桌面打包应用的更新检查。Android 或其他衍生客户端通常只需要忽略或用于展示服务端桌面版本状态。
+Used for update checks on packaged desktop builds. Android and other derivative clients can ignore these or display the server version status.
 
 #### `GET /api/app-update/status`
 
-用途：读取缓存的更新状态。
+Purpose: read cached update status.
 
-成功：`200 AppUpdateStatusDTO`
+Success: `200 AppUpdateStatusDTO`
 
 #### `POST /api/app-update/check`
 
-用途：强制向 GitHub Releases 检查最新版本。
+Purpose: force a fresh check against GitHub Releases.
 
-成功：`200 AppUpdateStatusDTO`
+Success: `200 AppUpdateStatusDTO`
 
 #### `POST /api/app-update/download`
 
-用途：下载并校验最新 Windows 安装包。
+Purpose: download and SHA-256 verify the latest Windows installer (direct-local only).
 
-成功：`200 AppUpdateStatusDTO`
+Success: `200 AppUpdateStatusDTO`
 
-错误：
+Errors:
 
 - `409 APP_UPDATE_DOWNLOAD_FAILED`
 
 #### `POST /api/app-update/install`
 
-用途：启动已下载并验证的安装包。
+Purpose: launch the downloaded and verified installer (direct-local only).
 
-Body：
+Body:
 
 ```json
 {
@@ -627,42 +573,42 @@ Body：
 }
 ```
 
-`mode` 可选：`interactive`、`silent`、`verysilent`。
+Allowed `mode` values: `interactive`, `silent`, `verysilent`.
 
-成功：`200 AppUpdateStatusDTO`
+Success: `200 AppUpdateStatusDTO`
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：body 不合法。
+- `400 COMMON_BAD_REQUEST`: invalid request body.
 - `409 APP_UPDATE_INSTALL_FAILED`
 
 #### `DELETE /api/app-update/downloaded-installer`
 
-用途：删除已下载安装包并清理状态。
+Purpose: remove the downloaded installer file and reset artifact status (direct-local only).
 
-成功：`200 AppUpdateStatusDTO`
+Success: `200 AppUpdateStatusDTO`
 
-`AppUpdateStatusDTO` 关键字段：
+Key `AppUpdateStatusDTO` fields:
 
-| 字段 | 说明 |
+| Field | Description |
 | --- | --- |
-| `supported` | 当前运行时是否支持更新 |
-| `status` | `unsupported`、`up-to-date`、`update-available`、`error` |
-| `installedVersion` / `latestVersion` | 本地和远端版本 |
-| `hasUpdate` | 是否存在更新 |
-| `installerDownloadUrl` / `installerSha256` | 安装包下载和校验信息 |
-| `artifactStatus` | `downloading`、`downloaded`、`verified`、`failed`、`installing`、`install-launched` |
-| `downloadProgress` | 下载进度百分比 |
-| `installReady` | 是否可安装 |
-| `releaseNotesSnippet` | GitHub Release 文本摘要 |
+| `supported` | Whether updates are supported in the current runtime |
+| `status` | `unsupported`, `up-to-date`, `update-available`, `error` |
+| `installedVersion` / `latestVersion` | Local and remote versions |
+| `hasUpdate` | Whether a newer version exists |
+| `installerDownloadUrl` / `installerSha256` | Download URL and SHA-256 digest |
+| `artifactStatus` | `downloading`, `downloaded`, `verified`, `failed`, `installing`, `install-launched` |
+| `downloadProgress` | Download progress percentage |
+| `installReady` | Whether the installer is ready to launch |
+| `releaseNotesSnippet` | GitHub Release text excerpt |
 
 ### 4.5 Homepage Recommendations
 
 #### `GET /api/homepage/recommendations`
 
-用途：获取 UTC 当日首页推荐快照。
+Purpose: fetch the persisted UTC-day homepage recommendation snapshot.
 
-成功：`200 HomepageDailyRecommendationsDTO`
+Success: `200 HomepageDailyRecommendationsDTO`
 
 ```json
 {
@@ -693,19 +639,19 @@ Body：
 }
 ```
 
-说明：
+Notes:
 
-- 后端按 UTC 日期生成并持久化。
-- 同一天重复请求会复用快照，除非算法版本变化或手动刷新。
-- `recommendationMovieIds` 保留为兼容、有序 ID 列表；`recommendations` 与其逐项同序且长度相同，提供真实生成理由和命中的降权反馈。
-- 每项至少一个 `reasons`。当前 code：`high_user_rating`、`favorite`、`recently_added`、`well_rated`、`rediscovery`、`catalog_discovery`；Mock 的本地偏好算法还可返回 `shared_actor`、`shared_studio`、`shared_tag` 并携带 `entityType/entityValue`。前端只翻译 code，不自行伪造原因。
-- `feedbackEffects` 只记录仍保留探索资格的 `less` 降权；影片级 `not_interested` / 活跃 `snooze` 会直接排除候选，因此不会出现在已选条目里。
+- Generated and persisted per UTC calendar day.
+- Repeated requests on the same day reuse the snapshot unless the generation version changes or a refresh is triggered.
+- `recommendationMovieIds` is retained as a compatible ordered ID list; `recommendations` matches it item-for-item with truthful reason codes and any active down-ranking feedback.
+- Each item carries at least one `reasons` entry. Current codes: `high_user_rating`, `favorite`, `recently_added`, `well_rated`, `rediscovery`, `catalog_discovery` (Mock mode may also emit `shared_actor`, `shared_studio`, `shared_tag` with `entityType`/`entityValue`). Clients should localize codes rather than invent reasons.
+- `feedbackEffects` records only `less` down-ranking that still preserves exploration eligibility; movie-level `not_interested` and active `snooze` exclude candidates outright.
 
 #### `POST /api/homepage/recommendations/refresh`
 
-用途：强制刷新 UTC 当日推荐。
+Purpose: force-regenerate the current UTC-day recommendation snapshot.
 
-Body 可选：
+Optional body:
 
 ```json
 {
@@ -714,15 +660,15 @@ Body 可选：
 }
 ```
 
-成功：`200 HomepageDailyRecommendationsDTO`
+Success: `200 HomepageDailyRecommendationsDTO`
 
-刷新只重新生成快照，不会隐式创建任何反馈。
+Refreshing only regenerates the snapshot and never creates implicit feedback.
 
 #### `GET /api/homepage/recommendations/feedback`
 
-用途：列出当前有效的显式推荐反馈，按创建时间倒序。过期 `snooze` 不返回。
+Purpose: list active explicit recommendation feedback, ordered newest first. Expired `snooze` entries are omitted.
 
-成功：`200 RecommendationFeedbackListDTO`
+Success: `200 RecommendationFeedbackListDTO`
 
 ```json
 {
@@ -742,17 +688,17 @@ Body 可选：
 
 #### `POST /api/homepage/recommendations/feedback`
 
-用途：创建显式反馈。同 `action + targetType + 规范化 target` 重复提交幂等并返回原记录；最多保留 500 条有效反馈。
+Purpose: create explicit feedback. Duplicate `action + targetType + normalized target` submissions are idempotent and return the existing record; up to 500 active entries are retained.
 
-请求组合：
+Allowed combinations:
 
-| action | targetType | 额外字段 | 语义 |
-|---|---|---|---|
-| `not_interested` | `movie` | 无 | 永久排除，直到删除反馈 |
-| `snooze` | `movie` | `durationDays` 1～365 | 到期前排除 |
-| `less` | `actor` / `studio` / `tag` | 无 | 降低权重但保留至少 10% 探索因子 |
+| `action` | `targetType` | Extra fields | Semantics |
+| --- | --- | --- | --- |
+| `not_interested` | `movie` | none | Permanently excluded until feedback is removed |
+| `snooze` | `movie` | `durationDays` 1–365 | Excluded until expiry |
+| `less` | `actor` / `studio` / `tag` | none | Down-ranked with at least a 0.1 exploration floor |
 
-所有请求必须带 `sourceMovieId`；影片必须仍在活动库，演员/片商/标签必须真实属于该影片。任意字符串、回收站影片和错误 action/target 组合都会被拒绝。
+Every request must include `sourceMovieId`; the movie must be active and the actor/studio/tag must actually belong to it. Arbitrary strings, trashed movies, and invalid combinations are rejected.
 
 ```json
 {
@@ -764,42 +710,44 @@ Body 可选：
 }
 ```
 
-成功：`201 RecommendationFeedbackDTO`。
+Success: `201 RecommendationFeedbackDTO`
 
-错误码：`RECOMMENDATION_FEEDBACK_INVALID`、`RECOMMENDATION_FEEDBACK_TARGET_NOT_FOUND`、`RECOMMENDATION_FEEDBACK_LIMIT_REACHED`。
+Error codes: `RECOMMENDATION_FEEDBACK_INVALID`, `RECOMMENDATION_FEEDBACK_TARGET_NOT_FOUND`, `RECOMMENDATION_FEEDBACK_LIMIT_REACHED`.
 
 #### `DELETE /api/homepage/recommendations/feedback/{feedbackId}`
 
-用途：撤销一条反馈。成功 `204`；不存在返回 `404 RECOMMENDATION_FEEDBACK_TARGET_NOT_FOUND`。删除只影响推荐生成，不删除影片、演员、标签、评分或观看记录。
+Purpose: remove one feedback record. Returns `204`; missing ID returns `404 RECOMMENDATION_FEEDBACK_TARGET_NOT_FOUND`. Deleting feedback only affects recommendation generation and never deletes movies, actors, tags, ratings, or watch history.
 
 ### 4.6 Movies
 
 #### `GET /api/library/movies`
 
-用途：分页列出影片。
+Purpose: list movies with pagination and filters.
 
-Query：
+Query parameters:
 
-| 参数 | 类型 | 说明 |
+| Param | Type | Description |
 | --- | --- | --- |
-| `mode` | string | 留空返回全部活动影片。`fc2` 只含 FC2。`library`、`favorites`、`recent`、`tags` 分别返回普通活动影片、普通收藏、最近 30 天入库的普通影片和普通影片标签视图。`trash` 返回两类影片的回收站。其他值返回 `400 COMMON_BAD_REQUEST` |
-| `movieIds` | string | 可选。URL 编码的 JSON 字符串数组，如 `["movie-1","movie-2"]`，含 1～50 项。精确匹配 ID，与其他筛选取交集，沿用列表顺序及分页。未知 ID 无匹配，格式或数量不合规返回 400 |
-| `q` | string | 子串搜索标题、番号、片商、简介，不区分大小写 |
-| `tag` | string | 精确匹配元数据（INFO/nfo）或用户标签；逗号分隔或多个 `tag` 参数表示全部命中（AND） |
-| `actor` | string | 精确匹配演员名；逗号分隔或多个 `actor` 参数表示全部命中（AND，须同时出演；含 alias） |
-| `studio` | string | 精确匹配有效片商名；逗号分隔或多个 `studio` 参数表示命中任一（OR） |
-| `playState` | string | `all` / `unwatched` / `in-progress` / `completed`；播放进度达到 95% 视为完成 |
-| `userRating` | number | 用户本地评分**最低分** 0～5；不使用刮削评分替代。与 `unrated` 同时出现时以未评分为准 |
-| `unrated` | boolean | `1` / `true` / `yes` 只返回没有本地用户评分的影片 |
-| `resolution` | string | 精确分辨率；`4k` 同时匹配 `4K` / `2160p` / `UHD` / `3840x2160` |
-| `addedAfter` | string | RFC3339 或 `YYYY-MM-DD` 入库时间下界 |
-| `year` | string | 精确发行年 `YYYY`（1800–3000），或 `unknown` 表示有效年份缺失 |
-| `runtime` | string | `short`（&lt;90 分钟）/ `standard`（90–150）/ `long`（&gt;150）；时长未知的影片不匹配 |
-| `catalog` | string | `unscraped`：无演员且无元数据标签；`no-cover`：无封面且无缩略图 |
-| `limit` | number | 默认 50 |
-| `offset` | number | 默认 0 |
+| `mode` | string | Omit for all active movies. `fc2` returns FC2 only. `library`, `favorites`, `recent`, and `tags` return ordinary active movies, ordinary favorites, ordinary movies added in the last 30 days, and ordinary movie tag views respectively. `trash` returns recycled movies of both categories. Any other value returns `400 COMMON_BAD_REQUEST`. |
+| `movieIds` | string | Optional. URL-encoded JSON string array such as `["movie-1","movie-2"]` (1–50 items). Exact ID match intersected with other filters, preserving list ordering and pagination. Unknown IDs yield no match; invalid format or count returns `400`. |
+| `q` | string | Case-insensitive substring search across title, code, studio, and summary |
+| `tag` | string | Exact match against metadata (INFO/NFO) or user tags; comma-separated or repeated `tag` params require ALL to match (AND) |
+| `actor` | string | Exact match against actor names (including aliases); comma-separated or repeated `actor` params require ALL to match (AND) |
+| `studio` | string | Exact match against effective studio name; comma-separated or repeated `studio` params match ANY (OR) |
+| `playState` | string | `all` / `unwatched` / `in-progress` / `completed`; progress >= 95% counts as completed |
+| `userRating` | number | Minimum **local user rating** `0..5` (does not fall back to scraped rating). Ignored if `unrated` is also set |
+| `unrated` | boolean | `1` / `true` / `yes` returns only movies without a local user rating |
+| `resolution` | string | Exact resolution; `4k` also matches `4K` / `2160p` / `UHD` / `3840x2160` |
+| `addedAfter` | string | RFC3339 or `YYYY-MM-DD` lower bound for `addedAt` |
+| `year` | string | Exact release year `YYYY` (1800–3000), or `unknown` for missing effective year |
+| `runtime` | string | `short` (&lt;90 min) / `standard` (90–150) / `long` (&gt;150); unknown runtimes do not match |
+| `catalog` | string | `unscraped` (no actors and no metadata tags) or `no-cover` (no cover and no thumb) |
+| `ltxOnly` | boolean | `1` filters to movies with at least one active LTX file (applied before counting and pagination) |
+| `topicId` | string | Filter by user topic membership |
+| `limit` | number | Default 50 |
+| `offset` | number | Default 0 |
 
-成功：`200 MoviesPageDTO`
+Success: `200 MoviesPageDTO`
 
 ```json
 {
@@ -817,6 +765,8 @@ Query：
       "rating": 4.5,
       "userRating": 5,
       "isFavorite": true,
+      "hasLtx": false,
+      "fileCount": 1,
       "addedAt": "2026-06-07T12:00:00Z",
       "location": "D:\\Library\\ABC-001.mp4",
       "resolution": "1080p",
@@ -832,44 +782,83 @@ Query：
 }
 ```
 
-说明：
+Notes:
 
-- 普通列表默认排除回收站；`mode=trash` 只返回回收站。
-- 活动库按 `added_at DESC, created_at DESC, id ASC` 排序。回收站按 `trashed_at DESC, id ASC` 排序。
-- `orderRevision` 为全库分页顺序版本，插入、删除、进出回收站、修改 ID 或排序时间会递增。评分、收藏和标题等字段可在同一版本内变化。客户端跨页发现版本变化时应重新读取。旧版 Server 可省略此字段，客户端回退完整读取。
-- 新入库影片的 `addedAt` 为 RFC3339 UTC 时刻；升级会把仅有日期的历史 `addedAt` 回填为当时的 `created_at`。
-- `rating` 是有效评分：用户评分优先，否则使用元数据评分。
-- `userRating` 仅在存在用户本地评分时返回，供 Saved Views 等功能区分用户信号与刮削评分。
-- `tags` 是元数据 / NFO 标签；`userTags` 是本地用户标签。
-- `coverUrl`、`thumbUrl`、`previewImages` 可能为相对 API URL。
+- Normal queries exclude the recycle bin; `mode=trash` returns only recycled movies.
+- Active library ordering is `added_at DESC, created_at DESC, id ASC`. Trash ordering is `trashed_at DESC, id ASC`.
+- `orderRevision` is the library-wide pagination ordering revision; it increments on inserts, deletes, trash/restore, ID changes, or sort-time changes. Fields like rating, favorite, and title can change within the same revision. Clients should reload if `orderRevision` changes across pages. Older servers may omit it.
+- Newly indexed movies store `addedAt` as an RFC3339 UTC timestamp; upgrades backfill date-only historical values from `created_at`.
+- `rating` is the effective rating (local user rating preferred, else metadata rating).
+- `userRating` is emitted only when a local user rating exists so features like Saved Views can distinguish user signal from scraped score.
+- `tags` are metadata / NFO tags; `userTags` are local user tags.
+- `coverUrl`, `thumbUrl`, and `previewImages` may be relative API URLs.
+
+#### `POST /api/library/movies/summaries`
+
+Purpose: batch-fetch lightweight browsing card fields (`MovieCardDTO`) for recommendation rails, view previews, and similar surfaces.
+
+Body (max 16 KiB, trailing JSON rejected):
+
+```json
+{
+  "movieIds": ["movie-1", "movie-2"]
+}
+```
+
+`movieIds` must contain 1–50 IDs; otherwise returns `400 COMMON_BAD_REQUEST`.
+
+Success: `200 MovieCardsDTO` (`Cache-Control: private, no-store`, `Server-Timing`)
+
+```json
+{
+  "items": [
+    {
+      "id": "movie-1",
+      "title": "Example Title",
+      "code": "ABC-001",
+      "studio": "Studio",
+      "actors": ["Actor A"],
+      "runtimeMinutes": 120,
+      "rating": 4.5,
+      "isFavorite": true,
+      "hasLtx": false,
+      "resolution": "1080p",
+      "year": 2026,
+      "coverUrl": "/api/library/movies/movie-1/asset/cover?v=...",
+      "thumbUrl": "/api/library/movies/movie-1/asset/thumb?v=..."
+    }
+  ],
+  "missingIds": ["movie-2"]
+}
+```
 
 #### `GET /api/library/movies/{movieId}`
 
-用途：获取影片详情。
+Purpose: fetch full movie details.
 
-成功：`200 MovieDetailDTO`
+Success: `200 MovieDetailDTO`
 
-`MovieDetailDTO` 在列表字段基础上增加：
+Additional fields on top of `MovieListItemDTO`:
 
-| 字段 | 说明 |
+| Field | Description |
 | --- | --- |
-| `summary` | 简介 |
-| `previewImages` | 预览图 URL 数组 |
-| `previewVideoUrl` | 预览视频 URL |
-| `metadataRating` | 元数据评分 |
-| `userRating` | 用户评分；无覆盖时省略或为 null |
-| `actorAvatarUrls` | 演员名到头像 URL 的映射 |
-| `metadataProvider` | 写出当前元数据的刮削源名称；尚未刮削时省略 |
+| `summary` | Synopsis |
+| `previewImages` | Array of preview image URLs |
+| `previewVideoUrl` | Preview video URL |
+| `metadataRating` | Scraped / site score |
+| `userRating` | Local user rating; omitted or `null` when unset |
+| `actorAvatarUrls` | Map of canonical actor name to avatar URL |
+| `metadataProvider` | Scraper provider that produced the current metadata; omitted when unscraped |
 
-错误：
+Errors:
 
 - `404 COMMON_NOT_FOUND`
 
 #### `PATCH /api/library/movies/{movieId}`
 
-用途：更新影片本地用户态和展示字段覆盖。
+Purpose: update local user state and display-field overrides.
 
-Body，所有字段可选，但至少要有一个字段：
+Body (all fields optional, at least one required):
 
 ```json
 {
@@ -877,15 +866,15 @@ Body，所有字段可选，但至少要有一个字段：
   "rating": 4.25,
   "userTags": ["tag-a", "tag-b"],
   "metadataTags": ["nfo-a"],
-  "userTitle": "自定义标题",
-  "userStudio": "自定义片商",
-  "userSummary": "自定义简介",
+  "userTitle": "Custom Title",
+  "userStudio": "Custom Studio",
+  "userSummary": "Custom summary",
   "userReleaseDate": "2026-01-01",
   "userRuntimeMinutes": 118
 }
 ```
 
-清除覆盖：
+Clearing overrides:
 
 ```json
 {
@@ -898,74 +887,74 @@ Body，所有字段可选，但至少要有一个字段：
 }
 ```
 
-约束：
+Constraints:
 
-- `rating` 范围 `0..5`；`null` 表示清除用户评分。
-- `userTags` 和 `metadataTags` 出现时是整表替换；空数组表示清空。
-- 用户标签最多 64 个，每个最多 64 个 Unicode 字符，后端会 trim 和去重。
-- `userReleaseDate` 必须是 `YYYY-MM-DD`。
-- `userRuntimeMinutes` 必须是 `0..99999` 的整数。
-- `userSummary` 最多约 120000 字符。
-- 回收站影片不能 patch，返回 `409 COMMON_CONFLICT`。
+- `rating` range is `0..5`; `null` clears the user rating.
+- `userTags` and `metadataTags` replace the entire list when present; an empty array clears it.
+- At most 64 user tags, each up to 64 Unicode characters; trimmed and deduplicated server-side.
+- `userReleaseDate` must be `YYYY-MM-DD`.
+- `userRuntimeMinutes` must be an integer in `0..99999`.
+- `userSummary` max length is ~120,000 characters.
+- Trashed movies cannot be patched (`409 COMMON_CONFLICT`).
 
-成功：`200 MovieDetailDTO`
+Success: `200 MovieDetailDTO`
 
 #### `DELETE /api/library/movies/{movieId}`
 
-用途：把影片移入回收站。
+Purpose: move the movie to the recycle bin.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
-错误：
+Errors:
 
 - `404 COMMON_NOT_FOUND`
 
 #### `DELETE /api/library/movies/{movieId}?permanent=true`
 
-用途：永久删除影片数据库记录和相关磁盘文件。
+Purpose: permanently delete the database record and associated files on disk.
 
-前置条件：影片必须已经在回收站。
+Precondition: movie must already be in the recycle bin.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：影片不在回收站。
+- `400 COMMON_BAD_REQUEST`: movie is not in the recycle bin.
 - `404 COMMON_NOT_FOUND`
 
 #### `POST /api/library/movies/{movieId}/restore`
 
-用途：从回收站恢复影片。
+Purpose: restore a movie from the recycle bin.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：影片不在回收站。
+- `400 COMMON_BAD_REQUEST`: movie is not in the recycle bin.
 - `404 COMMON_NOT_FOUND`
 
 #### `POST /api/library/movies/{movieId}/reveal`
 
-用途：在服务端机器文件管理器中定位影片文件。
+Purpose: reveal the movie file in the OS file manager on the Server machine.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
-说明：这是桌面 / 本机能力。Android 或远程客户端调用只会让服务端电脑打开文件管理器。
+Note: this is a desktop/local operation. Remote or Android clients trigger the file manager on the Server machine only.
 
 #### `GET /api/library/movies/{movieId}/comment`
 
-用途：读取影片备注。
+Purpose: read the user note for a movie.
 
-成功：`200 MovieCommentDTO`
+Success: `200 MovieCommentDTO`
 
 ```json
 {
-  "body": "备注正文",
+  "body": "Personal note text",
   "updatedAt": "2026-06-07T12:00:00Z"
 }
 ```
 
-无备注时返回：
+When no note exists:
 
 ```json
 {
@@ -976,89 +965,89 @@ Body，所有字段可选，但至少要有一个字段：
 
 #### `PUT /api/library/movies/{movieId}/comment`
 
-用途：新增或替换影片备注。
+Purpose: create or replace the user note for a movie.
 
-Body：
+Body:
 
 ```json
 {
-  "body": "备注正文"
+  "body": "Personal note text"
 }
 ```
 
-约束：
+Constraints:
 
-- 后端会 trim。
-- 最多 10000 个 Unicode 字符。
-- 回收站影片不能写备注，返回 `409 COMMON_CONFLICT`。
+- Trimmed server-side.
+- Max 10,000 Unicode characters.
+- Trashed movies cannot accept notes (`409 COMMON_CONFLICT`).
 
-成功：`200 MovieCommentDTO`
+Success: `200 MovieCommentDTO`
 
 #### `GET /api/library/movies/{movieId}/stream`
 
-用途：直放主视频文件。
+Purpose: stream the primary (or selected `fileId`) video file directly.
 
-成功：`200 OK` 或 `206 Partial Content`
+Success: `200 OK` or `206 Partial Content`
 
-说明：
+Notes:
 
-- 支持 `GET` 和 `HEAD`。
-- 支持 Range，由 `http.ServeContent` 处理。
-- 响应携带基于 `size+mtime` 的强 `ETag`，支持 `If-None-Match` / `If-Range` 再验证。
-- 客户端通常不应直接拼接该 URL，而是先调用 `/playback` 获取 descriptor。
+- Supports `GET` and `HEAD`.
+- Supports HTTP Range via `http.ServeContent`.
+- Sends a strong `ETag` derived from `size+mtime`, supporting `If-None-Match` / `If-Range`.
+- Clients should normally call `/playback` first rather than building this URL directly.
 
 #### `GET /api/library/movies/{movieId}/asset/{kind}`
 
-用途：获取影片封面或缩略图。
+Purpose: fetch movie cover or thumbnail image.
 
-Path：
+Path:
 
-| 参数 | 可用值 |
+| Param | Allowed values |
 | --- | --- |
-| `kind` | `cover`、`thumb` |
+| `kind` | `cover`, `thumb` |
 
-成功：图片 bytes。
+Success: image bytes.
 
-说明：
+Notes:
 
-- 支持 `GET` 和 `HEAD`。
+- Supports `GET` and `HEAD`.
 - `Cache-Control: private, max-age=604800, immutable`
 
 #### `GET /api/library/movies/{movieId}/asset/preview/{index}`
 
-用途：获取第 `index` 张预览图。
+Purpose: fetch the `index`-th preview image.
 
-Path：
+Path:
 
-| 参数 | 说明 |
+| Param | Description |
 | --- | --- |
-| `index` | 从 1 开始 |
+| `index` | 1-based index |
 
-成功：图片 bytes。
+Success: image bytes.
 
-说明：
+Notes:
 
-- 本地缓存存在时使用本地缓存。
-- 本地不存在时，后端可能代理远端预览图源。
-- 代理远端时 `Cache-Control: private, no-cache`。
+- Serves from local cache when available.
+- Otherwise may proxy from the remote preview image source.
+- Proxied responses use `Cache-Control: private, no-cache`.
 
 #### `POST /api/library/movies/{movieId}/scrape`
 
-用途：触发单片元数据刷新。
+Purpose: trigger a metadata refresh task for one movie.
 
-成功：`202 TaskDTO`
+Success: `202 TaskDTO`
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：影片没有番号或没有视频路径。
+- `400 COMMON_BAD_REQUEST`: movie has no catalog code or video path.
 - `404 COMMON_NOT_FOUND`
-- `409 COMMON_CONFLICT`：影片在回收站。
+- `409 COMMON_CONFLICT`: movie is in the recycle bin.
 
 #### `POST /api/library/metadata-scrape`
 
-用途：按配置库路径批量刷新元数据。
+Purpose: batch-refresh metadata for all movies under the given configured library paths.
 
-Body：
+Body:
 
 ```json
 {
@@ -1066,7 +1055,7 @@ Body：
 }
 ```
 
-成功：`202 MetadataRefreshQueuedDTO`
+Success: `202 MetadataRefreshQueuedDTO`
 
 ```json
 {
@@ -1076,18 +1065,68 @@ Body：
 }
 ```
 
-约束：
+Constraints:
 
-- `paths` 至少包含一个路径。
-- 路径应匹配已配置的库根。
+- `paths` must contain at least one path.
+- Paths should match configured library roots.
+
+#### FC2 and movie file selection
+
+2026-10-04 extension, locally verified source:
+
+- `GET /api/library/movies?mode=fc2` returns FC2 only. Explicit ordinary browse modes exclude FC2; trash includes both. Omitted mode retains a shared full-library query. Category filtering precedes pagination and total counting. Saved View filters accept `mode: "fc2"` and `favoriteOnly: true`.
+- Movie list items add optional `fileCount`; `GET /api/library/movies/{id}` adds ordered `files: [{ id, partIndex, fileName, location }]`. File IDs are stable, scoped to their movie. Same normalized catalog code appends files; a rescan of the same path is idempotent.
+- `partIndex` recognizes explicit numeric part markers, numeric suffixes such as `FC2-PPV-4942041-2.mp4`, and a single A-Z letter attached to a standard catalog code (`STAR-684B-C.mp4` is `STAR-684`, part 2). Separated `-C` / `-UC` version markers do not denote parts; unnumbered files use 0. Import checks compare the resolved indexes, so A and CD1 both identify part 1.
+- Pass optional **query `fileId`** to `GET .../{id}/playback`, `GET .../{id}/stream`, `POST .../{id}/playback-session`, `POST .../{id}/native-play`, `POST .../{id}/frame`, `POST .../{id}/clips` and `PUT /api/playback/progress/{movieId}`. For the progress PUT, a JSON `fileId` selects the same part when the query omits it; if both are present the query wins. Omitted fileId preserves old clients by choosing last-played or first file. Unknown/foreign files are rejected before media access. Playback descriptors and history progress items include the actual `fileId`.
+- `POST /api/curated-frames` metadata and frame list responses accept/include `fileId`. Omitted capture fileId binds the first file for legacy clients. Clips attached through `curatedFrameId` must use the same movie/file as the frame. New captures and playback links should always carry `fileId`. JPG/PNG/WebP exports also embed optional `fileId` in their metadata.
+- Import code checks add optional `fileStatus: "same-code" | "new-part" | "part-exists"`; this is catalog/part-index evidence, separate from physical destination collision checks.
+
+Migration `0064_movie_files.sql` binds old paths/progress/captures to their actual original file. Older index paths already overwritten need rescanning; no new configuration or endpoint is required. File-specific progress is retained while list history has one last-played row per movie.
+
+#### LTX movie versions (REQ-0089)
+
+- Movie list, detail and summary cards expose `hasLtx`. Detail and recycled files expose `ltxAuto` and `ltxManual`. Either source qualifies. Recycled files retain their flags but do not count. Vanished files keep their version.
+- `GET /api/library/movies?ltxOnly=1` filters before counting and pagination. The optional saved-view field `ltxOnly` is boolean. Both respect the existing category and other filters.
+- `PUT /api/library/movies/{movieId}/files/{fileId}/ltx` accepts `{"manual":true}` or `{"manual":false}` and returns `{ movieId, fileId, ltxAuto, ltxManual, hasLtx }`. The write is idempotent. Invalid input returns 400, missing or mismatched ownership returns 404 and a recycled movie or file returns 409. Clearing manual selection preserves automatic detection.
+- `POST /api/import/movies/code-check` returns `ltxAuto` and an optional `suggestedPath` per row in input order. The relative destination is only a suggestion. After user confirmation the client uses it consistently for the upload and resume manifest. Publishing never replaces an occupied path.
+
+#### Individual movie file trash (REQ-0090)
+
+- `GET /api/library/trashed-movie-files?offset=0` returns `{ items, hasMore }` in pages of 50. Each item includes file details, `movieId`, `code`, `trashedAt`, `movieTrashed` and `purgePending`.
+- `DELETE /api/library/movies/{movieId}/files/{fileId}` recycles one file. The last active file must be handled through the movie menu. A recycled path stays on disk and is excluded from active lists, counts, scans and playback.
+- `POST /api/library/movies/{movieId}/files/{fileId}/restore?trashedAt={stamp}` restores a file. `DELETE /api/library/movies/{movieId}/files/{fileId}?permanent=true&trashedAt={stamp}` permanently deletes it. Send the exact URL-encoded timestamp from the listing. Require separate confirmation for permanent deletion. Retry a pending purge with the same identity and timestamp.
+- Writes return 204. A 409 with `MOVIE_FILE_LAST`, `MOVIE_FILE_BUSY`, `MOVIE_FILE_CHANGED` or `MOVIE_FILE_CONFLICT` indicates a protected last file, active playback, unavailable or replaced media, or stale state. Refresh after a conflict. Restore a trashed parent before managing its individually recycled files.
+
+#### User cover from curated frames
+
+2026-12-01. One optional user cover per movie, stored apart from scraped `media_assets`. The HTTP API is not limited to FC2; the current detail entry is.
+
+- `POST /api/library/movies/{movieId}/user-cover/preview` bakes 2–8 curated frames. Body: `{ canvasWidth, canvasHeight, items: [{ frameId, x, y, width, height, z }] }`. Canvas edges are 64–4096. Items stay inside the canvas. Response: `{ previewToken, width, height, imagePath }`. The preview lives in process memory for 15 minutes.
+- `GET /api/library/movies/{movieId}/user-cover/preview/{token}` returns that JPEG with `Cache-Control: private, no-store`. A missing or expired token is `409 USER_COVER_PREVIEW_EXPIRED`.
+- `POST /api/library/movies/{movieId}/user-cover` saves the cover. Single frame: `{ sourceKind: "single_frame", frameId, crop }`. Composition: `{ sourceKind: "composition", previewToken, crop }`. `crop` is `{ x, y, width, height }` normalized to the full image and must be 2:3. The response is the updated `MovieDetailDTO`.
+- `DELETE /api/library/movies/{movieId}/user-cover` removes the user cover and returns the detail with scraped poster URLs. Missing cover is `404 COMMON_NOT_FOUND`.
+- Frames must already belong to the movie. Any of the movie's files may supply them. A frame from another movie is `404 USER_COVER_FRAME_NOT_FOUND`. A bad crop or layout is `400 USER_COVER_INVALID`.
+- While a user cover exists, `GET .../asset/cover` serves the full frame or baked composition, and `GET .../asset/thumb` serves the 2:3 JPEG. List and detail poster URLs, including derived width variants, use those bytes. Scraped cover and thumb files stay in `media_assets`. Metadata refresh may replace those scraped files and must not change the user cover. `userCover` on the detail DTO is `{ sourceKind, updatedAt }` when active.
+- Migration `0072_movie_user_covers.sql`. No new library-config key. Preview images cannot be selected as sources.
+
+#### Metadata field protection & scrape history (2026-12-21)
+
+PIN App Lock has been retired (see §4.2). Mutating endpoints marked **local** require direct loopback access (`isDirectLocalRequest`).
+
+| Method / path | Contract |
+| --- | --- |
+| `POST /api/library/movies/{movieId}/field-protection` | **local**. Protect (`confirm`), unlock (`unlock`), or protectively clear (`clear`) one of the 9 tracked scraped fields (`title`, `studio`, `summary`, `release_date`, `runtime_minutes`, `director`, `rating`, `metadata_tags`, `actors`). Returns refreshed `MovieDetailDTO` with `fieldProvenance`. |
+| `GET /api/metadata/scrape-batches?limit=&offset=` | Lists recorded metadata scrape batches with applied/skipped/reverted counters. |
+| `GET /api/metadata/scrape-batches/{batchId}` | Returns one batch header and its field-level diffs and protected skip reasons. |
+| `POST /api/metadata/scrape-batches/{batchId}/revert` | **local**. Revision-checked, idempotent undo for selected `changeIds` (or all applied changes when omitted). Skips fields modified after the scrape. |
 
 ### 4.7 Played Movies
 
 #### `GET /api/library/played-movies`
 
-用途：获取已播放影片 ID 列表。
+Purpose: list played movie IDs.
 
-成功：`200 PlayedMoviesListDTO`
+Success: `200 PlayedMoviesListDTO`
 
 ```json
 {
@@ -1097,11 +1136,11 @@ Body：
 
 #### `POST /api/library/played-movies/{movieId}`
 
-用途：记录影片已播放。
+Purpose: mark a movie as played.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
-错误：
+Errors:
 
 - `404 COMMON_NOT_FOUND`
 
@@ -1109,19 +1148,19 @@ Body：
 
 #### `GET /api/library/actors`
 
-用途：分页列出演员。
+Purpose: list actors with pagination.
 
-Query：
+Query parameters:
 
-| 参数 | 类型 | 说明 |
+| Param | Type | Description |
 | --- | --- | --- |
-| `q` | string | canonical 演员名、历史 alias 或演员用户标签子串，不区分大小写 |
-| `actorTag` | string | 精确匹配演员用户标签 |
-| `sort` | string | `name` 默认；`movieCount` 按参演数量降序 |
-| `limit` | number | 默认 50 |
-| `offset` | number | 默认 0 |
+| `q` | string | Case-insensitive substring match against canonical name, historical alias, or actor user tags |
+| `actorTag` | string | Exact match against actor user tags |
+| `sort` | string | `name` (default) or `movieCount` descending |
+| `limit` | number | Default 50 |
+| `offset` | number | Default 0 |
 
-成功：`200 ActorsListDTO`
+Success: `200 ActorsListDTO`
 
 ```json
 {
@@ -1140,19 +1179,19 @@ Query：
 }
 ```
 
-说明：只列出至少有一部 active 影片的 canonical 演员；alias 搜索命中时仍返回 canonical 演员行。
+Notes: lists only canonical actors appearing in at least one active movie; alias searches return the canonical row.
 
 #### `GET /api/library/actors/profile?name={name}`
 
-用途：获取演员资料。
+Purpose: fetch an actor profile.
 
-Query：
+Query:
 
-| 参数 | 必填 | 说明 |
+| Param | Required | Description |
 | --- | --- | --- |
-| `name` | 是 | canonical 演员名或已归并 alias |
+| `name` | yes | Canonical actor name or merged alias |
 
-成功：`200 ActorProfileDTO`
+Success: `200 ActorProfileDTO`
 
 ```json
 {
@@ -1174,35 +1213,35 @@ Query：
 }
 ```
 
-alias 请求会解析到 canonical profile；响应中的 `name` 始终是 canonical 展示名。旧演员详情 URL、资料库 `actor=` 筛选、头像、标签、外链与刮削入口使用相同解析规则。
+Alias requests resolve to the canonical profile; `name` is always the canonical display name. Legacy actor URLs, `actor=` filters, avatars, tags, external links, and scrapes use the same resolution rules.
 
 #### `GET /api/library/actors/{name}/asset/avatar`
 
-用途：获取本地缓存头像。
+Purpose: fetch the locally cached actor avatar.
 
-成功：图片 bytes。
+Success: image bytes.
 
-说明：
+Notes:
 
-- 支持 `GET` 和 `HEAD`。
+- Supports `GET` and `HEAD`.
 - `Cache-Control: private, max-age=604800, immutable`
 
 #### `POST /api/library/actors/scrape?name={name}`
 
-用途：触发演员资料刮削。
+Purpose: trigger an actor profile scrape task.
 
-成功：`202 TaskDTO`
+Success: `202 TaskDTO`
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：缺少 `name`。
+- `400 COMMON_BAD_REQUEST`: missing `name`.
 - `404 COMMON_NOT_FOUND`
 
 #### `PATCH /api/library/actors/tags?name={name}`
 
-用途：替换演员用户标签。
+Purpose: replace an actor's user tags.
 
-Body：
+Body:
 
 ```json
 {
@@ -1210,15 +1249,15 @@ Body：
 }
 ```
 
-成功：`200 ActorListItemDTO`
+Success: `200 ActorListItemDTO`
 
-约束：同用户标签规则，最多 64 个，每个最多 64 字符；后端 trim、去重。
+Constraints: same user-tag rules (max 64 tags, each up to 64 chars, trimmed and deduplicated).
 
 #### `PATCH /api/library/actors/external-links?name={name}`
 
-用途：替换演员外部链接列表。
+Purpose: replace an actor's external links.
 
-Body：
+Body:
 
 ```json
 {
@@ -1226,20 +1265,20 @@ Body：
 }
 ```
 
-成功：`200 ActorProfileDTO`
+Success: `200 ActorProfileDTO`
 
-约束：
+Constraints:
 
-- 最多 16 个链接。
-- 每个链接最多 2048 字符。
-- 必须是合法 `http` 或 `https` URL。
-- 后端 trim、去重。
+- Max 16 links.
+- Each link up to 2,048 characters.
+- Must be a valid `http` or `https` URL.
+- Trimmed and deduplicated server-side.
 
 #### `POST /api/library/actors/merge-preview`
 
-用途：只读预览把一个仍存在的 canonical source 演员归并到现有 target 演员。target 可以使用 canonical 名或已存在 alias；已经归并的 alias 不能再次作为 source。
+Purpose: read-only preview for merging an existing canonical source actor into an existing target actor. The target may be a canonical name or existing alias; an already-merged alias cannot be used as a source.
 
-Body：
+Body:
 
 ```json
 {
@@ -1248,7 +1287,7 @@ Body：
 }
 ```
 
-成功：`200 ActorMergePreviewDTO`
+Success: `200 ActorMergePreviewDTO`
 
 ```json
 {
@@ -1302,13 +1341,13 @@ Body：
 }
 ```
 
-预览完全只读。`previewToken` 是覆盖完整预览状态的 opaque SHA-256 token，包括 source/target profile 内部状态、影片 ID、用户标签、外链、alias、演员推荐反馈与会受影响的萃取帧演员 JSON；客户端不得自行生成或解释它。外链合并后超过 16 项、alias/name 冲突等情况返回 `canApply:false` 和 `blockingReasons`，而不是写入任何数据。
+The preview is completely read-only. `previewToken` is an opaque SHA-256 token covering the complete relevant preview state (source/target internal profile state, movie IDs, user tags, external links, aliases, actor recommendation feedback, and affected curated-frame actor JSON); clients must not construct or parse it. Conditions such as >16 merged external links or alias/name collisions return `canApply: false` with `blockingReasons` without writing any data.
 
 #### `POST /api/library/actors/merge`
 
-用途：明确确认并事务化应用一次刚刚预览过的演员归并。
+Purpose: explicitly confirm and transactionally apply a previously previewed actor merge.
 
-Body：
+Body:
 
 ```json
 {
@@ -1324,17 +1363,17 @@ Body：
 }
 ```
 
-约束与行为：
+Constraints and behavior:
 
-- `confirm` 必须为 `true`，并且必须携带最近 preview 返回的 token。
-- apply 在同一个 SQLite 事务内重新生成完整 preview；任一相关内容变化都会以 stale preview 拒绝。
-- `profileDecisions` 只接受 preview 中列出的字段，值只能是 `source` 或 `target`；以 preview 的 `requiredDecisions` 为准，所有冲突必须显式选择。
-- `avatarRemoteUrl` / `avatarLocalPath` 与 `provider` / `providerActorId` 分别为不可拆分的组合。同组必须选择同一侧，否则返回 `ACTOR_MERGE_CONFLICT`、事务零写入。默认整组保留 target；target 整组为空才补 source。双方组内都有资料且组合不同，则整组标记冲突（包括其中一个字段为空的情况），客户端需同时提交两项选择。头像抓取状态随所选头像组保留。
-- `movie_actors`、演员用户标签、外链、profile、头像本地状态、aliases、演员推荐反馈与萃取帧演员列表按 preview 规则迁移并去重，然后才删除 source actor。
-- 任何步骤失败都会回滚，零部分写入；成功后写入持久化 merge audit。
-- 已经作为 target 的 canonical actor 后续仍可继续归并到另一个 canonical actor；历史 audit 保存当时的数字 ID、名称和摘要快照，不钉死活跃演员行。
+- `confirm` must be `true` and the latest `previewToken` must be supplied.
+- Inside a single SQLite transaction, apply recomputes the full preview; any change to relevant state rejects with a stale-preview error.
+- `profileDecisions` accepts only fields listed in the preview with values `"source"` or `"target"`; all `requiredDecisions` conflicts must be explicitly selected.
+- `avatarRemoteUrl` / `avatarLocalPath` and `provider` / `providerActorId` are indivisible pairs. Both fields in a pair must choose the same side or `ACTOR_MERGE_CONFLICT` aborts with zero writes. By default the target pair is kept and source fills only when the target pair is entirely empty. If both pairs hold data and differ (even with one sub-field blank), the whole pair is flagged as conflicting and both keys must be submitted. Avatar scrape state follows the chosen avatar pair.
+- `movie_actors`, actor user tags, external links, profile fields, local avatar state, aliases, recommendation feedback, and curated-frame actor JSON are migrated and deduplicated before deleting the source actor.
+- Any failure rolls back the entire transaction; success writes an immutable merge audit row.
+- A canonical target may later be merged again into another canonical actor; historical audits snapshot numeric IDs, names, and summaries without pinning live actor rows.
 
-成功：`200 ActorMergeAuditDTO`
+Success: `200 ActorMergeAuditDTO`
 
 ```json
 {
@@ -1372,40 +1411,40 @@ Body：
 
 #### `GET /api/library/actors/merge-audits`
 
-用途：分页读取不可变的演员归并审计。
+Purpose: list immutable actor merge audit records with pagination.
 
-Query：
+Query:
 
-| 参数 | 说明 |
+| Param | Description |
 | --- | --- |
-| `limit` | 默认 50，最大 100 |
-| `offset` | 默认 0；负数归零 |
+| `limit` | Default 50, max 100 |
+| `offset` | Default 0; negative clamped to 0 |
 
-成功：`200 ActorMergeAuditListDTO`，结构为 `{ items, total, limit, offset }`。
+Success: `200 ActorMergeAuditListDTO` (`{ items, total, limit, offset }`).
 
-演员归并错误码：
+Actor merge error codes:
 
-| HTTP | Code | 含义 |
+| HTTP | Code | Meaning |
 | --- | --- | --- |
-| `400` | `ACTOR_MERGE_INVALID` | body、确认、字段或 profile decision 非法 |
-| `404` | `ACTOR_MERGE_NOT_FOUND` | source 或 target 不存在 |
-| `409` | `ACTOR_MERGE_SELF` | source 与 target 解析为同一演员 |
-| `409` | `ACTOR_MERGE_SOURCE_IS_ALIAS` | 已归并 alias 被再次作为 source |
-| `409` | `ACTOR_MERGE_CONFLICT` | alias/name 或 profile decision 冲突 |
-| `409` | `ACTOR_MERGE_STALE_PREVIEW` | preview 后完整相关状态已变化 |
-| `409` | `ACTOR_MERGE_LINK_LIMIT` | 合并后外链超过 16 项 |
+| `400` | `ACTOR_MERGE_INVALID` | Invalid body, confirmation flag, field, or profile decision |
+| `404` | `ACTOR_MERGE_NOT_FOUND` | Source or target actor not found |
+| `409` | `ACTOR_MERGE_SELF` | Source and target resolve to the same actor |
+| `409` | `ACTOR_MERGE_SOURCE_IS_ALIAS` | An already-merged alias was passed as source |
+| `409` | `ACTOR_MERGE_CONFLICT` | Alias/name or profile-decision conflict |
+| `409` | `ACTOR_MERGE_STALE_PREVIEW` | Relevant state changed after preview |
+| `409` | `ACTOR_MERGE_LINK_LIMIT` | Merged external links exceed 16 |
 
 ### 4.9 Playback
 
 #### `GET /api/library/movies/{movieId}/playback`
 
-用途：获取播放描述，客户端应以此作为播放入口。
+Purpose: fetch a playback descriptor. Clients should use this as the entry point for playback.
 
-可选 query：`startPositionSec=1200`——有限非负秒数（支持小数），优先于数据库续播点，在首次 HLS 启动前生效。省略时使用已保存进度；起点达到片长的 95% 时按播放器既有重播规则回到 0。无效值返回 `400 COMMON_BAD_REQUEST`。每次 HLS 请求创建独立 session，调用方在离开或换流后负责 DELETE；取消的请求在启动队列与准备阶段会停止。
+Optional query: `startPositionSec=1200` — finite nonnegative seconds (decimals allowed), overriding the database resume point before the first HLS start. When omitted, saved progress is used; starting at >=95% of duration resets to `0` per existing replay rules. Invalid values return `400 COMMON_BAD_REQUEST`. Each HLS request creates an independent session that the caller must `DELETE` on leave or stream switch; cancelled requests stop during queueing and preparation.
 
-可选 query：`clientVideoCodecs=h264,hevc`——逗号分隔的浏览器可解码 mp4 家族视频编码（`h264` / `hevc` / `av1`，别名 `avc1`、`hvc1`/`hev1` 会归一化）。提供时后端只在该集合内判定 mp4/mov 直放（未知编码视为不支持并走 HLS），未提供时保持静态白名单。Webm/Ogg 不受该参数影响。
+Optional query: `clientVideoCodecs=h264,hevc` — comma-separated browser-decodable MP4-family video codecs (`h264` / `hevc` / `av1`; aliases `avc1`, `hvc1`/`hev1` normalized). When provided, mp4/mov direct play is restricted to this set (unknown codecs fall back to HLS). When omitted, the static allowlist applies. WebM/Ogg are unaffected.
 
-成功：`200 PlaybackDescriptorDTO`
+Success: `200 PlaybackDescriptorDTO`
 
 ```json
 {
@@ -1422,27 +1461,27 @@ Query：
 }
 ```
 
-字段说明：
+Fields:
 
-| 字段 | 说明 |
+| Field | Description |
 | --- | --- |
-| `mode` | `direct`、`hls`、`native` |
-| `sessionId` | HLS / 推流会话 ID |
-| `sessionKind` | 会话类型诊断字段 |
-| `url` | 播放 URL，可能是相对路径 |
-| `mimeType` | 媒体类型 |
-| `transcodeProfile` | 转码档位 |
-| `startPositionSec` | 会话媒体时间轴的实际起点；remux 会话为对齐到的关键帧时间，客户端应结合 `resumePositionSec` 做本地微调 |
-| `resumePositionSec` | 本次有效续播点，可能来自显式起点或已保存进度 |
-| `canDirectPlay` | 是否支持直放 |
-| `reasonCode` / `reasonMessage` | 模式选择诊断。常见值：`browser_direct_play_supported`、`browser_container_unsupported`、`browser_codec_unsupported`、`force_stream_push`、`source_timestamps_unstable`（ffprobe `r_frame_rate` 与 `avg_frame_rate` 相差超过约 2%、平均帧率显式为 `0/0`/`N/A`，或片头视频包 PTS 为负；在 stream push 开启时改走 HLS，h264 优先 remux） |
-| `audioTracks` / `subtitleTracks` | 音轨 / 字幕轨信息 |
+| `mode` | `direct`, `hls`, `native` |
+| `sessionId` | HLS / streaming session ID |
+| `sessionKind` | Session kind diagnostic field |
+| `url` | Playback URL (may be relative) |
+| `mimeType` | Media MIME type |
+| `transcodeProfile` | Active transcode profile |
+| `startPositionSec` | Actual start of the session media timeline (keyframe-aligned for remux; clients should refine locally using `resumePositionSec`) |
+| `resumePositionSec` | Effective resume position (explicit start or saved progress) |
+| `canDirectPlay` | Whether direct play is supported |
+| `reasonCode` / `reasonMessage` | Mode selection diagnostics. Common codes: `browser_direct_play_supported`, `browser_container_unsupported`, `browser_codec_unsupported`, `force_stream_push`, `source_timestamps_unstable` (ffprobe `r_frame_rate` vs `avg_frame_rate` differs by >~2%, average frame rate is `0/0` or `N/A`, or leading packet PTS is negative; switches to HLS when stream push is enabled, preferring remux for h264) |
+| `audioTracks` / `subtitleTracks` | Audio / subtitle track metadata |
 
 #### `POST /api/library/movies/{movieId}/playback-session`
 
-用途：显式创建播放会话，例如 HLS 推流。
+Purpose: explicitly create a playback session (e.g. HLS streaming).
 
-Body：
+Body:
 
 ```json
 {
@@ -1451,24 +1490,24 @@ Body：
 }
 ```
 
-`mode` 省略时默认为 `direct`。显式 direct 始终返回原文件 `/stream` 描述符，不会因 ForceStreamPush 再启动 HLS；`canDirectPlay` 仍反映源能力，前端需结合本机 codec 能力决定是否可用。
+`mode` defaults to `direct` when omitted. Explicit `direct` always returns the raw `/stream` descriptor and never forces HLS even when `forceStreamPush` is enabled; `canDirectPlay` still reflects source capability so clients can decide whether local codec support suffices.
 
-HLS 会话不再按影片 ID 相互替换。新流可播后，调用方释放自己持有的旧 sessionId；同片多客户端不会互相抢占。Manager 默认最多同时准备 2 个、保留 8 个会话，排队与 profile 尝试共用 24 秒期限（内部 Config 可覆盖容量，暂无设置页选项）。旧 session 保留期间也计入容量；容量满时请求等待释放，超时后失败，不驱逐其他客户端。
+HLS sessions no longer evict other sessions for the same movie ID; callers release their own previous `sessionId` once a new stream is playable, allowing concurrent playback of the same movie across clients. By default the manager prepares at most 2 sessions concurrently and retains at most 8 sessions, sharing a 24-second deadline across queueing and profile attempts. Retained old sessions count toward capacity; when full, new requests wait for release or time out rather than evicting other clients.
 
-HLS 推流为 event playlist + fMP4。转码会话会尽量等到约 4 个媒体分片（约 8 秒）进入 playlist，或最多等待 12 秒后仍返回描述符；remux 在首片就绪后即可返回。分片以临时文件写完再 rename，未完成的 `.tmp` 不会被会话文件接口提供。
+HLS uses an event playlist with fMP4 segments. Transcode sessions wait for roughly 4 media segments (~8s) or up to 12s before returning the descriptor; remux returns after the first segment. Segments are written to temporary files and renamed atomically so incomplete `.tmp` files are never served.
 
-成功：`201 PlaybackDescriptorDTO`
+Success: `201 PlaybackDescriptorDTO`
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：请求模式或运行时前置条件不满足。
+- `400 COMMON_BAD_REQUEST`: requested mode or runtime prerequisites not met.
 - `404 COMMON_NOT_FOUND`
 
 #### `POST /api/library/movies/{movieId}/native-play`
 
-用途：让服务端机器启动外部本地播放器。
+Purpose: legacy hook to launch an external native player on the Server machine.
 
-Body 可选：
+Optional body:
 
 ```json
 {
@@ -1476,27 +1515,27 @@ Body 可选：
 }
 ```
 
-成功：`200 NativePlaybackLaunchDTO`
+Success: `200 NativePlaybackLaunchDTO`
 
-说明：远程 / Android 客户端调用时，播放器会在服务端电脑上启动，不会在手机上播放。
+Note: calling from a remote/Android client launches the player on the Server machine, not on the mobile device.
 
 #### `GET /api/playback/sessions/recent`
 
-用途：列出活跃和最近归档的播放会话。
+Purpose: list active and recently archived playback sessions.
 
-Query：
+Query:
 
-| 参数 | 说明 |
+| Param | Description |
 | --- | --- |
-| `limit` | 默认 20 |
+| `limit` | Default 20 |
 
-成功：`200 PlaybackSessionListDTO`
+Success: `200 PlaybackSessionListDTO`
 
 #### `GET /api/playback/sessions/{sessionId}`
 
-用途：读取播放会话状态。
+Purpose: read status for a single playback session.
 
-成功：`200 PlaybackSessionStatusDTO`
+Success: `200 PlaybackSessionStatusDTO`
 
 ```json
 {
@@ -1515,35 +1554,35 @@ Query：
 }
 ```
 
-`encoderSpeed` / `writtenDurationSec` 来自 FFmpeg `-progress`（会话相对时间轴上已写出的时长）。`lastSeekKind` 为 `start`（从头起播）或 `swap`（中段新开会话）；窗口内复用由播放器本地记为 `reuse`，不必上报。
+`encoderSpeed` and `writtenDurationSec` come from FFmpeg `-progress` (duration written along the session's relative timeline). `lastSeekKind` is `start` (beginning) or `swap` (new mid-stream session); in-window seeks are recorded locally as `reuse`.
 
 #### `GET /api/playback/sessions/{sessionId}/hls/{file}`
 
-用途：读取 HLS playlist 或 segment。
+Purpose: serve an HLS playlist or segment.
 
-成功：
+Content types:
 
-- `.m3u8`：`application/vnd.apple.mpegurl`
-- `.m4s` / `.mp4`：`video/mp4`（当前会话为 fMP4 HLS）
-- `.ts`：`video/mp2t`（兼容旧会话）
-- 其他：`http.ServeFile` 自动推断
+- `.m3u8`: `application/vnd.apple.mpegurl`
+- `.m4s` / `.mp4`: `video/mp4` (current fMP4 HLS sessions)
+- `.ts`: `video/mp2t` (legacy compatibility)
+- Other: inferred by `http.ServeFile`
 
-说明：
+Notes:
 
-- 支持 `GET` 和 `HEAD`。
-- 设置 `Cache-Control: no-store, no-cache, must-revalidate`。
+- Supports `GET` and `HEAD`.
+- Sends `Cache-Control: no-store, no-cache, must-revalidate`.
 
 #### `DELETE /api/playback/sessions/{sessionId}`
 
-用途：结束 / 删除播放会话。
+Purpose: stop and remove a playback session.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
 #### `GET /api/playback/progress`
 
-用途：列出已保存播放进度。
+Purpose: list all saved playback progress entries.
 
-成功：`200 PlaybackProgressListDTO`
+Success: `200 PlaybackProgressListDTO`
 
 ```json
 {
@@ -1560,9 +1599,9 @@ Query：
 
 #### `PUT /api/playback/progress/{movieId}`
 
-用途：保存单片续播进度。
+Purpose: save playback resume progress for a movie (or specific file).
 
-Body：
+Body:
 
 ```json
 {
@@ -1572,31 +1611,31 @@ Body：
 }
 ```
 
-`fileId` 可省略。查询参数 `fileId` 与正文同时出现时以查询参数为准；只在正文给出时写入该分片。两者都省略时写入上次播放分片，没有历史则写入首片。不属于该作品的 `fileId` 返回 `404`。
+`fileId` is optional. When both query `fileId` and body `fileId` are present, query wins. When only body provides it, that part is updated. When both are omitted, the last-played part (or first part) is updated. A `fileId` not belonging to the movie returns `404`.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
-错误：
+Errors:
 
 - `404 COMMON_NOT_FOUND`
 
 #### `DELETE /api/playback/progress/{movieId}`
 
-用途：清除单片续播进度。
+Purpose: clear saved playback progress for a movie.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
 #### `GET /api/playback/watch-time/daily`
 
-用途：读取每日观看时长统计。
+Purpose: read daily watch-time aggregates.
 
-Query：
+Query:
 
-| 参数 | 说明 |
+| Param | Description |
 | --- | --- |
-| `days` | 默认 91，最大 91 |
+| `days` | Default 91, max 91 |
 
-成功：`200 PlaybackWatchTimeDailyListDTO`
+Success: `200 PlaybackWatchTimeDailyListDTO`
 
 ```json
 {
@@ -1615,9 +1654,9 @@ Query：
 
 #### `POST /api/playback/watch-time/daily`
 
-用途：追加一段观看时长。
+Purpose: add one bounded watch-time delta.
 
-Body：
+Body:
 
 ```json
 {
@@ -1627,54 +1666,54 @@ Body：
 }
 ```
 
-约束：
+Constraints:
 
-- `dayKey` 必须是合法 `YYYY-MM-DD`。
-- `watchedSec` 必须 `> 0` 且 `<= 300`。
-- 同一天同影片会累加。
+- `dayKey` must be a valid `YYYY-MM-DD`.
+- `watchedSec` must satisfy `0 < watchedSec <= 300`.
+- Values for the same day and movie are accumulated.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
 ### 4.10 Settings
 
 #### `GET /api/settings`
 
-用途：读取当前设置。
+Purpose: read current settings.
 
-成功：`200 SettingsDTO`
+Success: `200 SettingsDTO`
 
-关键字段：
+Key fields:
 
-| 字段 | 说明 |
+| Field | Description |
 | --- | --- |
-| `libraryPaths` | 已配置库根 |
-| `defaultImportLibraryPathId` | 默认导入目标库根 ID |
-| `backupDirectory` | 最近一次成功创建备份所用的绝对目录；只保存目录，空字符串表示未记住 |
-| `player` | 播放器设置。`hardwareEncoder` 支持 `auto`、`qsv`、`vaapi`（Linux Intel）、`nvenc`、`amf`、`videotoolbox`、`software`。硬件偏好允许启动失败后回退。 |
-| `player.encoderStatus` | 可选只读缓存，不接受 PATCH。`platform` 为 Server 操作系统。`state` 为 `disabled`、`checking`、`no_device`（Linux 未发现可访问的 Intel 节点）、`unavailable` 或 `ready`。`available` 可列出通过试编码的编码器，如 `["qsv","vaapi"]`。当前会话实际编码器见播放描述符 `transcodeProfile`。 |
-| `organizeLibrary` | 扫描后是否整理目录 |
-| `autoLibraryWatch` | 是否启用目录监听扫描 |
-| `autoActorProfileScrape` | 是否在影片刮削成功后及后台分批检查时自动补刮缺少头像的演员。已有简介等资料会保留。默认关闭。 |
-| `autoDownloadUpdates` | 启动更新检查后是否自动下载 |
-| `launchAtLogin` | 桌面端是否登录自启 |
-| `launchAtLoginSupported` | 当前运行时是否支持登录自启 |
-| `lanEnabled` | 是否允许局域网访问；改监听需完全退出后重新打开 |
-| `lanListening` | 当前进程是否已经绑定非 loopback 地址 |
-| `lanAccessUrls` | 本机私网 IPv4 的 `http://host:port` 候选 |
-| `curatedFrameExportFormat` | `jpg`、`webp`、`png` |
-| `metadataMovieProvider` | 单一影片元数据 provider |
-| `metadataMovieProviders` | 当前可用 provider 列表 |
-| `metadataMovieProviderChain` | 链式 provider 顺序 |
-| `metadataMovieScrapeMode` | `auto`、`specified`、`chain` |
-| `metadataMovieStrategy` | `auto-global`、`auto-cn-friendly`、`custom-chain`、`specified` |
-| `proxy` | 出站代理设置 |
-| `backendLog` | 后端日志设置 |
+| `libraryPaths` | Configured movie library roots |
+| `defaultImportLibraryPathId` | Default movie import target root ID |
+| `backupDirectory` | Last absolute directory used for a successful backup creation; empty when unset |
+| `player` | Player settings. `hardwareEncoder` accepts `auto`, `qsv`, `vaapi` (Linux Intel), `nvenc`, `amf`, `videotoolbox`, `software`. Hardware preferences fall back on failure. |
+| `player.encoderStatus` | Optional read-only probe cache (not patchable). `platform` is the Server OS; `state` is `disabled`, `checking`, `no_device` (no accessible Intel node on Linux), `unavailable`, or `ready`. `available` lists encoders that passed test encoding (e.g. `["qsv","vaapi"]`). Check `transcodeProfile` on the playback descriptor for the active session encoder. |
+| `organizeLibrary` | Whether to organize files after scanning |
+| `autoLibraryWatch` | Whether fsnotify directory watching triggers debounced scans |
+| `autoActorProfileScrape` | Whether missing actor avatars are automatically scraped after movie scrapes and by bounded background sweeps (existing profile fields preserved; default `false`) |
+| `autoDownloadUpdates` | Whether startup update checks automatically download and verify installers |
+| `launchAtLogin` | Whether desktop autostart at login is enabled |
+| `launchAtLoginSupported` | Whether login autostart is supported on the current runtime |
+| `lanEnabled` | Whether LAN HTTP binding is enabled (requires full restart to rebind) |
+| `lanListening` | Whether the current process is already bound to a non-loopback address |
+| `lanAccessUrls` | Private IPv4 `http://host:port` candidate URLs for the current listen port |
+| `curatedFrameExportFormat` | `jpg`, `webp`, `png` |
+| `metadataMovieProvider` | Primary movie metadata provider |
+| `metadataMovieProviders` | Available provider list |
+| `metadataMovieProviderChain` | Ordered custom provider chain |
+| `metadataMovieScrapeMode` | `auto`, `specified`, `chain` |
+| `metadataMovieStrategy` | `auto-global`, `auto-cn-friendly`, `custom-chain`, `specified` |
+| `proxy` | Outbound HTTP proxy settings |
+| `backendLog` | Backend logging settings |
 
 #### `PATCH /api/settings`
 
-用途：部分更新设置。
+Purpose: partially update settings (direct-local only).
 
-Body 示例：
+Example body:
 
 ```json
 {
@@ -1711,43 +1750,51 @@ Body 示例：
 }
 ```
 
-成功：`200 SettingsDTO`
+Success: `200 SettingsDTO`
 
-约束：
+Constraints:
 
-- 至少发送一个支持字段，否则 `400 COMMON_BAD_REQUEST`。
-- `curatedFrameExportFormat` 必须是 `jpg`、`webp`、`png`。
-- `defaultImportLibraryPathId` 非空时必须存在。
-- `backupDirectory` 非空时必须是后端机器上的绝对路径；发送空字符串可清除记忆目录。
-- `lanEnabled` 改绑 HTTP 监听需完全退出后重新打开；PIN 不是开启局域网访问的前置条件。
-- `metadataMovieProvider` 和 `metadataMovieProviderChain` 中的 provider 必须在 `metadataMovieProviders` 中。
-- `metadataMovieScrapeMode` 必须是 `auto`、`specified`、`chain`。
-- `metadataMovieStrategy` 必须是 `auto-global`、`auto-cn-friendly`、`custom-chain`、`specified`。
-- `proxy.enabled=true` 时 `proxy.url` 不能为空。
-- 后端日志 sink 的部分变更需要重启后端才完全生效。
+- At least one supported field must be sent, otherwise `400 COMMON_BAD_REQUEST`.
+- `curatedFrameExportFormat` must be `jpg`, `webp`, or `png`.
+- Non-empty `defaultImportLibraryPathId` must exist.
+- Non-empty `backupDirectory` must be an absolute path on the Server machine; empty string clears it.
+- Rebinding `lanEnabled` requires a full quit and restart; PIN is not required to enable LAN access.
+- `metadataMovieProvider` and entries in `metadataMovieProviderChain` must exist in `metadataMovieProviders`.
+- `metadataMovieScrapeMode` must be `auto`, `specified`, or `chain`.
+- `metadataMovieStrategy` must be `auto-global`, `auto-cn-friendly`, `custom-chain`, or `specified`.
+- When `proxy.enabled=true`, `proxy.url` must be non-empty.
+- Some backend log sink changes take effect only after a Server restart.
 
-### 4.11 Library Paths / Storage
+#### `POST /api/settings/logs/reveal`
+
+Purpose: open the default Server log directory in the host OS file manager. Takes no body and accepts no path parameter.
+
+Restriction: direct loopback local desktop operation only (`localServerManagement` + local desktop check); remote or unsupported runtimes return `403`.
+
+Success: `204 No Content`
+
+### 4.11 Library Paths & Storage
 
 #### `POST /api/library/paths`
 
-用途：添加库根路径，并尽量启动首次扫描。
+Purpose: add a movie library root path and attempt to trigger its initial scan (direct-local only).
 
-Body：
+Body:
 
 ```json
 {
   "path": "D:\\Library",
-  "title": "主库"
+  "title": "Main Library"
 }
 ```
 
-成功：`201 AddLibraryPathResponse`
+Success: `201 AddLibraryPathResponse`
 
 ```json
 {
   "id": "library-path-id",
   "path": "D:\\Library",
-  "title": "主库",
+  "title": "Main Library",
   "firstLibraryScanPending": true,
   "scanTask": {
     "taskId": "task-1",
@@ -1759,44 +1806,44 @@ Body：
 }
 ```
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：路径为空或不是绝对路径。
-- `409 COMMON_CONFLICT`：库路径重复。
+- `400 COMMON_BAD_REQUEST`: empty or non-absolute path.
+- `409 COMMON_CONFLICT`: duplicate library path.
 
 #### `PATCH /api/library/paths/{id}`
 
-用途：更新库路径展示标题。
+Purpose: update the display title of a library root (direct-local only).
 
-Body：
+Body:
 
 ```json
 {
-  "title": "新标题"
+  "title": "New Title"
 }
 ```
 
-成功：`200 LibraryPathDTO`
+Success: `200 LibraryPathDTO`
 
 #### `DELETE /api/library/paths/{id}`
 
-用途：删除库根配置，并清理不再属于任何库根的影片记录。
+Purpose: remove a library root configuration and clean up movie rows no longer belonging to any root (direct-local only).
 
-成功：`204 No Content`
+Success: `204 No Content`
 
-说明：不会删除磁盘上的库目录本身。
+Note: does not delete the directory on disk.
 
 #### `POST /api/library/paths/{id}/reveal`
 
-用途：在服务端机器文件管理器中打开库目录。
+Purpose: open the configured library root in the OS file manager on the Server machine (direct-local only).
 
-成功：`204 No Content`
+Success: `204 No Content`
 
 #### `GET /api/library/paths/storage-status`
 
-用途：读取库根存储状态快照。
+Purpose: read the storage availability snapshot for configured movie library roots.
 
-成功：`200 LibraryPathStorageStatusListDTO`
+Success: `200 LibraryPathStorageStatusListDTO`
 
 ```json
 {
@@ -1804,7 +1851,7 @@ Body：
     {
       "libraryPathId": "library-path-id",
       "path": "D:\\Library",
-      "title": "主库",
+      "title": "Main Library",
       "status": "online",
       "message": "storage is online",
       "checkedAt": "2026-06-07T12:00:00Z",
@@ -1822,22 +1869,22 @@ Body：
 }
 ```
 
-状态值：
+Status values:
 
-| 值 | 含义 |
+| Value | Meaning |
 | --- | --- |
-| `online` | 目录可达且卷身份匹配 |
-| `offline` | 存储根不可用 |
-| `volume_mismatch` | 路径解析到不同卷 |
-| `path_missing` | 存储存在但库目录缺失 |
-| `permission_denied` | 权限不足 |
-| `unknown` | 无法分类 |
+| `online` | Directory reachable and volume identity matches |
+| `offline` | Storage root unavailable |
+| `volume_mismatch` | Path resolves to a different backing volume |
+| `path_missing` | Volume online, directory missing |
+| `permission_denied` | Insufficient permissions |
+| `unknown` | Unable to classify |
 
 #### `POST /api/library/paths/storage-status/check`
 
-用途：执行一次新的存储状态检测。
+Purpose: perform a fresh storage availability probe.
 
-Body 可选：
+Optional body:
 
 ```json
 {
@@ -1845,25 +1892,25 @@ Body 可选：
 }
 ```
 
-省略或空数组表示检测全部。
+Omit or pass an empty array to check all configured roots.
 
-成功：`200 LibraryPathStorageStatusListDTO`
+Success: `200 LibraryPathStorageStatusListDTO`
 
 #### `POST /api/library/paths/{id}/storage-binding/rebind`
 
-用途：把库根绑定到当前检测到的卷身份，用于恢复 `volume_mismatch`。
+Purpose: bind a library root to the currently detected backing volume to recover from `volume_mismatch` (direct-local only).
 
-成功：`200 LibraryPathStorageStatusDTO`
+Success: `200 LibraryPathStorageStatusDTO`
 
-说明：只有当前路径被识别为 `online` 时才会持久化新绑定。
+Note: persists the new binding only when the path is currently detected as `online`.
 
 ### 4.12 Movie Imports
 
 #### `POST /api/import/movies/code-check`
 
-用途：导入前按文件名解析番号，检查活动库中是否已有相同或类似条目。只读，不复制文件。
+Purpose: extract catalog codes from filenames before importing and check for exact or similar matches in the active library. Read-only; does not copy files.
 
-Body：
+Body:
 
 ```json
 {
@@ -1871,11 +1918,11 @@ Body：
 }
 ```
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 | --- | --- | --- |
-| `names` | string[] | 相对路径或文件名，最多 200 条，单条最多 512 个 Unicode 字符 |
+| `names` | string[] | Relative paths or filenames (max 200 items, max 512 Unicode chars each) |
 
-成功：`200 ImportMovieCodeCheckDTO`
+Success: `200 ImportMovieCodeCheckDTO`
 
 ```json
 {
@@ -1897,53 +1944,53 @@ Body：
 }
 ```
 
-`matchKind` 为 `exact`（规范化后相同）或 `similar`（连字符分段前缀变体）。无法解析番号时 `extractedCode` 省略、`matches` 为空数组。回收站影片不参与匹配。无效 body 返回 `400 COMMON_BAD_REQUEST`。
+`matchKind` is `exact` (identical after normalization) or `similar` (hyphenated segment prefix variant). When no code can be parsed, `extractedCode` is omitted and `matches` is empty. Trashed movies are excluded. Invalid bodies return `400 COMMON_BAD_REQUEST`.
 
 #### `POST /api/import/movies`
 
-用途：普通 multipart 导入影片文件。
+Purpose: standard multipart upload for movie files.
 
-Content-Type：`multipart/form-data`
+Content-Type: `multipart/form-data`
 
-Form fields：
+Form fields:
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 | --- | --- | --- |
-| `files` | file，重复 | 影片文件 |
-| `relativePath` | string，重复 | 可在每个文件前传入，用于保留目录相对路径 |
-| `totalBytes` | string / number | 可选，总字节数，用于进度与磁盘空间预检 |
+| `files` | file, repeatable | Movie files |
+| `relativePath` | string, repeatable | Optional per-file relative path placed before each file to preserve directory structure |
+| `totalBytes` | string / number | Optional total byte size for progress and free-space preflight |
 
-成功：`202 TaskDTO`
+Success: `202 TaskDTO`
 
-约束与行为：
+Constraints and behavior:
 
-- 必须先配置 `defaultImportLibraryPathId`。
-- 只接受视频扩展名：`.mp4`, `.m4v`, `.mkv`, `.avi`, `.mov`, `.wmv`, `.webm`, `.ts`, `.m2ts`, `.flv`, `.mpeg`, `.mpg`, `.ogv`, `.rmvb`, `.iso`（与目录扫描 / 监听共用同一份白名单，复制进库根的文件同样会被收录）。
-- 携带 `totalBytes` 时会先做磁盘空间预检：目标卷剩余空间不足以容纳声明总量（含安全余量）时，直接返回 `400 IMPORT_NOT_ENOUGH_SPACE`，不开始复制。
-- 后端复制文件到默认库根，不移动或删除客户端源文件。
-- 目标文件已存在则该文件失败，不覆盖。
-- 至少成功复制一个文件时会尝试把已发布文件排入扫描队列。同类扫描忙时子任务可以是 `pending`。漫画、写真也按各自库 ID 和本批已发布文件入队。
-- 成功或部分失败都可能返回 `202 TaskDTO`，客户端要看 `status` 和 `metadata.errorItems`。
+- `defaultImportLibraryPathId` must be configured.
+- Accepted video extensions: `.mp4`, `.m4v`, `.mkv`, `.avi`, `.mov`, `.wmv`, `.webm`, `.ts`, `.m2ts`, `.flv`, `.mpeg`, `.mpg`, `.ogv`, `.rmvb`, `.iso` (shared with scanner and watcher allowlists).
+- When `totalBytes` is provided, a free-space preflight runs first; insufficient space (including safety margin) returns `400 IMPORT_NOT_ENOUGH_SPACE` before copying starts.
+- Copies files into the default library root without moving or deleting client source files.
+- Existing target files fail that file without overwriting.
+- When at least one file copies successfully, a follow-up scan is queued for the published files (it may start as `pending` if another scan of the same library is busy). Comics and photos follow the same per-batch queueing pattern.
+- Both full success and partial failure may return `202 TaskDTO`; callers must inspect `status` and `metadata.errorItems`.
 
-导入任务 `metadata` 常见字段：
+Common `metadata` fields on import tasks:
 
-| 字段 | 说明 |
+| Field | Description |
 | --- | --- |
-| `targetLibraryPathId` | 目标库根 ID |
-| `targetPath` | 目标库根路径 |
-| `stage` | `copying`、`completed`、`partial_failed`、`failed` |
-| `totalFiles` / `completedFiles` / `failedFiles` | 文件计数 |
-| `copiedBytes` / `totalBytes` | 字节进度 |
-| `currentFileName` | 当前文件名 |
-| `errorItems` | 失败文件数组，含 `fileName`、`code`、`message` |
-| `scanTaskId` | 后续扫描任务 ID |
-| `scanError` | 扫描启动错误 |
+| `targetLibraryPathId` | Destination root ID |
+| `targetPath` | Destination root path |
+| `stage` | `copying`, `completed`, `partial_failed`, `failed` |
+| `totalFiles` / `completedFiles` / `failedFiles` | File counts |
+| `copiedBytes` / `totalBytes` | Byte progress |
+| `currentFileName` | Currently copying filename |
+| `errorItems` | Failed file entries (`fileName`, `code`, `message`) |
+| `scanTaskId` | Follow-up scan task ID |
+| `scanError` | Scan start error, if any |
 
 #### `POST /api/import/movies/uploads`
 
-用途：创建可续传 / 分片导入会话。
+Purpose: create a resumable chunked upload session.
 
-Body：
+Body:
 
 ```json
 {
@@ -1957,7 +2004,7 @@ Body：
 }
 ```
 
-成功：`201 MovieImportUploadDTO`
+Success: `201 MovieImportUploadDTO`
 
 ```json
 {
@@ -1990,75 +2037,75 @@ Body：
 }
 ```
 
-说明：
+Notes:
 
-- 默认 chunk size：32 MiB。
-- manifest 请求体上限为 2 MiB，最多 10,000 个文件；未知字段、尾随 JSON、重复目标路径、空文件和总大小溢出都会返回 `400 COMMON_BAD_REQUEST`。
-- 创建会话前会做磁盘空间预检：目标卷剩余空间不足以容纳 manifest 总量（含安全余量）时，返回 `400 IMPORT_NOT_ENOUGH_SPACE`，不创建暂存文件。
-- migration `0029_movie_import_upload_sessions.sql` 把 session、文件、已接收 chunk 范围和清理审计持久化到 SQLite。活跃会话使用 24 小时滑动有效期，每个成功分片会续期。
-- 活动会话的 `GET` 和默认 `PUT` 响应中，每个文件带 `chunks` 数组（`index` / `offset` / `size`），列出服务端已持久化的分片范围；续传客户端可据此精确跳过已上传分片。
-- staging 目录：`<target-library-root>/.curated-import/<uploadId>/`。
-- 后端启动时会从 SQLite 恢复 `uploading` / `committing` 会话及原 task ID，并以 chunk 范围账本重新推导字节计数；不会把预分配文件长度当成已上传字节。
-- `recoveryStatus` 为 `ready`、`unavailable` 或 `unrecoverable`。目标盘暂时离线时返回 `unavailable` 并保留会话；盘符恢复后，后续 GET、PUT 或 commit 会重新协调。`recoveryError` 仅在需要诊断时出现。
-- janitor 每 15 分钟检查终态、确实过期的活跃会话，以及超过 24 小时且严格匹配 `.curated-import/upload_<16 lowercase hex>` 的孤立目录。每次清理都先写 `movie_import_upload_cleanup_audits`；它不会删除最终目标文件，也不会扫描或删除任意隐藏目录。
+- Default chunk size: 32 MiB.
+- Manifest body limit: 2 MiB, max 10,000 files. Unknown fields, trailing JSON, duplicate target paths, empty files, and total-size overflow return `400 COMMON_BAD_REQUEST`.
+- Free-space preflight runs before creating staging files; insufficient space returns `400 IMPORT_NOT_ENOUGH_SPACE`.
+- Migration `0029_movie_import_upload_sessions.sql` persists sessions, files, chunk ranges, and cleanup audits in SQLite. Active sessions use a 24-hour sliding TTL renewed on each successful chunk.
+- Active `GET` and default `PUT` responses include per-file `chunks` arrays (`index`, `offset`, `size`) listing persisted ranges so resuming clients can skip uploaded chunks.
+- Staging directory: `<target-library-root>/.curated-import/<uploadId>/`.
+- On startup, `uploading` / `committing` sessions and original task IDs are restored from SQLite, and byte counts are recomputed from the chunk ledger rather than preallocated file length.
+- `recoveryStatus` is `ready`, `unavailable`, or `unrecoverable`. Offline target storage returns `unavailable` and retains the session for later reconciliation once the volume returns. `recoveryError` appears only when diagnostics are needed.
+- A janitor runs every 15 minutes to clean terminal sessions, truly expired active sessions, and orphaned directories older than 24 hours strictly matching `.curated-import/upload_<16 lowercase hex>`. Every cleanup writes `movie_import_upload_cleanup_audits` and never deletes final destination files or arbitrary hidden directories.
 
 #### `GET /api/import/movies/uploads/{uploadId}`
 
-用途：读取上传会话状态。`committing` 可继续查询或重复提交，无需再传分片。提交结束后 24 小时内可读取 `committed` 回执，含原 `task` 和汇总字节，`files` 为空数组。过期且会话已清理时返回 404。
+Purpose: read upload session state. `committing` sessions may be polled or re-committed without re-uploading chunks. Committed receipts remain readable for 24 hours with the original `task`, aggregate byte counts, and empty `files`. Returns `404` once expired and cleaned up.
 
-成功：`200 MovieImportUploadDTO`
+Success: `200 MovieImportUploadDTO`
 
 #### `PUT /api/import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}`
 
-用途：上传一个文件分片。
+Purpose: upload one file chunk.
 
-Content-Type：`application/octet-stream`
+Content-Type: `application/octet-stream`
 
-Headers：
+Headers:
 
-| Header | 必填 | 说明 |
+| Header | Required | Description |
 | --- | --- | --- |
-| `X-Curated-Offset` | 是 | 本分片写入文件的起始字节 offset |
-| `X-Curated-Chunk-Size` | 否 | 本分片字节数；如果提供，body 实际大小必须一致 |
+| `X-Curated-Offset` | yes | Starting byte offset in the target file |
+| `X-Curated-Chunk-Size` | no | Chunk length in bytes; if sent, must match body length |
 
-默认成功返回 `200 MovieImportUploadDTO`。带 `?ack=minimal` 时，写入成功及相同范围的重复确认均返回 `204 No Content`。
+Returns `200 MovieImportUploadDTO` by default, or `204 No Content` with `?ack=minimal` (including idempotent retries).
 
-- `maxParallelChunks` 为会话允许同时写入的分片数，当前为 2。缺少该字段时客户端串行发送。服务端写入前检查已登记及在途范围，提交和取消等待在途写入结束。
-- `chunkIndex` 必须是非负整数。
-- 重复上传同一 `chunkIndex` 且 offset/size 一致时幂等返回当前状态。
-- 重复上传同一 `chunkIndex` 但范围不同，返回 `409 COMMON_CONFLICT`。
-- 不同 chunk index 的范围不得重叠。
-- offset 越界或分片超过文件大小，返回 `400 COMMON_BAD_REQUEST`。
-- 非空分片先写入指定范围并完成 `Sync` / `Close`，之后才在 SQLite 事务中记录 chunk 并更新文件与会话计数；如果进程在写盘后、记录前退出，客户端可重传同一范围。
+- `maxParallelChunks` indicates allowed concurrent chunk uploads (currently `2`). If omitted, send sequentially. Server checks registered and in-flight ranges before writing; commit and abort wait for in-flight writes.
+- `chunkIndex` must be a non-negative integer.
+- Retrying the same `chunkIndex` with identical offset and size is idempotent.
+- Retrying the same `chunkIndex` with a different range returns `409 COMMON_CONFLICT`.
+- Different chunk indices must not overlap.
+- Out-of-bounds offset or size returns `400 COMMON_BAD_REQUEST`.
+- Non-empty chunks are `Sync`/`Close`d on disk before SQLite records the range and updates counters; if the process exits between disk write and DB commit, clients can safely re-upload the same range.
 
 #### `POST /api/import/movies/uploads/{uploadId}/commit`
 
-用途：验证所有文件完整，提交 staging 文件到库根，并将成功发布的文件交给扫描队列。
+Purpose: verify all files are complete, move staging files into the library root, and queue published files for scanning.
 
-`?async=1` 在提交意图落库后即返回 `202 TaskDTO`，首次返回的任务可能仍为 `running`。默认首次调用等待提交完成。重复请求返回同一任务，提交完成后的回执保留 24 小时。响应丢失时先 GET 会话确认状态，再按需重试。在 `committing` 阶段无法 DELETE。
+With `?async=1`, returns `202 TaskDTO` immediately after persisting commit intent (the task may still be `running`). Without it, the first call waits for commit completion. Repeated calls return the same task; committed receipts last 24 hours. If a response is lost, `GET` the session before retrying. `DELETE` is disallowed while `committing`.
 
-提交前会对全部目标做不覆盖预检，并先把会话持久化为 `committing`。每个成功移动的文件都有 SQLite committed marker；后端重启后可继续未完成提交，也可识别“文件已移动但 marker 尚未写入”的中断窗口。无法安全协调的会话会标记为 `unrecoverable`，不会覆盖冲突文件。
+Before moving files, a no-overwrite preflight checks all destinations and persists the session as `committing`. Each moved file writes a SQLite committed marker so restarts can resume incomplete commits or detect move-before-marker windows. Unreconcilable sessions are marked `unrecoverable` without overwriting conflicting files.
 
-成功：`202 TaskDTO`
+Success: `202 TaskDTO`
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：上传不完整。
-- `409 COMMON_CONFLICT` 表示会话状态不允许提交。预检发现已有目标时返回 `409 IMPORT_CONFLICT`。异步受理后发生的错误请读任务的 `status` 和 `errorCode`。
+- `400 COMMON_BAD_REQUEST`: upload is incomplete.
+- `409 COMMON_CONFLICT`: session state forbids commit; `409 IMPORT_CONFLICT` if preflight finds an occupied destination. Inspect task `status` and `errorCode` for async failures.
 
 #### `DELETE /api/import/movies/uploads/{uploadId}`
 
-用途：取消分片上传并删除 staging 目录。
+Purpose: abort a resumable upload and remove its staging directory.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
-### 4.13 Scans / Tasks
+### 4.13 Scans, Tasks & Unified Task Center
 
 #### `POST /api/scans`
 
-用途：启动库扫描。
+Purpose: start a library scan task.
 
-Body 可选：
+Optional body:
 
 ```json
 {
@@ -2066,24 +2113,24 @@ Body 可选：
 }
 ```
 
-说明：
+Notes:
 
-- `paths` 省略或空数组通常表示扫描全部配置库根。
-- 如果已有扫描在运行，返回 `409 COMMON_CONFLICT`。
+- Omitting `paths` or sending an empty array scans all configured movie library roots.
+- Returns `409 COMMON_CONFLICT` if a scan is already running.
 
-成功：`202 TaskDTO`
+Success: `202 TaskDTO`
 
 #### `GET /api/tasks/recent`
 
-列出最近结束的任务。可选字段 `scrapeQueue` 返回共享刮削槽位的实时统计，不受 `limit` 限制。`running` 为占用槽位数，`waiting` 为等待数，`finished` 为本次队列从开始繁忙起已结束的数量，含失败及取消。队列空闲时三项归零。旧版服务可能省略该字段。
+Lists recently finished tasks. Optional `scrapeQueue` returns live counters for the shared scrape queue regardless of `limit`: `running` (active slots), `waiting` (queued), and `finished` (completed/failed/cancelled since the queue became busy; resets to zero when idle). Older servers may omit it.
 
-Query：
+Query:
 
-| 参数 | 说明 |
+| Param | Description |
 | --- | --- |
-| `limit` | 默认 30，最多 100。完成时间降序，同秒按服务端收到终态的顺序倒排 |
+| `limit` | Default 30, max 100. Ordered by finish time descending (ties broken by reverse arrival order) |
 
-成功：`200 RecentTasksDTO`
+Success: `200 RecentTasksDTO`
 
 ```json
 {
@@ -2105,67 +2152,77 @@ Query：
 
 #### `GET /api/tasks/{taskId}`
 
-用途：读取单个任务状态。
+Purpose: read status of a single task.
 
-成功：`200 TaskDTO`
+Success: `200 TaskDTO`
 
-错误：
+Errors:
 
 - `404 COMMON_NOT_FOUND`
 
 #### `GET /api/events`
 
-每个订阅保留 64 条事件。缓冲满时移除最旧事件，并在新 `task.updated` 外层标注 `resync: true`。仍应处理当前任务，同时补查 `GET /api/tasks/recent?limit=100`，按任务 ID 去重。若与上次补查的最新任务失去衔接且已满 100 条，Web 重新读取影片和漫画列表。该接口不保证重放所有历史通知。
+Each subscriber buffers up to 64 events. When full, the oldest event is dropped and the new `task.updated` wrapper sets `resync: true`. Clients should process the event and also catch up via `GET /api/tasks/recent?limit=100` (deduplicating by task ID). If continuity with the previous catch-up is lost and 100 items are returned, the Web UI reloads movie and comic lists. Historical replay is not guaranteed.
 
-用途：订阅后端事件流。当前事件流用于推送任务生命周期快照，前端用它驱动扫描、导入、刮削和目录监听 toast，同时保留 `/tasks/{taskId}` 与 `/tasks/recent` 轮询作为 fallback。
+Purpose: subscribe to the backend SSE stream for task lifecycle snapshots (driving scan, import, scrape, and watcher toasts alongside `/tasks/{taskId}` and `/tasks/recent` polling fallbacks).
 
-认证：受 PIN App Lock 保护，未解锁时返回 `423 AUTH_LOCKED`。
+Auth: guarded by Host/CORS security checks (PIN App Lock is retired).
 
-响应头：
+Response headers:
 
-| Header | 值 |
+| Header | Value |
 | --- | --- |
 | `Content-Type` | `text/event-stream` |
 | `Cache-Control` | `no-cache` |
 | `Connection` | `keep-alive` |
 | `X-Accel-Buffering` | `no` |
 
-连接成功后先发送：
+Sent immediately after connecting:
 
 ```text
 event: hello
 data: {"type":"hello"}
 ```
 
-任务更新事件：
+Task update event:
 
 ```text
 event: task.updated
 data: {"type":"task.updated","task":{"taskId":"task-1","type":"scan.library","status":"running","createdAt":"2026-06-28T12:00:00Z","progress":0.4}}
 ```
 
-服务端还会周期性发送 comment heartbeat。客户端断开后服务端会自动取消订阅；事件投递是非阻塞的，慢客户端可能丢失中间快照，因此客户端仍应保留轮询补偿。
+The server also emits periodic comment heartbeats. Disconnecting automatically unsubscribes. Delivery is non-blocking, so slow clients may miss intermediate snapshots and should retain polling fallback.
+
+#### Unified task center (2026-10-17)
+
+| Method | Endpoint | Contract |
+| --- | --- | --- |
+| GET | `/api/task-center/summary` | Full persisted-source counts: `total` / `running` / `queued` / `waiting` / `attention` / `history`. |
+| GET | `/api/task-center/tasks` | Query: `kind=all/subtitle/organize`, `state=all/active/attention/history`, `cursor`, `limit=1..100` (default `30`). Returns `items` / `nextCursor` / `summary`. |
+| GET | `/api/task-center/tasks/{taskKey}` | URL-encoded `subtitle:<id>` or `organize:<id>`; common task fields and typed business data; `404` for unavailable records. |
+
+All three endpoints return `Cache-Control: no-store` and follow standard Host/CORS boundaries (PIN App Lock is retired). Cursor order is `createdAt` then stable key descending. Soft-deleted organization records are excluded. `canManage` reflects a direct Server-local request; existing business mutation endpoints enforce their own permissions and state rules. No generic write endpoint, migration, or new config is introduced. Subtitle provider errors are reduced to safe categories without credentials or internal paths. UI displays stage-specific units instead of an invented global percentage. See `docs/plan/2026-10-16-ai-task-center-requirements.md` §14.
 
 ### 4.14 Curated Frames
 
 #### `GET /api/curated-frames`
 
-用途：分页查询精选帧元数据。
+Purpose: list curated frame metadata with pagination.
 
-按 `(captured_at DESC, id DESC)` 稳定排序。响应可带 `nextCursor`；续页传 `cursor=<nextCursor>`，此时忽略 offset。续页可加 `skipTotal=true`，响应 `total=-1` 表示本页未重新统计，应沿用首屏总数。空页表示结束；非法 cursor 返回 400。
+Ordered stably by `(captured_at DESC, id DESC)`. Responses may include `nextCursor`; pass `cursor=<nextCursor>` for subsequent pages (ignoring `offset`). Optionally pass `skipTotal=true` on subsequent pages — `total=-1` means the total was not recounted and the initial count should be reused. An empty page marks the end; an invalid cursor returns `400`.
 
-Query：
+Query:
 
-| 参数 | 类型 | 说明 |
+| Param | Type | Description |
 | --- | --- | --- |
-| `q` | string | 搜索标题、番号、movieId、演员 JSON、标签 JSON、捕获时间、秒数 |
-| `actor` | string | 精确匹配演员名 |
-| `movieId` | string | 精确匹配影片 ID |
-| `tag` | string | 精确匹配标签 |
-| `limit` | number | 默认 50，最大 200 |
-| `offset` | number | 默认 0 |
+| `q` | string | Search title, code, movieId, actors JSON, tags JSON, capture timestamp, or seconds |
+| `actor` | string | Exact actor match |
+| `movieId` | string | Exact movie ID match |
+| `tag` | string | Exact tag match |
+| `limit` | number | Default 50, max 200 |
+| `offset` | number | Default 0 |
 
-成功：`200 CuratedFramesListDTO`
+Success: `200 CuratedFramesListDTO`
 
 ```json
 {
@@ -2189,9 +2246,9 @@ Query：
 
 #### `GET /api/curated-frames/stats`
 
-用途：精选帧总数。
+Purpose: total curated frame count.
 
-成功：
+Success:
 
 ```json
 {
@@ -2201,17 +2258,17 @@ Query：
 
 #### `GET /api/curated-frames/tags`
 
-用途：精选帧标签 facet。
+Purpose: curated frame tag facets.
 
-成功：`200 CuratedFrameFacetListDTO`
+Success: `200 CuratedFrameFacetListDTO`
 
 #### `GET /api/curated-frames/actors`
 
-用途：精选帧演员 facet。
+Purpose: curated frame actor facets.
 
-成功：`200 CuratedFrameFacetListDTO`
+Success: `200 CuratedFrameFacetListDTO`
 
-facet 返回：
+Facet response format:
 
 ```json
 {
@@ -2226,11 +2283,11 @@ facet 返回：
 
 #### `POST /api/curated-frames`
 
-用途：保存精选帧。
+Purpose: save a curated frame.
 
-支持两种请求格式。
+Supports two request formats.
 
-JSON Body：
+JSON body:
 
 ```json
 {
@@ -2246,57 +2303,57 @@ JSON Body：
 }
 ```
 
-Multipart：
+Multipart:
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 | --- | --- | --- |
-| `metadata` | string | 上述 JSON 去掉 `imageBase64` 后序列化 |
-| `image` | file | 图片 bytes |
+| `metadata` | string | Same JSON above without `imageBase64` |
+| `image` | file | Raw image bytes |
 
-约束：
+Constraints:
 
-- `id` 和 `movieId` 必填。
-- `image` 不能为空，最大 12 MiB。
-- `imageBase64` 是标准 base64，不带 `data:image/...;base64,` 前缀。
-- `movieId` 必须存在。
-- PNG/JPEG 必须可解码，最多 33,177,600 像素；无效图片返回 400，不再将原始无效数据作为缩略图存入。
-- 同一 `id` 且 movieId、positionSec、capturedAt、原图字节完全相同，视为重放，返回 204 和 `X-Curated-Replayed: true`；不会覆盖后来编辑的标签。相同 id、不同捕获内容仍返回 `409 COMMON_CONFLICT`。
+- `id` and `movieId` are required.
+- `image` must be non-empty, max 12 MiB.
+- `imageBase64` must be standard base64 without a `data:image/...;base64,` prefix.
+- `movieId` must exist.
+- PNG/JPEG must decode cleanly and stay within 33,177,600 pixels; invalid images return `400` and are never stored as thumbnails.
+- Replaying the same `id` with identical `movieId`, `positionSec`, `capturedAt`, and image bytes returns `204` with `X-Curated-Replayed: true` without overwriting later tag edits. Same `id` with different content returns `409 COMMON_CONFLICT`.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
 #### `GET /api/curated-frames/{id}/image`
 
-用途：获取精选帧原图。
+Purpose: fetch the original curated frame image.
 
-成功：图片 bytes，`Cache-Control: private, max-age=3600`
+Success: image bytes, `Cache-Control: private, max-age=3600`
 
 #### `GET /api/curated-frames/{id}/thumbnail`
 
-用途：获取精选帧缩略图。
+Purpose: fetch the curated frame thumbnail.
 
-成功：图片 bytes，`Cache-Control: private, max-age=3600`
+Success: image bytes, `Cache-Control: private, max-age=3600`
 
-原图和缩略图均带内容 ETag，支持 `If-None-Match` / 304。缩略图正常路径只向 Go 返回小图，历史缺失记录回退原图。
+Both original images and thumbnails return a content `ETag` supporting `If-None-Match` / `304`. Thumbnails serve the downsized derivative when present and fall back to the original image for legacy rows.
 
 #### `POST /api/library/movies/{movieId}/frame`
 
-从源文件提取单帧，请求 `{ "positionSec": 42.5 }` 使用绝对媒体秒数；只读取已配置资料库内的主视频。成功为 `200 image/png`，附 `X-Frame-Width` / `X-Frame-Height`，不自动入库；前端再调用萃取帧上传接口。等待上限 20 秒，输出内存上限 32 MiB，像素上限 33,177,600，与片段共享最多 2 个编码工作槽；繁忙返回 429，不可用源返回 404，提取失败返回 422。应用 PIN 保护与其它资料库 API 相同。
+Extract a single PNG frame from the source video using absolute media seconds (`{ "positionSec": 42.5 }`). Reads only primary/selected videos inside configured library roots. Returns `200 image/png` with `X-Frame-Width` / `X-Frame-Height` (does not persist automatically; callers then upload via `POST /api/curated-frames`). Limits: 20s wait, 32 MiB output memory, 33,177,600 pixels, and 2 shared encoding slots with clips. Returns `429` when busy, `404` when source is unavailable, `422` on extraction failure.
 
 #### `POST /api/library/movies/{movieId}/clips`
 
-请求 `{ "startSec": 10, "endSec": 12, "format": "gif", "fps": 10, "width": 640, "curatedFrameId": "frame-id" }`。格式支持 gif（默认）、mp4、webm；区间 0.4–6 秒、fps 1–20、width 160–960。返回 `202 TaskDTO`，type 为 `movie_clip_gif` / `movie_clip_mp4` / `movie_clip_webm`。最多 8 个在途任务、2 个编码任务；排队与执行总期限 2 分钟，超量返回 429；FFmpeg 产物限制 128 MiB。
+Request body: `{ "startSec": 10, "endSec": 12, "format": "gif", "fps": 10, "width": 640, "curatedFrameId": "frame-id" }`. Supported formats: `gif` (default), `mp4`, `webm`; duration `0.4–6s`, `fps` `1–20`, `width` `160–960`. Returns `202 TaskDTO` with type `movie_clip_gif` / `movie_clip_mp4` / `movie_clip_webm`. Limits: max 8 in-flight tasks, 2 concurrent encodes, 2-minute combined queue+encode deadline (`429` when full), 128 MiB FFmpeg output cap.
 
-轮询 `GET /api/tasks/{taskId}`。成功 metadata 包含 artifactUrl/contentType/filename；关联帧产物经 `GET /api/curated-frames/{id}/motion` 获取，未关联产物经 `GET /api/tasks/{taskId}/artifact` 获取并在约 24 小时后清理。根据 contentType 渲染 GIF 图片或 MP4/WebM 视频。
+Poll `GET /api/tasks/{taskId}`. Completion metadata contains `artifactUrl`, `contentType`, and `filename`. Frame-attached artifacts are served from `GET /api/curated-frames/{id}/motion`; unattached artifacts are served from `GET /api/tasks/{taskId}/artifact` and cleaned up after ~24 hours. Render as GIF image or MP4/WebM video per `contentType`.
 
 #### `DELETE /api/tasks/{taskId}/clip`
 
-取消仍在排队或编码中的片段任务，返回 204；任务不活跃返回 404。取消会终止对应 FFmpeg，并以失败终态报告；已保存静态帧保留。
+Cancel a queued or running clip task (`204`; returns `404` if inactive). Terminates the associated FFmpeg process and marks the task failed while preserving the saved static frame.
 
 #### `PATCH /api/curated-frames/{id}/tags`
 
-用途：替换精选帧标签。
+Purpose: replace curated frame tags.
 
-Body：
+Body:
 
 ```json
 {
@@ -2304,21 +2361,21 @@ Body：
 }
 ```
 
-`tags: null` 等价于空数组。
+`tags: null` is equivalent to an empty array.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
 #### `DELETE /api/curated-frames/{id}`
 
-用途：删除精选帧。
+Purpose: delete a curated frame.
 
-成功：`204 No Content`
+Success: `204 No Content`
 
 #### `POST /api/curated-frames/export`
 
-用途：导出 1 到 20 张精选帧。
+Purpose: export 1 to 20 curated frames.
 
-Body：
+Body:
 
 ```json
 {
@@ -2328,30 +2385,30 @@ Body：
 }
 ```
 
-字段：
+Fields:
 
-| 字段 | 说明 |
+| Field | Description |
 | --- | --- |
-| `ids` | 必填；会 trim、去重；最多 20 |
-| `actorName` | 可选；用于导出文件名中的演员上下文，必须属于每一帧演员列表 |
-| `format` | `jpg` 默认；也支持 `jpeg` alias、`webp`、`png` |
+| `ids` | Required; trimmed and deduplicated; max 20 |
+| `actorName` | Optional; used in exported filename context, must belong to every exported frame |
+| `format` | `jpg` (default), `jpeg` alias, `webp`, or `png` |
 
-成功响应：
+Responses:
 
-| 数量 | Content-Type | 说明 |
+| Count | Content-Type | Description |
 | --- | --- | --- |
-| 1 张 | `image/jpeg` / `image/png` / `image/webp` | 单图下载 |
-| 多张 | `application/zip` | ZIP 包 |
+| 1 | `image/jpeg` / `image/png` / `image/webp` | Single image download |
+| >1 | `application/zip` | ZIP archive |
 
-响应会设置 `Content-Disposition`，客户端应从 header 解析文件名。
+Sets `Content-Disposition` so clients can derive the filename from the header.
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：缺少 ids、超过 20、format 不支持。
-- `400 CURATED_EXPORT_ACTOR_MISMATCH`：`actorName` 不属于某一帧。
-- `404 COMMON_NOT_FOUND`：帧不存在或无图。
+- `400 COMMON_BAD_REQUEST`: missing `ids`, more than 20, or unsupported `format`.
+- `400 CURATED_EXPORT_ACTOR_MISMATCH`: `actorName` does not belong to one of the frames.
+- `404 COMMON_NOT_FOUND`: frame missing or image unavailable.
 
-导出图片会写入 Curated 元数据，包括：
+Embedded Curated metadata includes:
 
 - `title`
 - `code`
@@ -2366,13 +2423,13 @@ Body：
 - `appName`
 - `appVersion`
 
-### 4.15 Providers / Proxy
+### 4.15 Providers & Proxy
 
 #### `POST /api/providers/ping`
 
-用途：检测单个元数据 provider 健康状态。
+Purpose: check health of a single metadata provider (direct-local only).
 
-Body：
+Body:
 
 ```json
 {
@@ -2380,7 +2437,7 @@ Body：
 }
 ```
 
-成功：`200 ProviderHealthDTO`
+Success: `200 ProviderHealthDTO`
 
 ```json
 {
@@ -2395,30 +2452,30 @@ Body：
 }
 ```
 
-错误：
+Errors:
 
-- `400 COMMON_BAD_REQUEST`：body 不合法或 name 为空。
+- `400 COMMON_BAD_REQUEST`: invalid body or empty `name`.
 - `404 PROVIDER_NOT_FOUND`
 
-`status` 可用值：`ok`、`degraded`、`fail`。
+Allowed `status` values: `ok`, `degraded`, `fail`.
 
-`errorCategory` 常见值：
+Common `errorCategory` values:
 
-| 值 | 含义 |
+| Value | Meaning |
 | --- | --- |
-| `dns_failure` | DNS 失败 |
-| `connect_timeout` | 连接超时 |
-| `tls_failure` | TLS 问题 |
-| `region_restricted` | 地区限制 |
-| `hotlink_denied` | 防盗链 / Referer 问题 |
-| `provider_empty_result` | provider 无结果 |
-| `provider_invalid_content` | 内容不符合预期 |
+| `dns_failure` | DNS failure |
+| `connect_timeout` | Connection timeout |
+| `tls_failure` | TLS failure |
+| `region_restricted` | Region blocked |
+| `hotlink_denied` | Hotlink / Referer denied |
+| `provider_empty_result` | Provider returned no results |
+| `provider_invalid_content` | Unexpected response content |
 
 #### `POST /api/providers/ping-all`
 
-用途：检测所有 provider。
+Purpose: check all configured providers (direct-local only).
 
-成功：`200 PingAllProvidersResponse`
+Success: `200 PingAllProvidersResponse`
 
 ```json
 {
@@ -2431,9 +2488,9 @@ Body：
 
 #### `POST /api/proxy/ping-javbus`
 
-用途：用草稿代理配置或已保存代理配置请求 `https://www.javbus.com/`。
+Purpose: test outbound connectivity to `https://www.javbus.com/` using a draft or persisted proxy config (direct-local only).
 
-Body 可选：
+Optional body:
 
 ```json
 {
@@ -2446,7 +2503,7 @@ Body 可选：
 }
 ```
 
-成功：`200 ProxyJavBusPingResponse`
+Success: `200 ProxyJavBusPingResponse`
 
 ```json
 {
@@ -2457,90 +2514,90 @@ Body 可选：
 }
 ```
 
-说明：
+Notes:
 
-- 如果省略 `proxy`，使用当前持久化代理设置。
-- 出站请求超时约 5 秒。
-- 远端连接失败通常仍返回 `200`，但 body 中 `ok=false`。
-- `proxy.enabled=true` 且 URL 为空时返回 `400 COMMON_BAD_REQUEST`。
+- Uses persisted proxy settings when `proxy` is omitted.
+- Outbound timeout is ~5 seconds.
+- Remote connectivity failures usually return `200` with `ok: false`.
+- `proxy.enabled=true` with empty URL returns `400 COMMON_BAD_REQUEST`.
 
 #### `POST /api/proxy/ping-google`
 
-用途：同上，但目标为 `https://www.google.com/`。
+Purpose: same as above, targeting `https://www.google.com/` (direct-local only).
 
-成功：`200 ProxyJavBusPingResponse`
+Success: `200 ProxyJavBusPingResponse`
 
-### 4.15b 专项 AI 与 MCP
+### 4.16 Specialist AI, MCP & Organization
 
-内置对话和会话管理路由已退役。外部客户端只使用 `/api/mcp`，不能读取旧聊天、接管任务授权或调用页面内确认接口。专项操作、模型管理和治理路由沿用原有 PIN 与本机管理限制。
+Built-in chat and session management routes have been retired. External clients use `/api/mcp` exclusively and cannot read archived chats, take over task grants, or invoke in-page confirmation endpoints. Specialist actions, model management, and governance routes follow standard Host/CORS checks and local-only management rules (PIN App Lock is retired).
 
-`library-config.cfg` 的 `aiProvider` 对象（`kind`/`baseUrl`/`apiKey`/`model`/`contextWindow`）经 `GET/PATCH /api/settings` 读写。contextWindow 表示服务商开放的总上下文 tokens，GET 总会返回有效值（缺省为 65536）；PATCH 可省略以保留现值，传入时必须为 32768–2097152 的整数，0/负数/越界/小数/字符串无效。旧配置文件省略或 0 使用默认。示例：`{"aiProvider":{"contextWindow":204800}}`，保存后用于后续模型请求。
+`library-config.cfg`'s `aiProvider` object (`kind`/`baseUrl`/`apiKey`/`model`/`contextWindow`) is read and updated via `GET/PATCH /api/settings`. `contextWindow` is the provider's total context window in tokens: `GET` always returns an effective value (default `65536`); `PATCH` may omit it to preserve the current value, or pass an integer in `32768–2097152` (0, negative, out-of-range, float, or string rejected). Older configs omitting it or storing `0` use the default. Example: `{"aiProvider":{"contextWindow":204800}}`.
 
-#### AI 设置与治理（2026-09-06）
+#### AI Settings & Governance (2026-09-06)
 
-正式入口为 Settings → AI。以下路由均受 PIN/CORS 中间件保护，模型工具不能调用设置写入端点。现有 Provider 字段继续通过 `GET/PATCH /api/settings` 保存；`GET /api/settings` 额外返回 `aiGovernance`。
+Formal UI entry: Settings → AI. All routes below are guarded by Host/CORS middleware; model tools cannot call settings write endpoints. Existing provider fields continue to be saved via `GET/PATCH /api/settings`; `GET /api/settings` also returns `aiGovernance`.
 
-| 方法 | 路径 | 行为 |
+| Method | Path | Behavior |
 | --- | --- | --- |
-| GET | `/api/ai/settings` | 返回全局 AI 治理设置 |
-| PATCH | `/api/ai/settings` | 部分更新；未知字段、错误类型、非法范围返回 `400 BAD_REQUEST` |
-| GET | `/api/ai/usage` | 过滤后的汇总与分页请求记录。可选 `breakdown=hour` 或 `breakdown=day`，`timezone` 为 IANA 时区，默认 UTC。有记录时附带分页前的 `breakdown.trend`、`models` 和 `channels`。时间键分别为 `YYYY-MM-DDTHH` 和 `YYYY-MM-DD`。 |
-| GET | `/api/ai/audit` | 分页工具审计，仅元数据 |
-| POST | `/api/ai/cleanup` | 按已保存保留期清理到期记录，返回 `{runs,audit,receipts}` 删除数量 |
+| GET | `/api/ai/settings` | Return global AI governance settings |
+| PATCH | `/api/ai/settings` | Partial update (direct-local only); unknown fields, bad types, or invalid ranges return `400 BAD_REQUEST` |
+| GET | `/api/ai/usage` | Filtered summary and paged run records (direct-local only). Optional `breakdown=hour` or `breakdown=day` with IANA `timezone` (default `UTC`). Includes pre-pagination `breakdown.trend`, `models`, and `channels` when records exist (`YYYY-MM-DDTHH` / `YYYY-MM-DD` keys). |
+| GET | `/api/ai/audit` | Paged metadata-only tool audit log (direct-local only) |
+| POST | `/api/ai/cleanup` | Purge expired records per configured retention period (direct-local only); returns deleted counts `{runs,audit,receipts}` |
 
-设置默认值：
+Default settings:
 
 ```json
 {"enabled":false,"readOnly":false,"privacy":"auto","stepLimit":0,"writePerMinute":10000,"retentionDays":30}
 ```
 
-`privacy` 支持 `auto` / `minimal`。`stepLimit` 仅兼容旧配置（0–30），不限制专项任务和 MCP。写入上限为每分钟 1–1,000,000，保留期为 7–365 天。策略保存在 `library-config.cfg.aiGovernance`，修改后停止受控的模型生成，字幕翻译由字幕任务管理。关闭专项 AI 时 Action/confirm 返回 `403 AI_DISABLED`。只读时写 Action/confirm 返回 `403 AI_READ_ONLY`。
+`privacy` accepts `auto` or `minimal`. `stepLimit` is retained only for legacy config compatibility (`0–30`) and does not cap specialist tasks or MCP. Write limit accepts `1–1,000,000` per minute; retention accepts `7–365` days. Persisted under `library-config.cfg.aiGovernance`; updating stops governed model generation while subtitle tasks continue under subtitle management. When specialist AI is disabled, actions/confirm return `403 AI_DISABLED`. In read-only mode, mutating actions/confirm return `403 AI_READ_ONLY`.
 
-查询参数：`days`（1–365，默认 30）、`limit`（1–100，默认 25）、`offset`（0–100000，默认 0）、`channel`（省略或 chat/action/test/subtitle/mcp）、`status`。usage 的 status 为 completed/failed/partial/cancelled/needs_input；audit 为 ok/error/previewed/confirmed/rejected，或 failed（匹配 error/rejected）。非法参数返回 400。按时间及 id 降序分页；新请求可能移动 offset 边界，刷新后重新从首页浏览。
+Query parameters: `days` (`1–365`, default `30`), `limit` (`1–100`, default `25`), `offset` (`0–100000`, default `0`), `channel` (optional: `chat`/`action`/`test`/`subtitle`/`mcp`), `status`. For usage, `status` accepts `completed`/`failed`/`partial`/`cancelled`/`needs_input`; for audit, `ok`/`error`/`previewed`/`confirmed`/`rejected`, or `failed` (matches `error`/`rejected`). Invalid parameters return `400`. Ordered by time and ID descending; new requests may shift offset boundaries.
 
-usage 返回 `{summary,items,total,limit,offset}`。summary 包含 runs/failed/partial/cancelled/modelCalls/usageCalls/toolCalls、promptTokens/completionTokens/totalTokens、avgDurationMs/avgFirstTextMs。items 包含 id/startedAt/channel/action/sessionId/provider（kind）/model/promptVersion/status/errorCode/durationMs/firstTextMs，以及相同调用数、usage 覆盖数和 token 字段。`firstTextMs` 与平均值无样本时为 null；非流式调用不提供首正文延迟。token 累加值只能在 `usageCalls>0` 时作为已知用量展示；`usageCalls<modelCalls` 表示部分缺失，零覆盖必须显示未知，不能把数字 0 当作已测消耗。此数据不是上下文估算或费用报价。
+Usage returns `{summary,items,total,limit,offset}`. `summary` contains `runs`/`failed`/`partial`/`cancelled`/`modelCalls`/`usageCalls`/`toolCalls`, `promptTokens`/`completionTokens`/`totalTokens`, `avgDurationMs`/`avgFirstTextMs`. `items` contain `id`/`startedAt`/`channel`/`action`/`sessionId`/`provider` (kind)/`model`/`promptVersion`/`status`/`errorCode`/`durationMs`/`firstTextMs` plus the same call, coverage, and token fields. `firstTextMs` and averages are `null` when no samples exist (non-streaming calls have no first-text latency). Token totals should only be shown as known usage when `usageCalls > 0`; `usageCalls < modelCalls` indicates partial coverage and zero coverage must display unknown rather than `0`. These metrics are not context estimates or cost quotes.
 
-专项操作、字幕翻译和连通测试在收尾记录一行。失败类别含 configuration/authentication/rate_limit/provider_http/network/timeout/cancelled/stream_interrupted/invalid_response/operation_failed/empty_response 和具体 AI 工具错误码；不保存原始错误响应。进入 App 之前被 HTTP 参数验证/PIN 拒绝的请求不计为模型轮次。结束前崩溃不保证统计落库；请求取消时使用独立最多 5 秒上下文保存。
+Specialist actions, subtitle translations, and connectivity tests record one row on completion. Failure categories include `configuration`/`authentication`/`rate_limit`/`provider_http`/`network`/`timeout`/`cancelled`/`stream_interrupted`/`invalid_response`/`operation_failed`/`empty_response` and specific AI tool error codes without storing raw provider error bodies. Requests rejected by HTTP validation or access checks before entering the app are not counted as model runs. Crashes prior to completion do not guarantee persistence; cancelled requests use a separate 5-second context to persist records.
 
-audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessionId/tool/permission/result/errorCode/durationMs，不返回 args_summary 或原始文本。新的审计不再保存原始参数摘要。治理查询和新请求完成会自动清理到期统计、审计及未关联聊天会话的 Action 回执；旧聊天和关联回执仅在明确执行离线清理时移除。清理不撤销业务修改；未用确认票据继续遵循原 TTL。
+Audit returns `{items,total,limit,offset}` with `id`/`createdAt`/`channel`/`sessionId`/`tool`/`permission`/`result`/`errorCode`/`durationMs` (no `args_summary` or raw text). Governance queries and completed runs automatically clean expired usage, audit, and unlinked action receipts; archived chats and linked receipts are only removed by explicit offline cleanup. Cleanup never reverts business mutations; unused confirmation tickets follow their original TTL.
 
-#### MCP v2 服务与治理管理（2026-12-21 更新）
+#### MCP v2 Service & Governance (updated 2026-12-21)
 
-向本机及已启用局域网中的直连 MCP 客户端提供 Streamable HTTP（JSON-RPC 2.0）接口，采用 `<domain>_<verb>` 正交命名、7 大 Capability Packs 动态裁剪（`core.catalog` / `core.curation` / `discovery.wishlist` / `media.subtitles` / `media.visual` / `books.library` Beta 动态门控 / `ops.control`）与 Execution Tiers（`tier0_read`、`tier1_snapshot_write`、`tier2_action` 显式开关默认关闭）；独立于专项 AI 开关和 LLM Provider。
+Exposes Streamable HTTP (JSON-RPC 2.0) to direct local and enabled LAN MCP clients using orthogonal `<domain>_<verb>` tool naming, 7 dynamic Capability Packs (`core.catalog`, `core.curation`, `discovery.wishlist`, `media.subtitles`, `media.visual`, `books.library` Beta-gated, `ops.control`), and Execution Tiers (`tier0_read`, `tier1_snapshot_write`, `tier2_action` explicitly off by default). Independent of the specialist AI toggle and LLM provider.
 
-| 方法 | 路径 | 行为 |
+| Method | Path | Behavior |
 | --- | --- | --- |
-| GET | `/api/ai/mcp/settings` | 返回 `MCPSettingsDTO`（含启用状态、`writeEnabled`、`actionsEnabled`、`enabledPacks`、`availablePacks`、`maxWritesPerMinute`、`maxWritesPerBatch`、脱敏级别、令牌脱敏尾号、本机管理标记与当前暴露的工具列表含 `pack`/`tier`）；直连 LAN 时另含 `lanEndpointUrl`；远程只读并隐藏令牌信息 |
-| PATCH | `/api/ai/mcp/settings` | 仅本机直连；部分更新 `enabled` / `writeEnabled` / `actionsEnabled` / `enabledPacks`（`core.catalog` 常驻） / `maxWritesPerMinute`（1–999） / `maxWritesPerBatch`（1–999） / `privacy`（`sanitized` \| `minimal`）；首次开启且尚无令牌时自动签发并在 `issuedToken` 一次性返回 |
-| POST | `/api/ai/mcp/token/rotate` | 仅本机直连；生成并替换新的随机 Bearer Token，磁盘仅保存 SHA-256 哈希，响应 `issuedToken` 一次性返回明文 |
-| DELETE | `/api/ai/mcp/token` | 仅本机直连；吊销现有令牌并立即关闭 MCP，保留写入偏好 |
-| GET | `/api/ai/mcp/snapshots` | 分页返回 `MCPSnapshotBatchListDTO`（`limit` 1–100，`offset` 0–100000），按创建时间降序列出 MCP 写入快照批次 |
-| GET | `/api/ai/mcp/snapshots/{batchId}` | 返回 `MCPSnapshotBatchDetailDTO`，含该批次全部有序行级前后快照（`before`/`after` Diff） |
-| POST | `/api/ai/mcp/snapshots/{batchId}/revert` | 仅本机直连；Body `{mode?:"batch"|"to_before", force?:bool}`，按 `id DESC` 事务热回滚整批或回退至该批次之前；默认检测人工事后修改并跳过冲突项，返回 `MCPSnapshotRevertResultDTO` |
-| POST | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | 仅本机直连；Body `{force?:bool}`，事务热回滚单条快照记录 |
-| POST / DELETE | `/api/mcp` | 标准 MCP Streamable HTTP（JSON-RPC 2.0，支持 `initialize` / `ping` / `tools/list` / `tools/call` / `resources/list` / `resources/templates/list` / `resources/read` / `prompts/list` / `prompts/get`）；支持原生 `image` content block（受控缩放 JPEG，≤512 KiB）与 `2025-06-18` `structuredContent`；`subtitles_read`/`subtitles_search` 在 `minimal` 隐私模式下拒绝返回台词正文；全部调用经 `core.Gateway` 校验、脱敏投影、读写限流并记入 `ai_tool_invocations`（`channel="mcp"`） |
+| GET | `/api/ai/mcp/settings` | Returns `MCPSettingsDTO` (enabled state, `writeEnabled`, `actionsEnabled`, `enabledPacks`, `availablePacks`, `maxWritesPerMinute`, `maxWritesPerBatch`, privacy level, redacted token suffix, local-management flag, and exposed tools with `pack`/`tier`); includes `lanEndpointUrl` for direct LAN connections; remote callers are read-only with token details hidden |
+| PATCH | `/api/ai/mcp/settings` | Direct-local only; partially updates `enabled` / `writeEnabled` / `actionsEnabled` / `enabledPacks` (`core.catalog` always on) / `maxWritesPerMinute` (`1–999`) / `maxWritesPerBatch` (`1–999`) / `privacy` (`sanitized` \| `minimal`); automatically issues a token returned once in `issuedToken` when first enabled without one |
+| POST | `/api/ai/mcp/token/rotate` | Direct-local only; generates a new random Bearer Token (only SHA-256 hash stored on disk) and returns plaintext once in `issuedToken` |
+| DELETE | `/api/ai/mcp/token` | Direct-local only; revokes the current token and immediately disables MCP while keeping write preferences |
+| GET | `/api/ai/mcp/snapshots` | Paged `MCPSnapshotBatchListDTO` (`limit` `1–100`, `offset` `0–100000`), newest first |
+| GET | `/api/ai/mcp/snapshots/{batchId}` | Returns `MCPSnapshotBatchDetailDTO` containing ordered row-level `before`/`after` diffs |
+| POST | `/api/ai/mcp/snapshots/{batchId}/revert` | Direct-local only; body `{mode?:"batch"|"to_before", force?:bool}`; transactionally reverts in `id DESC` order, skipping manually altered rows unless forced; returns `MCPSnapshotRevertResultDTO` |
+| POST | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | Direct-local only; body `{force?:bool}`; transactionally reverts one snapshot entry |
+| POST / DELETE | `/api/mcp` | Standard MCP Streamable HTTP (JSON-RPC 2.0: `initialize` / `ping` / `tools/list` / `tools/call` / `resources/list` / `resources/templates/list` / `resources/read` / `prompts/list` / `prompts/get`); supports native `image` content blocks (resized JPEG, <=512 KiB) and `2025-06-18` `structuredContent`; `subtitles_read`/`subtitles_search` withhold cue text under `minimal` privacy; all calls pass through `core.Gateway` validation, redaction, rate limits, and audit logging into `ai_tool_invocations` (`channel="mcp"`) |
 
-新增只读工具均通过 `tools/call` 调用。列表参数 `limit` 默认 20，上限 50，`offset` 从 0 开始。结果中的 `nextCursor` 为下一页的十进制偏移量。
+Added read-only MCP tools invoked via `tools/call` (`limit` default `20`, max `50`, `offset` from `0`, `nextCursor` is the decimal offset for the next page):
 
-| 工具 | 参数 | 返回 |
+| Tool | Arguments | Result |
 | --- | --- | --- |
-| `run_saved_view` | `viewId`、分页 | 视图筛选和排序后的影片、总数 |
-| `get_topic_organization_status` | `includeIssues` 默认 false、分页 | 整理统计，可附待处理影片与原因码 |
-| `list_resume_candidates` | 可选 `maxRemainingMinutes`、分页 | 各未完成分片的进度和 `remainingSec`，未知时为 null。指定分钟数时仅包含已知时长 |
-| `list_metadata_gaps` | `field` 可为 `all`、`cover`、`summary`，支持分页 | 匹配影片总数、每部影片的缺失字段 |
-| `preview_movie_topic_changes` | `movieIds`（1–50 个）及 `setTopics`、`addTopics`、`removeTopics` 中的操作 | 去重后会变化、已符合与未找到的影片数量及 ID。显式 `setTopics: []` 可预览清空用户标签 |
+| `run_saved_view` | `viewId`, pagination | Filtered/sorted movies and total count |
+| `get_topic_organization_status` | `includeIssues` (default `false`), pagination | Organization stats and optional pending movies with reason codes |
+| `list_resume_candidates` | optional `maxRemainingMinutes`, pagination | Incomplete movie parts with progress and `remainingSec` (`null` when unknown); minute filter includes known runtimes only |
+| `list_metadata_gaps` | `field` (`all`, `cover`, `summary`), pagination | Matching movie count and missing fields per movie |
+| `preview_movie_topic_changes` | `movieIds` (`1–50`) plus `setTopics`, `addTopics`, `removeTopics` | Deduplicated counts and IDs for changed, unchanged, and missing movies; explicit `setTopics: []` previews clearing user tags |
 
-#### `POST /api/ai/provider/models`（获取模型）
+#### `POST /api/ai/provider/models` (List Models)
 
-限本机直连。请求体为 `{"baseUrl":"http://127.0.0.1:11434/v1","apiKey":""}`。Server 通过当前代理策略访问草稿地址下的 `GET /models`，只使用请求提供的密钥，不跟随重定向。超时 15 秒，响应上限 4 MiB。成功示例为 `{"models":["example-chat"]}`，空列表可省略 models。服务错误以 HTTP 200 返回 `errorCode`，可取 `configuration`、`network`、`authentication`、`rate_limit`、`provider_http` 或 `invalid_response`。获取列表不发送聊天请求，也不修改设置。
+Direct-local only. Body: `{"baseUrl":"http://127.0.0.1:11434/v1","apiKey":""}`. Queries `GET /models` at the draft address using the current proxy policy and only the supplied key, without following redirects. Timeout: 15s; response cap: 4 MiB. Example success: `{"models":["example-chat"]}` (`models` may be omitted when empty). Upstream errors return HTTP `200` with `errorCode` in `configuration`, `network`, `authentication`, `rate_limit`, `provider_http`, or `invalid_response`. Does not send a chat completion or modify settings.
 
-`GET/PATCH /api/settings` 的 `aiProvider` 顶层仍代表当前模型。可选 `name` 为显示名，`alternatives` 是同结构的备用配置数组，不递归嵌套，每项需有地址和模型 ID。PATCH 省略数组保留原值，传数组整体替换，传空数组清空。切换时一次提交新当前模型与新备用数组。远程读取隐藏显示名、地址、密钥和备用配置。
+In `GET/PATCH /api/settings`, `aiProvider` top-level fields represent the active model. Optional `name` is the display name, and `alternatives` is a non-recursive array of backup provider profiles (each requiring address and model ID). `PATCH` omits the array to keep it, sends an array to replace it, or sends `[]` to clear it. Remote `GET` hides display name, address, API key, and backup profiles.
 
-#### `POST /api/ai/provider/test`（连通性）
+#### `POST /api/ai/provider/test` (Connectivity Probe)
 
-用途：用草稿 provider 配置或已保存配置发起一次 chat completion，要求仅回复 pong，验证 OpenAI 兼容端点连通性。探针最多允许 1024 个输出 token、30 秒超时，给推理模型生成最终正文留出额度；空正文仍返回失败。
+Purpose: run one chat completion asking the draft or saved provider to reply `pong` to verify OpenAI-compatible connectivity (direct-local only). Allows up to 1024 output tokens and a 30s timeout so reasoning models can emit final text; empty content still fails.
 
-Body 可选：
+Optional body:
 
 ```json
 {
@@ -2553,7 +2610,7 @@ Body 可选：
 }
 ```
 
-成功：`200 AIProviderTestResponse`
+Success: `200 AIProviderTestResponse`
 
 ```json
 {
@@ -2563,57 +2620,150 @@ Body 可选：
 }
 ```
 
-说明：
+Notes:
 
-- 省略 `provider` 时测试当前持久化配置，使用已配置的代理，超时为 30 秒。
-- 连接失败仍返回 `200`，body 中 `ok=false` 且 `message` 带原因（与 proxy ping 契约一致）。
+- Omitting `provider` probes the persisted configuration via the active proxy with a 30s timeout.
+- Connectivity failures still return `200` with `ok: false` and a reason in `message` (matching proxy ping conventions).
 
 #### `POST /api/ai/actions/{name}`
 
-执行单次页面内操作。后端和 Web 端均设 2 分钟超时。`sessionId` 标识一次独立操作，仅用于确认与回执校验。
+Execute a single in-page AI action. Both backend and Web enforce a 2-minute timeout. `sessionId` identifies the standalone operation for confirmation and receipt binding.
 
-- `recognize_book_metadata` 识别漫画或写真资料，返回可确认的修改建议。
-- `polish_comment`：笔记润色，经 `save_movie_comment` / `save_comic_comment` / `save_photo_comment` preview。模型自识别原文语言并同语言润色。Body 三选一：`{ "movieId", "body?" }`、`{ "comicId", "body?" }` 或 `{ "photoId", "body?" }`。对应库未启用时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。
-- `translate_summary`：把当前展示简介翻译到界面语言，经 `update_movie_display_overrides` 写入 `userSummary`，永不改刮削列，也不改标题。Body：`{ "movieId", "body?", "locale?" }`。
-- `translate_title`：翻译当前展示标题到界面语言，不改简介。影片走 `update_movie_display_overrides` 写 `userTitle`；漫画 / 写真走 `update_comic_title` / `update_photo_title` 写独立 `user_title`。Body 三选一：`{ "movieId", "body?", "locale?" }`、`{ "comicId", "body?", "locale?" }` 或 `{ "photoId", "body?", "locale?" }`。对应书库未启用时返回 `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`。`translate_summary` 仍只服务影片。
-- `insights_narrative`：只读解读，无确认卡。后端先调 insights 聚合再生成文本。Body：`{ "range?", "timezone?", "locale?" }`。
+- `recognize_book_metadata`: recognize comic or photo metadata and return confirmable suggestions.
+- `polish_comment`: polish notes via `save_movie_comment` / `save_comic_comment` / `save_photo_comment` preview, preserving the detected input language. Body (pick one): `{ "movieId", "body?" }`, `{ "comicId", "body?" }`, or `{ "photoId", "body?" }`. Returns `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED` when the matching library Beta is off.
+- `translate_summary`: translate the displayed movie summary to the UI locale via `update_movie_display_overrides` (`userSummary`); never modifies scraped columns or titles. Body: `{ "movieId", "body?", "locale?" }`.
+- `translate_title`: translate the displayed title to the UI locale without modifying summaries. Movies write `userTitle`; comics/photos write `user_title` via `update_comic_title` / `update_photo_title`. Body (pick one): `{ "movieId", "body?", "locale?" }`, `{ "comicId", "body?", "locale?" }`, or `{ "photoId", "body?", "locale?" }`.
+- `insights_narrative`: read-only narrative summary with no confirmation card. Backend fetches insights aggregates first. Body: `{ "range?", "timezone?", "locale?" }`.
 
-成功：`200 AIActionPreviewDTO`。写类含 `confirmToken`（无改动时 `noop: true`）。`insights_narrative` 只返回 `proposedText` 且 `noop: true`。未配 provider 为 `400 AI_PROVIDER_UNAVAILABLE`。未知 name 为 `404`。
+Success: `200 AIActionPreviewDTO`. Mutating actions include `confirmToken` (or `noop: true` when unchanged). `insights_narrative` returns `proposedText` with `noop: true`. Unconfigured provider returns `400 AI_PROVIDER_UNAVAILABLE`; unknown action returns `404`.
 
 #### `POST /api/ai/confirm`
 
-用途：用户确认后执行已 preview 的写工具。Body：`{ "sessionId", "name", "arguments", "confirmToken" }`。`arguments` 须与 preview 语义一致（确认前会规范化 JSON）。
+Purpose: execute a previewed mutating tool after user confirmation. Body: `{ "sessionId", "name", "arguments", "confirmToken" }`. `arguments` must semantically match the preview (canonicalized before verification).
 
-成功：`200 AIToolApplyDTO`（`ok`、`name`、`data`，重复成功确认另含 `replayed: true`）。尚未成功的 token 无效/过期/参数漂移为 `400 AI_CONFIRM_EXPIRED`；已存在回执但 session/tool/规范化参数绑定不匹配同样为 `400 AI_CONFIRM_EXPIRED`。确认前零写入。笔记、标题、简介的预览旧值由服务端绑定到确认票据；apply 在 SQLite 事务中比较，内容已变化时返回 `409 AI_WRITE_CONFLICT`，无部分写入。
+Success: `200 AIToolApplyDTO` (`ok`, `name`, `data`, plus `replayed: true` on duplicate confirmed retries). Invalid, expired, or drifted unexecuted tokens return `400 AI_CONFIRM_EXPIRED`; mismatched session/tool/canonical arguments against an existing receipt also return `400 AI_CONFIRM_EXPIRED`. Zero writes occur prior to confirmation. Previous values for comments, titles, and summaries are bound server-side to the ticket; apply compares them inside a SQLite transaction and returns `409 AI_WRITE_CONFLICT` with zero partial writes if content changed.
 
-成功写入与 `ai_apply_receipts` 回执在同一事务提交。相同 token/session/tool/规范化参数的重试直接返回当时结果，不重复写入，后端重启后仍可恢复；失败和过期的未执行票据不能借此重试执行。回执保存 token 的 SHA-256 而非原始 token。确认请求被接受后，即使客户端断连也会在有界写入期限内继续收口。`data` 是提交时快照：笔记含 body/updatedAt，展示字段含 id 及本次改变的 title/summary，保存视图含创建结果。`replayed: true` 时编辑器重新读取当前资料，避免用历史结果覆盖后续人工修改。独立操作回执按治理保留期清理。
+Writes and `ai_apply_receipts` commit atomically in the same transaction. Retrying an identical token/session/tool/canonical arguments returns the original snapshot without re-writing, even after backend restart (failed/expired unexecuted tickets cannot be retried). Receipts store the SHA-256 hash rather than raw token plaintext. Once accepted, confirmation finishes within a bounded write deadline even if the client disconnects. On `replayed: true`, editors should reload current data to avoid overwriting newer manual edits. Standalone receipts are cleaned per governance retention.
 
-### 4.16 Maintenance Backups
+#### AI user-tag organization and topics (2026-10-01)
 
-以下三个端点都需要已解锁的 PIN 会话，只接受运行 Curated 后端那台机器上的绝对路径。请求 body 上限为 64 KiB，未知字段、尾随 JSON、相对路径和空路径都会以 `400 BACKUP_INVALID_REQUEST` 拒绝。它们不会替换正在使用的数据库，也没有在线 restore 端点。
+All endpoints follow standard Host/CORS and AI governance checks (PIN App Lock is retired). No endpoint below permits NFO writes.
 
-#### 资料库迁移
+| Method | Endpoint | Behavior |
+| --- | --- | --- |
+| GET | `/api/library/topics?limit=100&offset=0` | Paged topic array `{items}` |
+| GET | `/api/library/topics/{topicId}` | Topic and active member count |
+| PATCH | `/api/library/topics/{topicId}` | Either `{hidden: boolean}` or `{name: string, expectedName: string}`; user-only rename preserves IDs, rejects active jobs/conflicts, retains old name as alias and records audit |
+| GET | `/api/library/movies?topicId=...` | User-topic membership plus existing filters |
+| GET | `/api/homepage/topics` | At most three groups of six posters `{items}` |
+| GET | `/api/ai/tag-organizations` | Latest 50 persistent jobs `{items}` |
+| GET | `/api/ai/tag-organizations/stats` | Source-aware coverage counts `TagOrganizationStatsDTO` (`total`, `organized`, `unorganized`, `outdated`, `unresolved`, `needsAttention`), `Cache-Control: no-store` |
+| GET | `/api/ai/tag-organizations/issues?limit=&offset=` | Read-only paged items needing attention `{items: TagOrganizationItemDTO[]}`, `Cache-Control: no-store`; never retries work |
+| POST | `/api/ai/tag-organizations/preview` | Read-only `{scope:"selected",movieIds,locale?}` for 1–600 movies. Returns `{tags,title,summary}` counts without starting a job or contacting a model. Rechecked during execution. |
+| POST | `/api/ai/tag-organizations` | `{scope,movieIds?,requestId,locale?,tasks?,forceRefresh?}`. 202 job. Scopes include `all`, `selected`, `unorganized`, `outdated` and `issues`. Selected supports 1–600 IDs, tasks `tags`/`title`/`summary`, and explicit persistent-cache bypass. Full reorganization always recomputes. Job counters `reusedTags` and `reusedTranslations` count movies and fields respectively. |
+| GET | `/api/ai/tag-organizations/{jobId}` | Persistent progress/counters; frozen `locale` (default `zh-CN`), `vocabularyProcessed`, `vocabularyReady`; stage includes `vocabulary`, `classifying`, `applying`, `waiting_quota` |
+| DELETE | `/api/ai/tag-organizations/{jobId}` | Delete organization job record; returns `204` |
+| GET | `/api/ai/tag-organizations/{jobId}/items?limit=25&offset=0` | Paged result/evidence records `{items}` |
+| POST | `/api/ai/tag-organizations/{jobId}/cancel` | Stop and retain committed results |
+| POST | `/api/ai/tag-organizations/{jobId}/retry` | Resume pending/failed/conflicting items |
+| POST | `/api/ai/tag-organizations/{jobId}/undo` | `{restored,conflicts}`; later manual edits are preserved |
 
-`GET /api/maintenance/migration` 返回 `state.active`、可选的 `state.pending`、`state.previous`、`state.prepared` 和准备或接入时的报告。`original` 表示 B 的初始库。`database` 和 `movies` 对应当前开放的库。接口沿用 PIN/session 与 Server 直连本机管理权限。
+Unknown input fields/trailing JSON return `400`; disabled/read-only AI returns `403`; missing job/topic returns `404`; unavailable operation/state returns `409`; `GET` never mutates tasks. No automatic schedule/config fields are added. AI task writes use an internal job-bound gateway, shared write budget, and audit; MCP cannot invoke this apply capability. Invalid or unsupported evidence does not clear user tags.
 
-`POST /api/maintenance/migration/{action}` 接受单个 JSON 对象。默认在操作完成时返回结果。追加 `?async=1` 时返回 HTTP 202 和任务 `id`，可轮询 `GET /api/maintenance/migration/jobs/{id}` 读取阶段、已处理数、总数，以及终态的 `result` 或 `error`。同一安装同时执行一项迁移，忙时返回 409。任务结果保存在当前进程中，重启后通过迁移状态读取已准备或已切换的资料库。路径使用 Server 可见的绝对路径。
+#### Book metadata AI organization (2026-10-17, updated 2026-12-27)
 
-| action | 请求 | 结果 |
-|---|---|---|
-| `inventory` / `export` | `{}` / `{"path":"/writable/drive"}` | `library` 的作品、文件与字节清点。导出另含包路径和快照 ID |
-| `inspect` | `{"path":"/media"}` | 读取迁移清单并按文件样本建议目录 |
-| `check` / `prepare` | `path`、`snapshot`、`bindings` | 每个根键都需指定目录或空字符串。检查返回 `report`，准备成功返回 `candidate` |
-| `activate` | `candidate`、`confirm: true` | 将已经准备的库登记为待切换 |
-| `rollback` / `cancel` | `{"confirm":true}` | 预约切回上次使用的库或取消当前预约 |
-| `reconnect` | 活动 `candidate`、`confirm: true` 和本次补接的 `bindings` | 核验后改绑当前库中的待接盘文件 |
+All mutating endpoints require direct Server-local access (`localServerManagement`). Read endpoints return `Cache-Control: no-store`.
 
-切换在 Server 下次启动时生效。使用 `GET` 重新确认当前状态。 [操作示例](docs/guide.md#moving-an-existing-movie-library-to-another-server)
+| Method | Endpoint | Behavior |
+| --- | --- | --- |
+| GET | `/api/ai/book-organizations?kind=comic\|photo&limit=50` | Recent book organization jobs `{ jobs: BookOrganizationJob[] }` |
+| GET | `/api/ai/book-organizations/stats?kind=comic\|photo` | Mutually exclusive coverage stats `BookOrganizationStatsDTO` (`total`, `organized`, `unorganized`, `needsAttention`) for active (`detached=0`) books |
+| GET | `/api/ai/book-organizations/issues?kind=comic\|photo&limit=25&offset=0` | Paged books whose latest organization attempt failed or conflicted without structured metadata `{ items: BookOrganizationIssueDTO[] }` |
+| POST | `/api/ai/book-organizations` | **local**. `{ kind: "comic"\|"photo", scope?: "selected"\|"unorganized"\|"issues"\|"all", bookIds?: string[], locale, requestId }`; returns `202 BookOrganizationJob` |
+| GET | `/api/ai/book-organizations/{jobId}/items?limit=25&offset=0` | Persisted per-book original values, metadata, evidence, status and revision `{ items: BookOrganizationItem[] }`; never invokes a model |
+| POST | `/api/ai/book-organizations/{jobId}/{operation}` | **local**. `operation` is `cancel`, `retry`, or `review` (`review` body `{ bookId, revision, decision: "apply"\|"discard" }`); returns `200 BookOrganizationJob` |
+
+### 4.17 AI Subtitles
+
+PIN App Lock has been retired (see §4.2). The write/test/reveal operations below require direct Server-local access; remote clients can read and download. `fileId` always belongs to the selected movie. Translation models: `configured-ai`, `qwen-flash`, `qwen-plus`.
+
+| Method / path | Contract |
+| --- | --- |
+| `GET /api/subtitles/settings` | Redacted settings: `enabled`, `apiKeyConfigured`, `translationModel`, `recognitionModel`, `configuredModel`, and request-specific `canManage`. Never returns the key. |
+| `PATCH /api/settings` | Optional `subtitleProvider`: `enabled`, `apiKey`, `translationModel`, `recognitionModel`. Omit `apiKey` to retain it; explicit empty string clears it. Local only. |
+| `POST /api/subtitles/provider/key` | Local only; explicitly reveals the saved subtitle provider API key to a direct local settings client (`{ apiKey: string }`, `Cache-Control: no-store`). Ordinary `GET /api/settings` stays redacted. Remote calls return `403`. |
+| `POST /api/subtitles/provider/test` | Local; checks saved-key temporary upload authorization only. Does not upload audio or call ASR. |
+| `GET /api/library/movies/{movieId}/subtitle-audio-tracks?fileId=…` | Audio-relative index; language/title/codec/channels. |
+| `POST /api/library/movies/{movieId}/subtitle-jobs` | Local; JSON `requestId` (8–128 chars), `fileId`, `translationModel`, `audioTrack` (audio-relative index). Returns `202` job; same request/file reuses existing job. |
+| `GET /api/library/movies/{movieId}/subtitle-jobs` | Persisted jobs and validated output metadata for one movie (`SubtitleJob[]`). |
+| `GET /api/subtitle-jobs` | Persisted subtitle jobs across all movies (`SubtitleJob[]`). |
+| `GET /api/subtitle-jobs/{jobId}` | State; stage; completed/total for that stage; error; timestamps; assets. |
+| `POST /api/subtitle-jobs/{jobId}/{cancel or retry}` | Local; durable cancellation or retry from checkpoints. |
+| `POST /api/subtitle-jobs/{jobId}/restart` | Local; requeues the same failed/blocked/cancelled job from `preparing` with the same ID/file/audio track and creation time. Clears progress/errors/expiry, freezes current subtitle defaults/prompt, and uses a fresh checkpoint namespace. Existing outputs remain; expired checkpoints are allowed. Already active returns the same job unchanged; another active job for the file or a full queue returns `409`. Superseded legacy failures cannot retry/restart. |
+| `GET /api/library/movies/{movieId}/subtitles?fileId=…` | Latest usable completed generation for selected file. |
+| `GET /api/subtitles/{assetId}/content` | UTF-8 subtitle/text body; optional `download=1` attachment. Metadata-backed ID only; size/hash/source validated. |
+| `POST /api/subtitles/{assetId}/reveal` | Local; system file browser for registered output, no path input. |
+
+Job states: `queued`, `running`, `completed`, `failed`, `partial_failed`, `blocked`, `cancelled`. Stages: `preparing`, `extracting`, `uploading`, `recognizing`, `translating`, `saving`, `done`. Counts belong to the current stage rather than an invented whole-job percentage. Closing a dialog does not cancel work. Subtitle jobs are not projected to the generic task-center SSE stream; clients poll persisted metadata (Web UI every two seconds).
+
+Migration `0066` stores metadata in `subtitle_jobs`; cues/audio are temporary cache checkpoints. Final files live next to the video under `sub/`.
+
+- **Recognition model (2026-10-16)**: `subtitleProvider` adds `recognitionModel`: `qwen-audio-3.1-asr-flash-filetrans` (default) or `qwen3-asr-flash-filetrans`. `GET` returns it; `PATCH` validates/persists it. Each new job freezes the selected `recognitionModel` in metadata; old jobs default to `3.1` on resume.
+- **Full restart & startup recovery (2026-10-17)**: `SubtitleJob` optionally exposes `supersededBy` for failures replaced by the initial restart implementation. Such records retain original failure details in history with a replacement link, but are excluded from task-center attention counts/lists. Startup reconciliation only links a single matching prior failure with a `restart-` generation (same movie/file/audio/source revision); ambiguous matches stay untouched. New full restarts keep the task ID; internal `attemptId` isolates cache only, with no schema/config migration. Output asset IDs (opaque IDs; clients must not parse them) also distinguish execution attempts while legacy IDs continue to resolve, preventing per-version subtitle timing preferences from leaking across attempts with the same task ID. On Server startup, interrupted `running` subtitle records are requeued before the worker starts, retaining IDs, attempts, stages/counts, timestamps, and checkpoints; a task becomes `running` only when the worker actually resumes it.
+
+### 4.18 Maintenance, Backups, Library Migration & File Recovery
+
+All backup and migration endpoints below require direct loopback management access (`localServerManagement`). JSON endpoints accept only absolute paths on the Server machine, cap request bodies at 64 KiB, and reject unknown fields, trailing JSON, relative paths, and empty paths with `400 BACKUP_INVALID_REQUEST`. None replace the live database; there is no online restore endpoint.
+
+#### `GET /api/maintenance/backups/latest`
+
+Purpose: read-only scan of the configured backup directory and its `imports/` subfolder for the newest regular non-symlink `.curated-backup` file. Never verifies, modifies, or restores the package.
+
+Success: `200 BackupFileSelectionDTO` (`{}` when none found)
+
+```json
+{
+  "backupPath": "D:\\Backups\\curated-20261227.curated-backup"
+}
+```
+
+#### `POST /api/maintenance/backups/inspect-file`
+
+Purpose: accept one `multipart/form-data` part named `file` ending in `.curated-backup` (up to 8 GiB), stream it to a private temp file under `<backupDir>/imports/`, and run restore preflight. Retains the file as `import-*.curated-backup` only when `verification.valid=true`; invalid or failed uploads are deleted.
+
+Success: `200 BackupFileInspectionDTO`
+
+```json
+{
+  "preflight": { "...": "BackupRestorePreflightDTO" },
+  "backupPath": "D:\\Backups\\imports\\import-123456.curated-backup"
+}
+```
+
+Returns `413` above 8 GiB, and `400` on invalid multipart or preflight failure.
+
+#### Library Migration
+
+`GET /api/maintenance/migration` returns `state.active`, optional `state.pending`, `state.previous`, `state.prepared`, and preparation/reconnection reports. `original` identifies the initial database on server B; `database` and `movies` correspond to the currently opened library. Requires direct Server-local management access.
+
+`POST /api/maintenance/migration/{action}` accepts a single JSON object. By default it returns when complete. Appending `?async=1` returns HTTP `202` with a job `id` that can be polled via `GET /api/maintenance/migration/jobs/{id}` for stage, processed/total counts, and terminal `result` or `error`. Only one migration runs per installation (`409` when busy). Job results are kept in memory; after restart, query migration state to inspect prepared or switched libraries. Paths must be absolute paths visible to the Server.
+
+| `action` | Request | Result |
+| --- | --- | --- |
+| `inventory` / `export` | `{}` / `{"path":"/writable/drive"}` | Library movie/file/byte inventory; export also returns package path and snapshot ID |
+| `inspect` | `{"path":"/media"}` | Read migration manifest and suggest directories from file samples |
+| `check` / `prepare` | `path`, `snapshot`, `bindings` | Every root key must map to a directory or empty string. Check returns `report`; prepare returns `candidate` |
+| `activate` | `candidate`, `confirm: true` | Stage a prepared database for activation |
+| `rollback` / `cancel` | `{"confirm":true}` | Schedule rollback to the previous database or cancel pending activation |
+| `reconnect` | active `candidate`, `confirm: true`, new `bindings` | Verify and rebind pending files in the active library |
+
+Switches take effect on the next Server startup; re-check state with `GET`. See [migration examples](docs/guide.md#moving-an-existing-movie-library-to-another-server).
 
 #### `POST /api/maintenance/backups`
 
-用途：从运行中的 SQLite 创建一致 `.curated-backup` 包。目标文件已存在时绝不覆盖。
+Purpose: create a consistent `.curated-backup` package from the running SQLite database. Never overwrites an existing file.
 
-Body：
+Body:
 
 ```json
 {
@@ -2621,7 +2771,7 @@ Body：
 }
 ```
 
-成功：`201 BackupManifestDTO`
+Success: `201 BackupManifestDTO`
 
 ```json
 {
@@ -2648,17 +2798,17 @@ Body：
 }
 ```
 
-错误：
+Errors:
 
-- `409 BACKUP_CONFLICT`：目标包已经存在。
-- `500 BACKUP_CREATE_FAILED`：快照、完整性检查、打包或落盘失败。
-- `503 BACKUP_CREATE_FAILED`：备份服务未装配。
+- `409 BACKUP_CONFLICT`: destination already exists.
+- `500 BACKUP_CREATE_FAILED`: snapshot, integrity check, packaging, or disk write failed.
+- `503 BACKUP_CREATE_FAILED`: backup service is not wired.
 
 #### `POST /api/maintenance/backups/verify`
 
-用途：验证已有包的 manifest、声明文件、大小、SHA-256、SQLite `quick_check`、`foreign_key_check` 与 migration 一致性。
+Purpose: verify an existing package's manifest, declared files, sizes, SHA-256 digests, SQLite `quick_check`, `foreign_key_check`, and migration consistency.
 
-Body：
+Body:
 
 ```json
 {
@@ -2666,7 +2816,7 @@ Body：
 }
 ```
 
-成功：`200 BackupVerificationDTO`。包内容无效但仍可读取时返回 `200` 和 `valid=false`，并在 `errors` 中列出完整诊断；文件无法打开或执行验证时返回 `400 BACKUP_VERIFY_FAILED`。
+Success: `200 BackupVerificationDTO`. Readable invalid packages return `200` with `valid: false` and diagnostics in `errors`; unreadable files or execution errors return `400 BACKUP_VERIFY_FAILED`.
 
 ```json
 {
@@ -2705,11 +2855,11 @@ Body：
 
 #### `POST /api/maintenance/backups/preflight`
 
-用途：在不写目标数据库的前提下，验证备份并检查当前目标数据库/配置、未来未知 migration、所需空间和可用空间。
+Purpose: verify a backup and assess compatibility with the target database/config, unsupported future migrations, required space, and available space without writing live data.
 
-Body 与 verify 相同。
+Body: same as verify.
 
-成功：`200 BackupRestorePreflightDTO`。不满足恢复条件时仍返回结构化 `canRestore=false`、`errors` 和 `warnings`；无法读取或执行预检时返回 `400 BACKUP_PREFLIGHT_FAILED`。
+Success: `200 BackupRestorePreflightDTO`. Unmet restore conditions return `200` with `canRestore: false`, `errors`, and `warnings`; unreadable packages return `400 BACKUP_PREFLIGHT_FAILED`.
 
 ```json
 {
@@ -2760,17 +2910,29 @@ Body 与 verify 相同。
 }
 ```
 
-真正恢复必须完全退出 Curated 后，通过 `curated -maintenance backup-restore ... -confirm-restore` 离线执行；成功恢复会保留 `.pre-restore-*` 数据库和配置回滚副本。
+Actual restores must be performed offline after fully stopping Curated via `curated -maintenance backup-restore ... -confirm-restore`. Successful restores retain `.pre-restore-*` rollback copies of the previous database and config.
 
-### 4.17 Library Health and Repair
+#### Vanished file recovery & upgrade maintenance (2026-12-21)
 
-以下端点都受现有 PIN 中间件保护。健康扫描默认只读；扫描与修复严格分离，不会在诊断阶段删除、覆盖、重新刮削或重扫。Settings → Maintenance 在 Web API 模式下提供扫描、JSON 导出、元数据修复确认和限定清理确认；Mock 模式明确禁用这些后端能力。
+Mutating endpoints below require direct loopback access (`isDirectLocalRequest`).
+
+| Method / path | Contract |
+| --- | --- |
+| `GET /api/maintenance/file-recovery/candidates` | Read-only snapshot of vanished `movie_files` and pending/resolved recovery candidates. |
+| `POST /api/maintenance/file-recovery/candidates/{candidateId}/confirm` | **local**. Re-verifies candidate exists on disk with matching size, then atomically relinks keeping the original `file_id`, progress, frames, and subtitle links. |
+| `POST /api/maintenance/file-recovery/candidates/{candidateId}/reject` | **local**. Marks candidate rejected, keeping vanished record and new file independent. |
+
+Playback of a `vanished` file returns `409 MOVIE_FILE_VANISHED`. Offline CLI supports `-maintenance upgrade-status`, `-maintenance upgrade-verify`, and `-maintenance upgrade-rollback-check`.
+
+### 4.19 Library Health & Repair
+
+All endpoints below require direct loopback management access (`localServerManagement`). Health scans are read-only by default; scanning and repair are strictly separated so diagnostics never delete, overwrite, re-scrape, or rescan. Settings → Maintenance exposes scan, JSON export, metadata repair confirmation, and bounded cleanup confirmation in Web API mode; Mock mode explicitly disables these backend capabilities.
 
 #### `POST /api/library/health/scan`
 
-用途：生成当前时点的资料库健康快照。可选 query `findingLimit=1..5000` 控制返回的明细条数；完整分类计数不会因明细截断而丢失。
+Purpose: produce a point-in-time library health snapshot. Optional query `findingLimit=1..5000` bounds returned findings; full category counts are never truncated.
 
-成功：`200 LibraryHealthReportDTO`
+Success: `200 LibraryHealthReportDTO`
 
 ```json
 {
@@ -2808,15 +2970,15 @@ Body 与 verify 相同。
 }
 ```
 
-稳定类别包括 `database_integrity`、`foreign_key_violation`、`storage_unavailable`、`source_missing`、`source_unreadable`、`source_empty`、`asset_missing`、`asset_download_failed`、`duplicate_code`、`duplicate_source`、`orphan_user_state`、`metadata_missing`、`metadata_failed`、`movie_poster_missing`、`actor_avatar_missing` 与 `import_staging_residue`。finding ID 由类别、实体和路径稳定生成。
+Stable categories include `database_integrity`, `foreign_key_violation`, `storage_unavailable`, `source_missing`, `source_unreadable`, `source_empty`, `asset_missing`, `asset_download_failed`, `duplicate_code`, `duplicate_source`, `orphan_user_state`, `metadata_missing`, `metadata_failed`, `movie_poster_missing`, `actor_avatar_missing`, and `import_staging_residue`. Finding IDs are deterministically derived from category, entity, and path.
 
-离线、卷不匹配、路径缺失或权限异常的库根只报告根级问题，并跳过其下影片、资源和演员头像的逐文件检查；`skippedOfflineFiles` 记录跳过量，避免把断开的外置盘误报为文件已删除。`.curated-import` 只检查第一层；只有未登记、非 symlink 且严格命名为 `upload_<16 lowercase hex>` 的目录才会得到 `cleanup_import_staging` 建议。
+Offline, volume-mismatched, missing, or permission-denied roots emit a single root-level finding and skip per-file checks underneath (`skippedOfflineFiles` records skipped entries so disconnected drives are not misreported as deleted). `.curated-import` is scanned at depth 1 only; only unregistered, non-symlink directories strictly named `upload_<16 lowercase hex>` receive the `cleanup_import_staging` action.
 
 #### `POST /api/library/health/repairs`
 
-用途：对当前仍存在的 `metadata_missing` / `metadata_failed` finding 启动显式确认、持久化且有界的元数据修复队列。后端每次最多 100 项，Settings 每批最多 25 项。
+Purpose: enqueue an explicitly confirmed, durable, bounded metadata repair queue for active `metadata_missing` / `metadata_failed` findings (max 100 items per backend call, 25 per Settings batch).
 
-Body：
+Body:
 
 ```json
 {
@@ -2828,7 +2990,7 @@ Body：
 }
 ```
 
-成功：`202 LibraryHealthRepairDTO`。父任务类型为 `library.health.repair`；每个影片使用独立 `scrape.movie` 子任务，`GET /api/library/health/repairs/{repairId}` 可持续读取持久化的逐项状态、child task ID、错误和时间戳。
+Success: `202 LibraryHealthRepairDTO`. Parent task type is `library.health.repair`; each movie spawns a `scrape.movie` child task tracked via `GET /api/library/health/repairs/{repairId}`.
 
 ```json
 {
@@ -2855,19 +3017,19 @@ Body：
 }
 ```
 
-后端在入队前重新扫描并只接受仍可执行的精确 finding；健康影片不能通过任意 movie ID 加入队列。后端重启时，未完成项会被明确持久化为 `cancelled` / `HEALTH_REPAIR_INTERRUPTED`，不会永久停在 `running`。最新 scrape attempt 以影片为键，旧任务的晚到结果不能覆盖更新任务的结果。
+The backend rescans before enqueueing and accepts only still-actionable exact findings; healthy movies cannot be queued by arbitrary movie ID. On restart, unfinished items are persisted as `cancelled` / `HEALTH_REPAIR_INTERRUPTED`. Latest scrape attempt is keyed per movie so late results from older tasks never overwrite newer ones.
 
 #### `GET /api/library/health/repairs/{repairId}`
 
-用途：读取一个持久化修复队列及其全部逐项结果。
+Purpose: read one persisted repair queue and all per-item results.
 
-成功：`200 LibraryHealthRepairDTO`。不存在时返回 `404 COMMON_NOT_FOUND`。
+Success: `200 LibraryHealthRepairDTO` (`404 COMMON_NOT_FOUND` when missing).
 
 #### `POST /api/library/health/actions`
 
-用途：对当前健康报告中的精确 finding 执行确认式清理。目前只支持 `cleanup_orphan_state` 和 `cleanup_import_staging`。
+Purpose: execute confirmed cleanup for exact findings from the current health report. Currently supports `cleanup_orphan_state` and `cleanup_import_staging`.
 
-Body：
+Body:
 
 ```json
 {
@@ -2877,32 +3039,32 @@ Body：
 }
 ```
 
-成功：`202 TaskDTO`，任务类型为 `library.health.cleanup`，逐项结果写入 task metadata。执行前会重新扫描；任一 finding 已过期、类别不匹配或不再可执行时，整个请求以 `409 HEALTH_REPAIR_NO_FINDINGS` 拒绝。
+Success: `202 TaskDTO` (`library.health.cleanup`), with per-item results in task metadata. Rescans before executing; if any finding is stale, mismatched, or no longer actionable, the entire request fails with `409 HEALTH_REPAIR_NO_FINDINGS`.
 
-孤儿状态清理只允许 `playback_progress`、`library_movie_comments`、`library_played_movies`、`playback_daily_watch_time` 白名单，并在父影片仍不存在时于同一 SQLite 事务写入 `library_health_cleanup_audits`。暂存清理要求候选绝对路径精确位于在线配置根的 `.curated-import/upload_<16 lowercase hex>`，根与候选都不得是 symlink，且 SQLite 中仍无 upload session；删除前写入 `movie_import_upload_cleanup_audits`。最终影片文件永远不会成为候选。
+Orphan-state cleanup is whitelisted to `playback_progress`, `library_movie_comments`, `library_played_movies`, and `playback_daily_watch_time`, recording `library_health_cleanup_audits` in the same SQLite transaction only while the parent movie remains absent. Staging cleanup requires the candidate path to lie strictly at `<online-root>/.curated-import/upload_<16 lowercase hex>`, neither root nor candidate may be a symlink, and SQLite must contain no upload session; `movie_import_upload_cleanup_audits` is written before deletion. Final movie files are never candidates.
 
-确认式端点的通用错误：
+Common errors on confirmed health endpoints:
 
-- `409 HEALTH_REPAIR_CONFIRMATION_REQUIRED`：`confirm` 不是 `true`。
-- `409 HEALTH_REPAIR_NO_FINDINGS`：没有仍然匹配的当前 finding，或 cleanup finding 已过期/不可执行。
-- `500 HEALTH_REPAIR_PERSIST_FAILED`：修复队列、任务或审计状态无法持久化。
-- `HEALTH_CLEANUP_FAILED`：清理 task 的终态错误码（`failed` / `partial_failed`）；逐项结果保留在 task metadata，而不是丢失审计上下文。
+- `409 HEALTH_REPAIR_CONFIRMATION_REQUIRED`: `confirm` is not `true`.
+- `409 HEALTH_REPAIR_NO_FINDINGS`: no matching current findings, or cleanup finding expired/non-actionable.
+- `500 HEALTH_REPAIR_PERSIST_FAILED`: failed to persist repair queue, task, or audit record.
+- `HEALTH_CLEANUP_FAILED`: terminal cleanup task error code (`failed` / `partial_failed`); per-item details remain in task metadata.
 
-### 4.18 Saved Views
+### 4.20 Saved Views
 
-Saved Views 使用版本化白名单筛选快照。Web API 模式写入当前 SQLite 的 `library_saved_views`；Mock 模式写入独立的 `localStorage` 键 `curated-library-saved-views-v1`。任何端点都不会保存或接受 `selected`、`from`、`browse`、`back`、`autoplay`、`t` 等瞬态导航字段。
+Saved Views store versioned allowlisted filter snapshots. Web API mode writes to SQLite table `library_saved_views`; Mock mode uses `localStorage` key `curated-library-saved-views-v1`. Transient navigation fields such as `selected`, `from`, `browse`, `back`, `autoplay`, and `t` are never accepted or persisted.
 
 #### `GET /api/library/saved-views`
 
-用途：按 `sortOrder ASC` 返回全部保存视图。空列表稳定返回 `{"items":[]}`。
+Purpose: return all saved views ordered by `sortOrder ASC` (`{"items":[]}` when empty).
 
 #### `POST /api/library/saved-views`
 
-Body：
+Body:
 
 ```json
 {
-  "name": "未看 4K",
+  "name": "Unwatched 4K",
   "filters": {
     "schemaVersion": 1,
     "mode": "library",
@@ -2918,52 +3080,52 @@ Body：
 }
 ```
 
-成功：`201 SavedViewDTO`。名称 trim 后为 1～40 个 Unicode 字符，忽略大小写及首尾空白后必须唯一；每个库最多 50 个视图。筛选文本最长 200 字符，`addedWithinDays` 为 1～3650。`userRating` 表示本地评分最低分；`unrated` 为 true 时忽略 `userRating`。可选 `year`（`YYYY` 或 `unknown`）、`runtime`（`short` / `standard` / `long`）、`catalog`（`unscraped` / `no-cover`）、`sort`（`added` / `release` / `rating` / `code` / `actor` / `studio` / `year`；省略或 `added` 表示按入库时间）。`tag` 可为逗号分隔的多个标签，影片必须同时具备全部所选标签（用户标签或 INFO/nfo 标签均可）。服务端重新规范化所有字段，`2160p` / `UHD` 等保存为 `4k`。
+Success: `201 SavedViewDTO`. Names must be 1–40 Unicode characters after trim and unique case-insensitively; max 50 views per library. Filter strings max 200 chars; `addedWithinDays` is `1–3650`. `userRating` is a minimum local rating (ignored when `unrated: true`). Optional `year` (`YYYY` or `unknown`), `runtime` (`short` / `standard` / `long`), `catalog` (`unscraped` / `no-cover`), `sort` (`added` / `release` / `rating` / `code` / `actor` / `studio` / `year`; omitted or `added` sorts by added time). `tag` accepts comma-separated tags (AND semantics across user and INFO/NFO tags). The server re-normalizes fields (e.g. `2160p` / `UHD` saved as `4k`).
 
 #### `PATCH /api/library/saved-views/{savedViewId}`
 
-可部分更新 `name` 和/或完整 `filters`；成功返回 `200 SavedViewDTO`。空 patch、未知字段、未知 schema、无效枚举或越界值返回 `400 SAVED_VIEW_INVALID`。
+Partially update `name` and/or full `filters`; returns `200 SavedViewDTO`. Empty patch, unknown fields, unknown schema, invalid enum, or out-of-range values return `400 SAVED_VIEW_INVALID`.
 
 #### `DELETE /api/library/saved-views/{savedViewId}`
 
-成功返回 `204` 并压紧剩余 `sortOrder`。只删除视图定义，不删除或修改影片、播放记录、评分、收藏或标签。
+Returns `204` and compacts remaining `sortOrder`. Deletes only the view definition, never movies, progress, ratings, favorites, or tags.
 
 #### `PUT /api/library/saved-views/order`
 
-Body：`{"ids":["view_b","view_a"]}`。必须把当前全部 ID 各提交一次；缺失、重复或未知 ID 返回 `400 SAVED_VIEW_INVALID`。成功返回重排后的 `200 SavedViewsDTO`，更新在一个 SQLite 事务内完成。
+Body: `{"ids":["view_b","view_a"]}`. Must include every existing view ID exactly once; missing, duplicate, or unknown IDs return `400 SAVED_VIEW_INVALID`. Returns reordered `200 SavedViewsDTO` atomically inside one SQLite transaction.
 
-通用错误：
+Common errors:
 
-- `409 SAVED_VIEW_NAME_CONFLICT`：规范化名称重复。
-- `409 SAVED_VIEW_LIMIT_REACHED`：已达到 50 个视图。
-- `404 COMMON_NOT_FOUND`：目标视图不存在。
+- `409 SAVED_VIEW_NAME_CONFLICT`: duplicate normalized name.
+- `409 SAVED_VIEW_LIMIT_REACHED`: 50-view cap reached.
+- `404 COMMON_NOT_FOUND`: view does not exist.
 
-应用视图时前端从空 query 重建 canonical route；相对时间窗口在每次应用/计算时重新解释，不把一次性的绝对“当前时间”写入定义。
+Applying a view rebuilds a canonical route from an empty query; relative windows are evaluated dynamically at apply/query time rather than baking an absolute timestamp.
 
-### 4.19 Personal Insights
+### 4.21 Personal Insights
 
-Personal Insights 只返回有界聚合，不返回逐日或逐次完整播放历史。Web API 模式由 SQLite 在后端聚合；Mock 模式使用相同指标口径在服务适配器内部读取版本化本地观看时长和播放进度，原始行不会通过 `LibraryService` 暴露给页面。
+Personal Insights returns bounded aggregates rather than raw daily or session playback history. Web API mode aggregates in SQLite on the backend; Mock mode computes identical metrics inside the service adapter without exposing raw rows to views.
 
-时间范围固定为 `30d`、`90d`、`365d`、`all`。客户端应传 IANA `timezone`（例如 `Asia/Shanghai`）；省略时后端使用 `UTC`。响应总是回显实际包含首尾日的 `from`、`to`、`timezone`、生成时间 `generatedAt`，并在存在历史数据时返回 `dataSince`。后端二进制内嵌 IANA tzdata，避免 Windows 打包态依赖系统时区数据库。
+Ranges are fixed to `30d`, `90d`, `365d`, and `all`. Clients should pass an IANA `timezone` (e.g. `Asia/Shanghai`); defaults to `UTC`. Responses always echo inclusive `from`, `to`, `timezone`, `generatedAt`, and `dataSince` when history exists. Go binaries embed IANA tzdata so packaged Windows builds do not depend on OS timezone databases.
 
-#### GET /api/insights/captures
+#### `GET /api/insights/captures`
 
-Required range 30d, 90d, 365d or all, optional IANA timezone defaults to UTC. Returns total, movies, actors, tags, enabled and canEdit. Each ranking contains up to 25 rows with name, movies, frames, positions, days, watched and covered. Covered counts watched titles with retained captures in the window. No frame payloads or timestamps are returned.
+Required `range` (`30d`, `90d`, `365d`, or `all`); optional IANA `timezone` (defaults to `UTC`). Returns `total`, `movies`, `actors`, `tags`, `enabled`, and `canEdit`. Each ranking contains up to 25 rows with `name`, `movies`, `frames`, `positions`, `days`, `watched`, and `covered` (`covered` counts watched titles with retained captures in the window). No frame payloads or timestamps are returned.
 
-#### PUT /api/insights/captures/recommendations
+#### `PUT /api/insights/captures/recommendations`
 
-Direct Server-local requests only. Send {"enabled":true} or {"enabled":false}. Returns the saved boolean in the same object. Invalid bodies return 400 and remote writes return 403. Default off. Enabled daily snapshots use v8-captures and may include capture_actor or capture_tag reasons with entityType and entityValue.
+Direct Server-local requests only. Send `{"enabled":true}` or `{"enabled":false}`. Returns the saved boolean in the same shape. Invalid bodies return `400`; remote writes return `403`. Default is off. When enabled, daily snapshots use `v8-captures` and may include `capture_actor` or `capture_tag` reasons carrying `entityType` and `entityValue`.
 
 #### `GET /api/insights/overview`
 
-Query：
+Query:
 
-| 参数 | 说明 |
+| Param | Description |
 | --- | --- |
-| `range` | 必填：`30d`、`90d`、`365d` 或 `all` |
-| `timezone` | IANA 时区；省略使用 `UTC`，最长 128 字符 |
+| `range` | Required: `30d`, `90d`, `365d`, or `all` |
+| `timezone` | IANA timezone; defaults to `UTC`, max 128 chars |
 
-成功：`200 PersonalInsightsOverviewDTO`
+Success: `200 PersonalInsightsOverviewDTO`
 
 ```json
 {
@@ -2983,26 +3145,26 @@ Query：
 }
 ```
 
-指标口径：
+Metric definitions:
 
-- `watchedSeconds`：范围内 `playback_daily_watch_time.watched_sec` 按影片和日期累加后的总和。
-- `startedMovies`：范围内具有正观看时长、且当前仍有影片行的不同 `movieId` 数。
-- `completedMovies`：上述 started 影片中，**当前保存进度**满足 `durationSec > 0` 且 `positionSec >= durationSec × 0.9` 的数量。当前 schema 没有历史 completion event，因此该字段不声称“完成动作发生在所选范围内”。
-- `completionRate`：`completedMovies / startedMovies`；分母为 0 时必须为 JSON `null`，不能返回误导性的 `0`。
-- `ratedMovies` / `averageUserRating`：只统计范围内 started 影片当前存在的本地用户评分；不声称评分动作发生在该范围内。无评分分母时平均分为 `null`。
+- `watchedSeconds`: sum of `playback_daily_watch_time.watched_sec` across movies and days in range.
+- `startedMovies`: distinct `movieId`s with positive watch time in range that still have an active movie row.
+- `completedMovies`: count of those started movies whose **current** saved progress satisfies `durationSec > 0` and `positionSec >= durationSec * 0.9` (does not claim completion occurred inside the range).
+- `completionRate`: `completedMovies / startedMovies`; JSON `null` when denominator is `0`.
+- `ratedMovies` / `averageUserRating`: current local user ratings for started movies in range (`null` average when denominator is `0`).
 
 #### `GET /api/insights/breakdown`
 
-Query：
+Query:
 
-| 参数 | 说明 |
+| Param | Description |
 | --- | --- |
-| `range` | 与 overview 相同 |
-| `timezone` | 与 overview 相同 |
-| `dimension` | 必填：`actor`、`studio` 或 `tag` |
-| `limit` | 可选，默认 10，范围 1～25 |
+| `range` | Same as overview |
+| `timezone` | Same as overview |
+| `dimension` | Required: `actor`, `studio`, or `tag` |
+| `limit` | Optional, default `10`, range `1–25` |
 
-成功：`200 PersonalInsightsBreakdownDTO`
+Success: `200 PersonalInsightsBreakdownDTO`
 
 ```json
 {
@@ -3027,20 +3189,128 @@ Query：
 }
 ```
 
-归因固定为 `full-per-entity`：多演员、多标签影片会把该影片完整观看时长分别计入每个关联实体；同一影片的同名 metadata/user tag 先去重。单项 `shareOfTotal = item.watchedSeconds / totalWatchedSeconds`，跨实体合计可能超过 100%，不能解释为互斥饼图。排序固定为观看时长降序、影片数降序、名称忽略大小写升序、名称升序；actor 使用 canonical actor，旧 alias 不产生独立排行。
+Attribution is fixed to `full-per-entity`: multi-actor or multi-tag movies credit full watch time to every associated entity (duplicate metadata/user tags on the same movie are deduplicated first). `shareOfTotal = item.watchedSeconds / totalWatchedSeconds`, so shares across entities may sum above 100%. Ordering is watch time desc, movie count desc, case-insensitive name asc, name asc; canonical actor identities are used so aliases do not create separate rows.
 
-稳定参数错误均返回 `400`：
+Validation errors return `400`:
 
-| Code | 含义 |
+| Code | Meaning |
 | --- | --- |
-| `INSIGHTS_INVALID_RANGE` | 未知或缺失的范围 |
-| `INSIGHTS_INVALID_TIMEZONE` | 时区为空白规则之外、过长或无法加载 |
-| `INSIGHTS_INVALID_DIMENSION` | 未知或缺失的维度 |
-| `INSIGHTS_INVALID_LIMIT` | `limit` 不是整数或不在 1～25 |
+| `INSIGHTS_INVALID_RANGE` | Unknown or missing range |
+| `INSIGHTS_INVALID_TIMEZONE` | Invalid, overly long, or unloadable timezone |
+| `INSIGHTS_INVALID_DIMENSION` | Unknown or missing dimension |
+| `INSIGHTS_INVALID_LIMIT` | Non-integer or outside `1–25` |
 
-### 4.20 Offline Path Migration CLI
+### 4.22 Comic and photo library Beta
 
-路径迁移不是 HTTP API，也不会在运行中的 Settings 页面直接执行。盘符、挂载点或库根变化时，必须完全退出 Curated，并从 `backend/` 运行维护 CLI；自定义数据库配置需同时传 `-config <path>`。plan 获取与正常运行时相同的 `<databasePath>.runtime.lock`，读取数据库但不执行 schema migration 或数据写入：
+Both libraries default off. `GET/PATCH /api/settings` reads/persists independent `comicLibraryEnabled`, `photoLibraryEnabled`, `autoComicLibraryWatch`, `autoPhotoLibraryWatch`, `comicReader`, `photoViewer`, `comicCache`, `photoCache`, and default import path IDs. `GET` also includes `comicLibraryPaths` and `photoLibraryPaths`. Enabling requires no path; scanning requires an enabled library and configured roots. Standard Host/CORS and local-only management rules apply (PIN App Lock is retired). Disabled content/scan calls return `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED` (HTTP `400`); settings/path management remain available.
+
+| Method | Route | Behavior |
+| --- | --- | --- |
+| GET / POST | `/api/library/comics/paths`, `/api/library/photos/paths` | List or add independent roots (add is local-only) |
+| PATCH / DELETE | `/api/library/comics/paths/{id}`, `/api/library/photos/paths/{id}` | Update or remove a root (local-only) |
+| GET | `/api/library/comics/paths/storage-status`, `/api/library/photos/paths/storage-status` | Stateless storage availability for configured comic/photo roots (`LibraryPathStorageStatusListDTO`) |
+| POST | `/api/library/comics/paths/storage-status/check`, `/api/library/photos/paths/storage-status/check` | Fresh storage probe; optional body `{ libraryPathIds?: string[] }` (`LibraryPathStorageStatusListDTO`) |
+| POST | `/api/library/comics/scans`, `/api/library/photos/scans` | Queue ZIP/CBZ scan; optional `paths` restricts to configured roots |
+| POST | `/api/import/comics` | Copy uploaded archives to default comic root; preserve source and reject overwrite |
+| POST | `/api/import/photos` | Upload ZIP/CBZ to default photo root; Beta required; preserve source; no overwrite; queue photo scan |
+| GET | `/api/library/comics`, `/api/library/photos` | List books |
+| GET | `/api/library/comics/{id}`, `/api/library/photos/{id}` | Book detail (photo detail may include `modelActorMatches`) |
+| PATCH / DELETE | `/api/library/photos/{id}` | Photo display title (`title`), favorite (`favorite`), local rating (`ratingSet` / `ratingClear` / `rating` 0–5), or index deletion that preserves the source archive |
+| PATCH | `/api/library/photos/books/{photoId}/tags` | Replace personal tags with `{ tags: string[] }` (max 64 tags, each <=64 chars); requires photo Beta; returns updated `PhotoBookDetailDTO` (including `modelActorMatches`) |
+| PATCH / DELETE | `/api/library/comics/{id}` | Comic metadata update / delete; `title` writes the display overlay |
+| POST | `/api/library/comics/books/{id}/reveal` | Reveal source archive locally |
+| GET | `/api/library/comics/books/{id}/pages`, `/api/library/photos/books/{id}/pages` | Ordered page metadata |
+| GET | `/api/library/comics/books/{id}/pages/{index}/image`, `/api/library/photos/books/{id}/pages/{index}/image` | Page image |
+| GET | `/api/library/comics/books/{id}/pages/{index}/thumbnail`, `/api/library/photos/books/{id}/pages/{index}/thumbnail` | Thumbnail; photos return a JPEG with longest side <=420px and private ETag revalidation |
+| GET / PUT / DELETE | `/api/library/comics/books/{id}/progress` | Comic reading progress |
+| GET / PUT | `/api/library/comics/books/{id}/preferences` | Comic reading preferences |
+| GET / PUT | `/api/library/comics/books/{id}/comment`, `/api/library/photos/books/{id}/comment` | Per-book personal notes (`{ body, updatedAt }`); empty body when none saved; 10000 Unicode scalars; Beta required |
+| GET | `/api/library/comics/cache/status` | Independent comic cache usage |
+| POST | `/api/library/comics/cache/cleanup` | Delete derived comic cache only (local-only) |
+
+Photo per-book progress/preferences APIs and concrete disk cache cleanup are not implemented; `photoCache.maxBytes` remains reserved. The default photo import target is used by the Add media photo tab. Closing Beta preserves settings, indexes, and archives and stops its watcher. UI configuration is shown only while the matching library is enabled.
+
+#### Book comments
+
+`GET/PUT /api/library/comics/books/{comicId}/comment` and `GET/PUT /api/library/photos/books/{photoId}/comment` store one personal note per book, independent of `library_movie_comments`, requiring the matching Beta flag.
+
+Success: `200 ComicCommentDTO` or `200 PhotoCommentDTO`
+
+```json
+{
+  "body": "Personal note text",
+  "updatedAt": "2026-09-12T12:00:00Z"
+}
+```
+
+When none is saved, returns empty `body` and empty `updatedAt`. `PUT` trims the body and allows at most 10,000 Unicode scalars. Disabled Beta returns `400 COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`; missing books return `404 COMIC_BOOK_NOT_FOUND` / `PHOTO_BOOK_NOT_FOUND`; over-length bodies return `400 COMMON_BAD_REQUEST`. Deleting a book deletes its note.
+
+#### Book ratings
+
+Movie, comic, and photo detail pages place the rating card below tags in the info column at 250px. Books have no scraped/metadata score, only a local `0–5` half-star rating.
+
+- Comics: `PATCH /api/library/comics/{comicId}` with `ratingSet` / `ratingClear` / `rating`
+- Photos: `PATCH /api/library/photos/{photoId}` with the same fields
+- Disabled Beta returns `400 COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`
+- Missing books return `404 COMIC_BOOK_NOT_FOUND` / `PHOTO_BOOK_NOT_FOUND`
+- Out-of-range ratings return `400 COMMON_BAD_REQUEST`
+
+#### Book display titles
+
+List and detail `title` is the display overlay: `COALESCE(NULLIF(TRIM(user_title), ''), title)`. Scanning still updates the source filename `title` without clearing `user_title` (migration `0050_comic_photo_user_title.sql`).
+
+- Comics: `PATCH /api/library/comics/{comicId}` `title` writes `user_title`
+- Photos: `PATCH /api/library/photos/{photoId}` accepts the same `title`
+- Empty titles are rejected; limit is 500 Unicode scalars (`COMMON_BAD_REQUEST`)
+- `translate_title` action accepts `movieId` XOR `comicId` XOR `photoId`; confirmation writes the overlay via `update_comic_title` / `update_photo_title`
+
+#### Photo archive upload (2026-09-11)
+
+`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses `defaultPhotoImportLibraryPathId`, returns HTTP `202` with an `import.photos` `TaskDTO` after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A `202` response may have `failed` or `partial_failed` status; callers must inspect it. Missing target returns `PHOTO_IMPORT_TARGET_MISSING`, disabled Beta returns `PHOTO_LIBRARY_DISABLED`, and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied inside the configured photo root without overwriting existing archives. MCP cannot start photo imports; when photo Beta is enabled, `get_task_status` can read `import.photos`.
+
+#### Book page previews (2026-09-11)
+
+Photo `/thumbnail` derives a `<=420px` JPEG instead of serving the original image. The independent in-process LRU holds at most 32 MiB of thumbnails; source archive size/mtime invalidate entries, and matching `If-None-Match` returns `304` after access checks. Generation is serialized with 32 MiB source-byte and 24M source-pixel limits. Invalid/oversized sources return `422 PHOTO_ARCHIVE_READ_FAILED`; `/image` still serves original bytes. No new API or persistent photo cache table writes are introduced; `photoCache.maxBytes` remains reserved for future disk caching.
+
+The frontend preview grid replaces batches instead of accumulating an entire book: two adaptive rows, 4–20 tiles, viewport-based image loading, and page-number navigation. Photo reveal controls remain hidden because no reveal endpoint is implemented (the backend now supports photo tags, display title, favorite, rating, and index deletion).
+
+### 4.23 Wishlist Integration
+
+#### External browser plugin integration
+
+Both integration routes require `browserPluginEnabled=true` in settings (otherwise `403 BROWSER_PLUGIN_DISABLED`). They do **not** use a Bearer token; the legacy `/api/integrations/wishlist/tokens` management endpoints have been removed. Only these two `POST` routes allow browser extension origins (`chrome-extension://` and `moz-extension://`).
+
+- `POST /api/integrations/wishlist/items`: strict JSON (max 64 KiB, unknown fields rejected) with required `code` and optional `sourceUrl` (HTTP/HTTPS URL without credentials):
+
+```http
+POST /api/integrations/wishlist/items
+Content-Type: application/json
+
+{"code":"SSIS-001","sourceUrl":"https://javdb.com/v/example"}
+```
+
+A durable insert returns `201 {"id":"...","result":"created"}`. Duplicate and already-linked entries return `200` with `result` equal to `existing` or `in_library`. Success means accepted, not that scraping has finished. Unknown fields or invalid codes return `400 WISHLIST_INVALID_INPUT`, and more than 60 submissions per client IP per minute return `429 COMMON_RATE_LIMITED` (`Retry-After: 60`). Retry is idempotent and re-adding does not undo user completion.
+
+- `POST /api/integrations/wishlist/status`: strict JSON `{ "codes": string[] }` (1–100 codes). Returns `200 WishlistStatusDTO` (`Cache-Control: no-store`) with `{ "statusMap": { "<code>": { "added": boolean } } }`. Uses wishlist identity aliases; deleted items are reported as not added.
+
+#### Application routes
+
+These use the ordinary application HTTP API boundary:
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/api/wishlist/items` | `status`, `q`, `cursor`, `limit`; returns `items`, `total`, `pendingCount`, `nextCursor` |
+| GET | `/api/wishlist/items/{id}` | Metadata, enrichment state, assets, note, completion, `sourceUrl`, and linked movie IDs |
+| GET | `/api/wishlist/items/{id}/playback` | On-demand fixed-site availability check (`Jable`, `MISSAV`; 8s timeout via configured proxy, max 3 same-host HTTPS redirects, `Cache-Control: no-store`); returns `{ results: [{ site, status: "available" \| "missing" \| "blocked" \| "unknown", url? }] }` |
+| PATCH | `/api/wishlist/items/{id}` | Required `version`, optional `code`, `note`, `completed`; conflict `409` |
+| DELETE | `/api/wishlist/items/{id}` | Removes wish only; `204` |
+| POST | `/api/wishlist/items/{id}/refresh` | Merge/enqueue enrichment; `202` |
+| PUT | `/api/wishlist/items/{id}/library-links` | `{ "movieId": "...", "excluded": false }`; manual confirmation or exclusion; `204` |
+| GET | `/api/wishlist/items/{id}/assets/{assetId}` | Local image; `thumbnail=1` for derivative |
+
+### 4.24 Offline Path Migration CLI
+
+Path migration is not an HTTP API and is never executed from a running Settings screen. When drive letters, mount points, or library roots change, fully exit Curated and run the maintenance CLI from `backend/` (add `-config <path>` for a custom database config). `plan` acquires the same `<databasePath>.runtime.lock` as normal runtime and reads the database without running schema migrations or writes:
 
 ```powershell
 go run ./cmd/curated `
@@ -3049,7 +3319,7 @@ go run ./cmd/curated `
   -path-to E:\Media
 ```
 
-apply 要求 plan 可应用、一个尚不存在的 `.curated-backup` 目标和显式确认：
+`apply` requires an applicable plan, a non-existent `.curated-backup` destination, and explicit confirmation:
 
 ```powershell
 go run ./cmd/curated `
@@ -3060,20 +3330,20 @@ go run ./cmd/curated `
   -confirm-path-migration
 ```
 
-行为与安全边界：
+Behavior and safety boundaries:
 
-- 源/目标必须是绝对 Windows drive、UNC 或 Unix 路径；拒绝相对路径、`..`、等价前缀以及嵌套在源前缀下的目标。
-- Windows 比较忽略盘符/路径段大小写并统一 `/`、`\`；Unix 保持大小写敏感；匹配按路径段边界进行，`D:\Media` 不匹配 `D:\Media2`。
-- 支持 Windows→Unix 等跨平台映射。当前操作系统无法检查目标时默认为 `unchecked` 并阻止 apply；只有显式 `-allow-missing-paths` 才放行 `missing` / `unchecked`。`wrong-type`、I/O error 和唯一性冲突始终阻止 apply。
-- 只处理白名单 `library_paths.path`、`movies.location`、`scan_items.path`、`media_assets.local_path`、`actors.avatar_local_path`、`library_path_storage_bindings.root_path`、`app_update_status.downloaded_file_path`；不扫描或替换自由文本、URL 与既有审计 JSON。
-- `library_path_storage_bindings` 命中时删除旧 binding，不把旧卷身份迁到新路径；Curated 下次启动时重新探测并绑定。
-- apply 先通过 `VACUUM INTO` 创建且验证迁移前备份，再在一个 SQLite 事务中重新 plan、更新白名单字段、执行 `quick_check` / `foreign_key_check` 并写入 `path_migration_audits`。任何更新、完整性检查或审计写入失败都会回滚整个事务。
+- Source/target must be absolute Windows drive, UNC, or Unix paths; relative paths, `..`, equivalent prefixes, and targets nested inside the source prefix are rejected.
+- Windows comparison ignores drive/segment casing and unifies `/` and `\`; Unix stays case-sensitive. Matching respects segment boundaries (`D:\Media` does not match `D:\Media2`).
+- Supports cross-platform mappings such as Windows → Unix. Targets that cannot be checked on the current OS default to `unchecked` and block `apply` unless `-allow-missing-paths` is explicitly set. `wrong-type`, I/O errors, and uniqueness conflicts always block `apply`.
+- Only allowlisted columns are touched: `library_paths.path`, `movies.location`, `scan_items.path`, `media_assets.local_path`, `actors.avatar_local_path`, `library_path_storage_bindings.root_path`, and `app_update_status.downloaded_file_path`. Free text, URLs, and historical audit JSON are never rewritten.
+- Matching `library_path_storage_bindings` rows are deleted rather than migrating old volume identities; Curated re-probes and rebinds on next startup.
+- `apply` creates and verifies the pre-migration backup via `VACUUM INTO`, then re-plans, updates allowlisted columns, runs `quick_check` / `foreign_key_check`, and records `path_migration_audits` inside one SQLite transaction. Any failure rolls back the entire transaction.
 
-plan 只要成功读取数据库，就会在 stdout 写出结构化 JSON；`plan.columns` 按白名单列返回 `affectedRows`、`emptyRows`、`outsidePrefixRows`、`invalidStoredPaths`、`missingTargets`、`uncheckedTargets`、`targetErrors`、`conflicts` 和最多 5 个样例，顶层还返回汇总、`errors`、`warnings` 与 `canApply`。`canApply=false` 时 CLI 写出 plan 后以非零状态退出。apply 的事务内重新 plan 若被阻止，也会输出该结构化结果和已创建的备份路径；参数无效、未确认、锁冲突或 I/O 失败等无法形成有效 plan 的错误写到 stderr。apply 成功额外返回经过验证的备份 manifest/verification、`appliedRows`、`auditId`、`appliedAt` 和完整 apply plan。
+When `plan` reads the database successfully, it writes structured JSON to stdout (`plan.columns` with `affectedRows`, `emptyRows`, `outsidePrefixRows`, `invalidStoredPaths`, `missingTargets`, `uncheckedTargets`, `targetErrors`, `conflicts`, and up to 5 samples, plus summary, `errors`, `warnings`, and `canApply`). When `canApply=false`, the CLI exits non-zero after writing the plan. If `apply`'s in-transaction re-plan is blocked, it prints that structured result and the created backup path; argument/confirmation/lock/I/O errors go to stderr. Successful `apply` also returns the verified backup manifest/verification, `appliedRows`, `auditId`, `appliedAt`, and the full apply plan.
 
-## 5. DTO 速查
+## 5. DTO Quick Reference
 
-本节列出衍生客户端最常用 DTO。完整字段以 `backend/internal/contracts/contracts.go` 和 `src/api/types.ts` 为准。
+Common DTOs for derivative clients. Authoritative field definitions live in `backend/internal/contracts/contracts.go` and `src/api/types.ts`.
 
 ### 5.1 `AppError`
 
@@ -3090,6 +3360,10 @@ interface AppError {
 
 ```ts
 interface MovieListItemDTO {
+  hasLtx: boolean
+  coverVariants?: ImageVariantDTO[]
+  thumbVariants?: ImageVariantDTO[]
+  fileCount: number
   id: string
   title: string
   code: string
@@ -3099,6 +3373,7 @@ interface MovieListItemDTO {
   userTags?: string[]
   runtimeMinutes: number
   rating: number
+  userRating?: number | null
   isFavorite: boolean
   addedAt: string
   location: string
@@ -3115,12 +3390,19 @@ interface MovieListItemDTO {
 
 ```ts
 interface MovieDetailDTO extends MovieListItemDTO {
+  previewVariants?: Record<string, ImageVariantDTO[]>
+  files?: MovieFileDTO[]
   summary: string
   previewImages?: string[]
   previewVideoUrl?: string
   metadataRating: number
   userRating?: number | null
   actorAvatarUrls?: Record<string, string>
+  metadataProvider?: string
+  director?: string
+  homepage?: string
+  fieldProvenance?: MovieFieldProvenanceDTO[]
+  userCover?: MovieUserCoverDTO
 }
 ```
 
@@ -3128,25 +3410,44 @@ interface MovieDetailDTO extends MovieListItemDTO {
 
 ```ts
 interface SettingsDTO {
+  subtitleProvider: SubtitleSettings
+  discoveryEnabled: boolean
   libraryPaths: LibraryPathDTO[]
   defaultImportLibraryPathId?: string
+  backupDirectory: string
   player: PlayerSettingsDTO
   organizeLibrary: boolean
+  comicLibraryEnabled: boolean
+  autoComicLibraryWatch: boolean
+  comicLibraryPaths: ComicLibraryPathDTO[]
+  defaultComicImportLibraryPathId?: string
+  comicReader: ComicReaderSettingsDTO
+  comicCache: ComicCacheSettingsDTO
+  photoLibraryEnabled: boolean
+  autoPhotoLibraryWatch: boolean
+  photoLibraryPaths: PhotoLibraryPathDTO[]
+  defaultPhotoImportLibraryPathId?: string
+  photoViewer: PhotoViewerSettingsDTO
+  photoCache: PhotoCacheSettingsDTO
   autoLibraryWatch: boolean
   autoActorProfileScrape: boolean
   autoDownloadUpdates: boolean
   launchAtLogin: boolean
   launchAtLoginSupported: boolean
   lanEnabled: boolean
+  browserPluginEnabled: boolean
   lanListening: boolean
   lanAccessUrls: string[]
   curatedFrameExportFormat: "jpg" | "webp" | "png"
+  curatedFrameExportMode: "raw" | "watermarked"
   metadataMovieProvider: string
   metadataMovieProviders: string[]
   metadataMovieProviderChain: string[]
-  metadataMovieScrapeMode?: "auto" | "specified" | "chain"
+  metadataMovieScrapeMode: "auto" | "specified" | "chain"
   metadataMovieStrategy?: "auto-global" | "auto-cn-friendly" | "custom-chain" | "specified"
   proxy: ProxySettingsDTO
+  aiProvider: AIProviderSettingsDTO
+  aiGovernance?: AIGovernanceDTO
   backendLog: BackendLogSettingsDTO
 }
 ```
@@ -3227,7 +3528,7 @@ interface MovieImportUploadDTO {
     size: number
     bytesReceived: number
     complete: boolean
-    // 服务端已持久化的分片范围，按 index 升序；供续传客户端跳过已上传分片
+    // Persisted chunk ranges sorted by index ascending so resuming clients can skip them
     chunks?: Array<{ index: number; offset: number; size: number }>
   }>
   task: TaskDTO
@@ -3310,36 +3611,61 @@ interface ActorMergeValuesSummaryDTO {
 }
 ```
 
-## 6. 全路由清单
+## 6. Complete Route Table
 
-本清单与 `backend/internal/server/server.go` 的 `Routes()` 对齐。
+This table maps 1:1 to all **234** routes currently registered across `backend/internal/server/server.go`, `wishlist_handlers.go`, `subtitle_handlers.go`, and `task_center_handlers.go` (`POST/DELETE /api/mcp` corresponds to one method-agnostic `HandleFunc("/api/mcp")` registration).
 
-| Method | Path | 响应 |
+| Method | Path | Response |
 | --- | --- | --- |
-| `GET` | `/api/health` | `HealthDTO` |
-| `GET` | `/api/auth/status` | `AuthStatusDTO` |
-| `POST` | `/api/auth/setup-pin` | `AuthStatusDTO` |
-| `POST` | `/api/auth/unlock` | `AuthStatusDTO` |
-| `POST` | `/api/auth/change-pin` | `AuthStatusDTO` |
-| `POST` | `/api/auth/lock` | `AuthStatusDTO` |
-| `PATCH` | `/api/auth/settings` | `AuthStatusDTO` |
-| `GET` | `/api/connected-clients` | `ConnectedClientsDTO` |
+| `GET` | `/api/health` | `HealthDTO` (includes `canManageLibraryPaths`, `buildStamp`) |
+| `GET` | `/api/server-info` | `ServerInfoDTO` |
+| `GET` | `/discovery/description.xml` | `application/xml` UPnP device description (`404` when discovery disabled or loopback) |
+| `GET` | `/api/auth/status` | `AuthStatusDTO` (compatibility stub, always unlocked) |
+| `GET` | `/api/connected-clients` | `ConnectedClientsDTO` (local only) |
+| `GET` | `/api/events` | SSE `TaskEventDTO` stream |
 | `GET` | `/api/dev/performance` | `DevPerformanceSummaryDTO` |
 | `GET` | `/api/app-update/status` | `AppUpdateStatusDTO` |
 | `POST` | `/api/app-update/check` | `AppUpdateStatusDTO` |
-| `POST` | `/api/app-update/download` | `AppUpdateStatusDTO` |
-| `POST` | `/api/app-update/install` | `AppUpdateStatusDTO` |
-| `DELETE` | `/api/app-update/downloaded-installer` | `AppUpdateStatusDTO` |
-| `GET` | `/api/maintenance/migration` | `portable.Result` |
-| `GET` | `/api/maintenance/migration/jobs/{id}` | 后台迁移任务 |
-| `POST` | `/api/maintenance/migration/{action}` | `portable.Result` |
-| `POST` | `/api/maintenance/backups` | `BackupManifestDTO` |
-| `POST` | `/api/maintenance/backups/verify` | `BackupVerificationDTO` |
-| `POST` | `/api/maintenance/backups/preflight` | `BackupRestorePreflightDTO` |
-| `POST` | `/api/library/health/scan` | `LibraryHealthReportDTO` |
-| `POST` | `/api/library/health/repairs` | `LibraryHealthRepairDTO` |
-| `GET` | `/api/library/health/repairs/{repairId}` | `LibraryHealthRepairDTO` |
-| `POST` | `/api/library/health/actions` | `TaskDTO` |
+| `POST` | `/api/app-update/download` | `AppUpdateStatusDTO` (local only) |
+| `POST` | `/api/app-update/install` | `AppUpdateStatusDTO` (local only) |
+| `DELETE` | `/api/app-update/downloaded-installer` | `AppUpdateStatusDTO` (local only) |
+| `GET` | `/api/maintenance/migration/jobs/{id}` | Background migration job (local only) |
+| `GET` | `/api/maintenance/migration` | `portable.Result` (local only) |
+| `POST` | `/api/maintenance/migration/{action}` | `portable.Result` or `202` async job (local only; actions: `inventory`/`export`/`inspect`/`check`/`prepare`/`activate`/`rollback`/`cancel`/`reconnect`) |
+| `GET` | `/api/maintenance/backups/latest` | `BackupFileSelectionDTO` (local only) |
+| `POST` | `/api/maintenance/backups/inspect-file` | `BackupFileInspectionDTO` (local only; multipart max 8 GiB) |
+| `POST` | `/api/maintenance/backups` | `BackupManifestDTO` (local only) |
+| `POST` | `/api/maintenance/backups/verify` | `BackupVerificationDTO` (local only) |
+| `POST` | `/api/maintenance/backups/preflight` | `BackupRestorePreflightDTO` (local only) |
+| `POST` | `/api/library/health/scan` | `LibraryHealthReportDTO` (local only) |
+| `POST` | `/api/library/health/repairs` | `LibraryHealthRepairDTO` (local only) |
+| `GET` | `/api/library/health/repairs/{repairId}` | `LibraryHealthRepairDTO` (local only) |
+| `POST` | `/api/library/health/actions` | `TaskDTO` (local only) |
+| `GET` | `/api/metadata/scrape-batches` | `MetadataScrapeBatchListDTO` |
+| `GET` | `/api/metadata/scrape-batches/{batchId}` | `MetadataScrapeBatchDetailDTO` |
+| `POST` | `/api/metadata/scrape-batches/{batchId}/revert` | Batch / partial revert result (local only) |
+| `GET` | `/api/maintenance/file-recovery/candidates` | `FileRecoverySnapshotDTO` |
+| `POST` | `/api/maintenance/file-recovery/candidates/{candidateId}/confirm` | Confirm relink (local only) |
+| `POST` | `/api/maintenance/file-recovery/candidates/{candidateId}/reject` | Reject candidate (local only) |
+| `GET` | `/api/library/topics` | `{ items: LibraryTopicDTO[] }` |
+| `GET` | `/api/library/topics/{topicId}` | `LibraryTopicDTO` |
+| `PATCH` | `/api/library/topics/{topicId}` | `LibraryTopicDTO` |
+| `GET` | `/api/homepage/topics` | `{ items: HomepageTopicGroupDTO[] }` |
+| `GET` | `/api/ai/tag-organizations` | `{ items: TagOrganizationJobDTO[] }` |
+| `GET` | `/api/ai/tag-organizations/stats` | `TagOrganizationStatsDTO` |
+| `GET` | `/api/ai/tag-organizations/issues` | `{ items: TagOrganizationItemDTO[] }` |
+| `POST` | `/api/ai/tag-organizations` | `202 TagOrganizationJobDTO` |
+| `POST` | `/api/ai/tag-organizations/preview` | `OrganizationPreviewDTO` |
+| `GET` | `/api/ai/tag-organizations/{jobId}` | `TagOrganizationJobDTO` |
+| `DELETE` | `/api/ai/tag-organizations/{jobId}` | `204` |
+| `GET` | `/api/ai/tag-organizations/{jobId}/{operation}` | `{ items: TagOrganizationItemDTO[] }` (operation: `items`) |
+| `POST` | `/api/ai/tag-organizations/{jobId}/{operation}` | `TagOrganizationJobDTO` or `TagOrganizationUndoDTO` (operation: `cancel`/`retry`/`undo`) |
+| `GET` | `/api/ai/book-organizations` | `{ jobs: BookOrganizationJob[] }` |
+| `GET` | `/api/ai/book-organizations/stats` | `BookOrganizationStatsDTO` |
+| `GET` | `/api/ai/book-organizations/issues` | `{ items: BookOrganizationIssueDTO[] }` |
+| `POST` | `/api/ai/book-organizations` | `202 BookOrganizationJob` (local only) |
+| `GET` | `/api/ai/book-organizations/{jobId}/items` | `{ items: BookOrganizationItem[] }` |
+| `POST` | `/api/ai/book-organizations/{jobId}/{operation}` | `BookOrganizationJob` (local only; operation: `cancel`/`retry`/`review`) |
 | `GET` | `/api/homepage/recommendations` | `HomepageDailyRecommendationsDTO` |
 | `POST` | `/api/homepage/recommendations/refresh` | `HomepageDailyRecommendationsDTO` |
 | `GET` | `/api/homepage/recommendations/feedback` | `RecommendationFeedbackListDTO` |
@@ -3353,6 +3679,7 @@ interface ActorMergeValuesSummaryDTO {
 | `PATCH` | `/api/library/saved-views/{savedViewId}` | `SavedViewDTO` |
 | `DELETE` | `/api/library/saved-views/{savedViewId}` | `204` |
 | `GET` | `/api/library/movies` | `MoviesPageDTO` |
+| `POST` | `/api/library/movies/summaries` | `MovieCardsDTO` |
 | `GET` | `/api/library/actors` | `ActorsListDTO` |
 | `GET` | `/api/library/actors/profile` | `ActorProfileDTO` |
 | `GET` | `/api/library/actors/{name}/asset/avatar` | image |
@@ -3362,8 +3689,8 @@ interface ActorMergeValuesSummaryDTO {
 | `POST` | `/api/library/actors/merge-preview` | `ActorMergePreviewDTO` |
 | `POST` | `/api/library/actors/merge` | `ActorMergeAuditDTO` |
 | `GET` | `/api/library/actors/merge-audits` | `ActorMergeAuditListDTO` |
-| GET | /api/insights/captures | CaptureInsights |
-| PUT | /api/insights/captures/recommendations | Local capture recommendation preference |
+| `GET` | `/api/insights/captures` | `CaptureInsights` |
+| `PUT` | `/api/insights/captures/recommendations` | `{ enabled: boolean }` (local only) |
 | `GET` | `/api/insights/overview` | `PersonalInsightsOverviewDTO` |
 | `GET` | `/api/insights/breakdown` | `PersonalInsightsBreakdownDTO` |
 | `GET` | `/api/library/movies/{movieId}/asset/preview/{index}` | image |
@@ -3383,35 +3710,83 @@ interface ActorMergeValuesSummaryDTO {
 | `POST` | `/api/library/movies/{movieId}/reveal` | `204` |
 | `GET` | `/api/library/movies/{movieId}/comment` | `MovieCommentDTO` |
 | `PUT` | `/api/library/movies/{movieId}/comment` | `MovieCommentDTO` |
-| `GET` | `/api/library/comics/books/{comicId}/comment` | `ComicCommentDTO` |
-| `PUT` | `/api/library/comics/books/{comicId}/comment` | `ComicCommentDTO` |
-| `GET` | `/api/library/photos/books/{photoId}/comment` | `PhotoCommentDTO` |
-| `PUT` | `/api/library/photos/books/{photoId}/comment` | `PhotoCommentDTO` |
 | `GET` | `/api/library/movies/{movieId}` | `MovieDetailDTO` |
 | `PATCH` | `/api/library/movies/{movieId}` | `MovieDetailDTO` |
+| `POST` | `/api/library/movies/{movieId}/field-protection` | `MovieDetailDTO` (local only) |
+| `PUT` | `/api/library/movies/{movieId}/files/{fileId}/ltx` | `MovieFileLTXDTO` |
+| `GET` | `/api/library/trashed-movie-files` | `{ items: TrashedMovieFileDTO[], hasMore: boolean }` |
+| `DELETE` | `/api/library/movies/{movieId}/files/{fileId}` | `204` |
+| `POST` | `/api/library/movies/{movieId}/files/{fileId}/restore` | `204` |
 | `POST` | `/api/library/movies/{movieId}/restore` | `204` |
 | `POST` | `/api/library/movies/{movieId}/scrape` | `TaskDTO` |
+| `POST` | `/api/library/movies/{movieId}/clips` | `202 TaskDTO` |
+| `POST` | `/api/library/movies/{movieId}/frame` | `image/png` |
+| `DELETE` | `/api/tasks/{taskId}/clip` | `204` |
 | `POST` | `/api/library/metadata-scrape` | `MetadataRefreshQueuedDTO` |
 | `DELETE` | `/api/library/movies/{movieId}` | `204` |
 | `GET` | `/api/settings` | `SettingsDTO` |
-| `PATCH` | `/api/settings` | `SettingsDTO` |
-| `POST` | `/api/import/movies/code-check` | `ImportMovieCodeCheckDTO` |
+| `PATCH` | `/api/settings` | `SettingsDTO` (local only) |
+| `POST` | `/api/settings/logs/reveal` | `204` (local only) |
 | `POST` | `/api/import/movies` | `TaskDTO` |
+| `POST` | `/api/import/movies/code-check` | `ImportMovieCodeCheckDTO` |
 | `POST` | `/api/import/movies/uploads` | `MovieImportUploadDTO` |
 | `GET` | `/api/import/movies/uploads/{uploadId}` | `MovieImportUploadDTO` |
 | `DELETE` | `/api/import/movies/uploads/{uploadId}` | `204` |
-| `PUT` | `/api/import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}` | `MovieImportUploadDTO` 或 `?ack=minimal` 返回 `204` |
+| `PUT` | `/api/import/movies/uploads/{uploadId}/files/{fileId}/chunks/{chunkIndex}` | `MovieImportUploadDTO` or `204` with `?ack=minimal` |
 | `POST` | `/api/import/movies/uploads/{uploadId}/commit` | `TaskDTO` |
-| `POST` | `/api/library/paths` | `AddLibraryPathResponse` |
+| `POST` | `/api/import/comics` | `202 TaskDTO` |
+| `POST` | `/api/import/photos` | `202 TaskDTO` |
+| `POST` | `/api/library/paths` | `AddLibraryPathResponse` (local only) |
 | `GET` | `/api/library/paths/storage-status` | `LibraryPathStorageStatusListDTO` |
 | `POST` | `/api/library/paths/storage-status/check` | `LibraryPathStorageStatusListDTO` |
-| `POST` | `/api/library/paths/{id}/reveal` | `204` |
-| `POST` | `/api/library/paths/{id}/storage-binding/rebind` | `LibraryPathStorageStatusDTO` |
-| `PATCH` | `/api/library/paths/{id}` | `LibraryPathDTO` |
-| `DELETE` | `/api/library/paths/{id}` | `204` |
+| `POST` | `/api/library/paths/{id}/reveal` | `204` (local only) |
+| `POST` | `/api/library/paths/{id}/storage-binding/rebind` | `LibraryPathStorageStatusDTO` (local only) |
+| `PATCH` | `/api/library/paths/{id}` | `LibraryPathDTO` (local only) |
+| `DELETE` | `/api/library/paths/{id}` | `204` (local only) |
 | `POST` | `/api/scans` | `TaskDTO` |
-| `GET` | `/api/events` | SSE `TaskEventDTO` stream |
+| `GET` | `/api/library/comics/paths` | `ComicLibraryPathDTO[]` |
+| `GET` | `/api/library/comics/paths/storage-status` | `LibraryPathStorageStatusListDTO` |
+| `POST` | `/api/library/comics/paths/storage-status/check` | `LibraryPathStorageStatusListDTO` |
+| `POST` | `/api/library/comics/paths` | `AddComicLibraryPathResponse` (local only) |
+| `PATCH` | `/api/library/comics/paths/{id}` | `ComicLibraryPathDTO` (local only) |
+| `DELETE` | `/api/library/comics/paths/{id}` | `204` (local only) |
+| `GET` | `/api/library/photos/paths` | `PhotoLibraryPathDTO[]` |
+| `GET` | `/api/library/photos/paths/storage-status` | `LibraryPathStorageStatusListDTO` |
+| `POST` | `/api/library/photos/paths/storage-status/check` | `LibraryPathStorageStatusListDTO` |
+| `POST` | `/api/library/photos/paths` | `AddPhotoLibraryPathResponse` (local only) |
+| `PATCH` | `/api/library/photos/paths/{id}` | `PhotoLibraryPathDTO` (local only) |
+| `DELETE` | `/api/library/photos/paths/{id}` | `204` (local only) |
+| `POST` | `/api/library/photos/scans` | `202 TaskDTO` |
+| `GET` | `/api/library/photos` | `PhotoBooksPageDTO` |
+| `GET` | `/api/library/photos/{photoId}` | `PhotoBookDetailDTO` |
+| `PATCH` | `/api/library/photos/{photoId}` | `PhotoBookDetailDTO` |
+| `DELETE` | `/api/library/photos/{photoId}` | `204` |
+| `PATCH` | `/api/library/photos/books/{photoId}/tags` | `PhotoBookDetailDTO` |
+| `GET` | `/api/library/photos/books/{photoId}/comment` | `PhotoCommentDTO` |
+| `PUT` | `/api/library/photos/books/{photoId}/comment` | `PhotoCommentDTO` |
+| `GET` | `/api/library/photos/books/{photoId}/pages` | `PhotoPageDTO[]` |
+| `GET` | `/api/library/photos/books/{photoId}/pages/{pageIndex}/image` | image |
+| `GET` | `/api/library/photos/books/{photoId}/pages/{pageIndex}/thumbnail` | JPEG image (`<=420px`, ETag/304) |
+| `POST` | `/api/library/comics/scans` | `202 TaskDTO` |
+| `GET` | `/api/library/comics/cache/status` | `ComicCacheStatusDTO` |
+| `POST` | `/api/library/comics/cache/cleanup` | `ComicCacheStatusDTO` (local only) |
+| `GET` | `/api/library/comics` | `ComicBooksPageDTO` |
+| `GET` | `/api/library/comics/{comicId}` | `ComicBookDetailDTO` |
+| `PATCH` | `/api/library/comics/{comicId}` | `ComicBookDetailDTO` |
+| `DELETE` | `/api/library/comics/{comicId}` | `204` |
+| `POST` | `/api/library/comics/books/{comicId}/reveal` | `204` |
+| `GET` | `/api/library/comics/books/{comicId}/pages` | `ComicPageDTO[]` |
+| `GET` | `/api/library/comics/books/{comicId}/pages/{pageIndex}/image` | image |
+| `GET` | `/api/library/comics/books/{comicId}/pages/{pageIndex}/thumbnail` | image |
+| `GET` | `/api/library/comics/books/{comicId}/progress` | `ComicReadingProgressDTO` |
+| `PUT` | `/api/library/comics/books/{comicId}/progress` | `ComicReadingProgressDTO` |
+| `DELETE` | `/api/library/comics/books/{comicId}/progress` | `204` |
+| `GET` | `/api/library/comics/books/{comicId}/preferences` | `ComicReadingPreferencesDTO` |
+| `PUT` | `/api/library/comics/books/{comicId}/preferences` | `ComicReadingPreferencesDTO` |
+| `GET` | `/api/library/comics/books/{comicId}/comment` | `ComicCommentDTO` |
+| `PUT` | `/api/library/comics/books/{comicId}/comment` | `ComicCommentDTO` |
 | `GET` | `/api/tasks/recent` | `RecentTasksDTO` |
+| `GET` | `/api/tasks/{taskId}/artifact` | GIF / MP4 / WebM artifact |
 | `GET` | `/api/tasks/{taskId}` | `TaskDTO` |
 | `GET` | `/api/playback/progress` | `PlaybackProgressListDTO` |
 | `PUT` | `/api/playback/progress/{movieId}` | `204` |
@@ -3424,195 +3799,75 @@ interface ActorMergeValuesSummaryDTO {
 | `GET` | `/api/curated-frames/actors` | `CuratedFrameFacetListDTO` |
 | `POST` | `/api/curated-frames` | `204` |
 | `GET` | `/api/curated-frames/{id}/thumbnail` | image |
+| `GET` | `/api/curated-frames/{id}/motion` | GIF motion artifact |
 | `GET` | `/api/curated-frames/{id}/image` | image |
 | `PATCH` | `/api/curated-frames/{id}/tags` | `204` |
 | `DELETE` | `/api/curated-frames/{id}` | `204` |
 | `POST` | `/api/curated-frames/export` | image / zip |
-| `POST` | `/api/providers/ping` | `ProviderHealthDTO` |
-| `POST` | `/api/providers/ping-all` | `PingAllProvidersResponse` |
-| `POST` | `/api/proxy/ping-javbus` | `ProxyJavBusPingResponse` |
-| `POST` | `/api/proxy/ping-google` | `ProxyJavBusPingResponse` |
-| `GET/PATCH` | `/api/ai/settings` | `AIGovernanceDTO` |
-| `GET` | `/api/ai/usage` | `AIReportDTO` |
-| `GET` | `/api/ai/audit` | `AIAuditPageDTO` |
-| `POST` | `/api/ai/cleanup` | `AICleanupDTO` |
-| `POST` | `/api/ai/provider/models` | `AIModelsResponse` |
-| `POST` | `/api/ai/provider/test` | `AIProviderTestResponse` |
+| `POST` | `/api/providers/ping` | `ProviderHealthDTO` (local only) |
+| `POST` | `/api/providers/ping-all` | `PingAllProvidersResponse` (local only) |
+| `POST` | `/api/proxy/ping-javbus` | `ProxyJavBusPingResponse` (local only) |
+| `POST` | `/api/proxy/ping-google` | `ProxyJavBusPingResponse` (local only) |
+| `POST` | `/api/subtitles/provider/key` | `{ apiKey: string }` (local only, `no-store`) |
+| `GET` | `/api/library/movies/{movieId}/subtitle-audio-tracks` | `SubtitleAudioTrack[]` |
+| `POST` | `/api/subtitles/provider/test` | `{ ok, uploadPolicyVerified }` (local only) |
+| `GET` | `/api/subtitles/settings` | `SubtitleSettings` |
+| `POST` | `/api/library/movies/{movieId}/subtitle-jobs` | `202 SubtitleJob` (local only) |
+| `GET` | `/api/library/movies/{movieId}/subtitle-jobs` | `SubtitleJob[]` |
+| `GET` | `/api/subtitle-jobs` | `SubtitleJob[]` |
+| `GET` | `/api/library/movies/{movieId}/subtitles` | `SubtitleAsset[]` |
+| `GET` | `/api/subtitle-jobs/{jobId}` | `SubtitleJob` |
+| `POST` | `/api/subtitle-jobs/{jobId}/{action}` | `SubtitleJob` (local only; actions: `cancel`/`retry`/`restart`) |
+| `GET` | `/api/subtitles/{assetId}/content` | UTF-8 subtitle/text body |
+| `POST` | `/api/subtitles/{assetId}/reveal` | `{ ok: true }` (local only) |
+| `GET` | `/api/task-center/summary` | `TaskCenterSummary` |
+| `GET` | `/api/task-center/tasks` | `TaskCenterPage` |
+| `GET` | `/api/task-center/tasks/{taskKey}` | `TaskCenterTask` |
+| `POST` | `/api/ai/provider/models` | `AIModelsResponse` (local only) |
+| `POST` | `/api/ai/provider/test` | `AIProviderTestResponse` (local only) |
 | `POST` | `/api/ai/actions/{name}` | `AIActionPreviewDTO` |
 | `POST` | `/api/ai/confirm` | `AIToolApplyDTO` |
-| `GET/PATCH` | `/api/ai/mcp/settings` | `MCPSettingsDTO` |
-| `POST` | `/api/ai/mcp/token/rotate` | `MCPSettingsDTO`（一次性含 `issuedToken`） |
-| `DELETE` | `/api/ai/mcp/token` | `MCPSettingsDTO` |
+| `GET` | `/api/ai/settings` | `AIGovernanceDTO` |
+| `PATCH` | `/api/ai/settings` | `AIGovernanceDTO` (local only) |
+| `GET` | `/api/ai/usage` | `AIReportDTO` (local only) |
+| `GET` | `/api/ai/audit` | `AIAuditPageDTO` (local only) |
+| `POST` | `/api/ai/cleanup` | `AICleanupDTO` (local only) |
+| `GET` | `/api/ai/mcp/settings` | `MCPSettingsDTO` |
+| `PATCH` | `/api/ai/mcp/settings` | `MCPSettingsDTO` (local only) |
+| `POST` | `/api/ai/mcp/token/rotate` | `MCPSettingsDTO` (local only, once includes `issuedToken`) |
+| `DELETE` | `/api/ai/mcp/token` | `MCPSettingsDTO` (local only) |
 | `GET` | `/api/ai/mcp/snapshots` | `MCPSnapshotBatchListDTO` |
 | `GET` | `/api/ai/mcp/snapshots/{batchId}` | `MCPSnapshotBatchDetailDTO` |
-| `POST` | `/api/ai/mcp/snapshots/{batchId}/revert` | `MCPSnapshotRevertResultDTO` |
-| `POST` | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | `MCPSnapshotRevertResultDTO` |
-| `POST/DELETE` | `/api/mcp` | MCP Streamable HTTP（JSON-RPC 2.0，本机或已启用的局域网直连 + Bearer Token，默认允许快照写入，可设为只读） |
+| `POST` | `/api/ai/mcp/snapshots/{batchId}/revert` | `MCPSnapshotRevertResultDTO` (local only) |
+| `POST` | `/api/ai/mcp/snapshots/entries/{entryId}/revert` | `MCPSnapshotRevertResultDTO` (local only) |
+| `POST/DELETE` | `/api/mcp` | MCP Streamable HTTP (JSON-RPC 2.0, Bearer Token auth) |
+| `POST` | `/api/integrations/wishlist/items` | `201 { id, result: "created" }` or `200 { id, result: "existing" \| "in_library" }` (requires `browserPluginEnabled=true`) |
+| `POST` | `/api/integrations/wishlist/status` | `WishlistStatusDTO` (requires `browserPluginEnabled=true`) |
+| `GET` | `/api/wishlist/items` | `WishlistPageDTO` |
+| `GET` | `/api/wishlist/items/{id}` | `WishlistItemDTO` |
+| `GET` | `/api/wishlist/items/{id}/playback` | `{ results: [{ site, status, url? }] }` |
+| `PATCH` | `/api/wishlist/items/{id}` | `WishlistItemDTO` |
+| `DELETE` | `/api/wishlist/items/{id}` | `204` |
+| `POST` | `/api/wishlist/items/{id}/refresh` | `202` |
+| `PUT` | `/api/wishlist/items/{id}/library-links` | `204` |
+| `GET` | `/api/wishlist/items/{id}/assets/{assetId}` | local image |
 
-## 7. 维护规则
+## 7. Maintenance Rules
 
-后续维护或新增 API 时请同步更新：
+When maintaining or adding HTTP APIs, update these together:
 
-1. `backend/internal/server/server.go` 或对应 handler 文件。
-2. `backend/internal/contracts/contracts.go` 中的 DTO、错误码和注释。
-3. `src/api/types.ts` 和 `src/api/endpoints.ts`。
-4. 本文件 `API.md`，包括 Endpoint Reference、DTO 速查、全路由清单。
-5. 如果新增端点或改变公开行为，还要按仓库规则同步 `.cursor/rules/project-facts.mdc`、`README.md`、`CLAUDE.md` 及相关 reference 文档。
+1. `backend/internal/server/server.go` or the corresponding handler file.
+2. DTOs, error codes, and comments in `backend/internal/contracts/contracts.go` (and matching sub-package contract files).
+3. `src/api/types.ts` and `src/api/endpoints.ts`.
+4. **Both** `API.md` (English) and `API.zh-CN.md` (Simplified Chinese), keeping their `1`–`7` section structure, Endpoint Reference, DTO Quick Reference, and Complete Route Table in sync.
+5. Per repository rules, sync `.cursor/rules/project-facts.mdc`, `README.md`, `README.zh-CN.md`, `CLAUDE.md`, `docs/guide.md`, and relevant reference docs when public endpoints or behavior change.
 
-兼容性建议：
+Compatibility guidelines:
 
-- 新字段优先做可选字段，旧客户端可忽略。
-- 变更枚举值前先确认前端、Android、桌面壳和脚本是否都已支持。
-- 媒体端点不要改成 JSON envelope。
-- `204 No Content` 接口不要新增 JSON body，除非同步所有客户端。
-- 需要长耗时的操作优先返回 `202 TaskDTO`，避免客户端持有长连接。
-- 新增错误场景时优先复用现有错误码；需要稳定区分时再新增错误码。
-- 新增 query/body 字段时在 handler、Go DTO、TS types、本文档中同时落地。
-
-## Comic and photo library Beta
-
-Both libraries default off. `GET/PATCH /api/settings` reads/persists independent `comicLibraryEnabled`, `photoLibraryEnabled`, `autoComicLibraryWatch`, `autoPhotoLibraryWatch`, `comicReader`, `photoViewer`, `comicCache`, `photoCache`, and default import path ids. GET also includes `comicLibraryPaths` and `photoLibraryPaths`. Enabling requires no path; scanning requires an enabled library and configured roots. Existing PIN middleware applies. Disabled content/scan calls return a structured `COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED` error (HTTP 400); settings/path management remain available.
-
-| Method | Route | Behavior |
-| --- | --- | --- |
-| GET / POST | `/api/library/comics/paths`, `/api/library/photos/paths` | List or add independent roots |
-| PATCH / DELETE | `/api/library/comics/paths/{id}`, `/api/library/photos/paths/{id}` | Update or remove a root |
-| POST | `/api/library/comics/scans`, `/api/library/photos/scans` | Queue ZIP/CBZ scan; optional `paths` restricts to configured roots |
-| POST | `/api/import/comics` | Copy uploaded archives to default comic root; preserve source and reject overwrite |
-| POST | `/api/import/photos` | Upload ZIP/CBZ to default photo root; Beta required; preserve source; no overwrite; queue photo scan |
-| GET | `/api/library/comics`, `/api/library/photos` | List books |
-| GET | `/api/library/comics/{id}`, `/api/library/photos/{id}` | Book detail |
-| PATCH / DELETE | `/api/library/photos/{id}` | Photo display title (`title`), favorite (`favorite`), local rating (`ratingSet` / `ratingClear` / `rating` 0–5), or index deletion that preserves the source archive |
-| PATCH / DELETE | `/api/library/comics/{id}` | Comic metadata update / delete; `title` writes the display overlay |
-| POST | `/api/library/comics/books/{id}/reveal` | Reveal source archive locally |
-| GET | `/api/library/comics/books/{id}/pages`, `/api/library/photos/books/{id}/pages` | Ordered page metadata |
-| GET | `/api/library/{comics|photos}/books/{id}/pages/{index}/image` | Page image |
-| GET | `/api/library/{comics|photos}/books/{id}/pages/{index}/thumbnail` | Thumbnail; photos return a JPEG with longest side <=420px and private ETag revalidation |
-| GET / PUT / DELETE | `/api/library/comics/books/{id}/progress` | Comic reading progress |
-| GET / PUT | `/api/library/comics/books/{id}/preferences` | Comic reading preferences |
-| GET / PUT | `/api/library/comics/books/{id}/comment`, `/api/library/photos/books/{id}/comment` | Per-book personal notes (`{ body, updatedAt }`); empty body when none saved; 10000 Unicode scalars; Beta required |
-| GET | `/api/library/comics/cache/status` | Independent comic cache usage |
-| POST | `/api/library/comics/cache/cleanup` | Delete derived comic cache only |
-
-Photo per-book progress/preferences APIs and concrete cache cleanup are not implemented. `photoCache.maxBytes` remains reserved. The default photo import target is used by the Add media photo Tab. Closing Beta preserves settings, indexes and archives and stops its watcher. UI configuration exists only under Settings → Experimental and only while that library is enabled.
-
-### Book comments
-
-`GET/PUT /api/library/comics/books/{comicId}/comment` and `GET/PUT /api/library/photos/books/{photoId}/comment` store one personal note per book. They are independent of `library_movie_comments` and require the matching Beta flag.
-
-Success: `200 ComicCommentDTO` or `200 PhotoCommentDTO`
-
-```json
-{
-  "body": "备注正文",
-  "updatedAt": "2026-09-12T12:00:00Z"
-}
-```
-
-No saved note returns empty `body` and empty `updatedAt`. PUT trims the body and accepts at most 10000 Unicode scalars. Disabled Beta returns `400 COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`. Missing books return `404 COMIC_BOOK_NOT_FOUND` / `PHOTO_BOOK_NOT_FOUND`. Over-length bodies return `400 COMMON_BAD_REQUEST`. Deleting a comic or photo book also deletes its note.
-
-### Book ratings
-
-Movie, comic, and photo detail pages place the rating card below tags in the info column at 250px. Cover aspect ratios vary, so book rating cards stay out of the cover column. There is no site/metadata score on books, only a local 0–5 half-star rating.
-
-- Comics: `PATCH /api/library/comics/{comicId}` with `ratingSet` / `ratingClear` / `rating`
-- Photos: `PATCH /api/library/photos/{photoId}` with the same fields
-- Disabled Beta returns `400 COMIC_LIBRARY_DISABLED` / `PHOTO_LIBRARY_DISABLED`
-- Missing books return `404 COMIC_BOOK_NOT_FOUND` / `PHOTO_BOOK_NOT_FOUND`
-- Out-of-range ratings return `400 COMMON_BAD_REQUEST`
-
-### Book display titles
-
-List and detail `title` is the display overlay: `COALESCE(NULLIF(TRIM(user_title), ''), title)`. Scan still updates the source filename `title` and does not clear `user_title` (migration `0050_comic_photo_user_title.sql`).
-
-- Comics: existing `PATCH /api/library/comics/{comicId}` `title` writes `user_title`
-- Photos: `PATCH /api/library/photos/{photoId}` accepts the same `title`
-- Empty titles are rejected; the limit is 500 Unicode scalars (`COMMON_BAD_REQUEST`)
-- The `translate_title` action accepts `movieId` XOR `comicId` XOR `photoId`; confirmation writes the overlay via `update_comic_title` / `update_photo_title`
-
-### Photo archive upload (2026-09-11)
-
-`POST /api/import/photos` accepts multipart `files` (ZIP/CBZ) and optional `totalBytes`; uses the configured `defaultPhotoImportLibraryPathId`, returns HTTP 202 with an `import.photos` TaskDTO after copying, and reports `completedFiles`, `failedFiles`, `errorItems`, and `scanTaskId` when scanning starts. A 202 response can contain `failed` or `partial_failed`; callers must inspect status. Missing target returns `PHOTO_IMPORT_TARGET_MISSING`, disabled Beta returns `PHOTO_LIBRARY_DISABLED`, and conflicts report `PHOTO_IMPORT_CONFLICT`. Files are copied within the configured photo root and existing archives are never overwritten. MCP cannot start photo imports. When photo Beta is enabled, `get_task_status` can read `import.photos`.
-
-### Book page previews (2026-09-11)
-
-Photo `/thumbnail` now derives a <=420px JPEG instead of returning the original image. The independent process LRU holds at most 32 MiB of thumbnails; source archive size/mtime invalidate entries, and a matching `If-None-Match` returns 304 after access checks. Generation is serialized, with 32 MiB source-byte and 24M source-pixel bounds. Invalid/oversized preview sources return 422 `PHOTO_ARCHIVE_READ_FAILED`; `/image` still serves original bytes. No new API or persistent photo cache table writes are introduced. `photoCache.maxBytes` continues to reserve a future disk-cache policy.
-
-The frontend preview grid replaces batches instead of accumulating an entire book: two adaptive rows, 4–20 tiles, viewport-based image loading and page-number navigation. Photo edit/delete/reveal controls are hidden because those operations have no implemented service endpoints.
-
-## Wishlist integration
-
-### External intake
-
-`POST /api/integrations/wishlist/items` accepts a dedicated wishlist Bearer token. The only body field is `code`:
-
-```http
-POST /api/integrations/wishlist/items
-Authorization: Bearer <wishlist-token>
-Content-Type: application/json
-
-{"code":"SSIS-001"}
-```
-
-A durable insert returns `201 {"id":"...","result":"created"}`. Duplicate and already-linked entries return 200 with result `existing` or `in_library`. Success means accepted, not that scraping has finished. Unknown fields/invalid codes are 400, invalid or revoked tokens 401, and more than 60 submissions per token per minute 429. Retry is idempotent. Re-adding does not undo user completion.
-
-### Application routes
-
-These use the ordinary application session rather than the intake token:
-
-| Method | Path | Behavior |
-| --- | --- | --- |
-| GET | `/api/wishlist/items` | `status`, `q`, `cursor`, `limit`; returns `items`, `total`, `pendingCount`, `nextCursor` |
-| GET | `/api/wishlist/items/{id}` | Metadata, enrichment state, assets, note, completion and linked movie IDs |
-| PATCH | `/api/wishlist/items/{id}` | Required `version`, optional `code`, `note`, `completed`; conflict 409 |
-| DELETE | `/api/wishlist/items/{id}` | Removes wish only; 204 |
-| POST | `/api/wishlist/items/{id}/refresh` | Merge/enqueue enrichment; 202 |
-| PUT | `/api/wishlist/items/{id}/library-links` | `{ "movieId": "...", "excluded": false }`; manual confirmation or exclusion, 204 |
-| GET | `/api/wishlist/items/{id}/assets/{assetId}` | Local image; `thumbnail=1` for derivative |
-| GET/POST | `/api/integrations/wishlist/tokens` | Loopback-only list/create, create body `{ "name": "Curated Plugin", "origin": "" }` |
-| DELETE | `/api/integrations/wishlist/tokens/{tokenId}` | Loopback-only revocation |
-
-Token creation returns plaintext once; listing excludes both plaintext and hash. An optional origin binds the credential to a browser extension origin. Only the intake route permits extension origins; the token grants no general library or settings access.
-
-## AI user-tag organization and topics (2026-10-01)
-
-All endpoints use the existing authenticated/unlocked API boundary. No endpoint below permits NFO writes.
-
-| Method | Endpoint | Behavior |
-|---|---|---|
-| GET | `/api/library/topics?limit=100&offset=0` | Paged topic array `{items}` |
-| GET | `/api/library/topics/{topicId}` | Topic and active member count |
-| PATCH | `/api/library/topics/{topicId}` | Either `{hidden: boolean}` or `{name: string, expectedName: string}`; user-only rename preserves IDs, rejects active jobs/conflicts, retains old name as alias and records audit |
-| GET | `/api/library/movies?topicId=...` | User-topic membership plus existing filters |
-| GET | `/api/homepage/topics` | At most three groups of six posters `{items}` |
-| GET | `/api/ai/tag-organizations` | Latest 50 persistent jobs `{items}` |
-| POST | `/api/ai/tag-organizations/preview` | Read-only `{scope:"selected",movieIds,locale?}` for 1–600 movies. Returns `{tags,title,summary}` counts without starting a job or contacting a model. Rechecked during execution. |
-| POST | `/api/ai/tag-organizations` | `{scope,movieIds?,requestId,locale?,tasks?,forceRefresh?}`. 202 job. Scopes include all, selected, unorganized, outdated and issues. Selected supports 1–600 IDs, tasks tags/title/summary and explicit persistent-cache bypass. Full reorganization always recomputes. Job counters `reusedTags` and `reusedTranslations` count movies and fields respectively. |
-| GET | `/api/ai/tag-organizations/{jobId}` | Persistent progress/counters; frozen `locale` (default zh-CN), `vocabularyProcessed`, `vocabularyReady`; stage includes `vocabulary`, `classifying`, `applying`, `waiting_quota` |
-| GET | `/api/ai/tag-organizations/{jobId}/items?limit=25&offset=0` | Paged result/evidence records `{items}` |
-| POST | `/api/ai/tag-organizations/{jobId}/cancel` | Stop and retain committed results |
-| POST | `/api/ai/tag-organizations/{jobId}/retry` | Resume pending/failed/conflicting items |
-| POST | `/api/ai/tag-organizations/{jobId}/undo` | `{restored,conflicts}`; later manual edits are preserved |
-
-Unknown input fields/trailing JSON return 400; disabled/read-only AI returns 403; missing job/topic 404; unavailable operation/state returns 409; GET never mutates tasks. No automatic schedule/config fields are added. AI task writes use an internal job-bound gateway, shared write budget and audit; MCP cannot invoke this apply capability. Invalid or unsupported evidence does not clear user tags.
-
-2026-10-16: `POST /api/subtitles/provider/key` explicitly reveals the saved subtitle provider API key to a direct Server-local authenticated settings client only; response `{apiKey: string}` with `Cache-Control: no-store`. Ordinary settings GET remains redacted. Remote calls return 403.
-
-2026-10-16: subtitleProvider settings add recognitionModel: qwen-audio-3.1-asr-flash-filetrans (default) or qwen3-asr-flash-filetrans. GET returns it; PATCH validates/persists it. Each new job freezes the selected recognitionModel in metadata; old jobs default to 3.1 on resume.
-
-
-## Unified task center (2026-10-17)
-
-| Method | Endpoint | Contract |
-| --- | --- | --- |
-| GET | `/api/task-center/summary` | Full persisted-source counts: total/running/queued/waiting/attention/history. |
-| GET | `/api/task-center/tasks` | kind=all/subtitle/organize; state=all/active/attention/history; cursor; limit=1..100 (default 30). Returns items/nextCursor/summary. |
-| GET | `/api/task-center/tasks/{taskKey}` | URL-encoded subtitle:id or organize:id; common task fields and typed business data; 404 for unavailable records. |
-
-All three require existing API authentication and return no-store. Cursor order is createdAt then stable key descending. Soft-deleted organization records are excluded. `canManage` reflects a direct Server-local request; existing business mutation endpoints still enforce their own permissions and current-state rules. No generic write endpoint, migration or new config. Subtitle provider errors are reduced to a safe category; credentials and internal paths are not part of the projection. The UI shows stage-specific units rather than invented total progress. See docs/plan/2026-10-16-ai-task-center-requirements.md §14.
-
-2026-10-17: SubtitleJob optionally exposes `supersededBy` for failures replaced by the initial restart implementation. Such records retain their original failure details in history, with a replacement link, but are excluded from task-center attention counts/lists. Startup reconciliation only links a single matching prior failure with a `restart-` generation (same movie/file/audio/source revision); ambiguous matches stay untouched. New full restarts keep the task ID; internal attemptId isolates cache only, without a schema/config migration.
-
-Full-restart output asset IDs also distinguish the execution attempt (opaque IDs; clients must not parse them), while legacy asset IDs continue to resolve. This prevents saved per-version subtitle timing preferences from leaking across attempts with the same task ID.
-
-On Server startup, interrupted running subtitle records are requeued before the worker starts. Task IDs, attempts, stages/counts, timestamps and checkpoints are retained; a task becomes running only when the worker actually resumes it.
+- Prefer optional fields for additions so older clients can ignore them.
+- Confirm frontend, Android, desktop shell, and script support before changing enum values.
+- Do not wrap media endpoints in a JSON envelope.
+- Do not add a JSON body to `204 No Content` endpoints without updating all clients.
+- Return `202 TaskDTO` for long-running work rather than holding open HTTP connections.
+- Reuse existing error codes when possible; add new stable codes only when callers need to distinguish them.
+- Land new query/body fields simultaneously in handlers, Go DTOs, TS types, and both API guides.

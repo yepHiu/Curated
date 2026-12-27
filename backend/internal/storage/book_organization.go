@@ -4,18 +4,182 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"curated-backend/internal/contracts"
 )
 
+var (
+	ErrBookOrganizationNoBooks = errors.New("no books to organize in scope")
+	ErrBookOrganizationActive  = errors.New("active book organization task already exists")
+)
+
+type bookCoverageRow struct {
+	id     string
+	title  string
+	status string
+	reason string
+}
+
+// bookOrganizationCoverageTx classifies every active (detached=0) book into
+// mutually exclusive buckets: organized, issues, or unorganized.
+func bookOrganizationCoverageTx(ctx context.Context, tx *sql.Tx, kind string, visit func(bookCoverageRow)) error {
+	table, err := bookMetadataTable(kind)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT b.id,
+ COALESCE(NULLIF(TRIM(b.user_title), ''), b.title),
+ TRIM(COALESCE(b.metadata_json, '')) NOT IN ('', '{}'),
+ COALESCE((
+   SELECT i.status FROM ai_book_organization_items i
+   JOIN ai_book_organization_jobs j ON j.id = i.job_id
+   WHERE j.kind = ? AND i.book_id = b.id
+   ORDER BY j.updated_at DESC, j.created_at DESC, j.id DESC
+   LIMIT 1
+ ), ''),
+ COALESCE((
+   SELECT i.reason FROM ai_book_organization_items i
+   JOIN ai_book_organization_jobs j ON j.id = i.job_id
+   WHERE j.kind = ? AND i.book_id = b.id
+   ORDER BY j.updated_at DESC, j.created_at DESC, j.id DESC
+   LIMIT 1
+ ), '')
+ FROM `+table+` b WHERE b.detached = 0 ORDER BY b.id`, kind, kind)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var row bookCoverageRow
+		var organized bool
+		var latestStatus string
+		if err = rows.Scan(&row.id, &row.title, &organized, &latestStatus, &row.reason); err != nil {
+			return err
+		}
+		if organized {
+			row.status = "organized"
+			row.reason = ""
+		} else if latestStatus == "failed" || latestStatus == "conflict" {
+			row.status = "issues"
+		} else {
+			row.status = "unorganized"
+			row.reason = ""
+		}
+		visit(row)
+	}
+	return rows.Err()
+}
+
+func (s *SQLiteStore) BookOrganizationStats(ctx context.Context, kind string) (contracts.BookOrganizationStatsDTO, error) {
+	stats := contracts.BookOrganizationStatsDTO{}
+	if _, err := bookMetadataTable(kind); err != nil {
+		return stats, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return stats, err
+	}
+	defer tx.Rollback()
+	err = bookOrganizationCoverageTx(ctx, tx, kind, func(row bookCoverageRow) {
+		stats.Total++
+		switch row.status {
+		case "organized":
+			stats.Organized++
+		case "issues":
+			stats.NeedsAttention++
+		default:
+			stats.Unorganized++
+		}
+	})
+	return stats, err
+}
+
+func (s *SQLiteStore) BookOrganizationIssues(ctx context.Context, kind string, limit, offset int) ([]contracts.BookOrganizationIssueDTO, error) {
+	if _, err := bookMetadataTable(kind); err != nil {
+		return nil, err
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 25
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	issues := []contracts.BookOrganizationIssueDTO{}
+	seen := 0
+	err = bookOrganizationCoverageTx(ctx, tx, kind, func(row bookCoverageRow) {
+		if row.status != "issues" {
+			return
+		}
+		if seen >= offset && len(issues) < limit {
+			issues = append(issues, contracts.BookOrganizationIssueDTO{
+				BookID: row.id,
+				Title:  row.title,
+				Reason: row.reason,
+			})
+		}
+		seen++
+	})
+	return issues, err
+}
+
+func (s *SQLiteStore) ListBookOrganizations(ctx context.Context, kind string, limit int) ([]contracts.BookOrganizationJob, error) {
+	if _, err := bookMetadataTable(kind); err != nil {
+		return nil, err
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id,kind,locale,status,stage,created_at,updated_at,
+ (SELECT COUNT(*) FROM ai_book_organization_items WHERE job_id=j.id),
+ (SELECT COUNT(*) FROM ai_book_organization_items WHERE job_id=j.id AND status<>'pending'),
+ (SELECT COUNT(*) FROM ai_book_organization_items WHERE job_id=j.id AND status='ready'),
+ (SELECT COUNT(*) FROM ai_book_organization_items WHERE job_id=j.id AND status='applied'),
+ (SELECT COUNT(*) FROM ai_book_organization_items WHERE job_id=j.id AND status IN ('failed','conflict'))
+ FROM ai_book_organization_jobs j WHERE kind=? ORDER BY created_at DESC, id DESC LIMIT ?`, kind, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	jobs := []contracts.BookOrganizationJob{}
+	for rows.Next() {
+		var j contracts.BookOrganizationJob
+		if err = rows.Scan(&j.ID, &j.Kind, &j.Locale, &j.Status, &j.Stage, &j.CreatedAt, &j.UpdatedAt, &j.Total, &j.Processed, &j.PendingReview, &j.Applied, &j.Failed); err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, j)
+	}
+	return jobs, rows.Err()
+}
+
 func (s *SQLiteStore) CreateBookOrganization(ctx context.Context, id string, req contracts.BookOrganizationRequest) (string, error) {
 	table, err := bookMetadataTable(req.Kind)
 	if err != nil {
 		return "", err
 	}
-	if len(req.BookIDs) < 1 || len(req.BookIDs) > 600 || strings.TrimSpace(req.RequestID) == "" || len(req.RequestID) > 128 {
+	scope := req.Scope
+	if scope == "" {
+		scope = "selected"
+	}
+	isScoped := scope == "unorganized" || scope == "issues" || scope == "all"
+	if !isScoped && scope != "selected" {
+		return "", fmt.Errorf("invalid book scope")
+	}
+	if strings.TrimSpace(req.RequestID) == "" || len(req.RequestID) > 128 {
+		return "", fmt.Errorf("invalid request id")
+	}
+	if isScoped {
+		if len(req.BookIDs) != 0 {
+			return "", fmt.Errorf("invalid book selection")
+		}
+	} else if len(req.BookIDs) < 1 || len(req.BookIDs) > 600 {
 		return "", fmt.Errorf("invalid book selection")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -28,6 +192,9 @@ func (s *SQLiteStore) CreateBookOrganization(ctx context.Context, id string, req
 	if err == nil {
 		if kind != req.Kind || locale != req.Locale {
 			return "", ErrAIWriteConflict
+		}
+		if isScoped {
+			return old, nil
 		}
 		rows, e := tx.QueryContext(ctx, `SELECT book_id FROM ai_book_organization_items WHERE job_id=? ORDER BY position`, old)
 		if e != nil {
@@ -60,21 +227,47 @@ func (s *SQLiteStore) CreateBookOrganization(ctx context.Context, id string, req
 	if err != sql.ErrNoRows {
 		return "", err
 	}
+	type targetBook struct{ id, title string }
+	targets := []targetBook{}
+	if isScoped {
+		var active int
+		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM ai_book_organization_jobs WHERE kind=? AND status IN ('queued','running')`, req.Kind).Scan(&active); err != nil {
+			return "", err
+		}
+		if active > 0 {
+			return "", ErrBookOrganizationActive
+		}
+		err = bookOrganizationCoverageTx(ctx, tx, req.Kind, func(row bookCoverageRow) {
+			if scope == "all" || row.status == scope {
+				targets = append(targets, targetBook{id: row.id, title: row.title})
+			}
+		})
+		if err != nil {
+			return "", err
+		}
+		if len(targets) == 0 {
+			return "", ErrBookOrganizationNoBooks
+		}
+	} else {
+		seen := map[string]bool{}
+		for _, bookID := range req.BookIDs {
+			if bookID == "" || seen[bookID] {
+				return "", fmt.Errorf("invalid book selection")
+			}
+			seen[bookID] = true
+			var title string
+			if err = tx.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(TRIM(user_title),''),title) FROM `+table+` WHERE id=?`, bookID).Scan(&title); err != nil {
+				return "", err
+			}
+			targets = append(targets, targetBook{id: bookID, title: title})
+		}
+	}
 	now := nowUTC()
 	if _, err = tx.ExecContext(ctx, `INSERT INTO ai_book_organization_jobs VALUES(?,?,?,?,?,?,?,?)`, id, req.RequestID, req.Kind, req.Locale, "queued", "queued", now, now); err != nil {
 		return "", err
 	}
-	seen := map[string]bool{}
-	for i, bookID := range req.BookIDs {
-		if bookID == "" || seen[bookID] {
-			return "", fmt.Errorf("invalid book selection")
-		}
-		seen[bookID] = true
-		var title string
-		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(TRIM(user_title),''),title) FROM `+table+` WHERE id=?`, bookID).Scan(&title); err != nil {
-			return "", err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO ai_book_organization_items(job_id,book_id,position,title) VALUES(?,?,?,?)`, id, bookID, i, title); err != nil {
+	for i, target := range targets {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO ai_book_organization_items(job_id,book_id,position,title) VALUES(?,?,?,?)`, id, target.id, i, target.title); err != nil {
 			return "", err
 		}
 	}
@@ -171,28 +364,28 @@ func refreshBookOrganizationTx(ctx context.Context, tx *sql.Tx, id string) error
 	return err
 }
 
-func (s *SQLiteStore) SaveBookOrganizationProposal(ctx context.Context, id, bookID, status, snapshot string, metadata contracts.BookMetadata, reason string) error {
+func (s *SQLiteStore) SaveBookOrganizationProposal(ctx context.Context, id, bookID, status, snapshot string, metadata contracts.BookMetadata, reason string) (int, error) {
 	raw, err := json.Marshal(metadata)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE ai_book_organization_items SET status=?,snapshot=?,metadata=?,reason=?,revision=revision+1 WHERE job_id=? AND book_id=? AND status='pending' AND EXISTS(SELECT 1 FROM ai_book_organization_jobs WHERE id=? AND status IN ('queued','running'))`, status, snapshot, string(raw), reason, id, bookID, id)
-	if err != nil {
-		return err
+	var revision int
+	err = tx.QueryRowContext(ctx, `UPDATE ai_book_organization_items SET status=?,snapshot=?,metadata=?,reason=?,revision=revision+1 WHERE job_id=? AND book_id=? AND status='pending' AND EXISTS(SELECT 1 FROM ai_book_organization_jobs WHERE id=? AND status IN ('queued','running')) RETURNING revision`, status, snapshot, string(raw), reason, id, bookID, id).Scan(&revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrAIWriteConflict
 	}
-	n, _ := res.RowsAffected()
-	if n != 1 {
-		return ErrAIWriteConflict
+	if err != nil {
+		return 0, err
 	}
 	if err = refreshBookOrganizationTx(ctx, tx, id); err != nil {
-		return err
+		return 0, err
 	}
-	return tx.Commit()
+	return revision, tx.Commit()
 }
 
 func (s *SQLiteStore) SetBookOrganizationRunning(ctx context.Context, id string) error {

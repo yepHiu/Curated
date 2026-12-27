@@ -41,11 +41,18 @@ vi.mock("lucide-vue-next", () => ({
   Layers: { name: "Layers", template: "<span />" },
   Database: { name: "Database", template: "<span />" },
   HardDrive: { name: "HardDrive", template: "<span />" },
+  MoreHorizontal: { name: "MoreHorizontal", template: "<span />" },
   MoreVertical: { name: "MoreVertical", template: "<span />" },
   PanelsTopLeft: { name: "PanelsTopLeft", template: "<span />" },
   Pencil: { name: "Pencil", template: "<span />" },
   RefreshCw: { name: "RefreshCw", template: "<span />" },
+  Sparkles: { name: "Sparkles", template: "<span />" },
   Trash2: { name: "Trash2", template: "<span />" },
+  X: { name: "X", template: "<span />" },
+}))
+
+vi.mock("./SettingsBookAIOrganizationCard.vue", () => ({
+  default: { name: "SettingsBookAIOrganizationCard", props: ["kind"], template: "<div :data-stub-book-ai='kind' />" },
 }))
 
 vi.mock("@/services/photo-library-service", () => ({

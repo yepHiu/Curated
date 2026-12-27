@@ -1241,6 +1241,12 @@
     "removePathFailed": "ライブラリルートの削除に失敗しました。後でもう一度お試しください。",
     "includeInMetadataRefresh": "「{title}」を一括メタデータ更新に含める",
     "organizeTitle": "自動化管理",
+    "aiOrganizationTitle": "作品の整理進捗",
+    "aiOrganizationMovieDesc": "動画の AI タグ・ジャンル整理の状況を確認し、範囲を指定してバックグラウンド整理を実行できます。",
+    "aiOrganizationBookDesc": {
+      "comic": "コミックのメタデータ AI 整理の状況を確認し、範囲を指定してバックグラウンド整理を実行できます。",
+      "photo": "写真集のメタデータ AI 整理の状況を確認し、範囲を指定してバックグラウンド整理を実行できます。"
+    },
     "organizeDesc": "ライブラリの自動管理機能を提供します。",
     "organizeSwitch": "動画の自動整理",
     "organizeHelpAria": "動画の自動整理の説明",
@@ -2921,7 +2927,7 @@
   "bookAI": {
     "actorMatch": "一致した俳優「{name}」を見る",
     "action": "AI 資料整理",
-    "description": "バックグラウンド整理タスクを開始します。識別完了後、タスクセンターの詳細で変更を確認・適用してください。",
+    "description": "バックグラウンド整理タスクを開始します。識別完了後に自動で適用され、タスクセンターで進捗と詳細を確認できます。",
     "mock": "模擬プレビューです。実際の AI は呼び出さず、模擬結果をこのブラウザーに保存します。",
     "select": "{title} を選択",
     "cleanTitle": "原文の作品名",
@@ -2972,7 +2978,29 @@
     "providerFailed": "モデルへのリクエストに失敗しました。AI の接続設定を確認して再試行してください。",
     "truncatedResult": "モデルの出力が途中で切れ、資料が完成しませんでした。再試行するか、別のモデルを選択してください。",
     "results": "識別結果",
-    "recognizing": "タイトル情報の抽出・翻訳"
+    "recognizing": "タイトル情報の抽出・翻訳",
+    "appliedSummary": "適用済み {applied} 冊 · 要対応 {failed} 冊",
+    "coverageTitle": "作品の整理状況",
+    "bookCount": "全 {count} 冊",
+    "coverage": {
+      "organized": "整理済み",
+      "unorganized": "未整理",
+      "needsAttention": "要対応"
+    },
+    "coverageFailed": "整理状況を読み込めませんでした。再試行してください。",
+    "progress": "{done} / {total} 冊を処理済み",
+    "allBooks": "ライブラリ内の全作品",
+    "startUnorganized": "未整理作品を整理（{count}）",
+    "reorganizeAll": "全作品を整理し直す",
+    "allOrganized": "ライブラリ内の全作品が整理済みです。",
+    "localOnly": "AI 整理タスクはサーバー本体でのみ開始できます。",
+    "issuesTitle": "要対応の作品（{count}）",
+    "retryIssues": "失敗した作品を再試行",
+    "historyTitle": "最近の整理履歴",
+    "errors": {
+      "noBooks": "この範囲に整理対象の作品がありません。件数を更新してください。",
+      "applyFailed": "メタデータの自動適用に失敗しました。タスクを再試行してください。"
+    }
   },
   "metadataProtection": {
     "menuEntry": "メタデータ出典と保護",

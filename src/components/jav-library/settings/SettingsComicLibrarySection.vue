@@ -26,6 +26,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import SettingsComicCacheSection from "./SettingsComicCacheSection.vue"
 import SettingsComicLibraryPathsSection from "./SettingsComicLibraryPathsSection.vue"
 import SettingsComicReaderSection from "./SettingsComicReaderSection.vue"
+import SettingsBookAIOrganizationCard from "./SettingsBookAIOrganizationCard.vue"
 import SettingsMediaAutoWatchCard from "./SettingsMediaAutoWatchCard.vue"
 
 const { t } = useI18n()
@@ -425,6 +426,8 @@ async function cleanupCache() {
         />
       </CardContent>
     </Card>
+
+    <SettingsBookAIOrganizationCard v-if="comicLibraryEnabled" kind="comic" />
 
     <template v-if="comicLibraryEnabled && isServerLocal">
       <SettingsMediaAutoWatchCard
