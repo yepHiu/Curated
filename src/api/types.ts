@@ -1156,6 +1156,7 @@ export interface MovieImportUploadDTO {
 }
 
 export interface ActorProfileDTO {
+  actorId?: string
   name: string
   avatarUrl?: string
   avatarRemoteUrl?: string
@@ -1190,6 +1191,7 @@ export interface PatchActorExternalLinksBody {
 
 /** GET /library/actors 单行；userTags 为演员维度用户标签，与影片 tag 无关 */
 export interface ActorListItemDTO {
+  actorId?: string
   name: string
   avatarUrl?: string
   avatarRemoteUrl?: string

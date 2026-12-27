@@ -311,6 +311,7 @@ type ReorderSavedViewsBody struct {
 
 // ActorProfileDTO is returned by GET /api/library/actors/profile.
 type ActorProfileDTO struct {
+	ActorID string `json:"actorId,omitempty"`
 	Name             string   `json:"name"`
 	AvatarURL        string   `json:"avatarUrl,omitempty"`
 	AvatarRemoteURL  string   `json:"avatarRemoteUrl,omitempty"`
@@ -330,6 +331,7 @@ type ActorProfileDTO struct {
 
 // ActorListItemDTO is one row in GET /api/library/actors (library display name + stats + actor-only user tags).
 type ActorListItemDTO struct {
+	ActorID string `json:"actorId,omitempty"`
 	Name            string   `json:"name"`
 	AvatarURL       string   `json:"avatarUrl,omitempty"`
 	AvatarRemoteURL string   `json:"avatarRemoteUrl,omitempty"`

@@ -800,6 +800,7 @@ func mcpSetPhotoCommentTool(w MCPSnapshotWriter) core.ToolDefinition {
 func mcpUpdateActorDataTool(w MCPSnapshotWriter) core.ToolDefinition {
 	strList := core.Schema{Type: "array", Items: &core.Schema{Type: "string"}, MaxItems: 64}
 	schema := object(map[string]core.Schema{
+		"actorId":     strField("Stable actor ID from selections_resolve or actors_list"),
 		"name":        strField("Actor canonical name or alias"),
 		"setTags":     strList,
 		"addTags":     strList,
@@ -808,10 +809,10 @@ func mcpUpdateActorDataTool(w MCPSnapshotWriter) core.ToolDefinition {
 		"addLinks":    strList,
 		"removeLinks": strList,
 		"batchId":     strField("Optional snapshot batchId"),
-	}, "name")
+	})
 	return core.ToolDefinition{
 		Name:         MCPUpdateActorDataName,
-		Description:  "Update an actor's personal user tags and/or personal external http(s) links with automatic snapshot rollback.",
+		Description:  "Supply actorId or name. Update an actor's personal user tags and/or personal external http(s) links with automatic snapshot rollback.",
 		ParamsSchema: schema,
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,
@@ -820,6 +821,7 @@ func mcpUpdateActorDataTool(w MCPSnapshotWriter) core.ToolDefinition {
 		Annotations:  core.WriteAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			var args struct {
+				ActorID     string    `json:"actorId"`
 				Name        string    `json:"name"`
 				SetTags     *[]string `json:"setTags"`
 				AddTags     []string  `json:"addTags"`
@@ -832,7 +834,11 @@ func mcpUpdateActorDataTool(w MCPSnapshotWriter) core.ToolDefinition {
 			if err := json.Unmarshal(call.Args, &args); err != nil {
 				return mcpErr(core.ErrCodeInvalidArgs, err.Error(), "Check field types against inputSchema."), nil
 			}
+			if args.ActorID == "" && strings.TrimSpace(args.Name) == "" {
+				return mcpErr(core.ErrCodeInvalidArgs, "Missing actor", "Supply actorId or name."), nil
+			}
 			receipt, err := w.MCPUpdateActorData(ctx, mcpWriteCtx(call, args.BatchID), storage.MCPActorDataPatch{
+				ActorID:     args.ActorID,
 				Name:        args.Name,
 				SetTags:     args.SetTags,
 				AddTags:     args.AddTags,
