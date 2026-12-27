@@ -4,7 +4,7 @@ import { computed, inject, nextTick, ref, watch } from "vue"
 import { useEventListener } from "@vueuse/core"
 import { onBeforeRouteLeave, RouterLink, routerKey, type RouteLocationRaw } from "vue-router"
 import { useI18n } from "vue-i18n"
-import { LayoutDashboard, LoaderCircle, RotateCcw } from "lucide-vue-next"
+import { LayoutDashboard, LoaderCircle, RotateCcw, Sparkles } from "lucide-vue-next"
 import type { ComicBook, ComicReaderSettings } from "@/domain/comic/types"
 import type { PhotoBook } from "@/domain/photo/types"
 import { clampComicPageIndex, resolveReaderKeyStep, resolveStitchPairDisplayOrder } from "@/lib/comic-reader-controls"
@@ -188,7 +188,7 @@ watch([pages, shown, detecting], ([items, current, active], _, cleanup) => {
 </script>
 
 <template>
-  <div v-bind="mark('root')" class="relative h-full min-h-0 min-w-0 overflow-hidden bg-background text-foreground">
+  <div v-bind="mark('root')" class="@container/reader relative h-full min-h-0 min-w-0 overflow-hidden bg-background text-foreground">
     <div class="sr-only" aria-live="polite">
       <span v-bind="mark('page-index')">{{ index }}</span>
       <span v-bind="mark('direction')">{{ preferences.direction }}</span>
@@ -223,7 +223,7 @@ watch([pages, shown, detecting], ([items, current, active], _, cleanup) => {
       </template>
       <div v-bind="mark('hud-top')" :inert="!visible"
         class="absolute left-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-3 transition motion-reduce:transition-none"
-        :class="!visible && 'pointer-events-none -translate-y-3 opacity-0'" @click.stop @wheel.stop>
+        :class="[!visible && 'pointer-events-none -translate-y-3 opacity-0', stitch.notice.value && '@min-[640px]/reader:max-w-[calc(100%-18rem)]']" @click.stop @wheel.stop>
         <Button v-if="backTo" as-child variant="secondary" class="h-11 rounded-full lg:h-9">
           <RouterLink :to="backTo">
             <LayoutDashboard data-icon="inline-start" aria-hidden="true" />
@@ -235,10 +235,16 @@ watch([pages, shown, detecting], ([items, current, active], _, cleanup) => {
           {{ book.title }}
         </h1>
       </div>
+      <Transition leave-active-class="motion-safe:transition-opacity motion-safe:duration-150" leave-to-class="opacity-0">
+        <span v-if="visible && stitch.notice.value && !menu && !picking" data-reader-auto-notice role="status"
+          class="glass-media pointer-events-none absolute top-[calc(max(.75rem,env(safe-area-inset-top))+3.25rem)] right-[max(.75rem,env(safe-area-inset-right))] z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full px-3 py-2 text-xs text-white/90 @min-[640px]/reader:top-[max(1rem,env(safe-area-inset-top))]">
+          <Sparkles class="size-3.5 shrink-0" aria-hidden="true" />{{ t('bookBrowser.autoStitched') }}
+        </span>
+      </Transition>
       <div v-bind="{ ...mark('chrome-overlay'), ...mark('chrome-visible', String(visible)) }" :inert="!visible"
         class="pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex justify-center px-1 transition motion-reduce:transition-none"
         :class="visible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'" @click.stop @wheel.stop>
-        <BookReaderChrome v-model:auto-stitch="autoStitch" :notice="stitch.notice.value" :kind="kind" :page-index="index" :page-count="book.pageCount" :adjacent="adjacent" v-bind="preferences"
+        <BookReaderChrome v-model:auto-stitch="autoStitch" :kind="kind" :page-index="index" :page-count="book.pageCount" :adjacent="adjacent" v-bind="preferences"
           @previous="turn(-1)" @next="turn(1)" @menu="menu = $event" @pick="picking = true" @swap="swapped = !swapped" @clear-stitch="select()"
           @update:mode="update({ mode: $event })" @update:fit="update({ fit: $event })" @update:direction="update({ direction: $event })" />
       </div>
