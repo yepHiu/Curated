@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePhotoStitch, usePhotoStitchPreference } from "@/composables/use-photo-stitch"
 import { computed, inject, nextTick, ref, watch } from "vue"
 import { useEventListener } from "@vueuse/core"
 import { onBeforeRouteLeave, RouterLink, routerKey, type RouteLocationRaw } from "vue-router"
@@ -40,9 +41,13 @@ let priorScroll = 0
 const rtl = computed(() => props.preferences.direction === "rtl")
 const scrolling = computed(() => adjacent.value == null && props.preferences.mode === "scroll")
 const wide = computed(() => scrolling.value && props.preferences.fit === "width")
+const autoStitch = photo ? usePhotoStitchPreference() : ref(false)
+const detecting = computed(() => autoStitch.value && props.preferences.mode === 'page' && pages.value.length > 1)
+const stitch = usePhotoStitch({ enabled: detecting, pages, index, adjacent, visible, failed,
+  blocked: computed(() => picking.value || menu.value) })
 const shown = computed(() => {
   if (adjacent.value == null) return [index.value]
-  const order = resolveStitchPairDisplayOrder(index.value, adjacent.value, props.preferences.direction)
+  const order = stitch.order.value?.slice() ?? resolveStitchPairDisplayOrder(index.value, adjacent.value, props.preferences.direction)
   return swapped.value ? order.reverse() : order
 })
 const sides = computed(() => {
@@ -66,6 +71,12 @@ function ratio(n: number) {
 function loaded(n: number, event: Event) {
   const image = event.target as HTMLImageElement
   if (image.naturalHeight) ratios.value.set(n, image.naturalWidth / image.naturalHeight)
+  stitch.display(n, image)
+}
+
+function imageFailed(n: number) {
+  failed.value.add(n)
+  stitch.reset()
 }
 
 /** 只重载失败的图片，保留另一页。 */
@@ -79,6 +90,7 @@ function select(n?: number) {
   if (n != null && (Math.abs(n - index.value) !== 1 || !pages.value[n])) return
   if (n != null && adjacent.value == null) priorScroll = port.value?.scrollTop ?? 0
   if (n !== adjacent.value) swapped.value = false
+  stitch.manual()
   adjacent.value = n
   picking.value = false
   void nextTick(() => {
@@ -100,6 +112,7 @@ function turn(step: number) {
   index.value = next
   adjacent.value = undefined
   swapped.value = false
+  stitch.enter(step)
   if (port.value) port.value.scrollTop = 0
   emit("turn", next)
 }
@@ -146,7 +159,8 @@ useEventListener(window, "keydown", (event) => {
   }
 })
 
-watch([pages, shown], ([items, current], _, cleanup) => {
+watch([pages, shown, detecting], ([items, current, active], _, cleanup) => {
+  if (active) return
   cleanup(prefetchBookPageUrls(collectAdjacentBookPageUrls(items, current)))
 }, { immediate: true })
 </script>
@@ -174,8 +188,8 @@ watch([pages, shown], ([items, current], _, cleanup) => {
               <LoaderCircle v-if="!failed.has(n) && !ratios.has(n) && (pages[n]?.imageUrl || pages[n]?.thumbUrl)" aria-hidden="true" class="absolute size-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
               <img v-if="!failed.has(n) && (pages[n]?.imageUrl || pages[n]?.thumbUrl)" :key="attempts.get(n)" v-bind="mark('page-image')" :src="pages[n]?.imageUrl || pages[n]?.thumbUrl"
                 :alt="book.title + ' ' + (n + 1)" class="block w-full max-w-full object-contain"
-                :class="[wide ? 'h-auto' : 'h-full max-h-full', adjacent == null ? 'object-center' : position === 0 ? 'object-right' : 'object-left']"
-                @load="loaded(n, $event)" @error="failed.add(n)" />
+                :class="[stitch.preparing.value && 'invisible', wide ? 'h-auto' : 'h-full max-h-full', adjacent == null ? 'object-center' : position === 0 ? 'object-right' : 'object-left']"
+                @load="loaded(n, $event)" @error="imageFailed(n)" />
             </span>
           </figure>
         </div>
@@ -202,7 +216,7 @@ watch([pages, shown], ([items, current], _, cleanup) => {
       <div v-bind="{ ...mark('chrome-overlay'), ...mark('chrome-visible', String(visible)) }" :inert="!visible"
         class="pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex justify-center px-1 transition motion-reduce:transition-none"
         :class="visible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'" @click.stop>
-        <BookReaderChrome :kind="kind" :page-index="index" :page-count="book.pageCount" :adjacent="adjacent" v-bind="preferences"
+        <BookReaderChrome v-model:auto-stitch="autoStitch" :notice="stitch.notice.value" :kind="kind" :page-index="index" :page-count="book.pageCount" :adjacent="adjacent" v-bind="preferences"
           @previous="turn(-1)" @next="turn(1)" @menu="menu = $event" @pick="picking = true" @swap="swapped = !swapped" @clear-stitch="select()"
           @update:mode="update({ mode: $event })" @update:fit="update({ fit: $event })" @update:direction="update({ direction: $event })" />
       </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePhotoStitchPreference } from "@/composables/use-photo-stitch"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
 import SettingsHint from "./SettingsHint.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
@@ -27,6 +28,7 @@ import SettingsPhotoViewerSection from "./SettingsPhotoViewerSection.vue"
 const { t } = useI18n()
 const { isServerLocal } = useServerLocalAccess()
 const photoService = usePhotoLibraryService()
+const autoStitch = usePhotoStitchPreference()
 
 const photoLibraryEnabled = computed(() => photoService.photoLibraryEnabled.value)
 const autoPhotoLibraryWatch = computed(() => photoService.autoPhotoLibraryWatch.value)
@@ -347,6 +349,13 @@ async function patchCache(maxBytes: number) {
             :aria-label="t('settings.photoLibraryEnable')"
             @update:model-value="setPhotoLibraryEnabled"
           />
+        </Field>
+        <Field v-if="photoLibraryEnabled" orientation="horizontal" class="min-h-11 items-center justify-between">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <FieldLabel for="photo-auto-stitch">{{ t('settings.photoAutoStitch') }}</FieldLabel>
+            <SettingsScopeBadge scope="client" />
+          </div>
+          <Switch id="photo-auto-stitch" v-model="autoStitch" data-photo-auto-stitch :aria-label="t('settings.photoAutoStitch')" />
         </Field>
       </FieldGroup>
       <p v-if="enableBusy" class="mt-3 text-xs text-muted-foreground motion-safe:animate-pulse">

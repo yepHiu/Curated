@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuLabel,
@@ -23,6 +24,7 @@ type ReaderMode = "page" | "scroll"
 type ReaderFit = "contain" | "width"
 type ReaderDirection = "ltr" | "rtl"
 
+const autoStitch = defineModel<boolean>("autoStitch")
 const props = defineProps<{
   kind: "comics" | "photos"
   mode: ReaderMode
@@ -129,6 +131,10 @@ function selectDirection(value: unknown) {
           <DropdownMenuRadioItem class="min-h-11 lg:min-h-8" value="scroll">{{ t(modeScrollKey) }}</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
+      <DropdownMenuCheckboxItem v-if="kind === 'photos' && mode === 'page'" v-model="autoStitch"
+        class="min-h-11 lg:min-h-8" data-reader-auto-stitch>
+        {{ t('settings.photoAutoStitch') }}
+      </DropdownMenuCheckboxItem>
       <template v-if="mode === 'scroll'">
         <DropdownMenuSeparator />
         <p class="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">{{ t(fitLabelKey) }}</p>

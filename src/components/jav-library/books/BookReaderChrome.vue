@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Columns2 } from "lucide-vue-next"
+import { Sparkles, ArrowLeftRight, ChevronLeft, ChevronRight, Columns2 } from "lucide-vue-next"
 import { useI18n } from "vue-i18n"
 import { Button } from "@/components/ui/button"
 import type { ComicReaderSettings } from "@/domain/comic/types"
 import BookReaderSettingsMenu from "./BookReaderSettingsMenu.vue"
 
+const autoStitch = defineModel<boolean>("autoStitch")
 const props = defineProps<ComicReaderSettings & {
   kind: "comics" | "photos"
   pageIndex: number
   pageCount: number
   adjacent?: number
+  notice?: boolean
 }>()
 const emit = defineEmits<{
   previous: []
@@ -47,6 +49,12 @@ function toggleMenu(open: boolean) {
   <div ref="bar" data-book-reader-chrome :data-reader-chrome="kind === 'comics' ? '' : undefined"
     :data-photo-viewer-chrome="kind === 'photos' ? '' : undefined"
     class="glass-media pointer-events-auto relative flex max-w-full flex-col gap-1 rounded-3xl p-1.5 pt-2 text-white">
+    <Transition leave-active-class="motion-safe:transition-opacity motion-safe:duration-150" leave-to-class="opacity-0">
+      <span v-if="notice && !menu && adjacent != null" data-reader-auto-notice role="status"
+        class="pointer-events-none absolute bottom-[calc(100%+4.25rem)] left-1/2 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-center text-xs font-medium text-primary-foreground shadow-sm">
+        <Sparkles class="size-3.5 shrink-0" aria-hidden="true" />{{ t('bookBrowser.autoStitched') }}
+      </span>
+    </Transition>
     <div v-if="adjacent != null && !menu" class="glass-media absolute bottom-[calc(100%+8px)] left-1/2 flex max-w-full -translate-x-1/2 items-center rounded-full p-1">
       <Button variant="ghost" class="min-h-11 rounded-full text-xs hover:bg-white/15 hover:text-white sm:text-sm" data-reader-swap @click="emit('swap')">
         <ArrowLeftRight aria-hidden="true" />{{ t('bookBrowser.swap') }}
@@ -72,7 +80,7 @@ function toggleMenu(open: boolean) {
         :class="adjacent != null && 'bg-white/15'" aria-haspopup="dialog" @click="emit('pick')">
         <Columns2 aria-hidden="true" />{{ t(adjacent == null ? 'bookBrowser.join' : 'bookBrowser.rejoin') }}
       </Button>
-      <BookReaderSettingsMenu :kind="kind" :mode="mode" :fit="fit" :direction="direction" :anchor="bar"
+      <BookReaderSettingsMenu v-model:auto-stitch="autoStitch" :kind="kind" :mode="mode" :fit="fit" :direction="direction" :anchor="bar"
         @menu="toggleMenu" @update:mode="emit('update:mode', $event)" @update:fit="emit('update:fit', $event)" @update:direction="emit('update:direction', $event)" />
     </div>
   </div>

@@ -195,6 +195,7 @@ describe("SettingsPhotoLibrarySection", () => {
     try {
       mockState.photoService = createPhotoServiceMock({ photoLibraryEnabled: computed(() => true) })
       const wrapper = mount(SettingsPhotoLibrarySection)
+      expect(wrapper.find("[data-photo-auto-stitch]").exists()).toBe(true)
       expect(wrapper.find("[data-photo-beta-switch]").exists()).toBe(false)
       expect(wrapper.find("[data-photo-auto-watch-card]").exists()).toBe(false)
       expect(wrapper.find("[data-photo-auto-watch]").exists()).toBe(false)
@@ -212,6 +213,7 @@ describe("SettingsPhotoLibrarySection", () => {
     expect(wrapper.findAllComponents({ name: "SettingsHint" }).some(hint => hint.props("text") === "settings.photoLibraryDisabledDesc")).toBe(true)
     expect(wrapper.text()).not.toContain("settings.photoLibraryPathsEmpty")
     expect(wrapper.find("[data-photo-viewer]").exists()).toBe(false)
+    expect(wrapper.find("[data-photo-auto-stitch]").exists()).toBe(false)
     expect(wrapper.find("[data-photo-beta-switch]").exists()).toBe(true)
   })
 
