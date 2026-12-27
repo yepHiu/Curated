@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { Button } from "@/components/ui/button"
+import { copyTextToClipboard } from "@/lib/clipboard"
 import { controlAt, controlSelector, cssPixels, elementName, innerAt } from "./control-measurement"
 
 const props = defineProps<{ page: string; showTrigger: boolean }>()
@@ -116,7 +117,7 @@ async function copy() {
       t("inspector.border") + " " + border.value,
       t("inspector.font") + " " + font.value,
     ].join("\n")
-    await navigator.clipboard.writeText(text)
+    await copyTextToClipboard(text)
     if (selected === target.value) feedback.value = t("inspector.copied")
   } catch {
     if (selected === target.value) feedback.value = t("inspector.copyFailed")

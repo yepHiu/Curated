@@ -17,6 +17,68 @@ async function close(server: Server): Promise<void> {
 }
 
 describe("native media proxy", () => {
+  // 模拟 mpv 只消费一小段就切换到另一条轨道。上游不会主动结束第一次响应。
+  it.each([false, true])("replays an abandoned range and checks its continuation (file changed: %s)", async changed => {
+    const total = 6 * 1024 ** 3
+    const requests: Headers[] = []
+    const proxy = new NativeMediaProxy("http://server.test/media", async (_url, init) => {
+      const headers = new Headers(init?.headers)
+      requests.push(headers)
+      const start = Number(headers.get("Range")!.slice(6, -1))
+      const first = requests.length === 1
+      const body = first ? new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(Buffer.from("012345"))
+          init?.signal?.addEventListener("abort", () => controller.error(new Error("cancelled")))
+        },
+      }) : "6789"
+      return new Response(body, { status: 206, headers: {
+        "Content-Range": `bytes ${start}-${total - 1}/${total}`, "Content-Length": String(total - start),
+        "ETag": !first && changed ? '"new"' : '"original"', "Content-Type": "video/mp4",
+      } })
+    })
+    try {
+      const url = await proxy.start()
+      const get = (offset: number) => fetch(url, { headers: { Range: `bytes=${total - offset}-` } })
+      const reader = (await get(10)).body!.getReader()
+      await reader.read()
+      await reader.cancel()
+      const read = async () => (await get(7)).text()
+      if (changed) await expect(read()).rejects.toThrow()
+      else {
+        const response = await get(7)
+        expect(response.status).toBe(206)
+        expect(response.headers.get("Content-Range")).toBe(`bytes ${total - 7}-${total - 1}/${total}`)
+        expect(response.headers.get("Content-Length")).toBe("7")
+        expect(await response.text()).toBe("3456789")
+        expect(await read()).toBe("3456789")
+        expect(proxy.diagnostics().receivedBytes).toBe(10)
+      }
+      expect(requests).toHaveLength(2)
+      expect(requests[1]!.get("Range")).toBe(`bytes=${total - 4}-`)
+      expect(requests[1]!.get("If-Range")).toBe('"original"')
+    } finally { await proxy.stop() }
+  })
+
+  it("does not reuse media across expiry, proxy restarts or weak validators", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] })
+    let version = 0
+    const proxy = new NativeMediaProxy("http://server.test/media", async () => {
+      const data = String(++version)
+      return new Response(data, { status: 206, headers: { "Content-Range": "bytes 9-9/10", "Content-Length": "1",
+        ETag: version < 3 ? '"stable"' : 'W/"weak"' } })
+    })
+    try {
+      const read = async () => (await fetch(await proxy.start(), { headers: { Range: "bytes=9-" } })).text()
+      expect(await read()).toBe("1")
+      vi.advanceTimersByTime(3000)
+      expect(await read()).toBe("2")
+      await proxy.stop()
+      expect(await read()).toBe("3")
+      expect(await read()).toBe("4")
+    } finally { await proxy.stop(); vi.useRealTimers() }
+  })
+
   // 上游真实的 423 锁定与网关认证失败均映射为权限错误，而非媒体网络错误。
   it.each([401, 403, 423])("maps upstream HTTP %i to a media authorization failure", async status => {
     const proxy = new NativeMediaProxy("http://server.invalid/stream", async () => {

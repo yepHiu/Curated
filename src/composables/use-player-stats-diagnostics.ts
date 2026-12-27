@@ -1,5 +1,6 @@
 import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from "vue"
 import type { PlaybackDescriptorDTO } from "@/api/types"
+import { copyTextToClipboard } from "@/lib/clipboard"
 import type { HlsInstance, HlsLevel } from "@/lib/hls-player"
 import { nativePlaybackInfoMessages } from "@/lib/native-playback-info"
 import { playbackInfoText, webPlaybackInfoGroups } from "@/lib/web-playback-info"
@@ -502,7 +503,7 @@ export function usePlayerStatsDiagnostics(options: UsePlayerStatsDiagnosticsOpti
     const text = playbackInfoText(statsLabels.value.title, playbackStatsGroups.value)
     try {
       if (action === "copy") {
-        await navigator.clipboard.writeText(text)
+        await copyTextToClipboard(text)
         statsExportFeedback.value = statsLabels.value.copied
       } else {
         const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }))

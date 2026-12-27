@@ -3,6 +3,7 @@ import { useRoute, useRouter, type RouteRecordName } from "vue-router"
 import { api } from "@/api/endpoints"
 import type { DevPerformanceSummaryDTO } from "@/api/types"
 import { pushAppToast } from "@/composables/use-app-toast"
+import { copyTextToClipboard } from "@/lib/clipboard"
 import { devFrontendMonitor } from "@/lib/dev-performance/frontend-monitor"
 import { buildDevPerformanceSummaryText } from "@/lib/dev-performance/monitor-summary"
 import { devRequestMonitor } from "@/lib/dev-performance/request-monitor"
@@ -162,7 +163,7 @@ export function useDevPerformanceMonitor() {
 
   async function copySummary() {
     try {
-      await navigator.clipboard.writeText(summaryText.value)
+      await copyTextToClipboard(summaryText.value)
       pushAppToast("Dev performance summary copied.", {
         variant: "success",
         durationMs: 2200,
