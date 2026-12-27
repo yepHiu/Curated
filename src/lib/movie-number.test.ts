@@ -8,6 +8,9 @@ import {
 describe("extractMovieNumber", () => {
   // 扫描与 Mock 导入共用的番号解析必须兼容实际文件名及单字母分部。
   it.each([
+    ["200gana-1234-LTX.mp4", "200GANA-1234"],
+    ["T28_123_1.mp4", "T28-123"],
+    ["1200gana-1234.mp4", ""],
     ["489155.com@FC2PPV-4854489.mp4", "FC2-4854489"],
     ["489155.com@START-483.mp4", "START-483"],
     ["489155.com@EBWH-287-C.mp4", "EBWH-287"],

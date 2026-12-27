@@ -267,6 +267,35 @@ func (h *Handler) handlePatchLibraryPath(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, dto)
 }
 
+type DirectoryRepairer interface {
+	RepairDirectory(context.Context, string, contracts.DirectoryRepairRequest) (contracts.DirectoryRepairReport, error)
+}
+
+func (h *Handler) handleDirectoryRepair(w http.ResponseWriter, r *http.Request) {
+	if h.directoryRepairer == nil {
+		writeAppError(w, http.StatusServiceUnavailable, contracts.ErrorCodeInternal, "directory repair unavailable")
+		return
+	}
+	var req contracts.DirectoryRepairRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&req) != nil || dec.Decode(&struct{}{}) != io.EOF ||
+		!(req.Action == "preview" && req.PreviewID == "" || req.Action == "apply" && len(req.PreviewID) == 64) {
+		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "invalid directory repair request")
+		return
+	}
+	report, err := h.directoryRepairer.RepairDirectory(r.Context(), r.PathValue("id"), req)
+	if err != nil {
+		if errors.Is(err, contracts.ErrDirectoryChanged) || errors.Is(err, contracts.ErrScanAlreadyRunning) || errors.Is(err, storage.ErrLibraryPathNotFound) {
+			writeAppError(w, http.StatusConflict, contracts.ErrorCodeConflict, "directory unavailable, busy or changed")
+			return
+		}
+		writeAppError(w, http.StatusInternalServerError, contracts.ErrorCodeInternal, "directory repair failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
 func (h *Handler) handleStartScan(w http.ResponseWriter, r *http.Request) {
 	var request contracts.StartScanRequest
 	if r.Body != nil {

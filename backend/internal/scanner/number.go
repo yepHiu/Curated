@@ -50,6 +50,11 @@ var numberPatterns = []struct {
 		re:     regexp.MustCompile(`(?i)\b(CARIBBEANCOM|CARIB)[-_ ]?(\d{6,10}[-_ ]?\d{0,4})\b`),
 		format: func(m []string) string { return "CARIBBEANCOM-" + strings.ReplaceAll(m[2], " ", "") },
 	},
+	// These catalog prefixes contain digits. Require a separator to avoid matching unrelated numeric names.
+	{
+		re:     regexp.MustCompile(`(?i)\b(200GANA|T28)[-_ ](\d{3,5})(?:\b|_)`),
+		format: func(m []string) string { return strings.ToUpper(m[1]) + "-" + m[2] },
+	},
 	// Standard video ID: a single attached A-Z letter is a part marker, not part of the catalog code.
 	{
 		re: regexp.MustCompile(`(?i)\b([a-z]{2,6})[-_ ]?(\d{2,5})[a-z]?(?:\b|_)`),

@@ -10,6 +10,9 @@ func TestExtractNumber(t *testing.T) {
 		filename string
 		expected string
 	}{
+		{"200gana-1234-LTX.mp4", "200GANA-1234"},
+		{"T28_123_1.mp4", "T28-123"},
+		{"1200gana-1234.mp4", ""},
 		// === Real filenames from videos_test/ ===
 		{"489155.com@FC2PPV-4854489.mp4", "FC2-4854489"},
 		{"489155.com@START-483.mp4", "START-483"},

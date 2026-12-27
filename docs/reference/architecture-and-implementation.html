@@ -1,691 +1,1145 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Curated 架构与实现逻辑说明</title>
-  <style>
-    :root {
-      --bg: #0f1419;
-      --panel: #1a2332;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #58a6ff;
-      --border: #30363d;
-      --code-bg: #161b22;
-    }
-    * { box-sizing: border-box; }
-    body {
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      line-height: 1.65;
-      max-width: 920px;
-      margin: 0 auto;
-      padding: 2rem 1.25rem 4rem;
-      background: var(--bg);
-      color: var(--text);
-    }
-    h1 { font-size: 1.75rem; margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
-    h2 { font-size: 1.25rem; margin-top: 2rem; color: #c9d1d9; }
-    h3 { font-size: 1.05rem; margin-top: 1.25rem; color: var(--muted); }
-    a { color: var(--accent); }
-    p, li { color: #c9d1d9; }
-    .muted { color: var(--muted); font-size: 0.9rem; }
-    nav.toc {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1rem 1.25rem;
-      margin: 1.5rem 0;
-    }
-    nav.toc ul { margin: 0; padding-left: 1.25rem; }
-    nav.toc li { margin: 0.35rem 0; }
-    code, pre {
-      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-      font-size: 0.88em;
-    }
-    code {
-      background: var(--code-bg);
-      padding: 0.15em 0.4em;
-      border-radius: 4px;
-      border: 1px solid var(--border);
-    }
-    pre {
-      background: var(--code-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1rem;
-      overflow-x: auto;
-      color: #d2a8ff;
-    }
-    pre .path { color: #79c0ff; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.92rem;
-      margin: 1rem 0;
-    }
-    th, td {
-      border: 1px solid var(--border);
-      padding: 0.5rem 0.65rem;
-      text-align: left;
-    }
-    th { background: var(--panel); color: var(--muted); font-weight: 600; }
-    .flow {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      align-items: center;
-      margin: 0.75rem 0;
-      font-size: 0.9rem;
-    }
-    .flow span {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      padding: 0.25rem 0.5rem;
-      border-radius: 4px;
-    }
-    .note {
-      border-left: 3px solid var(--accent);
-      padding-left: 1rem;
-      margin: 1rem 0;
-      color: var(--muted);
-    }
-    footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); }
-    figure.diagram {
-      margin: 1.25rem 0;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 1rem 0.75rem;
-      overflow-x: auto;
-    }
-    figure.diagram figcaption {
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin: 0.85rem 0 0;
-      padding: 0 0.5rem;
-      text-align: center;
-      line-height: 1.45;
-    }
-    figure.diagram svg {
-      display: block;
-      max-width: 100%;
-      height: auto;
-      margin: 0 auto;
-    }
-    .diagram-title {
-      font-size: 0.95rem;
-      font-weight: 600;
-      color: #c9d1d9;
-      margin: 0 0 0.5rem 0.5rem;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Curated 源码阅读指南，图解 Server、Desktop 与 Web 客户端的边界，跟踪导入、扫描、修复与播放。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23315ce6'/%3E%3Cpath d='M22 9H12q-4 0-4 4v7q0 4 4 4h10' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<title>Curated 架构与实现逻辑说明</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--bg:#fff;--paper:#f7f9fc;--ink:#13223d;--text:#33455e;--muted:#566983;--line:#dce3ee;--blue:#214ec6;--pale:#edf3ff;--green:#00745b;--mint:#edf9f6;--amber:#884706;--warm:#fff6e9;--mono:"Cascadia Code",Consolas,"SFMono-Regular",monospace;--bar:68px;--rail:256px;scroll-padding-top:calc(var(--bar) + 24px)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101721;--paper:#161f2c;--ink:#edf3ff;--text:#cbd6e7;--muted:#a0b1c8;--line:#303e53;--blue:#99baff;--pale:#182d50;--green:#6ae0c0;--mint:#0e302e;--amber:#ffca8a;--warm:#332819}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.84 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow-wrap:anywhere}
+a{color:var(--blue);text-decoration:none;text-underline-offset:4px}
+a:hover{text-decoration:underline}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none;padding:0}
+button,a,input,summary{touch-action:manipulation}
+:focus-visible{outline:3px solid #528bff;outline-offset:3px}
+::selection{background:#b6d6ff;color:#102040}
+svg use{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+svg{width:20px;height:20px;vertical-align:middle;flex-shrink:0}
+[hidden]{display:none!important}
+.skip{position:fixed;left:12px;top:-120px;z-index:20;background:var(--bg);padding:8px 16px}
+.skip:focus{top:12px}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:8}
+.top,.wrap{max-width:1460px;margin:auto;display:flex}
+.top{align-items:center;height:var(--bar);gap:8px;padding:0 36px}
+.brand,.icon,.find,.meta,.ref,.tag,.node,.tabs,.nav a,.inline,.caption,.heading,.leadlinks,.count,.switcher,.legend{display:flex;align-items:center}
+.brand{gap:11px;font:700 24px/1 "Segoe UI",sans-serif;letter-spacing:-.9px;color:var(--ink)}
+.brand svg{width:32px;height:32px}
+.brand:hover,.nav a:hover,.ref:hover{text-decoration:none}
+.mast{margin-left:12px;padding-left:18px;border-left:1px solid var(--line);font-size:14px;color:var(--muted)}
+.icon{justify-content:center;width:44px;height:44px;border-radius:10px;color:var(--muted)}
+.icon:hover,.nav a:hover,.result:hover{color:var(--blue);background:var(--pale)}
+.find{justify-content:space-between;gap:10px;width:235px;margin-left:auto;color:var(--muted);font-size:14px;border-radius:10px;border:1px solid var(--line);background:var(--paper);padding:7px 10px;height:42px}
+.find:hover,.ref:hover{border-color:var(--blue);color:var(--blue)}
+.find svg{width:17px}
+kbd{border:1px solid var(--line);background:var(--bg);font:12px var(--mono);padding:3px 6px;border-radius:5px;margin-left:auto}
+#meter{position:absolute;left:0;bottom:-1px;width:100%;height:2px;background:#3b6cfe;transform:scaleX(0);transform-origin:left}
+#menu,.veil,.mobile{display:none}
+aside{flex:none;width:var(--rail);position:sticky;top:calc(var(--bar) + 1px);height:calc(100dvh - var(--bar) - 1px);overflow:auto;padding:34px 22px 26px 30px;border-right:1px solid var(--line);scrollbar-width:thin}
+.nav h2,.eyebrow,.kicker,.shelf,.figlabel,.tag,.count,.idx,.chapter-no{font:600 12px/1.5 var(--mono);letter-spacing:.075em}
+.nav h2{font-family:inherit;letter-spacing:.1em;margin:24px 12px 7px;color:var(--muted)}
+.nav h2:first-child{margin-top:0}
+.nav a{gap:12px;min-height:44px;border-radius:8px;padding:7px 12px;color:var(--text);font-size:14px;font-weight:500}
+.nav a[aria-current]{background:var(--pale);color:var(--blue);font-weight:700}
+.idx{color:var(--muted);font-weight:400}
+.nav a[aria-current] .idx{color:inherit}
+.nav a svg{width:16px}
+.shelf{border-top:1px solid var(--line);margin:22px 12px 0;padding-top:17px;color:var(--muted);line-height:2}
+main{flex:1;min-width:0;max-width:1090px;margin:0 auto;padding:48px clamp(30px,5vw,78px) 72px}
+section{margin-top:65px;padding-top:38px;border-top:1px solid var(--line)}
+section:first-child{margin:0;padding:0;border:0}
+.eyebrow,.kicker,.chapter-no{color:var(--blue)}
+.eyebrow{display:flex;align-items:center;gap:10px;font-size:13px}
+.eyebrow:before{content:"";height:2px;width:26px;background:var(--blue)}
+h1,h2,h3,h4{color:var(--ink);line-height:1.38;text-wrap:balance}
+h1{font-size:clamp(34px,3.4vw,51px);letter-spacing:-.04em;margin:12px 0 12px;line-height:1.22}
+h2{font-size:clamp(25px,2.35vw,34px);letter-spacing:-.03em;margin:7px 0 14px}
+h3{font-size:21px;margin:32px 0 12px;letter-spacing:-.02em}
+h4{font-size:17px;margin:0 0 6px}
+p{margin:0 0 14px;max-width:48em}
+b,strong{color:var(--ink)}
+small,.sub{font-size:14px;color:var(--muted)}
+code,pre{font: .9em/1.65 var(--mono)}
+code{background:var(--paper);color:var(--ink);padding:2px 5px;border-radius:4px}
+pre{background:#111f36;color:#d6e6ff;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;padding:17px 20px;margin:12px 0}
+.lead{font-size:18px;line-height:1.72;max-width:46em;color:var(--text)}
+.meta,.leadlinks,.caption,.legend{flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted)}
+.meta{margin:15px 0 28px}
+.meta span{display:inline-flex;align-items:center;gap:6px}
+.meta svg{width:15px;height:15px}
+.inline{gap:6px}
+.map{background:#101f38;color:#eaf2ff;border-radius:18px;margin:0;overflow:hidden;box-shadow:0 10px 26px #132d6212}
+.map-head,.map-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 24px}
+.map-head{border-bottom:1px solid #31405b}
+.figlabel{color:#9cb9ec;display:flex;align-items:center;gap:12px}
+.figlabel strong{font-weight:600;color:white;letter-spacing:0;font-size:16px}
+.tabs{gap:4px;flex-wrap:wrap}
+.tabs button,.switcher button{border-radius:7px;padding:7px 14px;min-height:40px;font-size:14px;font-weight:500}
+.tabs button{color:#c0cfe8}
+.tabs button:hover{background:#2a4160}
+.tabs button[aria-pressed=true]{color:#fcfdff;background:#335be0}
+.board{position:relative;background-image:radial-gradient(#a7c6ff23 .85px,transparent 1px);background-size:16px 16px;padding:27px 26px 28px}
+.lanes{display:grid;grid-template-columns:1fr .32fr 1fr .32fr 1fr;align-items:center;gap:0;position:relative}
+.lane{display:grid;gap:12px;grid-template-rows:22px 1fr 1fr 1fr;min-width:0}
+.lane .tag{color:#afc3e2;gap:8px;font-weight:400;letter-spacing:.05em}
+.tag i{width:7px;height:7px;border-radius:50%;background:var(--tone)}
+.node{color:#f5f8ff;border:1px solid #465e7c;background:#192d49;border-radius:10px;min-height:68px;gap:12px;padding:12px 14px}
+.node:hover{text-decoration:none;border-color:var(--tone);background:#243959}
+.node svg{color:var(--tone);height:24px;width:24px}
+.node b,.node small{display:block;line-height:1.4}
+.node b{color:inherit;font-size:15px}
+.node small{color:#b6c7e1;margin-top:4px;font-size:12px}
+.node.core{background:#244da5;border-color:#608bff}
+.node.core small,.node.core svg{color:#e2edff}
+.lane:nth-child(1){--tone:#88baff}
+.lane:nth-child(3){--tone:#78ddcd}
+.lane:nth-child(5){--tone:#ffc681}
+.wire{margin-top:34px;color:#87b2f9;display:flex;align-items:center;justify-content:center;position:relative}
+.wire:before{content:"";width:100%;height:2px;background:currentColor}
+.wire:after{content:"";position:absolute;right:2px;width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.wire span{position:absolute;bottom:10px;font:12px var(--mono);color:#bdd2f7}
+.map-foot{border-top:1px solid #354864;line-height:1.7;background:#172944;font-size:14px;justify-content:flex-start;gap:10px}
+.map-foot svg{color:#6ee0c4}
+.map-foot a{color:#abcaff;font-weight:600;margin-left:auto}
+.map-foot span{flex:1;min-width:160px}
+.caption{margin:12px 1px 0;justify-content:space-between}
+.note{background:var(--pale);border-left:3px solid var(--blue);padding:15px 19px;margin:20px 0;font-size:15px;border-radius:0 10px 10px 0}
+.note b{color:var(--blue);margin-right:8px}
+.note.warm{background:var(--warm);border-color:var(--amber)}
+.note.warm b{color:var(--amber)}
+.refs,.leadlinks{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.ref{gap:6px;padding:6px 10px;font:13px/1.55 var(--mono);border-radius:7px;background:var(--paper);border:1px solid var(--line);max-width:100%}
+.ref span{min-width:0}
+.ref svg,.inline svg{width:15px;height:15px}
+.cols,.split{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.cols>*,.split>*{min-width:0}
+.box{padding:19px 21px;border:1px solid var(--line);border-radius:14px}
+.box h3{margin:0 0 8px;font-size:18px}
+.box p,.box li{font-size:15px}
+.box>:last-child,.note>:last-child{margin-bottom:0}
+.split{grid-template-columns:repeat(3,1fr)}
+.split>div{border-top:2px solid var(--blue);padding-top:12px}
+.split h3{font-size:17px;margin:0 0 6px}
+.split p{font-size:15px;line-height:1.75}
+.switcher{border-bottom:1px solid var(--line);gap:6px;flex-wrap:wrap;margin:21px 0 0;padding-bottom:12px}
+.switcher button{color:var(--muted);background:var(--paper)}
+.switcher button[aria-pressed=true],.switcher button:hover{color:var(--blue);background:var(--pale)}
+.switcher button[aria-pressed=true]{box-shadow:inset 0 -2px var(--blue);font-weight:600}
+.trace h3{margin-top:20px}
+.steps{list-style:none;padding:0;margin:22px 0;counter-reset:step}
+.steps li{position:relative;padding:0 0 23px 50px;counter-increment:step}
+.steps li:last-child{padding-bottom:0}
+.steps li:before{content:counter(step,decimal-leading-zero);background:var(--pale);color:var(--blue);font:600 13px/32px var(--mono);text-align:center;border-radius:50%;width:32px;height:32px;position:absolute;left:0;top:0}
+.steps li:not(:last-child):after{content:"";position:absolute;top:36px;bottom:4px;left:15px;width:1px;background:var(--line)}
+.steps p{margin:3px 0 0;font-size:15px}
+.tablebox,details{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:18px 0}
+table{border-spacing:0;width:100%;line-height:1.7;font-size:15px}
+td,th{text-align:left;vertical-align:top;padding:13px 16px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--muted);background:var(--paper)}
+td:first-child{width:23%;font-weight:600;color:var(--ink)}
+td:last-child:nth-child(3){width:31%}
+tbody tr:last-child td{border:0}
+tr:hover td{background:var(--paper)}
+td a{display:inline-block}
+details{margin:10px 0}
+summary{font-weight:600;cursor:pointer;display:flex;align-items:center;gap:14px;min-height:56px;padding:12px 18px;list-style:none;color:var(--ink)}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";margin-left:auto;font:22px/1 var(--mono);color:var(--blue)}
+details[open] summary:after{content:"−"}
+details[open] summary,summary:hover{background:var(--paper)}
+.answer{padding:16px 19px 5px}
+.answer p{font-size:15px}
+.flow{display:flex;list-style:none;padding:0;margin:18px 0;align-items:stretch;gap:22px}
+.flow li{flex:1;border-radius:10px;padding:13px 11px;position:relative;background:var(--pale);font-size:14px;line-height:1.65}
+.flow li:nth-child(even){background:var(--paper)}
+.flow li:not(:last-child):after{content:"→";position:absolute;right:-19px;top:calc(50% - 14px);font-size:18px;color:var(--muted)}
+.flow b{display:block;margin-bottom:4px;color:var(--blue)}
+.schema{display:grid;grid-template-columns:1fr 54px 1.2fr 54px 1fr;align-items:center;background:var(--paper);border:1px solid var(--line);padding:24px;border-radius:14px;margin:19px 0}
+.schema div{padding:14px;background:var(--bg);border:1px solid var(--line);border-radius:10px;font-size:14px}
+.schema strong{font:600 15px var(--mono);color:var(--blue);display:block;margin-bottom:8px}
+.schema span{text-align:center;color:var(--muted);font:13px/1.5 var(--mono)}
+.schema .file{border-color:var(--green);background:var(--mint)}
+.file strong{color:var(--green)}
+footer{border-top:1px solid var(--line);font-size:14px;margin-top:42px;padding-top:20px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px}
+dialog{width:min(650px,94vw);max-height:80dvh;top:10dvh;margin:0 auto;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0;border-radius:16px;box-shadow:0 24px 100px #08153345}
+dialog::backdrop,.veil{background:#06133280}
+.dialoghead{display:flex;align-items:center;padding:11px 14px 11px 20px;gap:14px;border-bottom:1px solid var(--line)}
+input{flex:1;min-width:0;border:none;background:transparent;padding:8px 0}
+input:focus-visible{outline:none}
+.dialoghead:focus-within{box-shadow:inset 0 -2px var(--blue)}
+#results{max-height:55dvh;overflow:auto;padding:10px}
+.result{display:block;border-radius:9px;padding:11px 14px;color:var(--ink);font-weight:600;font-size:15px}
+.result:hover{text-decoration:none}
+.result small{display:block;font-weight:400;font-size:13px}
+mark{color:var(--ink);background:var(--warm);border-bottom:2px solid var(--amber)}
+:target{scroll-margin-top:6px}
+@media(max-width:1160px){:root{--rail:219px}aside{padding-left:16px;padding-right:14px}main{padding:38px 32px 60px}.node{padding:10px;gap:8px}.node svg{width:20px}.board{padding:22px 18px}.wire span{font-size:11px}.node b{font-size:14px}}
+@media(max-width:980px){:root{--bar:60px}#menu{display:flex}.top{padding:0 16px}.wrap{display:block}aside{display:none;position:fixed;top:calc(var(--bar) + 1px);left:0;background:var(--bg);width:min(300px,85%);z-index:7;padding:22px}body.navopen aside,body.navopen .veil{display:block}.veil{position:fixed;inset:0;z-index:6}body.navopen,body:has(dialog[open]){overflow:hidden}.mobile{display:inline}main{max-width:890px}}
+@media(max-width:740px){main{padding:28px 20px 48px}.top{padding:0 10px;gap:2px}.brand{font-size:21px;gap:7px}.brand svg{width:28px}.mast,.find span,.find kbd,#print{display:none}.find{justify-content:center;border:none;background:none;width:44px;height:44px}.find svg{width:20px}.lead{font-size:16px}.meta{margin:13px 0 20px;gap:4px 12px}.map-head,.map-foot{padding:15px 16px}.tabs{display:grid;grid-template-columns:repeat(4,1fr);width:100%;gap:2px}.tabs button{font-size:13px;padding:6px 3px;min-height:44px}.board{padding:15px 16px}.lanes{grid-template-columns:1fr}.lane{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr;gap:6px}.lane .tag{grid-column:1/-1;font-size:12px}.node{flex-direction:column;justify-content:center;text-align:center;gap:5px;padding:8px 3px;min-height:72px}.node b{font-size:13px}.node small{display:none}.wire{margin:6px 0 0;height:22px}.wire:before{height:100%;width:1px}.wire:after{transform:rotate(135deg);bottom:1px;right:calc(50% - 4px);width:6px;height:6px}.wire span{bottom:4px;left:calc(50% + 14px);font-size:12px}.map-foot a{margin-left:30px}.map-foot span{min-width:75%}.cols,.split,.schema{grid-template-columns:1fr}.schema{padding:15px;gap:8px}.schema span{transform:rotate(90deg);margin:10px auto}.flow{flex-direction:column;gap:18px}.flow li{padding:12px 16px}.flow li:not(:last-child):after{content:"↓";top:calc(100% - 6px);left:26px}.flow b{margin-bottom:0}section{margin-top:44px;padding-top:27px}.ref{padding:10px}.tablebox,table,tbody,tr,td{display:block}thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}tr{padding:13px 16px;border-bottom:1px solid var(--line)}tr:last-child{border:none}td,td:first-child,td:last-child:nth-child(3){padding:3px 0;width:auto;border:none}td:first-child{font-size:16px}td:last-child:nth-child(3){font-size:14px;color:var(--muted)}.steps li{padding-left:42px}.switcher button{padding:8px 11px;min-height:44px}.leadlinks a{padding:8px 0}h1{font-size:clamp(28px,7.4vw,38px)}}
+@media print{html{font-size:10pt}body{font-size:10pt;line-height:1.6}header,aside,.veil,.switcher,.tabs,.skip,dialog,.map-foot a,footer a{display:none!important}body,.wrap,main{display:block!important;padding:0;margin:0;max-width:none}section{margin-top:24px;padding-top:18px}.trace[hidden]{display:block!important}.map,pre{print-color-adjust:exact;-webkit-print-color-adjust:exact}tr,details,.box,.map,.schema,.steps li,.flow{break-inside:avoid}h1,h2,h3{break-after:avoid}h1{font-size:26pt}h2{font-size:18pt}.ref{font-size:9pt}td,th{font-size:10pt}summary:after{display:none}.node small{font-size:9pt}.board{padding:14px}.node{padding:6px}.node svg{display:none}a{color:inherit}*{box-shadow:none!important}}
+
+.lab{padding:22px;border-radius:14px;border:1px solid var(--line);margin:20px 0;background:var(--paper);break-inside:avoid}
+.lab h3{margin:4px 0 8px;font-size:19px}
+.settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.settings label{font-size:14px;color:var(--muted);font-weight:600;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.settings select{min-width:0;cursor:pointer;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:9px 10px;border-radius:7px;min-height:44px}
+.outcome{margin-top:18px;padding:14px 16px;background:var(--mint);border-radius:9px;border-left:3px solid var(--green)}
+.outcome>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;justify-content:space-between}
+.outcome b{color:var(--green)}
+.outcome.warning{background:var(--warm);border-color:var(--amber)}
+.outcome.warning b{color:var(--amber)}
+.outcome code{font-size:13px;background:none;padding:0}
+.outcome p{font-size:15px;margin:6px 0 0}
+#expand{min-height:44px;color:var(--blue)}
+@media(max-width:740px){.settings{grid-template-columns:1fr}.lab{padding:16px}.outcome{padding:12px}.schema span{transform:none;margin:0}.schema span:after{content:" ↓"}.map-foot{font-size:13px}.map-foot a{margin-left:30px}.ref{font-size:12px}}
+@media print{.lab{background:white}.tabs{display:none}.node small{display:block}aside,#menu,.veil{display:none!important}body.navopen{overflow:visible}}
+
+@media print{.caption,#expand,.navopen .veil{display:none!important}section>.leadlinks{display:none}table{font-size:10pt}.ref{color:#213654}.map-head{padding:9px 16px}}
+</style>
 </head>
 <body>
-  <section><h2>按平台构建 · 2026-12-18</h2>
-    <p>CI 为每个架构编译一次无桌面 Server，并与 Windows Server 复用同一份 Web。<a href="../guide.md#linux-server-and-docker">测试包操作手册</a></p>
-    <table><thead><tr><th>目标</th><th>交付内容</th><th>边界</th></tr></thead><tbody>
-      <tr><td>Linux / Docker</td><td>HTTP、维护命令与 Web，Docker 增加媒体工具和桥接配置</td><td>Actions 测试产物，真实 Linux 与镜像验收待完成</td></tr>
-      <tr><td>Windows / macOS Desktop</td><td>独立客户端、共享页面资源与对应原生播放宿主</td><td>不包含 Server。Windows 安装器保留迁移工具</td></tr>
-    </tbody></table>
-  </section>
-  <section><h2>Code Atlas 内部分析程序 · 2026-10-18</h2><p><code>scripts/analysis/</code> 下的独立开发工具，Vue 3 / Vite / shadcn-vue 外壳复用隔离的代码地图视图，Node 本地服务在 Worker 内执行 TS/Vue/Go 分析。<code>pnpm code:atlas</code> 默认运行于 127.0.0.1:8795。</p><table><thead><tr><th>能力</th><th>当前实现</th><th>边界</th></tr></thead><tbody><tr><td>动态分析</td><td>启动扫描、手动重扫、并发合并、进度与失败恢复、筛选保留</td><td>当前仓库；不自动监听源码变化</td></tr><tr><td>内部 API</td><td>/api/atlas/status、snapshot、scan、export</td><td>只在本地工具端口提供；不是产品 Go API</td></tr><tr><td>交付</td><td>开发运行、独立构建预览、离线 HTML 下载</td><td>数据存进程内存；重启重扫；无数据库或库配置变更</td></tr></tbody></table><p>详见 <a href="../guide.md#code-atlas--代码地形图">操作说明</a>和 <a href="../plan/2026-10-17-code-atlas.md">实现记录</a>。</p></section>
-  <section><h2>macOS 原生播放 · 2026-10-09</h2><p>Cocoa/libmpv Render API 与透明 Electron 控件同窗，复用认证、Unix IPC、分片进度、VideoToolbox 原图捕获与萃取业务；保留系统按钮、Retina 和全屏。</p><table><tr><th>能力</th><th>当前实现</th><th>边界</th></tr><tr><td>免装 MPV</td><td>包内固定 libmpv/dylib 闭包；新 Mac 偏好默认 native，旧偏好保留；源码/许可/配方随包</td><td>Apple Silicon、macOS 15+；缺资料或外部依赖拒绝出包</td></tr><tr><td>安装验收</td><td>禁止读取 Homebrew 路径的真实播放、控制、截图、分片测试</td><td>ad-hoc 签名，Apple 公证与公开发布未完成；Intel/HDR/多屏/整片验收仍待推进</td></tr></table><p>无新增 HTTP API 或库配置。详见 <a href="../guide.md#macos-native-playback">操作说明</a>、<a href="../plan/2026-10-09-macos-native-player.md">验证记录</a>。</p></section>
-  <section><h2>专项任务模型配置</h2><p>本机设置页通过 <code>POST /api/ai/provider/models</code> 查询草稿的兼容模型列表。测试只调用草稿模型。保存时通过 <code>PATCH /api/settings</code> 同步当前模型与备用列表，Server 沿用原有的当前模型配置执行任务。远程只读响应排除密钥、连接地址、显示名和备用列表。</p></section>
-  <section><h2>外部 MCP 和专项 AI · 2026-12-18</h2><p>外部客户端管理对话和规划。Curated Server 经本机或启用的局域网直连 <code>/api/mcp</code> 提供资料库查询与受控写入。整理、字幕和就地操作直接使用专项服务。内置聊天界面与会话 HTTP 接口已退役，历史数据保留。<a href="../guide.md#旧聊天记录">离线导出和清理</a></p></section>
-  <section><h2>Desktop 预编译测试运行 · 2026-10-06</h2><p><code>pnpm desktop:test:build</code> 构建一次测试页面与 Electron；<code>pnpm desktop:test</code> 直接复用构建。Electron 主进程在 127.0.0.1:5183 提供静态 SPA，并流式转发 /api 到既有开发 Server 8080。独立测试配置、登录与原生播放入口保留；运行时无独立 Vite/编译器/文件监听，不替换 Server 页面。显式 FRONTEND_DIR 只用于未打包本机测试；正式包与远端保持原页面来源。源码更新后重建，退出回收监听。无新增公共 API 或库配置。</p></section>
-<section id="windows-desktop-native-integration">
-  <h2>2026-10-06：正式 Windows Desktop 可选原生播放器（分支源码）</h2>
-  <p>用户授权后，正式 main/preload 已接入受限 playback bridge 与 NativePlaybackCoordinator，复用当前主窗口实际 Session 和 HttpOnly Cookie。router 在 PlayerView/HLS prefetch 前选引擎；本地 Curated 专用窗口共享圆形控件、分部、倍速，主页面继续浏览并通过侧栏控制。helper 独占透明层与视频宿主的物理几何。默认 Web，本机偏好可开启 native，无新增公共 HTTP 端点或 library-config 字段。</p>
-  <table><thead><tr><th>能力</th><th>当前实现</th><th>验收边界</th></tr></thead><tbody>
-    <tr><td>M1 会话与认证</td><td>单一 main 所有者、串行替换、sessionId/连接代次、当前 Session；Cookie/URL/exe/HWND 留在 main</td><td>正式 main 合成认证播放、旧命令隔离、锁定回收通过；真实切源/崩溃/LAN/HTTPS 待验收</td></tr>
-    <tr><td>M2 入口与 UI</td><td>现有播放入口/深链、能力/偏好选择、共享控件专用窗口、单次 Web 回退</td><td>同目标聚焦实际 40 秒不倒回旧 12 秒；圆形控制和画面焦点 CSS 已检查；主页面内嵌属 M5</td></tr>
-    <tr><td>M3 业务与侧栏</td><td>逐文件进度、历史、日时长、冻结队列/来源，页面刷新恢复，暂停/停止/返回</td><td>109 Electron 测试及前端构建/定向回归通过；实际 part-2、d3d11va/零观察掉帧、正常日时长批次通过；指定 CD1 各五分钟 native 零观察掉帧、Chromium 2498/9037（27.64%），详见计划 §14.10；更多片源/DPI/整片同步待完成</td></tr>
-    <tr><td>原生播放信息</td><td>Info / D 按需两列分组；mpv 每秒诊断；视频/音频/掉帧/硬解/A/V；代理真实媒体速率、字节、请求/Range、有界曲线和缓存；受限复制/保存 JSON</td><td>129 Electron 与 11 定向前端测试通过；正式 main 合成源参数/真实剪贴板/会话切片隔离、JSON 写入与取消分支、窄窗内部滚动和焦点验证。native 保存对话框已观察，窗口工具无法操作跨进程 owned modal，保存/取消用仅 QA 注入的选择结果验证真实 handler。DPR/真实 LAN/HTTPS/安装未新增验收；见计划 §14.16</td></tr>
-    <tr><td>M4 Windows 分发</td><td>生产强制固定 MSYS2 mpv 0.41.0-8 / FFmpeg libraries 9.0.2-1；105 包/131 运行文件、153 源码快照与 731 Cargo 源码、对应源码/构建材料作为同批独立 Native Sources ZIP；安装包只带运行文件、许可与准确源码下载说明，更新器不下载源码；对应配方 SHA 和 x64 DLL 闭包校验；CD 显式编译 helper 并验安装目录引擎</td><td>140 Electron、1688 前端测试与最小 PATH 下认证合成源/跳转/截帧/换片/退出验证通过；原开发 QA pin 仍不可分发。真实 Inno/源码还原/CD 安装与发布状态见计划 §14.18；macOS 保留 Web</td></tr>
-    <tr><td>M5 静态萃取帧</td><td>相机按钮/可配置快捷键；mpv 视频原图与准确分部/时间；当前登录 Session multipart 入帧库；同图同 ID 重试；共享回执/原图预览；主页面刷新</td><td>123 Electron 与 13 定向前端测试通过，真实 HWND 源尺寸 PNG/暂停保持/播放恢复/临时文件清理；正式 main 合成认证上传及按钮/快捷键/失败重试/预览验证。额外本机导出、逐帧、原生 PiP、轨道/HDR、主页面内嵌和 macOS 后续适配，见计划 §14.15</td></tr>
-    <tr><td>M5 GIF 截取</td><td>短按静态/长按 400ms；圆形 GIF 开始/停止；0.4–6 秒媒体范围；main 冻结帧与实际结束时间；当前 Session 调用既有 Server clips/task/cancel 合约，关联同一帧；实色进度/取消/重试反馈与主页面刷新</td><td>140 Electron 与 23 定向前端测试通过；现有 Go clips 定向测试通过；正式 main + 隔离认证合成 Server 实际生成 640×360/10fps GIF，短按单帧、C 六秒自动完成/抬起无额外帧、取消拥有任务及 640×480/626×444 反馈间距验证。Desktop 不新增 FFmpeg 或公共 API；真实 LAN/HTTPS/混合 DPI/安装未新增验收。MP4/WebM 格式仍走 Web，见计划 §14.17</td></tr>
-  </tbody></table>
-  <p>REQ-0058/0059 保持 in_progress；没有版本递进、push、合并或发布。详见 <a href="../plan/2026-10-05-windows-native-player-prototype.md">计划 §14.9</a> 和 <a href="../guide.md#windows-desktop-native-playback-integration">正式联调操作</a>。下方原型章节记录此前阶段。</p>
-</section>
-<section id="windows-native-prototype">
-  <h2>2026-10-05：Windows 原生播放原型（独立开发入口）</h2>
-  <p>专用分支以本地 Vue 控制页 → 限定 preload IPC → Electron 主进程 → mpv 原生播放读取 Server 原始媒体。自有 Win32 helper 的 HWND 承载 mpv wid，透明 Electron owned window 叠加 Curated 控件；2026-10-06 修复该层独立拖动/缩放，由 helper 的 SetWindowPos 独占两层物理几何，主进程仅同步可见性，避免重复转换 DIP 的像素偏差。宿主联动最小化、全屏与退出。主进程持有来源隔离的认证会话，通过临时 loopback 代理转发 Range，不向页面或 mpv 传入 Server Cookie；renderer 不接触 HWND/原生命令。原型阶段生产 main/preload 保持原路径；当前可选正式接入以上节为准，无新增公共 HTTP 端点或配置字段。</p>
-  <table><thead><tr><th>能力</th><th>当前实现</th><th>验收边界</th></tr></thead><tbody>
-    <tr><td>播放与控制</td><td>Windows named pipe JSON IPC；暂停、seek、倍速、音量、停止；解码与掉帧诊断</td><td>真实 mpv 合成 MP4 与错误片源已测试；真实问题影片对照待执行</td></tr>
-    <tr><td>业务与认证</td><td>PIN、影片/文件选择、逐文件续播与进度保存；认证锁定和退出回收</td><td>实际 Electron fixture 已验证第二片与 12 秒续播；LAN/HTTPS 与长期音画同步待验收</td></tr>
-    <tr><td>页面与窗口</td><td>复用圆形播放控制栏、音量、分段选择和播放设置；准备弹窗、诊断与快捷键；native helper 与透明 Web UI 合成</td><td>实际桌面合成、全屏/最小化恢复及 Win32 生命周期已验证；混合 DPI 跨屏、HDR/轨道待验收</td></tr>
-    <tr><td>窗口绑定</td><td>透明层禁止独立移动/缩放；原生宿主统一物理位置与尺寸，Electron 仅同步可见性</td><td>实际 Electron 入口的八个边角命中、六组移动/缩放/恢复边界、最小化和关闭回收通过；混合 DPI 跨屏待验收</td></tr>
-    <tr><td>交付</td><td>pnpm dev:native-player；MinGW gcc/本机 mpv；独立 profile 与 .workspace/native-player-dist 构建</td><td>98 项 Electron 通过，此前 40 项相关前端测试通过；该数为原型阶段；当前正式路由/引擎接入见上节，萃取/小窗、完整引擎分发与 macOS 仍待实现</td></tr>
-  </tbody></table>
-  <p>详见 <a href="../plan/2026-10-05-windows-native-player-prototype.md">实施计划与证据（REQ-0058，in_progress）</a>、<a href="../guide.md#windows-native-playback-prototype">运行说明</a>。</p>
-</section>
-<section><h2>2026-10-01：统一 Release 批次（当前源码）</h2><p>发布标题为 Curated YYYYMMDD，同日后续使用 -2、-3。一条 Release 可包含 Server、Desktop 或两端；产品版本分别按交付变更递进。release:prepare 比较各组件已发布来源，生成版本、批次记录与说明；CD 按批次选择构建并统一验收后公开，不再创建 Full。旧出包入口已阻断。这里描述源码能力，不代表已公开新包。</p><table><thead><tr><th>能力</th><th>当前实现</th><th>验收边界</th></tr></thead><tbody><tr><td>独立检查更新</td><td>Desktop 读取 desktop.json，新 Server 读取 server-v2.json；比较组件 SemVer</td><td>按平台选包，保留远程管理权限限制</td></tr><tr><td>旧 Server 升级</td><td>首次日期批次使用兼容 server-v 标签；旧 server.json 永久保留桥接包</td><td>桥接包及 Windows/Mac 实装仍须正式 CD</td></tr><tr><td>发布与恢复</td><td>双端可共享一次 Release 和一次渠道提交；Latest 选择日期批次</td><td>公开后渠道失败只恢复清单，不覆盖资产</td></tr></tbody></table><p>详见 <a href="../guide.md#8-release-and-packaging">发布操作</a>；以下旧发布章节保留为历史记录，以本节为准。</p></section>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="M21 21l-5-5 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></symbol>
+<symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 11.5h1"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 4l-4 16"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M8 3v4m8-4v4"/></symbol>
+<symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12a3 3 0 1 0 .1 0M6 13q12 0 12-5a3 3 0 1 0-.1 0"/></symbol>
+<symbol id="i-screen" viewBox="0 0 24 24"><path d="M2 4h20v13H2zM12 17v4m-5 0h10"/></symbol>
+<symbol id="i-window" viewBox="0 0 24 24"><path d="M2 4h20v16H2zM2 9h20M6 6.5h.1m3 0h.1M7 9v11"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M6 2h12v20H6zM10 18h4"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2Q4 12 12 22 20 12 12 2"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24"><path d="M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+<symbol id="i-db" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 10h20"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 19h11a4 4 0 0 0 0-8 7 7 0 0 0-14-1 5 5 0 0 0 3 9"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v7h18v-7"/></symbol>
+<symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M2 12h20"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M5 3v18l15-9z"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 17l6-6 4 4 3-3 5 5M17 8a1.4 1.4 0 1 1-2.8 0A1.4 1.4 0 0 1 17 8"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.2"/></symbol>
+</defs></svg>
+<a class="skip" href="#main">跳至正文</a>
+<header>
+<div class="top">
+<button class="icon" id="menu" aria-label="章节目录" title="章节目录"><svg aria-hidden="true"><use href="#i-menu"/></svg></button>
+<a href="#overview" class="brand"><svg aria-hidden="true" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#315ce6"/><path d="M22 9H12q-4 0-4 4v7q0 4 4 4h10" stroke="#fff" stroke-width="3.1" fill="none" stroke-linecap="round"/><path d="m15 12 7 4.5-7 4.5z" fill="#98f6da"/></svg>Curated</a>
+<span class="mast">架构手册</span>
+<button id="search" class="find" aria-label="搜索全文"><svg aria-hidden="true"><use href="#i-search"/></svg><span>搜索章节、接口或文件</span><kbd>/</kbd></button>
+<button class="icon" id="theme" aria-label="切换深浅主题" title="切换深浅主题"><svg aria-hidden="true"><use href="#i-moon"/></svg></button><button class="icon" id="print" aria-label="打印或保存为 PDF" title="打印或保存为 PDF"><svg aria-hidden="true"><use href="#i-print"/></svg></button>
+</div>
+<div id="meter"></div></header>
+<div class="veil"></div>
+<div class="wrap">
+<aside id="side">
+<nav class="nav" aria-label="文档目录">
+<h2>开始阅读</h2><a href="#overview"><span class="idx">01</span>系统全景</a><a href="#data-flow"><span class="idx">02</span>跟踪一次操作</a>
+<h2>核心逻辑</h2><a href="#model"><span class="idx">03</span>作品与文件</a><a href="#scan"><span class="idx">04</span>导入、扫描与刮削</a><a href="#repair"><span class="idx">05</span>目录修复与找回</a><a href="#playback"><span class="idx">06</span>播放与续播</a>
+<h2>技术实现</h2><a href="#frontend"><span class="idx">07</span>前端与桌面端</a><a href="#backend"><span class="idx">08</span>服务端与任务</a><a href="#api-contract"><span class="idx">09</span>接口与访问边界</a>
+<h2>查阅与实践</h2><a href="#features"><span class="idx">10</span>功能与源码索引</a><a href="#dev"><span class="idx">11</span>开发、部署与排查</a>
+<h2>相关资料</h2>
+<a href="../guide.md"><svg aria-hidden="true"><use href="#i-book"/></svg>操作手册</a><a href="../../API.zh-CN.md"><svg aria-hidden="true"><use href="#i-globe"/></svg>HTTP API</a><a href="code-atlas.html"><svg aria-hidden="true"><use href="#i-layers"/></svg>代码地形图</a>
+</nav>
+<div class="shelf">SOURCE · 95159102<br>2026.12.28</div></aside>
+<main id="main" tabindex="-1">
+<section id="overview">
+<div class="eyebrow">CURATED &nbsp;/&nbsp; ARCHITECTURE</div>
+<h1>Curated 架构与实现</h1>
+<p class="lead">一部影片从磁盘进入资料库，再回到播放器，经过了哪些环节？从这张图开始，看清客户端、Go 服务和存储层的分工。</p>
+<div class="meta"><span><svg aria-hidden="true"><use href="#i-calendar"/></svg>2026 年 12 月 28 日</span><span><svg aria-hidden="true"><use href="#i-branch"/></svg>源码快照 95159102</span><span>Server 2.0.1 &nbsp;·&nbsp; Desktop 1.0.1</span></div>
+<figure class="map" id="diagrams">
+<div class="map-head">
+<div class="figlabel">FIG. 01 <strong>系统架构图</strong></div>
+<div class="tabs" role="group" aria-label="切换架构图场景"><button data-map="0" aria-pressed="true">全景</button><button data-map="1" aria-pressed="false">入库</button><button data-map="2" aria-pressed="false">播放</button><button data-map="3" aria-pressed="false">修复</button></div></div>
+<div class="scene">
+<div class="board">
+<div class="lanes">
+<div class="lane">
+<div class="tag"><i></i>01 &nbsp;访问入口</div>
+<a class="node" href="#frontend"><svg aria-hidden="true"><use href="#i-screen"/></svg><span><b>浏览器</b><small>Vue 3 · Web</small></span></a>
+<a class="node" href="#windows-desktop-native-integration"><svg aria-hidden="true"><use href="#i-window"/></svg><span><b>Desktop</b><small>Electron · 原生播放</small></span></a>
+<a class="node" href="#android-media-performance"><svg aria-hidden="true"><use href="#i-phone"/></svg><span><b>移动端</b><small>Android · HTTP</small></span></a></div>
+<div class="wire"><span>HTTP</span></div>
+<div class="lane">
+<div class="tag"><i></i>02 &nbsp;服务端</div>
+<a class="node" href="#api-contract"><svg aria-hidden="true"><use href="#i-globe"/></svg><span><b>HTTP 接口</b><small>路由与访问限制</small></span></a>
+<a class="node core" href="#backend"><svg aria-hidden="true"><use href="#i-cpu"/></svg><span><b>Go 应用</b><small>App · 协调业务流程</small></span></a>
+<a class="node" href="#tasks"><svg aria-hidden="true"><use href="#i-layers"/></svg><span><b>后台任务</b><small>扫描 · 刮削 · 字幕</small></span></a></div>
+<div class="wire"><span>I/O</span></div>
+<div class="lane">
+<div class="tag"><i></i>03 &nbsp;数据与外部服务</div>
+<a class="node" href="#model"><svg aria-hidden="true"><use href="#i-db"/></svg><span><b>SQLite</b><small>资料 · 索引 · 进度</small></span></a>
+<a class="node" href="#repair"><svg aria-hidden="true"><use href="#i-folder"/></svg><span><b>媒体目录</b><small>视频 · 图片 · NFO</small></span></a>
+<a class="node" href="#ai-subtitles"><svg aria-hidden="true"><use href="#i-cloud"/></svg><span><b>外部服务</b><small>元数据源 · AI 模型</small></span></a></div></div></div>
+<div class="map-foot"><svg aria-hidden="true"><use href="#i-info"/></svg><span>客户端向 Server 发起请求，Server 负责访问资料库、媒体文件和外部服务。</span><a class="inline" href="#data-flow">跟踪一次操作<svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div></div>
+<div class="scene" hidden>
+<div class="board">
+<div class="lanes">
+<div class="lane">
+<div class="tag"><i></i>01 &nbsp;文件来源</div>
+<a class="node" href="#import"><svg aria-hidden="true"><use href="#i-upload"/></svg><span><b>添加影片</b><small>上传或分片提交</small></span></a>
+<a class="node" href="#scan"><svg aria-hidden="true"><use href="#i-folder"/></svg><span><b>已有目录</b><small>手动选择扫描范围</small></span></a>
+<a class="node" href="#scan"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span><b>目录监听</b><small>合并文件变动</small></span></a></div>
+<div class="wire"><span>入队</span></div>
+<div class="lane">
+<div class="tag"><i></i>02 &nbsp;库内处理</div>
+<a class="node" href="#tasks"><svg aria-hidden="true"><use href="#i-layers"/></svg><span><b>调度扫描</b><small>检查路径与扫描占用</small></span></a>
+<a class="node core" href="#ltx-versions"><svg aria-hidden="true"><use href="#i-scan"/></svg><span><b>解析与整理</b><small>番号 · 分部 · LTX</small></span></a>
+<a class="node" href="#model"><svg aria-hidden="true"><use href="#i-db"/></svg><span><b>更新索引</b><small>复用或新增文件 ID</small></span></a></div>
+<div class="wire"><span>落库</span></div>
+<div class="lane">
+<div class="tag"><i></i>03 &nbsp;结果与反馈</div>
+<a class="node" href="#model"><svg aria-hidden="true"><use href="#i-db"/></svg><span><b>作品记录</b><small>movies · movie_files</small></span></a>
+<a class="node" href="#scrape"><svg aria-hidden="true"><use href="#i-cloud"/></svg><span><b>元数据刮削</b><small>标题 · 演员 · 封面</small></span></a>
+<a class="node" href="#tasks"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span><b>任务反馈</b><small>事件与状态查询</small></span></a></div></div></div>
+<div class="map-foot"><svg aria-hidden="true"><use href="#i-info"/></svg><span>导入任务完成后，跟随 scanTaskId 查看哪些文件真正入库。</span><a class="inline" href="#scan">查看入库流程<svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div></div>
+<div class="scene" hidden>
+<div class="board">
+<div class="lanes">
+<div class="lane">
+<div class="tag"><i></i>01 &nbsp;播放请求</div>
+<a class="node" href="#model"><svg aria-hidden="true"><use href="#i-play"/></svg><span><b>选择文件</b><small>指定版本或继续观看</small></span></a>
+<a class="node" href="#playback"><svg aria-hidden="true"><use href="#i-screen"/></svg><span><b>Web 播放</b><small>报告解码能力</small></span></a>
+<a class="node" href="#windows-desktop-native-integration"><svg aria-hidden="true"><use href="#i-window"/></svg><span><b>原生播放</b><small>协商媒体能力</small></span></a></div>
+<div class="wire"><span>请求</span></div>
+<div class="lane">
+<div class="tag"><i></i>02 &nbsp;Server 决策</div>
+<a class="node" href="#model"><svg aria-hidden="true"><use href="#i-folder"/></svg><span><b>定位视频</b><small>检查文件归属及状态</small></span></a>
+<a class="node core" href="#playback"><svg aria-hidden="true"><use href="#i-cpu"/></svg><span><b>播放决策</b><small>封装 · 编码 · 时间戳</small></span></a>
+<a class="node" href="#playback"><svg aria-hidden="true"><use href="#i-layers"/></svg><span><b>会话管理</b><small>FFmpeg · HLS</small></span></a></div>
+<div class="wire"><span>返回</span></div>
+<div class="lane">
+<div class="tag"><i></i>03 &nbsp;交付与记录</div>
+<a class="node" href="#playback"><svg aria-hidden="true"><use href="#i-play"/></svg><span><b>原文件直读</b><small>HTTP Range</small></span></a>
+<a class="node" href="#playback"><svg aria-hidden="true"><use href="#i-layers"/></svg><span><b>分段推流</b><small>重封装或转码</small></span></a>
+<a class="node" href="#resume"><svg aria-hidden="true"><use href="#i-db"/></svg><span><b>进度回写</b><small>作品和文件分别记录</small></span></a></div></div></div>
+<div class="map-foot"><svg aria-hidden="true"><use href="#i-info"/></svg><span>同一部作品可以有多个视频。先选 fileId，再决定如何把内容交给播放器。</span><a class="inline" href="#playback">查看播放决策<svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div></div>
+<div class="scene" hidden>
+<div class="board">
+<div class="lanes">
+<div class="lane">
+<div class="tag"><i></i>01 &nbsp;检查范围</div>
+<a class="node" href="#repair"><svg aria-hidden="true"><use href="#i-folder"/></svg><span><b>选择库根</b><small>单个已配置目录</small></span></a>
+<a class="node" href="#repair"><svg aria-hidden="true"><use href="#i-scan"/></svg><span><b>识别散落文件</b><small>排除异常与回收项</small></span></a>
+<a class="node" href="#repair"><svg aria-hidden="true"><use href="#i-image"/></svg><span><b>检查图片</b><small>核对番号与 NFO</small></span></a></div>
+<div class="wire"><span>预览</span></div>
+<div class="lane">
+<div class="tag"><i></i>02 &nbsp;确认与执行</div>
+<a class="node" href="#repair"><svg aria-hidden="true"><use href="#i-layers"/></svg><span><b>只读预览</b><small>重名追加序号</small></span></a>
+<a class="node core" href="#repair"><svg aria-hidden="true"><use href="#i-check"/></svg><span><b>确认并复核</b><small>确认范围及文件身份</small></span></a>
+<a class="node" href="#repair"><svg aria-hidden="true"><use href="#i-folder"/></svg><span><b>创建硬链接</b><small>不覆盖已有目标</small></span></a></div>
+<div class="wire"><span>提交</span></div>
+<div class="lane">
+<div class="tag"><i></i>03 &nbsp;逐项结果</div>
+<a class="node" href="#model"><svg aria-hidden="true"><use href="#i-db"/></svg><span><b>播放路径</b><small>同步主路径与文件记录</small></span></a>
+<a class="node" href="#repair"><svg aria-hidden="true"><use href="#i-image"/></svg><span><b>图片引用</b><small>仅改可核实的指向</small></span></a>
+<a class="node" href="#repair"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span><b>修复报告</b><small>已移动 · 保留 · 跳过</small></span></a></div></div></div>
+<div class="map-foot"><svg aria-hidden="true"><use href="#i-info"/></svg><span>目录修复先给出预览。确认时复核文件身份，索引提交成功后才移除旧视频路径。</span><a class="inline" href="#repair">查看修复示例<svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div></div>
+</figure>
+<div class="caption"><span>切换场景查看处理路径，选择图中节点跳到对应章节。</span><span>箭头表示各组之间的主要调用方向</span></div>
+<div class="split">
+<div><h3>客户端负责交互</h3>
+<p>浏览器渲染 Vue 页面。Desktop 还管理连接、窗口和本机播放器。移动端通过同一套 HTTP 契约读取资料。</p></div>
+<div><h3>Server 负责决策</h3>
+<p>Go 接收请求，组织扫描和刮削，校验文件身份，并根据客户端能力选择播放方式。</p></div>
+<div><h3>索引与文件分开保存</h3>
+<p>SQLite 记录作品、文件位置与进度。视频保留在媒体目录，图片、字幕等资源也有独立路径。</p></div></div>
+<div class="note"><b>阅读范围</b>这里记录的是仓库源码。版本号来自 <a href="component-versions.md">组件版本文件</a>，同版本号的已发布安装包可能早于本次提交。例如，目录修复是这次源码快照中新增的能力。</div></section>
+<section id="data-flow">
+<div class="kicker">02 &nbsp; / &nbsp; REQUEST TRACES</div>
+<h2>跟踪一次操作</h2>
+<p>按使用场景阅读调用顺序。每条路径末尾的文件链接都相对于仓库根目录，可从本地检出目录直接打开。</p>
+<div class="switcher" role="group" aria-label="选择业务操作"><button data-trace="0" aria-pressed="true">浏览资料库</button><button data-trace="1" aria-pressed="false">收藏与评分</button><button data-trace="2" aria-pressed="false">导入影片</button><button data-trace="3" aria-pressed="false">继续播放</button></div>
+<article id="trace-0" class="trace">
+<h3>打开影片列表时，为什么能先看到一部分？</h3>
+<ol class="steps">
+<li><b>页面选择资料库服务</b>
+<p><code>LibraryView.vue</code> 使用共享资料库状态。Web 适配器分别维护活动库和回收站，避免两个列表互相替换。</p></li>
+<li><b>前端分页请求列表</b>
+<p><code>GET /api/library/movies</code> 每次请求最多一批。当前列表缓存按 500 条取页。首次加载时，第一页可先展示。</p></li>
+<li><b>核对同一批数据</b>
+<p>检查 <code>total</code>、<code>offset</code>、<code>orderRevision</code> 和重复 ID。若后台扫描改变了顺序，前端会从头再读一次。只有完整数据通过校验，才替换已有快照。</p></li>
+<li><b>打开详情，补全单片资料</b>
+<p><code>GET /api/library/movies/{movieId}</code> 返回文件、演员等详情。请求期间发生的编辑会合并进列表，降低旧数据覆盖本地结果的风险。</p></li></ol>
+<div class="refs">
+<a class="ref" href="../../src/views/LibraryView.vue" title="src/views/LibraryView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/LibraryView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/services/adapters/web/movie-list-cache.ts" title="src/services/adapters/web/movie-list-cache.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/adapters/web/movie-list-cache.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/movie_library_handlers.go" title="backend/internal/server/movie_library_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/movie_library_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/library_repository.go" title="backend/internal/storage/library_repository.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/library_repository.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></article>
+<article id="trace-1" class="trace">
+<h3>点一次收藏，哪一层会记住它？</h3>
+<ol class="steps">
+<li><b>组件提交单片修改</b>
+<p>Web 服务把作品 ID 和需要修改的字段交给 <code>api.patchMovie</code>。收藏与个人评分属于作品，同一作品的不同文件共享这份选择。</p></li>
+<li><b>HTTP 层检查输入</b>
+<p><code>PATCH /api/library/movies/{movieId}</code> 检查作品是否在回收站，并解析实际提交的字段。已回收的作品会返回 409。</p></li>
+<li><b>写入后更新视图</b>
+<p>Server 将变更保存到 SQLite，前端用返回的作品资料更新缓存。刷新页面后仍从该 Server 读取。</p></li>
+<li><b>在 Mock 模式复现</b>
+<p>Mock 适配器把偏好写入 <code>jav-library-movie-prefs</code>。同一浏览器刷新可恢复，连接真实 Server 后读取的是另一份数据。</p></li></ol>
+<div class="refs">
+<a class="ref" href="../../src/services/adapters/web/library/web-library-movies.ts" title="src/services/adapters/web/library/web-library-movies.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/adapters/web/library/web-library-movies.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/services/adapters/mock/library/mock-library-movies.ts" title="src/services/adapters/mock/library/mock-library-movies.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/adapters/mock/library/mock-library-movies.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/movie_library_handlers.go" title="backend/internal/server/movie_library_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/movie_library_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></article>
+<article id="trace-2" class="trace">
+<h3>上传达到 100% 后，为什么还没有封面？</h3>
+<ol class="steps">
+<li><b>传输文件</b>
+<p>创建上传会话，按块写入。断线后可查询服务端已收的块，继续传输缺失部分。</p></li>
+<li><b>提交上传</b>
+<p>提交成功后文件进入目标库。异步提交先跟踪导入任务，再从 <code>metadata.scanTaskId</code> 跟踪该批文件的扫描。</p></li>
+<li><b>扫描登记</b>
+<p>Server 取回本批文件清单，复核库路径与文件状态后调用 <code>runScan</code>。这一步形成可供详情和播放使用的作品、文件记录。</p></li>
+<li><b>获取资料与图片</b>
+<p>需要刮削的作品进入队列。文本资料保存成功后，图片下载还可能在运行。排查时分别查看扫描、刮削和资源下载结果。</p></li></ol>
+<div class="refs">
+<a class="ref" href="../../backend/internal/server/movie_import_commit.go" title="backend/internal/server/movie_import_commit.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/movie_import_commit.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/import_scan.go" title="backend/internal/app/import_scan.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/import_scan.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/library_scan.go" title="backend/internal/app/library_scan.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/library_scan.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/scrape_pipeline.go" title="backend/internal/app/scrape_pipeline.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/scrape_pipeline.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></article>
+<article id="trace-3" class="trace">
+<h3>有两个版本时，继续播放会打开哪一个？</h3>
+<ol class="steps">
+<li><b>从历史记录得到选择</b>
+<p>续播记录可携带作品 ID、文件 ID 和时间。明确选择一个文件时，Server 检查它是否属于该作品并且在线。</p></li>
+<li><b>解析播放目标</b>
+<p><code>GetMoviePlaybackDetail</code> 在未显式选片时优先使用上次播放的在线文件，再回退到可用文件。显式指定的失联文件不能直接播放。</p></li>
+<li><b>决定如何传输</b>
+<p>Web 请求播放描述，Server 结合媒体探测和解码能力选择直读或 HLS。播放器使用描述中的文件和 URL。</p></li>
+<li><b>回写进度</b>
+<p><code>PUT /api/playback/progress/{movieId}</code> 可携带 <code>fileId</code>。作品维度保存最近播放，文件维度保留各自的位置。</p></li></ol>
+<div class="refs">
+<a class="ref" href="../../src/composables/use-player-playback-session.ts" title="src/composables/use-player-playback-session.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>composables/use-player-playback-session.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/movie_files.go" title="backend/internal/storage/movie_files.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/movie_files.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/playback.go" title="backend/internal/app/playback.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/playback.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/lib/playback-progress-storage.ts" title="src/lib/playback-progress-storage.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>lib/playback-progress-storage.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></article></section>
+<section id="model">
+<div class="kicker">03 &nbsp; / &nbsp; DATA MODEL</div>
+<h2>一部作品，多个视频文件</h2>
+<p>用虚构番号 DEMO-123 举例。普通版和 LTX 版可以共用标题、演员和收藏状态，仍然各自记住播放到哪里。理解这层关系，就能判断改名是否会影响续播。</p>
+<div class="schema" role="group" aria-label="一部作品关联多个文件，每个文件独立记录进度">
+<div><strong>movies</strong>作品 ID · 番号<br>标题、收藏、评分</div><span>1 → N</span>
+<div class="file"><strong>movie_files</strong>文件 ID · 作品 ID<br>路径、分部、版本、状态</div><span>1 → 0/1</span>
+<div><strong>movie_file_progress</strong>文件 ID<br>位置、时长、更新时间</div></div>
+<div class="tablebox"><table>
+<thead><tr><th scope="col">记录</th><th scope="col">示例</th><th scope="col">变化时的影响</th></tr></thead>
+<tbody><tr><td>作品编号</td><td><code>DEMO-123</code></td><td>用于归类，不能单凭番号确认文件内容相同。</td></tr>
+<tr><td>文件 A</td><td><code>DEMO-123.mp4</code> · 已看 18 分钟</td><td>普通版有自己的文件 ID。</td></tr>
+<tr><td>文件 B</td><td><code>DEMO-123-LTX.mp4</code> · 已看 42 分钟</td><td>切换回 B 可恢复它的进度。</td></tr>
+<tr><td>最近播放</td><td><code>playback_progress</code> 指向 B</td><td>历史可以只显示该作品最近一次播放。</td></tr>
+<tr><td>主路径</td><td><code>movies.location</code> 是作品级路径</td><td>详情中的文件列表和指定版本的播放以具体文件记录为准。</td></tr></tbody></table></div>
+<h3 id="fc2-multipart">分部、版本和失联是三件事</h3>
+<p><code>CD1</code>、<code>PART2</code>、<code>_1</code> 或紧接番号的 A、B 可表明分部顺序。带连接符的 <code>-C</code> 不等同于第 3 部。FC2 的 PPV 等别名会归到统一番号，多个路径可挂在同一作品下。</p>
+<details id="ltx-versions" open>
+<summary>LTX 版本如何识别？</summary>
+<div class="answer">
+<p>自动标记检查视频文件名，忽略大小写，不从父目录和影片标题推断。手动标记单独保存，只影响指定文件。任一未回收文件具有有效标记时，作品可命中 LTX 筛选。</p>
+<p>普通自动整理保留 LTX 以及明确的分部序号。若原文件名还含其他版本字样，标准命名可能省略它们。需要尽量保留原名时，先看<a href="#repair">目录修复</a>的预览。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/library/moviecode/parts.go" title="backend/internal/library/moviecode/parts.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>library/moviecode/parts.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/movie_ltx.go" title="backend/internal/server/movie_ltx.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/movie_ltx.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/migrations/0080_movie_file_ltx.sql" title="backend/internal/storage/migrations/0080_movie_file_ltx.sql"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/migrations/0080_movie_file_ltx.sql</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="movie-file-trash">
+<summary>回收文件、失联文件和删除记录有什么区别？</summary>
+<div class="answer">
+<p>回收单文件时，视频仍占用磁盘空间，普通扫描会排除该路径。恢复后可继续使用原文件 ID。永久删除有独立的身份与占用检查。</p>
+<p>失联表示索引仍在、预期路径下找不到对应文件。扫描会评估身份信息，存在歧义时交由用户确认。删除一条作品记录与永久移除实体文件的影响也不同，操作前应核对目标范围。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/storage/movie_file_trash.go" title="backend/internal/storage/movie_file_trash.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/movie_file_trash.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/movie_file_purge.go" title="backend/internal/storage/movie_file_purge.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/movie_file_purge.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/movie_file_recovery.go" title="backend/internal/storage/movie_file_recovery.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/movie_file_recovery.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<div class="refs">
+<a class="ref" href="../../backend/internal/storage/movie_files.go" title="backend/internal/storage/movie_files.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/movie_files.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/playback_curated.go" title="backend/internal/storage/playback_curated.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/playback_curated.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/migrations/" title="backend/internal/storage/migrations/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/migrations/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></section>
+<section id="scan">
+<div class="kicker">04 &nbsp; / &nbsp; INGESTION</div>
+<h2>从发现文件到补齐资料</h2>
+<p>导入、扫描和刮削都可能让资料库发生变化。它们处理的输入不同，完成条件也不同。</p>
+<ol class="flow">
+<li><b>导入</b>把文件写入库</li>
+<li><b>扫描</b>识别番号与文件</li>
+<li><b>刮削</b>获取作品资料</li>
+<li><b>资源下载</b>保存图片并登记路径</li></ol>
+<h3 id="import">三种入口如何汇入扫描</h3>
+<div class="tablebox"><table>
+<thead><tr><th scope="col">入口</th><th scope="col">扫描范围与触发方式</th><th scope="col">实现位置</th></tr></thead>
+<tbody><tr><td>手动扫描</td><td><code>POST /api/scans</code> 可以指定目录。未指定路径时，服务端读取已配置的影片库根。已有影片也会经过整理判断。</td><td><a href="#scan-code">startLibraryScan</a></td></tr>
+<tr><td>目录监听</td><td>fsnotify 监听到变动后合并事件，按根目录排队。是否监听和是否整理分别控制。周期扫描另有间隔配置，设为 0 时关闭。</td><td><a href="#tasks">library_watch.go</a></td></tr>
+<tr><td>提交导入</td><td>上传提交后保存导入扫描清单，只处理本批发布的文件。排队期间或重启后会复核目标库和文件。</td><td><a href="#scan-code">runImportScan</a></td></tr></tbody></table></div>
+<h3 id="scan-code">扫描先整理，再判断是否已登记</h3>
+<ol class="steps">
+<li><b>识别视频</b>
+<p>按扩展名筛选，<code>ExtractNumber</code> 从文件名提取番号。包含数字的特殊前缀有独立规则，例如 <code>T28</code> 和 <code>200GANA</code>。无法识别时写入 <code>number_not_recognized</code>。</p></li>
+<li><b>检查回收状态和目标位置</b>
+<p>开启自动整理后，<code>OrganizeVideoFile</code> 计算标准路径。目标已被另一个文件占用时不覆盖，仍可在原路径登记。其他移动错误会记为 <code>organize_failed</code>。</p></li>
+<li><b>更新索引</b>
+<p>成功移动已登记文件时，程序先调用 <code>RelocateMovieFile</code> 同步路径，再用 <code>PersistScanMovieWithIdentity</code> 核对文件身份。相同作品的新文件可以追加。已有在线路径会刷新身份信息。</p></li>
+<li><b>决定后续工作</b>
+<p>新导入或更新的作品可触发刮削。再次命中同一已登记路径时可能标为 <code>already_indexed</code>，于是扫描统计显示跳过。</p></li></ol>
+<div class="note warm"><b>为什么移动了文件，却显示更新 0？</b>统计按最终入库结果计数。文件已在前一步改名，后一步查到新路径已有登记，便可能归入“跳过”。要确认文件是否移动，可对照文件列表、磁盘和 <code>scan.file.organized</code> 日志。</div>
+<div class="refs">
+<a class="ref" href="../../backend/internal/app/import_scan.go" title="backend/internal/app/import_scan.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/import_scan.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/scanner/number.go" title="backend/internal/scanner/number.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>scanner/number.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/library/organize.go" title="backend/internal/library/organize.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>library/organize.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/library_scan.go" title="backend/internal/app/library_scan.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/library_scan.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/movie_file_recovery.go" title="backend/internal/storage/movie_file_recovery.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/movie_file_recovery.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div>
+<h3 id="scrape">资料从哪里来，为什么图片可能晚到？</h3>
+<p>刮削队列限制并发并按作品协调重复请求。服务端按配置选择元数据来源，保存标题、演员和标签等字段。用户编辑过的字段有独立的归属记录，批次变更可供复核。图片下载有自己的执行结果。</p>
+<p>开启整理时，刮削流程按视频所在目录写入 <code>movie.nfo</code> 和图片。关闭整理时，图片进入以作品 ID 区分的缓存。若多部影片因命名冲突留在同一根目录，通用图片名可能指向同一路径。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/app/scrape_queue.go" title="backend/internal/app/scrape_queue.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/scrape_queue.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/scrape_pipeline.go" title="backend/internal/app/scrape_pipeline.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/scrape_pipeline.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/metadata_repository.go" title="backend/internal/storage/metadata_repository.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/metadata_repository.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/library/nfo_writer.go" title="backend/internal/library/nfo_writer.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>library/nfo_writer.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></section>
+<section id="repair">
+<div class="kicker">05 &nbsp; / &nbsp; MAINTENANCE</div>
+<h2>文件放错了，该选哪种操作？</h2>
+<p>先判断视频是否还在、索引是否正确，以及缺的是资料还是文件。不同工具的写入范围不同。</p>
+<div class="tablebox"><table>
+<thead><tr><th scope="col">现象</th><th scope="col">选择</th><th scope="col">程序会做什么</th></tr></thead>
+<tbody><tr><td>新增了文件</td><td>重新扫描</td><td>识别、整理并登记目录中的视频。</td></tr>
+<tr><td>同名版本散落在根目录</td><td>修复目录结构</td><td>预览后保留两份，更新索引与可核对的图片路径。</td></tr>
+<tr><td>有影片，没有资料</td><td>刷新元数据</td><td>以已登记的作品为范围，重新获取资料。</td></tr>
+<tr><td>外部改名或移动后失联</td><td>重新扫描与文件找回</td><td>按文件身份评估，歧义项进入候选列表。</td></tr>
+<tr><td>整块盘符或挂载点变化</td><td>离线路径迁移</td><td>在停止服务并核对迁移预览后统一改写路径前缀。</td></tr></tbody></table></div>
+<h3 id="repair-example">同名文件怎样保留两份？</h3>
+<p>在 Server 本机打开 <strong>设置 → 影片 → 日常维护 → 修复目录结构</strong>。选择库根并生成预览。下面两个同名文件都存在，程序会把根目录中的那一份改名后放入作品目录。</p>
+<div class="cols">
+<div><div class="kicker">BEFORE &nbsp; / &nbsp; 修复前</div>
+<pre>Library/
+├─ DEMO-123.mp4
+└─ DEMO-123/
+   ├─ DEMO-123.mp4
+   └─ movie.nfo</pre></div>
+<div><div class="kicker">AFTER &nbsp; / &nbsp; 修复后</div>
+<pre>Library/
+└─ DEMO-123/
+   ├─ DEMO-123.mp4
+   ├─ <span style="color:#8cebd3">DEMO-123 (2).mp4</span>
+   └─ movie.nfo</pre></div></div>
+<ol class="steps">
+<li><b>先预览</b>
+<p>请求只携带已配置的目录 ID 和操作。服务端只检查根目录直下的视频，同时查询已归档作品中仍指向该根目录的图片。它计算相对目标路径、跳过项和 <code>previewId</code>。</p></li>
+<li><b>确认时重新核对</b>
+<p>服务端重建计划并比较预览标识。计划已变化、库不可用或扫描正在运行时返回 409，需要重新预览。客户端不能指定任意文件路径。</p></li>
+<li><b>逐个文件提交</b>
+<p>在支持硬链接的文件系统中，先创建不覆盖现有目标的新链接，再提交索引。已有视频沿用原文件 ID，未登记视频通过扫描入库逻辑登记。提交后复核身份并移除原路径，受管字幕另行同步。</p></li>
+<li><b>单独处理图片</b>
+<p>只有对应目录的 <code>movie.nfo</code> 中 <code>originaltitle</code> 与番号匹配，且同名图片是非空普通文件，程序才改写对应图片引用。原先共享的根目录图片和 NFO 会保留。</p></li></ol>
+<div class="note"><b>读懂结果</b><code>retained</code> 表示数据库已更新，原路径仍在。<code>failed</code> 表示该项失败。各项单独提交，连接中断后请重新预览。此功能不比较整部视频的内容，也不自动删除重复版本。</div>
+<div class="refs">
+<a class="ref" href="../../src/components/jav-library/settings/SettingsMovieMaintenance.vue" title="src/components/jav-library/settings/SettingsMovieMaintenance.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>components/jav-library/settings/SettingsMovieMaintenance.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/directory_repair.go" title="backend/internal/app/directory_repair.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/directory_repair.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/directory_repair.go" title="backend/internal/storage/directory_repair.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/directory_repair.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/subtitles/relocate.go" title="backend/internal/subtitles/relocate.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>subtitles/relocate.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div>
+<details id="recovery">
+<summary>文件被外部工具移动后，为什么有时需要确认？</summary>
+<div class="answer">
+<p>对于已被标记失联的旧文件，扫描会在存储身份核实后优先比对系统文件 ID，必要时使用文件大小和部分内容指纹。唯一可信匹配可继承原 ID。仅有相同番号、多个匹配结果或跨卷证据不足时，保留候选供确认。</p>
+<p>如果同一路径被另一份内容复用，强行连接旧进度会把不同剪辑混在一起。检查候选时对照时长、分辨率和路径。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/storage/movie_file_recovery.go" title="backend/internal/storage/movie_file_recovery.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/movie_file_recovery.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storagehealth/checker.go" title="backend/internal/storagehealth/checker.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storagehealth/checker.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/pathmigration/" title="backend/internal/pathmigration/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>pathmigration/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details></section>
+<section id="playback">
+<div class="kicker">06 &nbsp; / &nbsp; PLAYBACK</div>
+<h2>从点击播放到第一帧</h2>
+<p>播放器需要先确定具体文件，再决定如何传输。播放器界面、媒体传输和进度回写各有独立的执行位置。</p>
+<ol class="flow">
+<li><b>选片</b>作品与文件 ID</li>
+<li><b>探测</b>封装与编解码</li>
+<li><b>决策</b>直读或 HLS</li>
+<li><b>播放</b>传输与进度回写</li></ol>
+<h3 id="decision">同一段视频，为什么会走不同路径？</h3>
+<p>Web 客户端可以报告可解码的视频编码。<code>ResolvePlayback</code> 取得影片详情、选中文件的进度和媒体探测结果，再把信息交给 <code>buildPlaybackDecision</code>。文件扩展名只提供部分线索。</p>
+<div class="tablebox"><table>
+<thead><tr><th scope="col">决策结果</th><th scope="col">什么情况下出现</th><th scope="col">数据如何到达播放器</th></tr></thead>
+<tbody><tr><td>直读 · direct-file</td><td>客户端支持源文件，且没有触发强制推流等条件。</td><td>通过影片的 <code>stream</code> 接口获取原文件，支持 Range 分段读取。</td></tr>
+<tr><td>重封装 · remux-hls</td><td>需要 HLS，现有音视频编码可以复用，时间戳满足条件。</td><td>FFmpeg 复用媒体流，生成播放清单和片段。</td></tr>
+<tr><td>转码 · transcode-hls</td><td>需要 HLS 且编码无法复用，或者有必须重编码的时间戳问题。</td><td>服务端重新编码，消耗更多 CPU 或硬件编码资源。</td></tr></tbody></table></div>
+<div class="lab" id="play-lab">
+<div class="labtitle"><span class="kicker">交互示例</span>
+<h3>换一个条件，播放路径会变吗？</h3></div>
+<p class="sub">模拟 Web 客户端，假定音频为 AAC、时间戳稳定、浏览器支持 H.264。选择不同条件，查看服务端会优先尝试哪条路径。示例仅在本页计算。</p>
+<div class="settings">
+<label>源文件<select id="media"><option value="mp4">MP4 · H.264</option><option value="mkv">MKV · H.264</option><option value="hevc">MP4 · HEVC</option></select></label>
+<label>浏览器能力<select id="codec"><option value="h264">仅支持 H.264</option><option value="both">支持 H.264 和 HEVC</option></select></label>
+<label>服务端推流<select id="push"><option value="auto">按需开启</option><option value="force">强制推流</option><option value="off">关闭推流</option></select></label>
+</div>
+<div class="outcome" aria-live="polite">
+<div><b id="kind">原文件直读</b><code id="reason">browser_direct_play_supported</code></div>
+<p id="why">浏览器支持源文件的封装和编码，可直接读取原文件。</p>
+</div>
+</div>
+<div class="note warm"><b>排查提示</b>Web 关闭推流时，无法直接解码的源也可能只得到直读路径。拿到 URL 并不能证明浏览器能播放。先检查播放描述中的决策原因，再看会话与 FFmpeg 日志。</div>
+<div class="refs">
+<a class="ref" href="../../backend/internal/app/playback.go" title="backend/internal/app/playback.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/playback.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/playback_decision.go" title="backend/internal/app/playback_decision.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/playback_decision.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/playback/manager.go" title="backend/internal/playback/manager.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>playback/manager.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/playback_handlers.go" title="backend/internal/server/playback_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/playback_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div>
+<h3 id="resume">进度、已看和观看时长分别记录什么？</h3>
+<div class="split">
+<div><h3>播放进度</h3>
+<p>Web 模式启动后从 Server 拉取，播放中回写 SQLite。Mock 模式使用浏览器本地存储。</p></div>
+<div><h3>已看记录</h3>
+<p>达到业务阈值后，通过已看接口登记作品。清除进度和更改已看状态是两种操作。</p></div>
+<div><h3>观看时长</h3>
+<p>每日统计累加实际观看秒数。拖动时间轴会改变播放位置，不应直接算作观看时长。</p></div></div>
+<p>浏览器由 Web 播放逻辑写进度。Desktop 使用受管原生播放器时，由主进程负责原生会话的写入，避免两个界面同时提交。</p>
+<div class="refs">
+<a class="ref" href="../../src/lib/playback-progress-storage.ts" title="src/lib/playback-progress-storage.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>lib/playback-progress-storage.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/playback_watch_time.go" title="backend/internal/storage/playback_watch_time.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/playback_watch_time.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/library_played_handlers.go" title="backend/internal/server/library_played_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/library_played_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div>
+<details id="android-media-performance">
+<summary>Android 与大 MP4 的首帧延迟</summary>
+<div class="answer">
+<p>原生客户端可通过 <code>POST /api/library/movies/{movieId}/playback-session</code> 协商解码能力。即使编码兼容，较大的 MP4 初始化索引也会延迟首帧。推流开启、允许重封装、时间戳稳定且初始化数据超过 4 MiB 时，原生决策可以选用 <code>native_large_mp4_index</code>，以较小的 HLS 初始化片段启动。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/server/native_playback.go" title="backend/internal/server/native_playback.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/native_playback.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/native_playback.go" title="backend/internal/app/native_playback.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/native_playback.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/playback/mp4_initialization.go" title="backend/internal/playback/mp4_initialization.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>playback/mp4_initialization.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details></section>
+<section id="frontend">
+<div class="kicker">07 &nbsp; / &nbsp; CLIENTS</div>
+<h2>前端如何连接不同运行环境</h2>
+<p>同一套 Vue 页面可以由浏览器或 Electron 加载。业务数据从哪里读取，由前端构建模式和当前连接的 Server 共同决定。</p>
+<h3 id="vue">从路由到请求</h3>
+<ol class="flow">
+<li><b>页面</b><code>views/</code> 与组件</li>
+<li><b>服务契约</b><code>LibraryService</code></li>
+<li><b>适配器</b>Web 或 Mock</li>
+<li><b>数据源</b>HTTP 或本地状态</li></ol>
+<p><code>main.ts</code> 初始化语言、日志、路由与应用。Vue Router 使用 Hash 路由并按页面加载组件。影片、收藏和回收站可复用资料库页。漫画和写真有各自开关，进入前会检查是否启用。</p>
+<p><code>useLibraryService()</code> 根据 <code>VITE_USE_WEB_API</code> 选择实现。Web 适配器组合影片、演员、目录、维护和播放等服务，使用 <code>endpoints.ts</code> 发起请求。<code>guards.ts</code> 对部分关键响应做运行时校验。</p>
+<div class="cols">
+<div class="box">
+<h3>Web API 模式</h3>
+<p>设为 <code>true</code> 后启动 Web 资料库服务。真实的收藏、评分和续播由 Server 持久化。切换服务器时要核对当前连接。</p></div>
+<div class="box">
+<h3>Mock 模式</h3>
+<p>使用模拟数据和本地偏好，适合调试视图。它不能验证真实磁盘操作、SQLite 迁移或服务端的媒体能力。</p></div></div>
+<div class="refs">
+<a class="ref" href="../../src/main.ts" title="src/main.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>main.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/router/index.ts" title="src/router/index.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>router/index.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/services/library-service.ts" title="src/services/library-service.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/library-service.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/services/contracts/library-service.ts" title="src/services/contracts/library-service.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/contracts/library-service.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/services/adapters/web/web-library-service.ts" title="src/services/adapters/web/web-library-service.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/adapters/web/web-library-service.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/services/adapters/mock/mock-library-service.ts" title="src/services/adapters/mock/mock-library-service.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/adapters/mock/mock-library-service.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div>
+<details id="source-layers">
+<summary>改一个页面功能，需要看哪些目录？</summary>
+<div class="answer">
+<div class="tablebox"><table>
+<thead><tr><th scope="col">改动内容</th><th scope="col">常见入口</th><th scope="col">核对重点</th></tr></thead>
+<tbody><tr><td>页面与导航</td><td><code>src/router/</code> · <code>src/views/</code> · <code>src/layouts/</code></td><td>入口、可见范围和离开页面后的状态。</td></tr>
+<tr><td>展示与交互</td><td><code>src/components/jav-library/</code> · <code>src/components/ui/</code></td><td>业务组件组合通用控件。</td></tr>
+<tr><td>复用状态与规则</td><td><code>src/composables/</code> · <code>src/domain/</code> · <code>src/lib/</code></td><td>交互状态、领域类型和独立函数。</td></tr>
+<tr><td>适配器与传输</td><td><code>src/services/</code> · <code>src/api/</code></td><td>检查 Web、Mock 和 DTO 是否对齐。</td></tr>
+<tr><td>数据落库</td><td><code>backend/internal/server/</code> · <code>app/</code> · <code>storage/</code></td><td>从路由进入业务实现，再追到存储方法。</td></tr></tbody></table></div>
+<p>例如，目录修复从 <code>SettingsMovieMaintenance.vue</code> 进入 <code>repairMovieDirectory</code>，再到 <code>handleDirectoryRepair</code> 和 <code>App.RepairDirectory</code>。成功后 Web 适配器会请求刷新影片列表。</p>
+<div class="refs">
+<a class="ref" href="../../src/services/contracts/library/paths-import-contract.ts" title="src/services/contracts/library/paths-import-contract.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/contracts/library/paths-import-contract.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/services/adapters/web/library/web-library-paths-import.ts" title="src/services/adapters/web/library/web-library-paths-import.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/adapters/web/library/web-library-paths-import.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/library_paths_handlers.go" title="backend/internal/server/library_paths_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/library_paths_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<h3 id="windows-desktop-native-integration">Desktop 管连接和窗口，Server 管资料库</h3>
+<p>Electron 先加载随包分发的连接页。<code>connectServer</code> 核对服务身份并准备候选窗口，页面加载成功后才提交新连接。正常安装环境中，业务页面由所选 Server 提供。开发热更新与预编译测试页有单独的加载方式。</p>
+<p>原生播放通过 preload 提供有限的调用入口。主进程协调原生窗口、媒体代理和播放会话。页面传递影片与文件选择，Server 仍负责媒体定位和传输。切换连接时要让旧会话退出。</p>
+<div class="cols">
+<div class="box">
+<h3>Windows</h3>
+<p>可选择受管的 mpv 播放器。独立播放窗口使主界面仍可浏览资料。媒体代理可以复用最近读取的字节范围，减少音视频轨道交错较差时的重复读取。</p></div>
+<div class="box">
+<h3>macOS</h3>
+<p>正式构建使用随包的 libmpv 和原生渲染模块。Electron 控件覆盖在视频层上。当前引擎和平台范围见<a href="component-versions.md">组件说明</a>。</p></div></div>
+<div class="refs">
+<a class="ref" href="../../electron/main.ts" title="electron/main.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/main.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../electron/preload.cjs" title="electron/preload.cjs"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/preload.cjs</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../electron/native-media-proxy.ts" title="electron/native-media-proxy.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/native-media-proxy.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../electron/native-media-read-ahead.ts" title="electron/native-media-read-ahead.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/native-media-read-ahead.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../electron/native-player-macos.mm" title="electron/native-player-macos.mm"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/native-player-macos.mm</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/services/desktop-playback-service.ts" title="src/services/desktop-playback-service.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/desktop-playback-service.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div>
+<details id="windows-native-prototype">
+<summary>为何还有一个原生播放原型入口？</summary>
+<div class="answer">
+<p><code>pnpm dev:native-player</code> 用于独立原型实验。追踪正式 Desktop 的播放问题时，从 <code>electron/main.ts</code>、受管播放器和 <code>src/desktop-player/</code> 开始，避免把实验启动脚本当作正式路径。</p>
+<div class="refs">
+<a class="ref" href="../../electron/native-player-prototype.ts" title="electron/native-player-prototype.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/native-player-prototype.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../electron/native-mpv-player.ts" title="electron/native-mpv-player.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/native-mpv-player.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/desktop-player/" title="src/desktop-player/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>desktop-player/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details></section>
+<section id="backend">
+<div class="kicker">08 &nbsp; / &nbsp; SERVER</div>
+<h2>Go 服务如何启动和运行</h2>
+<p>Server 打开选中的资料库，准备 SQLite 和后台服务，再向客户端提供接口。启动失败、任务失败和单文件处理失败分别发生在不同层。</p>
+<ol class="steps">
+<li><b>启动与迁移</b>
+<p><code>backend/cmd/curated/main.go</code> 解析配置和数据目录，获取运行锁，打开 SQLite，执行启动迁移，清理退役的 PIN 数据，按需初始化库路径。数据库打开或迁移失败会中止启动。</p></li>
+<li><b>装配 App</b>
+<p><code>app.New</code> 组合存储、扫描器、刮削、播放与任务服务。启动后台循环后，<code>App.HTTPHandler</code> 将这些能力传给 HTTP 层。</p></li>
+<li><b>接收请求</b>
+<p><code>Handler.Routes</code> 注册 HTTP 路由和中间件。查询可直接调用存储层，需要跨服务协调的操作交给对应的应用方法。</p></li>
+<li><b>提交与释放资源</b>
+<p>SQLite 使用 WAL、外键约束和忙等待设置。当前连接池限制为一个打开连接。服务退出时关闭 App、数据库并释放进程资源。</p></li></ol>
+<div class="refs">
+<a class="ref" href="../../backend/cmd/curated/main.go" title="backend/cmd/curated/main.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>backend/cmd/curated/main.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/app.go" title="backend/internal/app/app.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/app.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/ports.go" title="backend/internal/server/ports.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/ports.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/server.go" title="backend/internal/server/server.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/server.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/sqlite.go" title="backend/internal/storage/sqlite.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/sqlite.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div>
+<h3 id="tasks">任务状态如何回到页面？</h3>
+<p>导入和扫描使用不同任务 ID。扫描会记录单文件结果，后续刮削和资源下载也有自己的状态。前端可以先用返回的任务 ID 查进度，再用任务中心查看不同类型的工作。</p>
+<div class="tablebox"><table>
+<thead><tr><th scope="col">需要回答的问题</th><th scope="col">查询或机制</th><th scope="col">关注点</th></tr></thead>
+<tbody><tr><td>这次任务结束了吗？</td><td><code>GET /api/tasks/{taskId}</code></td><td>按 ID 查看结果。最近任务另有 <code>/api/tasks/recent</code>。</td></tr>
+<tr><td>页面如何及时刷新？</td><td><code>GET /api/events</code> 建立 SSE 事件流。</td><td>事件可提示重新同步，断线期间部分页面恢复短轮询。</td></tr>
+<tr><td>不同任务如何放在一起？</td><td><code>GET /api/task-center/tasks</code></td><td>按 <code>taskKey</code> 读取统一详情。业务操作仍经对应模块校验。</td></tr>
+<tr><td>重启后能继续吗？</td><td>导入扫描清单可恢复，专项任务按各自的持久化逻辑处理。</td><td>运行中任务不具备统一的断点续跑保证。</td></tr></tbody></table></div>
+<p>同类扫描使用互斥标志。手动扫描遇到占用会收到冲突响应。释放扫描占用后先尝试处理待执行的导入清单，再处理监听队列。目录修复与影片扫描共用这一限制。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/app/library_watch.go" title="backend/internal/app/library_watch.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/library_watch.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/import_scan.go" title="backend/internal/app/import_scan.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/import_scan.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/events_handlers.go" title="backend/internal/server/events_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/events_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/lib/backend-events.ts" title="src/lib/backend-events.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>lib/backend-events.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/task_center_handlers.go" title="backend/internal/server/task_center_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/task_center_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/task_center.go" title="backend/internal/storage/task_center.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/task_center.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div>
+<h3 id="storage">哪些数据写到哪里？</h3>
+<div class="tablebox"><table>
+<thead><tr><th scope="col">位置</th><th scope="col">典型内容</th><th scope="col">维护时注意</th></tr></thead>
+<tbody><tr><td>SQLite</td><td>库根、作品与文件、资源路径、进度、任务、静态萃取帧。</td><td>迁移文件随程序嵌入。启动时按迁移记录推进。</td></tr>
+<tr><td><code>library-config.cfg</code></td><td>自动整理、监听、刮削、代理、播放器和模型设置。</td><td>部分设置含私有配置。管理入口需在 Server 本机打开。</td></tr>
+<tr><td>媒体目录</td><td>视频、已整理作品的 NFO 与图片、受管字幕 <code>sub/</code>。</td><td>备份资料库后仍须单独保管原始媒体。</td></tr>
+<tr><td>缓存与临时目录</td><td>下载资源、转码片段、字幕任务中间文件。</td><td>是否可清理由具体资源的来源和引用决定。</td></tr>
+<tr><td>客户端本地</td><td>Desktop 连接与设备偏好，Mock 收藏和进度。</td><td>排查另一台设备时，先区分本机设置与服务端设置。</td></tr></tbody></table></div>
+<div class="refs">
+<a class="ref" href="../../backend/internal/config/config.go" title="backend/internal/config/config.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>config/config.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/config/library_settings.go" title="backend/internal/config/library_settings.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>config/library_settings.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/migrations/" title="backend/internal/storage/migrations/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/migrations/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/backup/" title="backend/internal/backup/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>backup/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></section>
+<section id="api-contract">
+<div class="kicker">09 &nbsp; / &nbsp; HTTP API</div>
+<h2>HTTP 接口与访问边界</h2>
+<p>一条请求能否执行，取决于访问来源、路由上的检查和当前业务状态。查接口时先看路由注册，再进入对应的处理函数。</p>
+<div class="tablebox"><table>
+<thead><tr><th scope="col">场景</th><th scope="col">端点示例</th><th scope="col">返回与下一步</th></tr></thead>
+<tbody><tr><td>探测连接</td><td><code>GET /api/health</code><br><code>GET /api/server-info</code></td><td>分别查看服务健康、请求能力与服务器身份。</td></tr>
+<tr><td>查询作品</td><td><code>GET /api/library/movies</code><br><code>GET /api/library/movies/{movieId}</code></td><td>先获取列表，再读取单片详情。</td></tr>
+<tr><td>请求播放</td><td><code>GET /api/library/movies/{movieId}/playback</code></td><td>使用返回的 <code>mode</code> 和 <code>url</code>，必要时跟踪 <code>sessionId</code>。</td></tr>
+<tr><td>发起扫描</td><td><code>POST /api/scans</code></td><td>202 接收任务。通过任务 ID 查询完成情况。</td></tr>
+<tr><td>目录维护</td><td><code>POST /api/library/paths/{id}/directory-repair</code></td><td>本机直连。先 <code>preview</code>，确认后提交 <code>apply</code> 与 <code>previewId</code>。</td></tr>
+<tr><td>设置变更</td><td><code>PATCH /api/settings</code></td><td>本机管理。远程端不能修改全局配置。</td></tr></tbody></table></div>
+<h3 id="access">为什么能看影片，却不能管理目录？</h3>
+<p>服务端会检查 Host 和浏览器 Origin。本机管理还要求请求直接来自回环地址，目标主机也为本机，并排除转发头。使用局域网地址连接时，即使浏览器就在服务器电脑上，也可能不满足这个条件。</p>
+<div class="note"><b>旧版差异</b>PIN 应用锁已经下线。<code>GET /api/auth/status</code> 为兼容旧客户端固定返回解锁状态。目录管理、设置和维护仍有本机限制。MCP 另有独立的 Bearer Token。</div>
+<p>例如，远程修改目录时会收到 <code>403 LIBRARY_PATHS_READ_ONLY</code>。本机修复前后文件有变化，可能返回 <code>409</code>。前者检查连接方式，后者检查存储状态并重新预览。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/server/server.go" title="backend/internal/server/server.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/server.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/local_management.go" title="backend/internal/server/local_management.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/local_management.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/auth_handlers.go" title="backend/internal/server/auth_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/auth_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/contracts/contracts.go" title="backend/internal/contracts/contracts.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>contracts/contracts.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/api/endpoints.ts" title="src/api/endpoints.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>api/endpoints.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/api/guards.ts" title="src/api/guards.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>api/guards.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div>
+<div class="leadlinks"><a href="../../API.zh-CN.md">完整接口与请求示例 · 中文 ↗</a><a href="../../API.md">HTTP API · English ↗</a></div></section>
+<section id="features">
+<div class="kicker">10 &nbsp; / &nbsp; FEATURE INDEX</div>
+<h2>按功能找源码</h2>
+<p>先选一个功能，再看职责说明和源文件。链接使用相对路径，适合在完整仓库内阅读。只复制 HTML 也可以离线阅读正文和图示。</p>
+<div class="leadlinks"><button id="expand" class="inline" aria-expanded="false"><svg aria-hidden="true"><use href="#i-layers"/></svg>展开全部功能</button><a href="code-atlas.html">打开代码地形图 ↗</a></div>
+<details id="browse">
+<summary>搜索、保存视图与大列表性能</summary>
+<div class="answer">
+<p>搜索范围跟随当前页面。首页包含普通影片和 FC2，影片页只查当前类别。保存视图记录筛选与排序条件。影片瀑布流通过虚拟滚动限制同时挂载的卡片数量。分页读取控制传输量，虚拟滚动控制页面渲染量。</p>
+<div class="refs">
+<a class="ref" href="../../src/views/LibraryView.vue" title="src/views/LibraryView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/LibraryView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/components/jav-library/VirtualMovieMasonry.vue" title="src/components/jav-library/VirtualMovieMasonry.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>components/jav-library/VirtualMovieMasonry.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/lib/library-virtual-scroll.ts" title="src/lib/library-virtual-scroll.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>lib/library-virtual-scroll.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/lib/library-saved-view-filter.ts" title="src/lib/library-saved-view-filter.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>lib/library-saved-view-filter.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="fc2-provider">
+<summary>FC2 浏览与元数据来源</summary>
+<div class="answer">
+<p>FC2 独立路由复用影片资料库页面。编号先在扫描时归一，后续通过 FC2 专用解析与元数据服务补齐资料。浏览分类与作品身份分开处理，多个 FC2 视频仍能挂在一条作品记录下。</p>
+<div class="refs">
+<a class="ref" href="../../src/router/index.ts" title="src/router/index.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>router/index.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/scraper/metatube/fc2.go" title="backend/internal/scraper/metatube/fc2.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>scraper/metatube/fc2.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/scraper/fc2/parser.go" title="backend/internal/scraper/fc2/parser.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>scraper/fc2/parser.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/scraper/metatube/service.go" title="backend/internal/scraper/metatube/service.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>scraper/metatube/service.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="pip">
+<summary>跨页面播放与画中画</summary>
+<div class="answer">
+<p>播放宿主管理当前播放目标。路由切换时，播放器可以继续由宿主承载。浏览器画中画依赖可用的媒体能力，Desktop 原生播放有独立的窗口生命周期。追踪“关页面后声音仍在”时，应分别检查宿主状态、媒体元素和原生窗口。</p>
+<div class="refs">
+<a class="ref" href="../../src/components/jav-library/ActivePlaybackHost.vue" title="src/components/jav-library/ActivePlaybackHost.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>components/jav-library/ActivePlaybackHost.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/composables/use-playback-host.ts" title="src/composables/use-playback-host.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>composables/use-playback-host.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/composables/use-picture-in-picture.ts" title="src/composables/use-picture-in-picture.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>composables/use-picture-in-picture.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../electron/native-player-window.ts" title="electron/native-player-window.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/native-player-window.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="notification">
+<summary>消息中心、任务中心与自动补刮</summary>
+<div class="answer">
+<p>消息中心聚合当前工作、待办和近期提示，红点只统计需要处理的事项。任务中心提供字幕与整理任务的分页列表和详情。开启自动演员刮削后，后台会分批补齐缺失资料，并通过冷却时间限制重复尝试。</p>
+<div class="refs">
+<a class="ref" href="../../src/components/notification-center/NotificationCenter.vue" title="src/components/notification-center/NotificationCenter.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>components/notification-center/NotificationCenter.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/composables/use-message-center-now.ts" title="src/composables/use-message-center-now.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>composables/use-message-center-now.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/views/TaskCenterView.vue" title="src/views/TaskCenterView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/TaskCenterView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/auto_actor_scrape.go" title="backend/internal/app/auto_actor_scrape.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/auto_actor_scrape.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="clients">
+<summary>已连接客户端与本机管理</summary>
+<div class="answer">
+<p>服务端按当前请求判断本机管理能力，设置页据此展示对应入口。管理员可以查看连接信息。记录设备活动与授予目录管理权限是两项独立职责。</p>
+<div class="refs">
+<a class="ref" href="../../src/composables/use-server-local-access.ts" title="src/composables/use-server-local-access.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>composables/use-server-local-access.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/connected_clients_handlers.go" title="backend/internal/server/connected_clients_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/connected_clients_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/clienttracker/" title="backend/internal/clienttracker/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>clienttracker/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/local_management.go" title="backend/internal/server/local_management.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/local_management.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="atlas">
+<summary>代码地形图如何使用？</summary>
+<div class="answer">
+<p>这份手册按业务解释实现。需要查导入关系、谁引用了某个文件或两个模块如何连接时，打开同目录的代码地形图。离线导出对应生成时的工作区。开发时运行 pnpm code:atlas 可以重新分析当前工作区。</p>
+<div class="refs">
+<a class="ref" href="../../scripts/analysis/server.mjs" title="scripts/analysis/server.mjs"><svg aria-hidden="true"><use href="#i-code"/></svg><span>scripts/analysis/server.mjs</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../docs/reference/code-atlas.html" title="docs/reference/code-atlas.html"><svg aria-hidden="true"><use href="#i-code"/></svg><span>docs/reference/code-atlas.html</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="homepage">
+<summary>首页推荐、浏览筛选与个人洞察</summary>
+<div class="answer">
+<p>首页推荐有每日结果、刷新和反馈。资料库保存视图记录筛选条件。个人洞察使用观看时长、萃取记录等数据，具体统计口径与首页推荐分开。</p>
+<div class="refs">
+<a class="ref" href="../../src/views/HomeView.vue" title="src/views/HomeView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/HomeView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/views/InsightsView.vue" title="src/views/InsightsView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/InsightsView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/homepage_daily_recommendations.go" title="backend/internal/storage/homepage_daily_recommendations.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/homepage_daily_recommendations.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/homepage_recommendation_feedback.go" title="backend/internal/storage/homepage_recommendation_feedback.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/homepage_recommendation_feedback.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/playback_watch_time.go" title="backend/internal/storage/playback_watch_time.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/playback_watch_time.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="people">
+<summary>演员、标签与元数据复核</summary>
+<div class="answer">
+<p>演员页可编辑别名关联与个人标签。合并演员前可以预览影响，执行后查看审计。作品的刮削结果与人工修改会涉及字段归属，对应批次的变更可单独复核。</p>
+<div class="refs">
+<a class="ref" href="../../src/views/ActorDetailView.vue" title="src/views/ActorDetailView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/ActorDetailView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/services/adapters/web/library/web-library-actors.ts" title="src/services/adapters/web/library/web-library-actors.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>services/adapters/web/library/web-library-actors.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/metadata_repository.go" title="backend/internal/storage/metadata_repository.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/metadata_repository.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/user_tags_repository.go" title="backend/internal/storage/user_tags_repository.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/user_tags_repository.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="wishlist">
+<summary>愿望单与浏览器插件</summary>
+<div class="answer">
+<p>插件通过专用接口提交番号或批量查询是否已加入。服务端先保存条目，再异步获取资料。愿望单条目和影片库作品可建立关联或排除关联，插件开关限制扩展入口。</p>
+<div class="refs">
+<a class="ref" href="../../src/views/WishlistView.vue" title="src/views/WishlistView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/WishlistView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/server/wishlist_handlers.go" title="backend/internal/server/wishlist_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/wishlist_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/wishlist_library.go" title="backend/internal/storage/wishlist_library.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/wishlist_library.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/wishlist_reuse.go" title="backend/internal/app/wishlist_reuse.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/wishlist_reuse.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="captures">
+<summary>萃取帧、动态片段与封面</summary>
+<div class="answer">
+<p>萃取帧保留来源作品和文件，静态图与缩略图可存入 SQLite。关联动态片段时需核对来源。选择用户封面与刷新刮削封面使用不同入口。</p>
+<div class="refs">
+<a class="ref" href="../../src/views/CuratedFramesView.vue" title="src/views/CuratedFramesView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/CuratedFramesView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/playback_curated.go" title="backend/internal/storage/playback_curated.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/playback_curated.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/movie_user_cover.go" title="backend/internal/storage/movie_user_cover.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/movie_user_cover.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/curatedexport/" title="backend/internal/curatedexport/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>curatedexport/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="comics">
+<summary>漫画与写真资料库</summary>
+<div class="answer">
+<p>两种媒体各有开关、库路径、目录监听和扫描器。漫画按书与页面组织并保存阅读进度。写真查看器按图浏览。移除库路径时需要区分记录清理与原始媒体。</p>
+<div class="refs">
+<a class="ref" href="../../src/views/ComicReaderView.vue" title="src/views/ComicReaderView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/ComicReaderView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/views/PhotoViewerView.vue" title="src/views/PhotoViewerView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/PhotoViewerView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/comicscanner/" title="backend/internal/comicscanner/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>comicscanner/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/photoscanner/" title="backend/internal/photoscanner/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>photoscanner/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/comic_progress_repository.go" title="backend/internal/storage/comic_progress_repository.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/comic_progress_repository.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="movie-ai-organization-confirmation">
+<summary>影片与书库 AI 整理</summary>
+<div class="answer">
+<p>影片可按选中范围执行标签整理、标题和简介翻译。预览用于评估复用，任务记录保存处理结果。漫画和写真使用书库整理任务。任务中心展示结果，写入和撤销仍要检查当前记录是否已变化。</p>
+<div class="refs">
+<a class="ref" href="../../src/components/jav-library/settings/SettingsMovieAIOrganizationCard.vue" title="src/components/jav-library/settings/SettingsMovieAIOrganizationCard.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>components/jav-library/settings/SettingsMovieAIOrganizationCard.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/tag_organization.go" title="backend/internal/app/tag_organization.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/tag_organization.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/tag_organization_reuse.go" title="backend/internal/app/tag_organization_reuse.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/tag_organization_reuse.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/book_organization.go" title="backend/internal/app/book_organization.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/book_organization.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/topic_organization.go" title="backend/internal/storage/topic_organization.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/topic_organization.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="ai-subtitles">
+<summary>字幕识别、翻译与迁移</summary>
+<div class="answer">
+<p>任务从指定影片文件和音轨提取音频，执行识别与翻译。中间文件在缓存中，受管成品位于视频旁的 sub 目录。视频改名时只复制登记且内容校验通过的成品，并更新记录。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/server/subtitle_handlers.go" title="backend/internal/server/subtitle_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/subtitle_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/subtitles/recognition.go" title="backend/internal/subtitles/recognition.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>subtitles/recognition.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/subtitles/translation_batch.go" title="backend/internal/subtitles/translation_batch.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>subtitles/translation_batch.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/subtitles/relocate.go" title="backend/internal/subtitles/relocate.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>subtitles/relocate.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="mcp">
+<summary>外部 MCP 与专项模型</summary>
+<div class="answer">
+<p>内置聊天入口已退役。外部客户端使用 /api/mcp。MCP 有独立开关、授权与快照记录。专项整理和字幕任务各有对应的模型配置与控制入口。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/mcp/server.go" title="backend/internal/mcp/server.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>mcp/server.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/ai_governance.go" title="backend/internal/app/ai_governance.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/ai_governance.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/app/ai_provider_settings.go" title="backend/internal/app/ai_provider_settings.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>app/ai_provider_settings.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../src/components/jav-library/settings/SettingsAISection.vue" title="src/components/jav-library/settings/SettingsAISection.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>components/jav-library/settings/SettingsAISection.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="health">
+<summary>资料库健康、备份与迁移</summary>
+<div class="answer">
+<p>健康检查汇总数据库、存储和资源问题。修复任务有独立记录。迁移已有库时先验证候选库、检查媒体路径，再切换。备份包含资料库和受支持的资源，原始视频和书库文件需另行保管。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/server/library_health_handlers.go" title="backend/internal/server/library_health_handlers.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>server/library_health_handlers.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/storage/library_health_repairs.go" title="backend/internal/storage/library_health_repairs.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>storage/library_health_repairs.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/backup/create.go" title="backend/internal/backup/create.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>backup/create.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/backup/preflight.go" title="backend/internal/backup/preflight.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>backup/preflight.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/portable/" title="backend/internal/portable/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>portable/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="server-logging">
+<summary>日志、代理与服务器发现</summary>
+<div class="answer">
+<p>排查时用任务 ID 串联扫描、刮削与下载日志。Server 出站代理作用于服务端外部请求，Desktop 的代理设置由客户端维护。SSDP 用于发现开启对应能力的局域网服务，连接后仍要核对服务身份。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/logging/" title="backend/internal/logging/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>logging/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/proxyenv/client.go" title="backend/internal/proxyenv/client.go"><svg aria-hidden="true"><use href="#i-code"/></svg><span>proxyenv/client.go</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/discovery/" title="backend/internal/discovery/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>discovery/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../electron/discovery.ts" title="electron/discovery.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/discovery.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../electron/connections.ts" title="electron/connections.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/connections.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details>
+<details id="release">
+<summary>安装、更新与组件版本</summary>
+<div class="answer">
+<p>Server、Desktop 各自维护版本和更新信息，同一天可以组成一个发布批次。旧 Full 版本记录仅用于历史兼容。检查源码版本时以两个组件的版本文件为准。</p>
+<div class="refs">
+<a class="ref" href="../../backend/internal/version/server.json" title="backend/internal/version/server.json"><svg aria-hidden="true"><use href="#i-code"/></svg><span>version/server.json</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../scripts/release/versions/desktop.json" title="scripts/release/versions/desktop.json"><svg aria-hidden="true"><use href="#i-code"/></svg><span>scripts/release/versions/desktop.json</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../backend/internal/appupdate/" title="backend/internal/appupdate/"><svg aria-hidden="true"><use href="#i-code"/></svg><span>appupdate/</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../electron/desktop-updates.ts" title="electron/desktop-updates.ts"><svg aria-hidden="true"><use href="#i-code"/></svg><span>electron/desktop-updates.ts</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
+<a class="ref" href="../../docs/reference/component-versions.md" title="docs/reference/component-versions.md"><svg aria-hidden="true"><use href="#i-code"/></svg><span>docs/reference/component-versions.md</span><svg aria-hidden="true"><use href="#i-link"/></svg></a></div></div></details></section>
+<section id="dev">
+<div class="kicker">11 &nbsp; / &nbsp; OPERATIONS</div>
+<h2>从源码运行到定位问题</h2>
+<p>先确认页面加载自哪里、请求发送给哪个 Server、当前使用哪个资料库。三者对齐后，再判断需要重启哪个进程。</p>
+<div class="tablebox"><table>
+<thead><tr><th scope="col">运行方式</th><th scope="col">页面与服务</th><th scope="col">适合验证</th></tr></thead>
+<tbody><tr><td>Mock</td><td>Vite 提供前端，<code>VITE_USE_WEB_API=false</code>。</td><td>页面布局与模拟交互。</td></tr>
+<tr><td>开发 Web</td><td>Vite 默认 5173，Go 开发服务默认 8080。<code>/api</code> 支持 Vite 代理，本地开发也有直连逻辑。</td><td>入库、真实持久化和播放。</td></tr>
+<tr><td>开发 Desktop</td><td>先启动开发 Server 与 Web API 模式的 Vite，再运行桌面热更新命令。</td><td>主界面热更新。壳层、播放器与 Go 需各自重建或重启。</td></tr>
+<tr><td>正式版</td><td>Server 默认 8081，正式 Desktop 连接选定的 Server。</td><td>跨设备使用、按组件升级。</td></tr>
+<tr><td>Linux / Docker</td><td>Server 使用 <code>release,headless</code>，提供 HTTP 与维护能力。</td><td>无桌面环境。托盘、文件管理器和本机播放器不在该构建内。</td></tr></tbody></table></div>
+<h3 id="start">Windows 开发联调</h3>
+<p>在仓库根目录分别打开终端。前两步启动真实 Web 模式。仅需浏览器时可以省略第三步。</p>
+<pre># 01 · Go Server
+cd backend
+go run ./cmd/curated</pre>
+<pre># 02 · Vue / Vite
+$env:VITE_USE_WEB_API = "true"
+pnpm dev --host 127.0.0.1 --port 5173 --strictPort</pre>
+<pre># 03 · Desktop
+pnpm build:electron
+pnpm desktop:test:hot</pre>
+<p>第三步首次使用或壳层变化时先构建 Electron。切换前完全退出旧测试 Desktop。正式 Desktop 构建使用 <code>pnpm build:desktop:release</code>。平台打包、依赖与验证命令见<a href="../guide.md">操作手册</a>和<a href="../ops/2026-04-08-agent-build-and-test.md">构建与测试规范</a>。</p>
+<h3 id="diagnosis">从现象反查实现</h3>
+<div class="tablebox"><table>
+<thead><tr><th scope="col">现象</th><th scope="col">第一步</th><th scope="col">接着看</th></tr></thead>
+<tbody><tr><td>收藏只在一台设备上出现</td><td>确认是否处于 Mock 模式，再核对两个客户端连接的 Server。</td><td><a href="#frontend">适配器选择</a></td></tr>
+<tr><td>上传结束但列表没变化</td><td>先查导入任务，再根据扫描任务 ID 核对登记结果。</td><td><a href="#import">导入清单</a></td></tr>
+<tr><td>根目录仍有同名版本</td><td>核对目标文件是否已存在，预览目录修复。</td><td><a href="#repair">重名处理</a></td></tr>
+<tr><td>视频已经归档，封面仍相同</td><td>核对图片引用、番号目录的 NFO 和同名图片。</td><td><a href="#repair-example">图片引用修复</a></td></tr>
+<tr><td>播放器跳到另一分部</td><td>核对请求是否指定 <code>fileId</code>，以及原版本是否在线。</td><td><a href="#resume">续播记录</a></td></tr>
+<tr><td>能打开页面却无法修改设置</td><td>检查地址是否为 Server 本机回环地址，以及是否经代理转发。</td><td><a href="#access">本机管理</a></td></tr></tbody></table></div>
+<div class="note"><b>继续查阅</b>操作步骤见<a href="../guide.md">使用手册</a>，字段和错误码见<a href="../../API.zh-CN.md">接口文档</a>，跨文件依赖见<a href="code-atlas.html">代码地形图</a>。本文对应源码快照 95159102，后续修改以实际实现为准。</div></section>
+<footer><span>Curated &nbsp; / &nbsp; 架构与实现 &nbsp; · &nbsp; 2026.12.28</span><a href="#overview">返回顶部 ↑</a></footer>
+</main></div>
+<dialog id="finder" aria-label="搜索架构手册">
+<div class="dialoghead"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="query" type="search" placeholder="输入功能、路径、文件名或接口" aria-label="搜索关键词" autocomplete="off"><button class="icon" id="dismiss" aria-label="关闭搜索" title="关闭搜索"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
+<div id="results" aria-label="搜索结果"></div></dialog>
+<script>
+const $ = s => document.querySelector(s)
+const all = s => Array.from(document.querySelectorAll(s))
+const sections = all('main > section')
+const nav = all('.nav a[href^="#"]')
+const root = document.documentElement
+const dark = matchMedia('(prefers-color-scheme: dark)')
+let saved
+try { saved = localStorage.getItem('curated.architecture.theme') } catch {}
+function theme(value) {
+  root.dataset.theme = value
+  $('#theme').innerHTML = value === 'dark' ? '<svg aria-hidden="true"><use href="#i-sun"/></svg>' : '<svg aria-hidden="true"><use href="#i-moon"/></svg>'
+}
+theme(saved || (dark.matches ? 'dark' : 'light'))
+$('#theme').onclick = () => {
+  theme(root.dataset.theme === 'dark' ? 'light' : 'dark')
+  try { localStorage.setItem('curated.architecture.theme',root.dataset.theme) } catch {}
+}
 
-  <h1>Curated — 架构与实现逻辑</h1>
-  <p><strong>2026-09-28 发布政策：</strong>后续仅发布 Desktop / Server 独立包，不再出 Full。模块有实际交付变更才递进版本；无更新模块保持版本、包和渠道。每份 Release Note 明确两端更新状态及前后版本，CD 校验标签与渠道基线。历史 Full 仅供迁移与恢复。当前 Server 1.7.3 / Desktop 0.2.1 不因本次流程调整而递进。详见 <a href="../guide.md#8-release-and-packaging">发布操作</a>。</p>
-  <p class="muted">正式产品名为 <strong>Curated</strong>；仓库目录与 Go module 等标识可能仍为 <code>jav-shadcn</code>。本文档依据当前代码整理「前端如何组织」「后端如何启动与路由」「数据从 SQLite / 内存到 UI 的流向」。可直接用浏览器打开本 HTML 阅读。</p>
+function menu(open) {
+  document.body.classList.toggle('navopen',open)
+  $('#menu').setAttribute('aria-expanded',String(open))
+  $('main').inert = open
+  if (open) $('.nav a[aria-current]')?.focus()
+}
+$('#menu').setAttribute('aria-controls','side')
+menu(false)
+$('#menu').onclick=()=>menu(!document.body.classList.contains('navopen'))
+$('.veil').onclick=()=>menu(false)
+matchMedia('(max-width:980px)').onchange=()=>menu(false)
 
-  <nav class="toc" aria-label="目录">
-    <strong>目录</strong>
-    <ul>
-      <li><a href="#diagrams">图示速览（图形化）</a></li>
-      <li><a href="#overview">1. 总览</a></li>
-      <li><a href="#frontend">2. 前端（Vue 3 + Vite）</a></li>
-      <li><a href="#backend">3. 后端（Go + SQLite）</a></li>
-      <li><a href="#api-contract">4. HTTP API 与契约</a></li>
-      <li><a href="#data-flow">5. 关键数据流</a></li>
-      <li><a href="#features">6. 功能模块与代码落点</a></li>
-      <li><a href="#dev">7. 本地开发与联调</a></li>
-    </ul>
-  </nav>
+function choose(control,panels,index) {
+  all('['+control+']').forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)))
+  all(panels).forEach((el,i)=>el.hidden=i!==index)
+}
+all('[data-map]').forEach(b=>b.onclick=()=>choose('data-map','.scene',Number(b.dataset.map)))
+all('[data-trace]').forEach(b=>b.onclick=()=>choose('data-trace','.trace',Number(b.dataset.trace)))
+choose('data-trace','.trace',0)
 
-  <h2 id="diagrams">图示速览</h2>
-  <p class="muted">以下均为内嵌 SVG，无需外网即可显示；可缩放浏览器窗口查看。</p>
+function reveal(target) {
+  const trace = target.closest('.trace')
+  if(trace) choose('data-trace','.trace',Number(trace.id.split('-')[1]))
+  const panel = target.closest('details')
+  if(panel) panel.open=true
+}
+function jump() {
+  const target=document.getElementById(location.hash.slice(1))
+  if(!target) return
+  if(target.id==='overview'){window.scrollTo(0,0);return}
+  reveal(target)
+  requestAnimationFrame(()=>target.scrollIntoView({block:'start'}))
+}
+document.addEventListener('click', e=>{
+  const a=e.target.closest('a[href^="#"]')
+  if(!a) return
+  menu(false)
+  const target=document.getElementById(a.hash.slice(1))
+  if(target) reveal(target)
+  if(location.hash===a.hash) jump()
+})
+window.addEventListener('hashchange',jump)
+const cards=all('#features details')
+function syncExpand(){
+  const open = cards.every(el=>el.open)
+  $('#expand').setAttribute('aria-expanded',String(open))
+  $('#expand').lastChild.textContent=open?'收起全部功能':'展开全部功能'
+}
+$('#expand').onclick=()=>{
+  const open=!cards.every(el=>el.open)
+  cards.forEach(el=>el.open=open)
+}
+cards.forEach(el=>el.addEventListener('toggle',syncExpand))
 
-  <p class="diagram-title">图 1 — 联调时的请求路径</p>
-  <figure class="diagram" aria-label="联调请求路径示意图">
-    <svg viewBox="0 0 820 120" xmlns="http://www.w3.org/2000/svg" role="img">
-      <defs>
-        <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-          <path d="M0,0 L8,4 L0,8 Z" fill="#58a6ff"/>
-        </marker>
-      </defs>
-      <rect x="8" y="28" width="120" height="64" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
-      <text x="68" y="58" text-anchor="middle" fill="#c9d1d9" font-size="13" font-family="system-ui,sans-serif">浏览器</text>
-      <text x="68" y="76" text-anchor="middle" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">Vue 应用</text>
-      <line x1="128" y1="60" x2="168" y2="60" stroke="#58a6ff" stroke-width="2" marker-end="url(#arr)"/>
-      <rect x="168" y="22" width="150" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
-      <text x="243" y="52" text-anchor="middle" fill="#c9d1d9" font-size="13" font-family="system-ui,sans-serif">Vite 开发服</text>
-      <text x="243" y="70" text-anchor="middle" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">:5173 · 直连/代理 API</text>
-      <text x="243" y="88" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">→ 127.0.0.1:8080</text>
-      <line x1="318" y1="60" x2="358" y2="60" stroke="#58a6ff" stroke-width="2" marker-end="url(#arr)"/>
-      <rect x="358" y="22" width="140" height="76" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
-      <text x="428" y="52" text-anchor="middle" fill="#c9d1d9" font-size="13" font-family="system-ui,sans-serif">Go Curated</text>
-      <text x="428" y="70" text-anchor="middle" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">HTTP 127.0.0.1:8080</text>
-      <text x="428" y="88" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">server.Handler</text>
-      <line x1="498" y1="60" x2="538" y2="60" stroke="#58a6ff" stroke-width="2" marker-end="url(#arr)"/>
-      <rect x="538" y="18" width="270" height="84" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
-      <text x="673" y="48" text-anchor="middle" fill="#c9d1d9" font-size="13" font-family="system-ui,sans-serif">SQLite + 磁盘</text>
-      <text x="673" y="68" text-anchor="middle" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">curated.db · 视频/缓存目录</text>
-      <text x="673" y="88" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">扫描入库 · stream 读文件</text>
-    </svg>
-    <figcaption><code>VITE_USE_WEB_API=true</code> 且本地 loopback 开发时，前端 API 与播放流默认直连开发后端 <code>:8080</code>，避免大上传/大视频流经过 Vite proxy；release <code>:8081</code> 静态托管、非 loopback 或生产静态托管仍使用同源 <code>/api/*</code>。</figcaption>
-  </figure>
+let last=-1
+function track(){
+  const range=Math.max(1,root.scrollHeight-innerHeight)
+  $('#meter').style.transform='scaleX('+Math.min(1,Math.max(0,scrollY/range))+')'
+  let current=sections.findLastIndex(s=>s.getBoundingClientRect().top<=125)
+  current=scrollY>=range-2?nav.length-1:Math.max(0,current)
+  if(current===last)return
+  last=current
+  nav.forEach((a,i)=>i===current?a.setAttribute('aria-current','location'):a.removeAttribute('aria-current'))
+  const bounds=nav[current].getBoundingClientRect()
+  if(bounds.bottom>innerHeight-12||bounds.top<72) $('#side').scrollTop+=bounds.top-innerHeight/2
+}
+window.addEventListener('scroll',track,{passive:true})
+window.addEventListener('resize',track)
+new ResizeObserver(track).observe($('main'))
+track()
+jump()
 
-  <p class="diagram-title">图 2 — 数据源：Web API 与 Mock 二选一</p>
-  <figure class="diagram" aria-label="Web 与 Mock 分支">
-    <svg viewBox="0 0 800 200" xmlns="http://www.w3.org/2000/svg" role="img">
-      <defs>
-        <marker id="arr2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-          <path d="M0,0 L8,4 L0,8 Z" fill="#58a6ff"/>
-        </marker>
-      </defs>
-      <rect x="280" y="12" width="240" height="44" rx="8" fill="#21262d" stroke="#58a6ff" stroke-width="1.5"/>
-      <text x="400" y="40" text-anchor="middle" fill="#e6edf3" font-size="14" font-weight="600" font-family="system-ui,sans-serif">useLibraryService()</text>
-      <line x1="400" y1="56" x2="400" y2="78" stroke="#8b949e" stroke-width="1.5"/>
-      <polygon points="400,88 388,78 412,78" fill="#8b949e"/>
-      <text x="400" y="72" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">VITE_USE_WEB_API</text>
-      <line x1="400" y1="88" x2="200" y2="130" stroke="#58a6ff" stroke-width="2" marker-end="url(#arr2)"/>
-      <line x1="400" y1="88" x2="600" y2="130" stroke="#3fb950" stroke-width="2" marker-end="url(#arr2)"/>
-      <text x="250" y="118" text-anchor="middle" fill="#58a6ff" font-size="11" font-family="system-ui,sans-serif">=== "true"</text>
-      <text x="545" y="118" text-anchor="middle" fill="#3fb950" font-size="11" font-family="system-ui,sans-serif">否则</text>
-      <rect x="40" y="138" width="280" height="56" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
-      <text x="180" y="162" text-anchor="middle" fill="#c9d1d9" font-size="12" font-family="system-ui,sans-serif">webLibraryService</text>
-      <text x="180" y="182" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">fetch → :8080 或 /api → Go + SQLite</text>
-      <rect x="480" y="138" width="280" height="56" rx="8" fill="#161b22" stroke="#3fb950" stroke-width="1.5"/>
-      <text x="620" y="162" text-anchor="middle" fill="#c9d1d9" font-size="12" font-family="system-ui,sans-serif">mockLibraryService</text>
-      <text x="620" y="182" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">内存种子 · 可选 localStorage</text>
-    </svg>
-    <figcaption>页面只依赖统一门面，切换环境变量即可在「真实后端」与「纯前端演示」之间切换，无需改业务组件。</figcaption>
-  </figure>
+const finder=$('#finder'), query=$('#query'), results=$('#results')
+const index=[]
+sections.forEach((section,i)=>{
+  const title=section.querySelector('h1,h2').textContent
+  let group
+  for(const el of section.children){
+    if(!group || el.id){
+      group={id:el.id||section.id,title:num(i)+'  '+title,body:''}
+      if(el.id)group.title+='  /  '+(el.querySelector('summary,h3')?.textContent|| (el.matches('h3')?el.textContent:'系统架构图'))
+      index.push(group)
+    }
+    group.body+=' '+el.textContent.replace(/\s+/g,' ').trim()
+    group.body+=' '+Array.from(el.querySelectorAll('.ref')).map(a=>a.title).join(' ')
+  }
+})
+function num(i){return String(i+1).padStart(2,'0')}
+function search(){
+  const term=query.value.trim().toLowerCase()
+  results.replaceChildren()
+  const matches=index.filter(row=>term?(row.title+' '+row.body).toLowerCase().includes(term):sections.some(s=>s.id===row.id))
+  matches.sort((a,b)=>Number(b.title.toLowerCase().includes(term))-Number(a.title.toLowerCase().includes(term)))
+  for(const row of matches){
+    const link=document.createElement('a')
+    link.className='result'
+    link.href='#'+row.id
+    link.textContent=row.title
+    if(term){
+      const at=row.body.toLowerCase().indexOf(term)
+      if(at>=0){
+        const desc=document.createElement('small'), mark=document.createElement('mark')
+        mark.textContent=row.body.slice(at,at+term.length)
+        desc.append((at>24?'…':'')+row.body.slice(Math.max(0,at-24),at),mark,row.body.slice(at+term.length,at+term.length+52))
+        link.append(desc)
+      }
+    }
+    link.onclick=()=>finder.close()
+    results.append(link)
+  }
+  if(!matches.length) results.textContent='没有找到匹配项。可以试试“播放”“扫描”或文件名。'
+  results.scrollTop=0
+}
+function openSearch(){
+  menu(false)
+  query.value=''
+  search()
+  finder.showModal()
+  query.focus()
+}
+$('#search').onclick=openSearch
+$('#dismiss').onclick=()=>finder.close()
+finder.onclick=e=>{if(e.target===finder)finder.close()}
+query.oninput=search
+document.addEventListener('keydown',e=>{
+  if(e.isComposing) return
+  if(finder.open) {
+    if(e.target===query && e.key==='Enter'){e.preventDefault();results.querySelector('a')?.click()}
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault()
+      const cur=document.activeElement
+      const next=e.key==='ArrowDown'?(cur===query?results.firstElementChild:cur.nextElementSibling):(cur.previousElementSibling||query)
+      if(next?.matches('a,input')) next.focus()
+    }
+    return
+  }
+  if(e.key==='Escape'&&document.body.classList.contains('navopen')){menu(false);$('#menu').focus()}
+  if(e.key==='/'||((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k')){e.preventDefault();openSearch()}
+})
+let before
+$('#print').onclick=()=>print()
+window.addEventListener('beforeprint',()=>{
+  before={theme:root.dataset.theme,opened:all('details[open]'),map:Number($('[data-map][aria-pressed=true]').dataset.map)}
+  all('details').forEach(el=>el.open=true)
+  choose('data-map','.scene',0)
+  theme('light')
+})
+window.addEventListener('afterprint',()=>{
+  if(!before)return
+  all('details').forEach(el=>el.open=before.opened.includes(el))
+  choose('data-map','.scene',before.map)
+  theme(before.theme)
+})
+function simulate() {
+  const media=$('#media').value, push=$('#push').value
+  const direct=media==='mp4'||(media==='hevc'&&$('#codec').value==='both')
+  const remux=media!=='hevc'
+  const hls=push==='force'||(!direct&&push==='auto')
+  const unsupported=!direct&&!hls
+  $('#kind').textContent=hls?(remux?'HLS 重封装':'HLS 转码'):(unsupported?'仅能尝试直读，可能失败':'原文件直读')
+  $('#reason').textContent=push==='force'?'force_stream_push':direct?'browser_direct_play_supported':
+    unsupported?'browser_direct_play_unavailable':media==='mkv'?'browser_container_unsupported':'browser_codec_unsupported'
+  const reason=push==='force'?'设置要求使用 HLS。':direct?'浏览器支持源文件的封装和编码，可直接读取原文件。':
+    media==='mkv'?'当前 Web 直读规则未包含 MKV。':'浏览器没有报告 HEVC 解码能力。'
+  $('#why').textContent=reason+(hls?(remux?'H.264 和 AAC 可直接复用，只需重新封装。':'当前重封装规则要求 H.264 视频，因此 HEVC 需要重新编码。'):
+    unsupported?'服务端已关闭推流，无法提供兼容的 HLS 版本。':'')
+  $('.outcome').classList.toggle('warning',unsupported)
+}
+$('.settings').addEventListener('change',simulate)
+simulate()
 
-  <p class="diagram-title">图 3 — 前端内部分层（自上而下）</p>
-  <figure class="diagram" aria-label="前端分层示意图">
-    <svg viewBox="0 0 720 260" xmlns="http://www.w3.org/2000/svg" role="img">
-      <rect x="60" y="8" width="600" height="36" rx="6" fill="#21262d" stroke="#30363d" stroke-width="1.5"/>
-      <text x="360" y="31" text-anchor="middle" fill="#c9d1d9" font-size="13" font-family="system-ui,sans-serif">Views / Layouts（LibraryView、DetailView、AppShell…）</text>
-      <rect x="80" y="52" width="560" height="36" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
-      <text x="360" y="75" text-anchor="middle" fill="#c9d1d9" font-size="13" font-family="system-ui,sans-serif">Curated 领域组件 jav-library（DetailPanel、MovieGrid、PlayerPage…）</text>
-      <rect x="100" y="96" width="520" height="36" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
-      <text x="360" y="119" text-anchor="middle" fill="#c9d1d9" font-size="13" font-family="system-ui,sans-serif">Composables · domain 类型 · lib 工具</text>
-      <rect x="120" y="140" width="480" height="40" rx="6" fill="#1f2a3d" stroke="#58a6ff" stroke-width="1.5"/>
-      <text x="360" y="165" text-anchor="middle" fill="#58a6ff" font-size="13" font-weight="600" font-family="system-ui,sans-serif">useLibraryService() 门面</text>
-      <rect x="40" y="188" width="310" height="64" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
-      <text x="195" y="218" text-anchor="middle" fill="#c9d1d9" font-size="12" font-family="system-ui,sans-serif">adapters/web</text>
-      <text x="195" y="238" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">endpoints.ts · http-client</text>
-      <rect x="370" y="188" width="310" height="64" rx="8" fill="#161b22" stroke="#3fb950" stroke-width="1.5"/>
-      <text x="525" y="218" text-anchor="middle" fill="#c9d1d9" font-size="12" font-family="system-ui,sans-serif">adapters/mock</text>
-      <text x="525" y="238" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">内存 + mock-movie-prefs-storage</text>
-    </svg>
-    <figcaption>UI 不直接写 fetch；统一通过服务层访问数据，便于测试与后续替换为桌面 IPC 等传输方式。</figcaption>
-  </figure>
-
-  <p class="diagram-title">图 4 — 后端 Curated 进程内模块关系</p>
-  <figure class="diagram" aria-label="后端模块关系">
-    <svg viewBox="0 0 820 300" xmlns="http://www.w3.org/2000/svg" role="img">
-      <rect x="300" y="8" width="220" height="40" rx="8" fill="#21262d" stroke="#58a6ff" stroke-width="1.5"/>
-      <text x="410" y="34" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600" font-family="system-ui,sans-serif">cmd/curated/main.go</text>
-      <line x1="410" y1="48" x2="410" y2="68" stroke="#8b949e" stroke-width="1.5"/>
-      <rect x="200" y="68" width="420" height="100" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
-      <text x="410" y="92" text-anchor="middle" fill="#c9d1d9" font-size="12" font-family="system-ui,sans-serif">internal/app.App</text>
-      <text x="230" y="118" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">SQLiteStore</text>
-      <text x="230" y="136" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">library.Service（内存种子）</text>
-      <text x="230" y="154" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">scanner · scraper · assets</text>
-      <text x="480" y="118" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">tasks.Manager</text>
-      <text x="480" y="136" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">organizeLibrary + 写回 cfg</text>
-      <text x="480" y="154" fill="#8b949e" font-size="11" font-family="system-ui,sans-serif">StartAutoScanLoop</text>
-      <line x1="410" y1="168" x2="410" y2="188" stroke="#8b949e" stroke-width="1.5"/>
-      <rect x="250" y="188" width="320" height="44" rx="8" fill="#1f2a3d" stroke="#58a6ff" stroke-width="1.5"/>
-      <text x="410" y="216" text-anchor="middle" fill="#58a6ff" font-size="13" font-family="system-ui,sans-serif">HTTPHandler() → server.NewHandler.Routes()</text>
-      <line x1="410" y1="232" x2="410" y2="248" stroke="#8b949e" stroke-width="1.5"/>
-      <rect x="120" y="248" width="580" height="44" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
-      <text x="410" y="276" text-anchor="middle" fill="#c9d1d9" font-size="12" font-family="system-ui,sans-serif">/api/library/* · /api/settings · /api/scans · /api/tasks/* …</text>
-    </svg>
-    <figcaption>持久化与扫描刮削在 <code>App</code> 内协调；HTTP 层只通过注入的 <code>Handler</code> 暴露 REST 接口。</figcaption>
-  </figure>
-
-  <p class="diagram-title">图 5 — 列表 / 详情：先 SQLite，再回退内存库</p>
-  <figure class="diagram" aria-label="SQLite 与内存回退流程">
-    <svg viewBox="0 0 760 280" xmlns="http://www.w3.org/2000/svg" role="img">
-      <defs>
-        <marker id="arr3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-          <path d="M0,0 L8,4 L0,8 Z" fill="#58a6ff"/>
-        </marker>
-        <marker id="arrN" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-          <path d="M0,0 L8,4 L0,8 Z" fill="#d29922"/>
-        </marker>
-      </defs>
-      <rect x="280" y="12" width="200" height="36" rx="6" fill="#21262d" stroke="#30363d" stroke-width="1.5"/>
-      <text x="380" y="35" text-anchor="middle" fill="#c9d1d9" font-size="12" font-family="system-ui,sans-serif">GET 列表 / 详情</text>
-      <line x1="380" y1="48" x2="380" y2="72" stroke="#58a6ff" stroke-width="2" marker-end="url(#arr3)"/>
-      <rect x="240" y="72" width="280" height="44" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
-      <text x="380" y="100" text-anchor="middle" fill="#c9d1d9" font-size="12" font-family="system-ui,sans-serif">store.ListMovies / GetMovieDetail</text>
-      <line x1="380" y1="116" x2="380" y2="140" stroke="#58a6ff" stroke-width="2" marker-end="url(#arr3)"/>
-      <polygon points="380,168 340,140 420,140" fill="#30363d" stroke="#8b949e" stroke-width="1.5"/>
-      <text x="380" y="130" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">有数据？</text>
-      <line x1="340" y1="154" x2="120" y2="200" stroke="#3fb950" stroke-width="2" marker-end="url(#arr3)"/>
-      <text x="200" y="188" fill="#3fb950" font-size="11" font-family="system-ui,sans-serif">是</text>
-      <line x1="420" y1="154" x2="640" y2="200" stroke="#d29922" stroke-width="2" marker-end="url(#arrN)"/>
-      <text x="545" y="188" fill="#d29922" font-size="11" font-family="system-ui,sans-serif">否（空或 NoRows）</text>
-      <rect x="40" y="208" width="200" height="56" rx="8" fill="#161b22" stroke="#3fb950" stroke-width="1.5"/>
-      <text x="140" y="232" text-anchor="middle" fill="#c9d1d9" font-size="11" font-family="system-ui,sans-serif">返回 DB 结果</text>
-      <text x="140" y="250" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">JSON 响应</text>
-      <rect x="520" y="208" width="200" height="56" rx="8" fill="#161b22" stroke="#d29922" stroke-width="1.5"/>
-      <text x="620" y="232" text-anchor="middle" fill="#c9d1d9" font-size="11" font-family="system-ui,sans-serif">library.Service</text>
-      <text x="620" y="250" text-anchor="middle" fill="#8b949e" font-size="10" font-family="system-ui,sans-serif">内存种子数据</text>
-    </svg>
-    <figcaption>列表在 <code>Total==0</code> 时整体回退；详情在记录不存在时单条回退。<strong>视频流</strong>不经过此回退，仅打开 DB 中的文件路径。</figcaption>
-  </figure>
-
-  <p class="diagram-title">图 6 — PATCH 收藏 / 用户评分（简化）</p>
-  <figure class="diagram" aria-label="PATCH 流程">
-    <svg viewBox="0 0 760 100" xmlns="http://www.w3.org/2000/svg" role="img">
-      <defs>
-        <marker id="arr4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-          <path d="M0,0 L8,4 L0,8 Z" fill="#a371f7"/>
-        </marker>
-      </defs>
-      <rect x="10" y="28" width="130" height="44" rx="6" fill="#161b22" stroke="#a371f7" stroke-width="1.5"/>
-      <text x="75" y="56" text-anchor="middle" fill="#c9d1d9" font-size="11" font-family="system-ui,sans-serif">DetailPanel</text>
-      <line x1="140" y1="50" x2="175" y2="50" stroke="#a371f7" stroke-width="2" marker-end="url(#arr4)"/>
-      <rect x="175" y="28" width="150" height="44" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
-      <text x="250" y="52" text-anchor="middle" fill="#c9d1d9" font-size="11" font-family="system-ui,sans-serif">patchMovie()</text>
-      <line x1="325" y1="50" x2="360" y2="50" stroke="#a371f7" stroke-width="2" marker-end="url(#arr4)"/>
-      <rect x="360" y="22" width="200" height="56" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
-      <text x="460" y="46" text-anchor="middle" fill="#c9d1d9" font-size="11" font-family="system-ui,sans-serif">PATCH /api/library/movies/{id}</text>
-      <text x="460" y="64" text-anchor="middle" fill="#8b949e" font-size="9" font-family="system-ui,sans-serif">body: isFavorite, rating</text>
-      <line x1="560" y1="50" x2="595" y2="50" stroke="#a371f7" stroke-width="2" marker-end="url(#arr4)"/>
-      <rect x="595" y="28" width="155" height="44" rx="6" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
-      <text x="672" y="56" text-anchor="middle" fill="#c9d1d9" font-size="11" font-family="system-ui,sans-serif">SQLite 更新 → DTO</text>
-    </svg>
-    <figcaption>若 DB 中无法 PATCH 且内存种子中存在该片，则回退到 <code>library.PatchMovie</code>（与列表/详情策略一致）。</figcaption>
-  </figure>
-
-  <h2 id="overview">1. 总览</h2>
-  <p><strong>Curated</strong> 是<strong>本地优先的影片资料库</strong>：<strong>Vue 3 + TypeScript + Vite</strong> 作为 Web 前端，<strong>Go</strong> 守护进程（<code>curated-backend</code>，入口 <code>cmd/curated</code>）提供 HTTP API、SQLite 持久化、目录扫描、Metatube 刮削、资源缓存与库路径存储在线检测。当前仍以浏览器 + 本地后端为主，同时已有 <code>electron/</code> 最小桌面壳层：legacy 默认本机连接时 Electron 主进程启动或复用 Go HTTP 后端，等待 <code>/api/health</code> 后在开发态启动或复用 <code>http://127.0.0.1:5173</code> 的 Vite 前端并加载 Web UI；打包态仍加载后端静态托管的 <code>http://127.0.0.1:8081</code>；Electron 对后端请求注入 <code>X-Curated-Client: desktop-electron</code>、版本 header 与桌面 OS header，使后端可在已连接客户端中显示 <code>Curated Desktop</code> 而不是普通 Chrome，并能显示 Windows 11 而不是 Chromium 兼容 UA 中的 <code>Windows NT 10.0</code>；关闭窗口时隐藏到托盘，使后端与 Web 入口继续运行；preload 暴露 <code>window.javLibrary.pickDirectory()</code> 用于原生目录选择，以及只读 <code>windowChrome</code> 窗口样式能力，不承载业务 API。macOS 原生红黄绿按钮融入应用顶栏，空白处支持拖动。</p>
-  <p>Desktop 已实现本地服务器列表窗口：设置／托盘／macOS 菜单打开，保存名称和 HTTP/HTTPS 根地址，编辑、删除、切换并恢复上次成功连接。配置保存在 userData/servers.json；会话按 origin（含端口）隔离。健康检查及页面加载失败保留旧页面，远端连接失败不启动本机 Server；切换成功销毁旧 renderer。编辑/删除 IPC 仅本地管理窗口可用；当前可信主窗口主 frame 可读取名称/地址列表、通过 addServer 仅新增（禁止 ID 覆写/重复地址），并按已保存 ID 发起原生确认切换。设置 → 网络与设备顶部显示当前连接、实时状态和保存列表，添加采用页面内 Dialog，保存后刷新且不自动连接；管理复用本地窗口。SSDP、独立安装器与完整生命周期拆分仍未实现。</p>
-  <p>Server 产品版本采用三段数字（当前 1.5.8），与 Desktop 0.1.0 独立维护。HTTP/stdio health 的 <code>version</code> 为产品版本，<code>buildStamp</code> 单独保留 UTC 构建时间戳；关于页分开展示。Server 唯一版本源为 <code>backend/internal/version/server.json</code>，由 Go embed，包名生成器读取同一来源。</p>
-  <p>通用设置与连接窗口共用本机 Desktop 登录项。Electron 主进程校验窗口和开关值，写入后回读系统状态并通知另一窗口。远程页面修改前需在本机确认。</p>
-  <p>远程设置仅保留当前设备偏好及只读信息。服务端全局设置、安全会话管理、AI 管理、备份维护与诊断接口限本机直连；GET settings 不向远程返回 AI/代理凭据。当前会话锁定/解锁、Desktop 服务器切换及日常业务操作保留。</p>
-  <p>存储目录属于 Server 文件系统。远程 Desktop 与浏览器只展示三库路径信息，不提供路径管理操作；health 能力缺失时也只读。本机通过 loopback 配置存储路径，远程上传按服务端默认目录保存。</p>
-  <p>更新操作按连接归属隔离：Desktop 桥接提供实际 <code>serverOrigin</code>，HTTP 响应提供请求级 <code>localUpdateAllowed</code>；旧安装器下载、安装、清理仅允许明确本机直连，否则返回 <code>403 APP_UPDATE_REMOTE_DISABLED</code>。远程与无法确认归属的 Desktop 仅展示自身更新入口；当前仅支持匹配独立包的手动下载，无独立包则明确不可用，不回退一体包。客户端自动下载同样受限。代理必须保留外部 Host 或转发头；远程 Server 更新、Desktop 自动安装仍未实现。</p>
-  <p>Desktop 组件版本已独立维护，当前为 <code>0.1.0</code>；构建生成本地元数据，关于页经 <code>getDesktopInfo()</code> 显示数字版本与独立开发版标识，Web 隐藏。<code>checkDesktopUpdate()</code> 由主进程按组件、平台、架构和通道筛选 HTTPS manifest；开发版不检查正式源，一体包继续随旧安装器更新。新包名生成器只读输出计划，独立安装器、身份迁移和自动安装仍待完成。</p>
-  <p>生产安装包的默认入口已经切换为 Electron：顶层 <code>Curated.exe</code> 是 Electron 桌面壳，Go release 后端位于 <code>resources/app/curated.exe</code>，Electron 以 <code>-mode http</code> 启动自己拥有的后端并加载 <code>http://127.0.0.1:8081</code>。BrowserWindow 的入口 URL 带当前应用版本查询参数；后端对 <code>index.html</code> 与 SPA fallback 返回 <code>no-store</code>，对带哈希的 <code>/assets/*</code> 返回 immutable 长缓存；installer 覆盖升级前删除安装目录内受管理的新旧 <code>frontend-dist</code>，三者共同避免旧 Electron 缓存跨版本继续加载。开发与 release 后端默认都只绑定 loopback；设置页「网络」可把 <code>lanEnabled: true</code> 写入 <code>library-config.cfg</code>（不要求 PIN），完全退出后重新打开会把同端口改绑到 <code>0.0.0.0</code>。主运行时 JSON 的非 loopback <code>httpAddr</code> 仍必须显式设置 <code>lanEnabled: true</code>，否则拒绝启动 HTTP 服务。Host / CORS 校验跟当前真实监听走，保存偏好但尚未改绑时不放宽私网 Host。窗口关闭默认隐藏到托盘，只有托盘退出或系统级 quit 才会停止 Electron 自己 spawn 的后端；attach 到已有后端时不停止该进程。</p>
-  <p>桌面包的前端资源已按离线运行约束打包：中文采用随包提供的 HarmonyOS Sans SC 原始字体，英文采用 Noto Sans，日语采用 Noto Sans JP；<code>html lang</code> 决定中日字形优先顺序。浏览器缺少原生 HLS 时按需动态导入官方 npm 轻量构建 <code>hls.js/light</code>。当前后端输出单一的本地 rendition，前端只依赖 light build 保留的 MSE、XHR、事件与 level API，不需要完整版额外的字幕、EME/DRM、alternate audio 或 CMCD 控制器；运行时不依赖 Google Fonts 或 CDN script。</p>
-  <div class="flow">
-    <span>浏览器</span> → <span>直连 Go :8080（loopback 开发）或 Vite <code>/api</code> 代理</span> → <span>SQLite + 文件系统</span>
-  </div>
-  <p>前端通过环境变量 <code>VITE_USE_WEB_API</code> 在两种数据源间切换：</p>
-  <ul>
-    <li><strong><code>true</code></strong>：本地 loopback 开发态直连开发后端 <code>:8080</code>；release <code>:8081</code> 与其他模式调用同源 <code>/api/...</code>。</li>
-    <li><strong>非 <code>true</code></strong>：使用内存 Mock 服务，无需后端。</li>
-  </ul>
-
-  <h2 id="frontend">2. 前端（Vue 3 + Vite）</h2>
-
-  <h3>2.1 入口与路由</h3>
-  <ul>
-    <li><span class="path">src/main.ts</span>：创建应用、挂载 <code>router</code>、引入全局样式（含 Tailwind v4 / shadcn 主题）。</li>
-    <li><span class="path">src/App.vue</span>：根组件，通常承载 <code>router-view</code>。</li>
-    <li><span class="path">src/router/index.ts</span>：使用 <strong>Hash 路由</strong>（<code>createWebHashHistory</code>），子路由挂在 <span class="path">layouts/AppShell.vue</span> 下：
-      <ul>
-        <li><code>/library</code>、<code>/favorites</code> → 同一 <span class="path">views/LibraryView.vue</span>（通过路由名区分模式）。<code>/recent</code> 与退役的 <code>/tags</code> 重定向到 <code>/library</code>；后者保留 <code>tag</code> 及其他 query。</li>
-        <li><code>/history</code> → <span class="path">views/HistoryView.vue</span>（观看历史：按本地日期分组；数据见 2.5）。</li>
-        <li><code>/detail/:id</code> → <span class="path">views/DetailView.vue</span></li>
-        <li><code>/player/:id?</code> → <span class="path">views/PlayerView.vue</span></li>
-        <li><code>/settings</code> → <span class="path">views/SettingsView.vue</span></li>
-        <li><code>/lock</code> — 已于 2026-12-25 下线，当前重定向至 <code>/</code>（待新隐私体系重设计）。</li>
-      </ul>
-    </li>
-  </ul>
-
-  <h3>2.2 分层：视图 → 组件 → 服务 → API</h3>
-  <table>
-    <thead><tr><th>层级</th><th>职责</th><th>典型路径</th></tr></thead>
-    <tbody>
-      <tr><td>Views</td><td>页面级状态、组合子组件、调用 composable / service</td><td><code>src/views/*.vue</code></td></tr>
-      <tr><td>Layouts</td><td>侧栏、顶栏、全局壳</td><td><code>src/layouts/AppShell.vue</code></td></tr>
-      <tr><td>业务组件</td><td>影片网格、详情面板、播放器页、设置页等</td><td><code>src/components/jav-library/*.vue</code></td></tr>
-      <tr><td>UI 组件</td><td>shadcn-vue 封装（Button、Dialog、Tabs…）</td><td><code>src/components/ui/**</code></td></tr>
-      <tr><td>Composables</td><td>可复用逻辑（如扫描任务轮询）</td><td><code>src/composables/*.ts</code></td></tr>
-      <tr><td>领域类型</td><td>前端领域模型（与 DTO 对齐）</td><td><code>src/domain/**</code></td></tr>
-      <tr><td>服务门面</td><td>统一出口：<code>useLibraryService()</code></td><td><code>src/services/library-service.ts</code></td></tr>
-      <tr><td>适配器</td><td>Web 实现 / Mock 实现</td><td><code>src/services/adapters/web/</code>、<code>mock/</code></td></tr>
-      <tr><td>HTTP 客户端</td><td>封装 fetch、错误类型、Base URL</td><td><code>src/api/http-client.ts</code>、<code>endpoints.ts</code></td></tr>
-    </tbody>
-  </table>
-  <p><strong>核心逻辑</strong>：<span class="path">src/services/library-service.ts</span> 根据 <code>import.meta.env.VITE_USE_WEB_API === "true"</code> 导出 <code>webLibraryService</code> 或 <code>mockLibraryService</code>。页面与组件只依赖 <code>useLibraryService()</code>，从而与「是否连后端」解耦。</p>
-
-  <h3>2.3 Web 适配器</h3>
-  <p><span class="path">src/services/adapters/web/web-library-service.ts</span> 将 UI 需要的操作映射为 <span class="path">src/api/endpoints.ts</span> 中的方法（如 <code>listMovies</code>、<code>getMovie</code>、<code>patchMovie</code>、<code>startScan</code>、<code>getTaskStatus</code> 等），并在适当时合并列表缓存、处理播放地址（见 <span class="path">src/api/playback-url.ts</span>）。</p>
-  <p>库路径存储状态同样走服务层：Web API 模式通过 <code>GET/POST /api/library/paths/storage-status</code> 刷新 <code>libraryPathStorageStatuses</code>；<span class="path">AppShell.vue</span> 启动时挂载 <span class="path">use-library-storage-status-alerts.ts</span>，按路径同步待处理消息，异常路径每分钟复查，恢复或移除后解除。设置页和导入弹窗根据 <code>canRescan</code> / <code>canImport</code> 阻断对离线或卷不匹配硬盘的操作。</p>
-  <p>备份 UI 经 service contract 调用受 PIN/session 与本机管理限制保护的维护接口。保存目录、选择文件夹与立即备份同行；恢复使用标准文件选择器与只读地址栏，文件栏、选择文件与检查按钮同行，窄屏换行。<code>GET /api/maintenance/backups/latest</code> 返回保存目录/imports 内最新包；<code>POST /api/maintenance/backups/inspect-file</code> 流式接收单个 multipart file（8 GiB），预检后把有效包保留在 imports 并返回实际路径，失败/坏包清理。最近创建或检查路径按 Server origin 在客户端记忆。旧 JSON create/verify/preflight 保持兼容。包仍为 ZIP v2；无在线 restore，实际替换数据库仍走离线 CLI。</p>
-  <p>Library Health 也只经过 service contract：<span class="path">SettingsLibraryHealthSection.vue</span> 调用受 PIN 保护的 <code>POST /api/library/health/scan</code>、<code>/repairs</code>、<code>GET /repairs/{repairId}</code> 与 <code>/actions</code>，Mock adapter 明确禁用真实诊断/修复。扫描只读并以稳定 finding ID 聚合 SQLite、存储、文件、资源、元数据、孤儿状态和导入暂存；离线根跳过逐文件判断。修复/清理在执行前重新扫描、要求显式确认并持久化 parent/child 或审计证据；最终影片文件不进入清理候选。该工作台从 Settings 动态加载，英文/日文消息也按需加载；2026-07-21 D3 构建的首屏 JS 为 <code>342915 raw / 123382 gzip</code>、全量 JS 为 <code>2107543 / 697307</code>，Library Health 独立 chunk 为 <code>21160 / 4988</code>，仍低于未放宽硬预算。</p>
-  <p>Saved Views 同样只经过 service contract：<span class="path">LibrarySavedViewsControls.vue</span> 由 <span class="path">library-query.ts</span> 生成版本化白名单筛选与 canonical route；Web adapter 调用五个 <code>/api/library/saved-views</code> CRUD / reorder 端点并以 SQLite <code>library_saved_views</code>（migration <code>0032</code>）为权威，Mock adapter 使用独立 <code>curated-library-saved-views-v1</code>。可保存字段包含 mode、搜索、实体筛选、tab、播放状态、精确用户评分、分辨率与相对入库窗口；<code>selected/from/browse/back/autoplay/t</code> 不进入持久定义，删除视图不影响任何影片或用户数据。</p>
-  <p>演员 canonical identity 同样保持 service contract 边界：<span class="path">ActorMergeDialog.vue</span> 只调用 preview/apply 方法；Web adapter 映射到 <code>POST /api/library/actors/merge-preview</code>、<code>POST /api/library/actors/merge</code> 与 <code>GET /api/library/actors/merge-audits</code>，Mock adapter 以 <code>curated-actor-merges-v1</code> 保存 display alias 与 audit。migration <code>0035</code> 增加 <code>actors.normalized_name</code>、<code>actor_aliases</code> 与 <code>actor_merge_audits</code>，migration <code>0036</code> 让审计保存当时的 ID/名称快照但不阻塞后续 A→B→C 归并。identity 使用 NFKC、Unicode case folding 和空白折叠；profile、搜索、资料库精确筛选、头像、标签、外链、scraper 与 metadata ingestion 均解析 alias。preview 完全只读且 token 覆盖 profile、影片、标签、外链、alias、推荐反馈和萃取帧 actor JSON；apply 必须显式确认并在单个 SQLite 事务中重新核对、迁移、去重、删除 source、写 audit，失败零部分写入。</p>
-  <p>CaptureInsightsPanel 通过 GET /api/insights/captures 读取元数据统计。PUT /api/insights/captures/recommendations 仅限 Server 本机。迁移 0074 默认关闭加权，开启后按近 90 天其他作品的萃取覆盖率计算首页加分，不读图像。</p>
-  <p>Personal Insights 继续遵守同一 service contract：懒加载 <span class="path">/insights</span> 的 <span class="path">PersonalInsightsPage.vue</span> 并行读取一个 overview 与 actor/studio/tag 三个有界 breakdown，并以请求序号拒绝旧范围响应；Web adapter 映射到 <code>GET /api/insights/overview</code> 与 <code>GET /api/insights/breakdown</code>，由 Go/SQLite 对 <code>playback_daily_watch_time</code>、当前进度与本地评分聚合，不返回原始历史。Mock adapter 在服务边界内复用 <span class="path">personal-insights.ts</span> 读取版本化 localStorage。范围固定为 30/90/365/all 和 IANA timezone；completed 表示范围内看过且当前进度达到 90%，评分同样是当前状态。breakdown 使用 canonical actor 和 <code>full-per-entity</code>，跨实体总和可超过 100%；空分母返回 null，UI 显示 <code>—</code>。</p>
-  <p>路径迁移刻意不进入在线 service contract 或 HTTP API：盘符、挂载点与跨平台根路径变化必须在完全退出 Curated 后使用 <code>path-migrate-plan</code> / <code>path-migrate-apply</code>。plan 只读并输出白名单列影响、样例、目标状态与冲突；apply 先创建并验证备份，再由 <span class="path">internal/pathmigration</span>、<span class="path">internal/maintenance</span> 与 <span class="path">internal/storage/path_migration.go</span> 在单事务中更新、清除旧卷 binding、执行 SQLite 完整性检查并写审计。</p>
-  <p><span class="path">src/api/http-client.ts</span> 中 <code>BASE_URL</code> 在本地 loopback Web API 开发态默认直连开发后端 <code>:8080</code>，release <code>:8081</code> 与其他模式默认为同源 <code>/api</code>；也可通过 <code>VITE_API_BASE_URL</code> 覆盖。</p>
-  <p><span class="path">src/lib/backend-events.ts</span> 封装 <code>GET /api/events</code> 的 <code>EventSource</code> 连接，并沿用同一套 API base URL 解析与 HTTP-only PIN cookie。<span class="path">use-scan-task-tracker.ts</span> 与 <span class="path">use-library-watch-toasts.ts</span> 会优先消费 <code>task.updated</code>，但仍保留任务状态与 recent tasks 轮询作为断线补偿。</p>
-
-  <h3>2.4 Mock 适配器</h3>
-  <p><span class="path">src/services/adapters/mock/mock-library-service.ts</span> 使用内存种子数据模拟列表、详情、扫描任务等。收藏与用户评分等偏好可经 <span class="path">src/lib/mock-movie-prefs-storage.ts</span> 写入 <code>localStorage</code>，刷新后仍保留（与真实后端 SQLite 持久化行为对应，便于离线演示）。</p>
-
-  <h3>2.5 观看进度与历史（仅浏览器，非 API）</h3>
-  <ul>
-    <li><span class="path">src/lib/playback-progress-storage.ts</span>：每条影片的播放位置、时长、更新时间，键名 <code>jav-library-playback-progress-v1</code>。</li>
-    <li><span class="path">src/lib/playback-watch-time-storage.ts</span> 与 <span class="path">src/lib/playback-watch-time-tracker.ts</span>：播放器按墙钟时间累计有效观看增量；Web API 模式写入 <code>GET/POST /api/playback/watch-time/daily</code>，Mock 模式写入 <code>localStorage</code> 键 <code>curated-playback-watch-time-daily-v1</code>，供设置概览展示 91 天观看时间统计。</li>
-    <li><span class="path">src/lib/player-route.ts</span> 与 <span class="path">src/lib/navigation-intent.ts</span>：统一构造详情/播放器路由与返回语义；<code>browse=</code> 保存资料库上下文，<code>back=</code> 标记播放器返回目标，<code>?t=</code> 表示续播时间。</li>
-    <li><span class="path">src/lib/playback-history-groups.ts</span>：历史页按本地日历日分组标题（今天 / 昨天 / …）。</li>
-    <li><span class="path">src/components/jav-library/PlaybackHistoryCard.vue</span>：历史列表卡片（文案 + 海报 + 底栏进度条）。</li>
-    <li>Web API 模式通过 <code>GET/PUT/DELETE /api/playback/progress</code> 与 SQLite 同步；Mock 模式继续使用 <code>localStorage</code>。锁定启动会先确认认证状态，解锁后才 hydrate。</li>
-  </ul>
-
-  <h2 id="backend">3. 后端（Go + SQLite）</h2>
-
-  <h3>3.1 进程入口</h3>
-  <p><span class="path">backend/cmd/curated/main.go</span> 流程概要：</p>
-  <ol>
-    <li>解析 <code>-config</code>、<code>-mode</code>（<code>http</code> / <code>stdio</code> / <code>both</code> / <code>tray</code>）与可选 <code>-maintenance</code> 备份/恢复或路径迁移动作；离线动作复用正常运行时数据库锁。</li>
-    <li><code>config.Load</code> 加载主配置，再 <code>MergeLibrarySettingsFile</code> 合并 <span class="path">config/library-config.cfg</span>（<code>organizeLibrary</code>、<code>metadataMovieProvider</code>、<code>metadataMovieStrategy</code>、<code>defaultImportLibraryPathId</code>、<code>backupDirectory</code>、<code>autoLibraryWatch</code>、<code>autoActorProfileScrape</code> 等）。</li>
-    <li>先取得 <code>&lt;databasePath&gt;.runtime.lock</code> 跨进程独占锁，再打开 SQLite：<code>storage.NewSQLiteStore(cfg.DatabasePath)</code>，执行 <code>Migrate</code>，必要时 <code>SeedLibraryPathsIfEmpty</code>。</li>
-    <li><code>app.New</code> 组装扫描器、刮削、任务管理器、资源缓存与 <code>internal/storagehealth</code> 存储在线检测器等；启动自动扫描循环 <code>StartAutoScanLoop</code>；若主配置允许目录监听且 <code>autoLibraryWatch</code> 为真，则 <code>EnsureLibraryWatchRunning</code> 启动 <code>internal/librarywatch</code>（fsnotify + 防抖后入队扫描）。若 <code>autoActorProfileScrape</code> 为真，则影片元数据刮削成功后会继续为没有远程头像地址和本地头像路径的演员自动排队 <code>scrape.actor</code>，并启动有界后台补刮循环 <code>StartAutoActorProfileScrapeLoop</code>。</li>
-    <li><code>http</code> 模式下 <code>server.ListenAndServe</code> 挂载 <code>backendApp.HTTPHandler()</code>。</li>
-  </ol>
-
-  <h3>3.2 应用对象 <code>App</code></h3>
-  <p><span class="path">backend/internal/app/app.go</span> 中的 <code>App</code> 持有：</p>
-  <ul>
-    <li><code>store *storage.SQLiteStore</code>：影片、路径、任务、用户偏好等持久化。</li>
-    <li><code>library *library.Service</code>：<strong>内存种子服务</strong>（开发/演示用数据集）。</li>
-    <li><code>scanner</code>、<code>scraper</code>（Metatube）、<code>assets</code>（缓存下载）、<code>tasks.Manager</code>、<code>storagehealth.Checker</code> 等。</li>
-  </ul>
-  <p><code>HTTPHandler()</code> 构造 <span class="path">server.Handler</span>，注入上述依赖。</p>
-
-  <h3>3.3 HTTP 路由层</h3>
-  <p><span class="path">backend/internal/server/server.go</span> 中 <code>Routes()</code> 注册 REST 风格接口（前缀均为 <code>/api</code>），主要包括：</p>
-  <ul>
-    <li><code>GET /api/health</code> — 健康检查（含 <code>version</code> 构建标识、可选 <code>installerVersion</code> 安装包版本号、<code>channel</code>、<code>databasePath</code> 等）。</li>
-    <li><code>GET /api/auth/status</code> — 兼容存根（2026-12-25 下线 PIN App Lock）：固定返回 <code>pinEnabled: false</code>、<code>unlocked: true</code> 以兼容 Desktop 与旧库；其余 <code>/api/auth/*</code> 变更与会话接口及 <code>withAuthLock</code> 中间件已移除，SQLite 历史迁移保留。</li>
-    <li><code>GET /api/connected-clients</code> — 当前后端进程生命周期内访问过 Curated 的客户端列表；普通浏览器按 IP + User-Agent 去重，Curated Desktop 额外使用 <code>X-Curated-Client</code> marker 与同 UA 的 Chrome 区分，并使用桌面 OS header 显示 Windows 11；普通浏览器若发送 <code>Sec-CH-UA-Platform-Version</code> 也会用于区分 Windows 版本；最多保留 50 条，返回浏览器 / 系统 / 设备类型、local/remote、first/last seen 与 requestCount；不采集 MAC 地址。</li>
-    <li><code>GET /api/dev/performance</code> — 开发环境性能摘要（整机 CPU / 后端进程 CPU），供调试弹窗性能监控分区轮询。</li>
-    <li><code>GET /api/maintenance/backups/latest</code> 与 <code>POST /api/maintenance/backups/inspect-file</code> — 本机管理的最近包发现、文件上传检查；有效导入包保留供离线恢复。</li>
-    <li><code>POST /api/maintenance/backups</code>、<code>POST /api/maintenance/backups/verify</code>、<code>POST /api/maintenance/backups/preflight</code> — 受现有 PIN 中间件保护的备份创建、包验证与只读恢复预检；严格接受后端机器绝对路径、限制 64 KiB JSON body、创建不覆盖同名文件，并且不暴露在线恢复端点。</li>
-    <li><code>POST /api/library/health/scan</code>、<code>POST /api/library/health/repairs</code>、<code>GET /api/library/health/repairs/{repairId}</code>、<code>POST /api/library/health/actions</code> — 只读健康报告、持久化有界元数据修复队列和确认式审计清理；执行前重新验证精确 finding，离线存储只做根级报告，重启中断明确落盘。</li>
-    <li><code>GET/POST /api/library/saved-views</code>、<code>PATCH/DELETE /api/library/saved-views/{savedViewId}</code>、<code>PUT /api/library/saved-views/order</code> — 有序、版本化 Saved Views；最多 50 项、名称规范化唯一、严格筛选 schema、事务化写入与完整重排。</li>
-    <li><code>GET /api/insights/overview</code>、<code>GET /api/insights/breakdown</code> — 30/90/365/all 本地日历范围的有界个人观看聚合；breakdown 默认 10、最大 25，原始历史不出后端。</li>
-    <li><code>GET /api/library/movies</code> — 分页列表返回 <code>orderRevision</code>，可按 <code>movieIds</code> JSON 数组补取最多 50 部影片。其他参数包括 <code>mode</code>、<code>q</code>、<code>tag</code>、<code>actor</code>、<code>studio</code>、<code>playState</code>、<code>userRating</code>、<code>resolution</code>、<code>addedAfter</code>、<code>limit</code>、<code>offset</code>。入库与创建时间均相同时按 ID 升序；<code>recent</code> 为最近 30 天，未知 mode 返回 400。</li>
-    <li><code>GET /api/library/movies/{movieId}</code> — 详情。</li>
-    <li><code>PATCH /api/library/movies/{movieId}</code> — 更新收藏与用户评分（JSON 字段见下文）。</li>
-    <li><code>GET .../stream</code> — 视频文件流（<code>http.ServeContent</code>，支持 Range）。</li>
-    <li><code>POST .../scrape</code> — 触发单部影片元数据重刮。</li>
-    <li><code>DELETE .../{movieId}</code> — 删除影片记录及相关缓存策略由存储层实现。</li>
-    <li><code>GET/PATCH /api/settings</code> — 设置 DTO（含 <code>organizeLibrary</code>、<code>defaultImportLibraryPathId</code>、<code>backupDirectory</code>、<code>autoLibraryWatch</code>、<code>autoActorProfileScrape</code>、<code>lanEnabled</code> / <code>lanListening</code> / <code>lanAccessUrls</code>、<code>metadataMovieStrategy</code>、元数据源等）。</li>
-    <li><code>GET /api/library/actors/{name}/asset/avatar</code> — 演员头像同源缓存资源；演员资料刮削成功后会异步下载头像到本地缓存。</li>
-    <li><strong>2026-09-06 萃取帧</strong>：截图任务队列、4K Worker 编码、缩略图回执/重试/撤销、详情原图窗口与 100% 查看；Web 游标与批量 motion 查询、Mock IndexedDB v2 元数据/原图分离。视觉相似人工检查已移除，同片时间相近提示保留。</li>
-    <li><code>POST /api/library/movies/{movieId}/frame</code> — 源文件 PNG，20 秒/32 MiB 输出；<code>DELETE /api/tasks/{taskId}/clip</code> — 取消片段。clips 支持 GIF/MP4/WebM，8 个在途/2 个编码任务、2 分钟期限；路径受配置库目录限制。</li>
-    <li><code>GET /api/curated-frames</code> — 萃取帧分页查询；支持 <code>q</code>、<code>actor</code>、<code>movieId</code>、<code>tag</code>、<code>limit</code>、<code>offset</code>，另支持 <code>cursor</code>/<code>skipTotal</code>；响应带 <code>nextCursor</code>，跳过统计时 <code>total=-1</code>，稳定排序为时间加 ID。</li>
-    <li><code>GET /api/curated-frames/stats</code>、<code>GET /api/curated-frames/tags</code>、<code>GET /api/curated-frames/actors</code> — 提供萃取帧总数与标签/演员 facet 聚合，前端不再依赖全量列表自行计数。</li>
-    <li><code>POST /api/curated-frames</code> — 兼容旧 JSON <code>imageBase64</code> 与新 <code>multipart/form-data</code>（<code>metadata</code> + <code>image</code>）上传；入库时生成缩略图 BLOB，不再因同片 3 秒阈值内的近重复帧阻断保存，重复治理改到萃取帧库页面内提示用户复核并删除多余项。</li>
-    <li><code>GET /api/curated-frames/{id}/image</code>、<code>GET /api/curated-frames/{id}/thumbnail</code> — 分别提供原图与缩略图；历史行缺少缩略图时可回退原图。</li>
-    <li><code>GET /api/curated-frames/{id}/motion</code> — 提供与萃取帧关联、保存在应用受控媒体目录中的 GIF 动态资源；元数据由 migration <code>0037_curated_frame_motion.sql</code> 持久化，删除萃取帧时联动删除文件。</li>
-    <li><code>POST /api/curated-frames/export</code> — WebP EXIF 与 PNG iTXt 导出元数据统一补齐 <code>tags</code>、<code>schemaVersion</code>、<code>exportedAt</code>、<code>appName</code>、<code>appVersion</code>；<code>GET/PATCH /api/settings</code> 通过 <code>curatedFrameExportFormat</code> 与 <code>curatedFrameExportMode</code> 保存通用导出默认格式和原始/带水印样式，显式导出入口仍可覆盖默认样式。</li>
-    <li><code>POST/PATCH/DELETE /api/library/paths</code> — 库路径 CRUD。</li>
-    <li><code>GET /api/library/paths/storage-status</code>、<code>POST /api/library/paths/storage-status/check</code>、<code>POST /api/library/paths/{id}/storage-binding/rebind</code> — 库路径背后硬盘的在线/离线、卷不匹配、路径缺失和权限状态检测；Windows 优先支持卷身份，macOS/Linux 作为后续适配项。</li>
-    <li><code>POST /api/import/movies/code-check</code> — 导入前按文件名解析番号，返回活动库中的 exact / similar 匹配；对话框选完文件后自动调用，并在同一列表旁标注已导入，不另开窗口。</li>
-    <li><code>POST /api/import/movies</code> — 将浏览器上传的影片文件复制到设置中的默认库路径，并返回 <code>import.movies</code> 任务。</li>
-    <li><code>/api/import/movies/uploads</code> — 大文件导入的分块续传端点：<code>POST</code> 创建 SQLite-backed session，<code>PUT .../chunks/{chunkIndex}</code> 按 offset 写入并同步 <code>.curated-import</code> 暂存文件后记录 chunk 范围。默认返回完整会话，Web 带 <code>?ack=minimal</code> 时成功和同范围重复确认均返回 204。服务端预留互斥范围，<code>maxParallelChunks=2</code>。Web 在首个缺失分片发送完到确认等待至少 40 ms 时启用两路传输，对可重试的网络错误和超时重试同一块，<code>GET</code> 查询状态与恢复诊断，<code>POST .../commit</code> 可带 <code>?async=1</code>，提交意图持久化后立即返回原任务，完成回执可查询 24 小时，<code>DELETE</code> 持久化取消终态并审计清理暂存。后端重启可恢复上传中或提交中的 session 与原任务；目标盘离线时保留会话等待重新协调。</li>
-    <li><code>POST /api/scans</code>、<code>GET /api/tasks/recent</code>、<code>GET /api/tasks/{taskId}</code>、<code>GET /api/events</code> — 扫描、任务状态与 SSE 任务事件流。</li>
-  </ul>
-  <p>HTTP 中间层对 Host 与浏览器 Origin 做安全校验：默认允许同源与 loopback 开发 Origin，额外跨域入口必须精确写入主运行时配置 <code>corsAllowedOrigins</code>；任意 Origin 回显与通配符 credentialed CORS 已禁用，非法 Host / Origin 返回 <code>403 COMMON_FORBIDDEN</code>。</p>
-
-  <h3>3.4 SQLite 与内存回退（重要）</h3>
-  <p>列表与详情在 HTTP 层采用<strong>「数据库优先 + 空则回退内存库」</strong>策略（便于 DB 尚无数据时 UI 仍有演示数据）：</p>
-  <ul>
-    <li><strong>列表</strong>：先 <code>store.ListMovies</code>；若 <code>result.Total == 0</code>，再调用 <code>library.ListMovies</code>。</li>
-    <li><strong>详情</strong>：先 <code>store.GetMovieDetail</code>；若 <code>sql.ErrNoRows</code>，再 <code>library.GetMovie</code>。</li>
-    <li><strong>PATCH</strong>：先 <code>store.PatchMovieUserPrefs</code>；若返回「影片不存在于 DB 的可 PATCH 集合」且内存库存在该片，则 <code>library.PatchMovie</code>。</li>
-  </ul>
-  <p class="note"><strong>注意</strong>：<code>GET .../stream</code> 仅走 SQLite（打开磁盘上的视频文件），不走内存种子库；真实播放依赖扫描入库后的文件路径。</p>
-
-  <h3>3.5 扫描、刮削与任务</h3>
-  <p>扫描由 <code>App</code> 协调：<code>scanner</code> 遍历配置的库路径，解析番号、写库；若开启整理（<code>organizeLibrary</code>），会按规则移动/组织文件。导入影片通过 <code>POST /api/import/movies</code> 将浏览器上传文件复制到 <code>defaultImportLibraryPathId</code> 指向的库根；大文件可走 <code>/api/import/movies/uploads</code> 分块续传，上传中字节暂存在目标库根下的 <code>.curated-import/&lt;uploadId&gt;</code>。<code>0029_movie_import_upload_sessions.sql</code>、<code>movie_import_upload_repository.go</code> 与 <code>movie_import_upload_runtime.go</code> 持久化 session/file/chunk 范围、文件提交 marker、到期时间、诊断和清理审计；chunk 先完成 <code>Sync</code>/<code>Close</code> 再事务记录，启动时从 chunk 行重算计数并恢复原 <code>import.movies</code> 任务。<code>committing</code> 中断可通过 staging/final 状态继续协调，冲突目标永不覆盖；目标盘离线时返回 <code>recoveryStatus=unavailable</code> 并延迟清理。janitor 只处理登记的终态/过期 staging 和严格命名的旧孤立目录，先写审计且永不删除最终文件。影片、漫画和写真导入将已发布文件及库 ID、根目录写入 <code>scan_jobs.import_manifest</code>，按媒体类型排队，重启恢复，任务终态释放清单。监听合并同一文件的发布事件，手动全扫继续校准。Web 按 <code>scanTaskId</code> 跟踪扫描；复制进度、冲突与失败明细通过 <code>import.movies</code> 任务元数据展示。存储在线检测会在启动、手动检查、扫描或导入前探测库路径背后的卷；若外置硬盘离线、路径缺失或卷身份不匹配，前端会通过 toast/通知中心提醒，并阻断对应扫描或导入，避免把离线盘误判为路径删除。刮削通过 Metatube SDK 拉取元数据，<code>assets</code> 可把封面、预览图、演员头像等缓存到 <code>cacheDir</code>；预览图本地缺失时，后端还会基于保存的 <code>source_url</code> / <code>referer_url</code> 做同源兜底转发。长时间操作通过 <code>tasks.Manager</code> 生成 <code>taskId</code> 并发布非阻塞 <code>task.updated</code> 事件；<code>GET /api/events</code> 将事件编码为 SSE，前端优先用它驱动扫描进度和目录监听 toast，同时继续保留 <code>GET /api/tasks/{taskId}</code> 与 <code>GET /api/tasks/recent</code> 轮询 fallback。任务和 provider 健康结果会带 <code>errorCategory</code> 等机器可读诊断字段。另：<strong>fsnotify</strong> 路径下扫描任务元数据常带 <code>trigger: fsnotify</code>，由 <code>autoLibraryWatch</code> 与主配置 <code>libraryWatchEnabled</code> 共同决定是否启用监听；若 <code>autoActorProfileScrape</code> 打开，则电影元数据保存后还会为没有头像的演员自动排队 <code>scrape.actor</code>，仅填补缺失的资料。</p>
-
-  <h2 id="api-contract">4. HTTP API 与契约</h2>
-  <p>前后端共享的 DTO 与错误码在 Go 侧 <span class="path">backend/internal/contracts/</span> 定义；前端 TypeScript 类型在 <span class="path">src/api/types.ts</span> 等与之一致（字段命名一般为 camelCase JSON）。</p>
-  <h3>4.1 PATCH 影片（收藏与评分）</h3>
-  <p>请求体解析逻辑在 <code>parsePatchMovieInput</code>：</p>
-  <ul>
-    <li><code>isFavorite</code>：可选布尔。</li>
-    <li><code>rating</code>：表示<strong>用户评分</strong>；支持数字 0–5，或 <code>null</code> 表示清除用户评分。</li>
-  </ul>
-  <p>数据库存储用户评分字段（如 <code>user_rating</code>），与刮削得到的元数据评分（如 <code>rating</code>）区分；列表/详情响应中会合成「有效展示分」等逻辑（见存储层与 <code>library.Service</code> 中的 <code>syncEffectiveRating</code> 一类处理）。</p>
-
-  <h2 id="data-flow">5. 关键数据流</h2>
-  <h3>5.1 打开资料库页</h3>
-  <div class="flow">
-    <span>LibraryView</span> → <span>useLibraryService().listMovies</span> → <span>Web: api.listMovies</span> / <span>Mock: 内存</span> → <span>虚拟列表/瀑布流组件渲染</span>
-  </div>
-  <h3>5.2 打开详情</h3>
-  <div class="flow">
-    <span>DetailView</span> → <span>getMovie / loadMovieDetail</span> → <span>DetailPanel</span>（封面、标签、<code>MovieRatingStars</code>、收藏等）
-  </div>
-  <h3>5.3 修改收藏或评分</h3>
-  <div class="flow">
-    <span>UI 事件</span> → <span>patchMovie / toggleFavorite</span> → <span>PATCH /api/library/movies/{id}</span> → <span>SQLite 更新</span> → <span>返回完整 MovieDetailDTO</span> → <span>前端合并列表缓存</span>
-  </div>
-  <h3>5.4 播放与续播</h3>
-  <p><strong>2026-09-06 播放修复</strong>：播放器先请求 descriptor，指定 <code>startPositionSec</code> 在首次会话启动前生效。HLS 按 sessionId 独立管理，同片多端不会抢占；默认 2 个并发准备、8 个保留会话，排队与启动共用 24 秒可取消期限。显式 direct 返回原文件地址。换流在新媒体数据就绪后释放旧流，失败可回退；离开页面取消在途请求并回收迟到会话。</p>
-  <p>Server 用 FFmpeg 短时试编码并缓存结果，设置页读取 <code>player.encoderStatus</code>。Windows 从 Intel D3D11 设备派生 QSV，Linux 与 amd64 Docker 使用 Intel 渲染节点上的 QSV 或 VA-API。硬件解码或滤镜不支持时可继续硬编，启动失败后保留 libx264。播放统计读取会话实际选择的 <code>transcodeProfile</code>。</p>
-  <p>媒体预热不再重复下载 init/分片。硬编 HLS（AMF/NVENC/QSV/VA-API/VideoToolbox）在 init、完整首片及清单引用就绪后即交付，下载与后续编码并行；前端硬编起播采用 4 秒连续缓冲、最多额外等 2 秒。libx264 仍预攒四片、额外等待最多 12 秒；软件、remux 和未知档前端保持 8 秒缓冲 / 4 秒等待。缓冲按当前位置、倍速和剩余片长判断，较短硬编缓冲对编码或网络抖动的余量较小。seek 按编码速度决定最多 4 秒追赶。HLS 网络/媒体错误有界恢复，失效会话按当前位置重建。FFmpeg 使用进程级暂停/恢复并保留 readrate 回退，Windows 会解析 Scoop shim 到真实子进程；长 event 清单仍保留历史分片，按需 VOD 与磁盘字节配额尚未实现。</p>
-  <p>前端根据影片 ID 构造指向 <code>/api/library/movies/{id}/stream</code> 的 URL；本地 loopback Web API 开发态会直连后端 <code>:8080</code>，避免大视频流经过 Vite proxy。播放器组件发起媒体请求，由 Go <code>ServeContent</code> 按文件实际路径读出并支持 HTTP Range。</p>
-  <p><strong>续播（前端）</strong>：<span class="path">PlayerPage.vue</span> 在 <code>loadedmetadata</code> 后按路由 <code>?t=</code> 或 <code>localStorage</code> 写入的位置 seek；播放中节流回写进度。详情/资料库进播放器时，会同时携带 <code>browse=</code> 资料库上下文与显式 <code>back=detail</code> / <code>back=browse</code>；历史页与萃取帧页则分别使用 <code>back=history</code>、<code>back=curated-frames</code>。顶栏返回由 <span class="path">AppShell.vue</span> 通过 <span class="path">src/lib/navigation-intent.ts</span> 统一解析，而不是在壳层内分散拼装。</p>
-  <p><strong>跨页面画中画（2026-10-02）</strong>：<code>AppShell</code> 经 <code>use-playback-host.ts</code> 持有单一活动目标，按需加载 <code>ActivePlaybackHost.vue</code>。开启原生 PiP 后页面导航保留原 <code>PlayerPage</code>、video 与 HLS 会话，主播放面隐藏并 inert；后台状态与返回、暂停、停止操作统一收进侧栏现有续播卡片（<code>SidebarPlaybackEntry.vue</code>），折叠侧栏保留图标操作，不再显示右下角播放面板。返回不重新预取或加载 descriptor，显式同片时间链接仍可 seek；播放列表读取来源路由快照，后台不劫持快捷键或自动跳下一部。后台关闭 PiP、停止、锁定、换片及 renderer 销毁释放资源；非 PiP 离页保持停止。原生入口检查媒体就绪、请求互斥并提供三语错误反馈，无新增 HTTP API、配置字段或业务 IPC。</p>
-  <p><strong>本机播放器拉起（前端）</strong>：播放器页不再默认依赖后端 <code>native-play</code> 去执行外部程序，而是由浏览器侧按协议模板拉起本机播放器。当前实现默认以 PotPlayer 为主，协议模板建议值为 <code>potplayer:{url}</code>，并保存在浏览器 <code>localStorage</code>（键名 <code>curated-native-player-browser-template-v1</code>）中，便于按机器区分是否安装了对应播放器。</p>
-
-  <h2 id="features">6. 功能模块与代码落点</h2>
-  <table>
-    <thead><tr><th>功能</th><th>前端</th><th>后端</th></tr></thead>
-    <tbody>
-      <tr><td>影片批量整理与复用（2026-12-22）</td><td>选片确认前预估标签与译文复用量，可强制重算。任务详情显示实际复用量。</td><td>POST /api/ai/tag-organizations/preview 仅读取本库。0077、0078 保存分析版本、写后修订与译文摘要。归纳后复核词表，分类最多 10 部共用分页，标题 10 条、简介 4 条按预算缩批，保留证据、逐项事务与冲突保护。</td></tr>
-      <tr><td>专项任务模型</td><td>服务商预设、自定义地址、搜索模型、测试、保存和切换</td><td>只使用 OpenAI Chat Completions 兼容协议。模型列表不可用时支持手填 ID。显式保存后生效。</td></tr>
-      <tr><td>专项 AI 整理</td><td>影片标签、标题和简介；漫画与写真资料识别</td><td>Server 直接调用配置的模型。词表按页归纳，分类批次、翻译字段或书籍识别最多两路并发，结果逐项提交。书籍识别参考本库署名统计和并列题名，校验失败可在原会话纠正一次。写真详情按已确认模特姓名匹配唯一演员主名或别名。Go 持有模型设置、校验来源、管理检查点及写入。书籍提案须经用户确认。</td></tr>
-      <tr><td>AI 整理记录删除（2026-10-07）</td><td>历史更多菜单可删除已结束/暂停任务；活动任务先取消</td><td>DELETE /api/ai/tag-organizations/{jobId}；迁移 0065 deleted_at 持久删除历史展示，保留标签、分析覆盖和问题队列，禁用已删记录详情/重试/撤销。Web/Mock 三语，无新配置。</td></tr>
-      <tr><td>AI 单片跳过与待处理（2026-10-03）</td><td>输入/结果问题逐片隔离后继续，结束汇总；问题列表分页、原因、逐片/队列重试或暂不处理</td><td>迁移 0063 问题队列与失败检查点原子持久化；stats needsAttention，GET /api/ai/tag-organizations/issues，POST scope issues。默认范围排除问题片，成功清理；归纳临时合并不泄漏失败提案，重试不重写成功片。全局故障仍暂停。</td></tr>
-      <tr><td>AI 整理覆盖与冲突纠正（2026-10-03）</td><td>已整理/未整理/待更新统计；默认未整理，已变更资料单独更新，更多菜单保留全库重整；历史及单片/批量入口保留</td><td>迁移 0062 逐片分析指纹，成功/无匹配原子完成并回填历史；GET /api/ai/tag-organizations/stats，POST scope 增加 unorganized/outdated，事务固定范围。撤销不覆盖更晚分析。归纳去重与安全别名处理，非法模型内容最多纠正一次，独立错误码与检查点保留。无新配置，需要更新 Server。</td></tr>
-      <tr><td>局域网 MCP 接入</td><td>远程设置 → AI 使用已签发令牌复制连接配置</td><td>GET /api/ai/mcp/settings 依据入站套接字生成 lanEndpointUrl。/api/mcp 检查 LAN 开关、监听状态、直连来源和 Bearer Token。默认允许快照写入，本机关闭写入后所有客户端立即切换为只读。管理操作限 Server 本机。</td></tr>
-      <tr><td>MCP 服务</td><td>独立令牌、默认关闭、可关闭快照写入</td><td>本机与已启用的局域网直连 Streamable HTTP，工具结果脱敏、调用审计、可选事务快照写入和冲突检测回滚</td></tr>
-      <tr><td>专项 AI</td><td>整理、翻译、润色、识别与洞察</td><td>独立动作确认与持久回执。整理保留任务授权与检查点，字幕按任务单独取消。关闭 MCP 不影响专项任务。</td></tr>
-      <tr><td>设置与历史</td><td>专项权限、模型、字幕、MCP、用量和审计</td><td>旧每轮步数仅兼容回读。旧对话由本机维护命令导出或备份后清理。</td></tr>
-      <tr><td>FC2 独立浏览</td><td>/fc2 与普通影片分离；首页/相关作品/播放队列保留类别，观看历史统一混合展示；存储与标签共用</td><td>movie-category.ts；SQL 分类先于分页/计数；空 mode 保留全库管理数据；Saved View 支持 fc2/favoriteOnly；历史无类别选择，续播恢复实际分部和时间并返回统一历史</td></tr>
-      <tr><td>FC2 元数据多源补全</td><td>沿用来源策略、影片刷新、愿望清单；单源与自定义链保留范围</td><td>scraper/fc2 浏览器请求特征适配 Javten、官方、PPVDataBank、JavDB（当前仅 FC2）；两路并发、45 秒预算、精确身份校验、逐源访问错误和五分钟冷却；图片独立 provider/Referer；普通影片详情失败接续。FC2-3977618 元数据/封面只读实测成功；需新 Server 编译重启/升级。<a href="../plan/2026-10-06-fc2-metadata-reliability.md">实现与验证记录</a></td></tr>
-      <tr><td>从萃取帧设置封面（2026-12-01）</td><td>仅 FC2 详情封面入口；单帧 2:3 取景，多帧按比例分别推荐详情封面和墙卡拼图，亦可自由排版后取景；详情显示完整原图或合成图</td><td>迁移 0072；用户封面与刮削 media_assets 分离；现有 cover/thumb 地址在设置后改读用户图，刷新不覆盖，删除后恢复。预览合成在进程内存保留 15 分钟。接口不限 FC2。<a href="../plan/2026-12-01-fc2-user-cover-from-frames.md">实现说明</a></td></tr>
-      <tr><td>LTX 影片版本</td><td>文件名自动识别和手动补标，卡片标签行优先展示 LTX 系统标签，可组合筛选并保存视图</td><td>0080 · movie_files · MovieFilesPanel · MovieCard</td></tr>
-      <tr><td>单文件管理与回收</td><td>详情三点菜单管理文件，回收站按影片或文件分别展示，支持按原进度恢复和二次确认永久删除</td><td>0079 · MovieFilesPanel · movie_file_trash.go · movie_file_purge.go</td></tr>
-      <tr><td>同番号多文件</td><td>一张海报、文件数量、详情及播放器选择器；数字顺序 1/2/10，每片独立续播和萃取来源</td><td>0064 movie_files/movie_file_progress；query fileId + 归属/根目录校验；扫描追加、整理冲突保留原文件、管理覆盖所有子路径；本地验证未发布，历史丢失路径须重扫</td></tr>
-      <tr><td>影片列表 / 虚拟滚动</td><td><code>LibraryView</code>、<code>VirtualMovieMasonry</code>、<code>MovieGrid</code>、<code>library-query.ts</code></td><td><code>store.ListMovies</code></td></tr>
-      <tr><td>远程设置管理隔离</td><td>导航、深链和混合设置按本机能力隐藏服务端管理项，保留客户端偏好与只读库信息</td><td>PATCH settings 和管理路由要求直接 loopback，否则 403 SERVER_SETTINGS_READ_ONLY；设置响应移除远程凭据，无配置迁移</td></tr>
-      <tr><td>开机启动</td><td>Windows 和 macOS Desktop 通过 <code>desktopLaunchAtLogin</code> 管理本机登录项</td><td>浏览器与旧壳隐藏桌面端开关。Windows Server 的托盘启动由本机独立配置</td></tr>
-      <tr><td>远程存储路径只读</td><td>health 的请求级 canManageLibraryPaths 与实际 API／Desktop Server origin 联合判断；三库显示名称、路径和默认目录，影片显示已有状态</td><td>三库根目录增删改、影片 reveal/rebind 和默认导入目录字段限服务器本机直连，远程返回 403 LIBRARY_PATHS_READ_ONLY；远程上传仍使用服务端默认目录，无配置迁移</td></tr>
-      <tr><td>本机／远程更新隔离</td><td>实际 API 与 Desktop Server origin、HTTP 请求级权限联合判断；前台动作与自动下载共用限制</td><td>远程仅 Desktop 手动下载，Server 下载／安装／清理拒绝远程请求；没有独立包时不可用，无 Full 回退；自动安装与远程 Server 更新未实现</td></tr>
-      <tr><td>Windows / Mac Desktop CD</td><td><code>cd-release.yml</code> + 固定 commit 的可复用 CI + <code>cd_release.py</code></td><td>标签正式发布、手动既有标签默认草稿；校验版本/说明/完整包与上传摘要后公开；拒绝覆盖正式版本，同源码草稿可重试。Windows x64 一体包 + Apple Silicon 独立 Desktop DMG/ZIP；两平台均成功后统一发布。Mac 仅客户端，ad-hoc 签名，版本 desktop.json；本机启动验证通过，Mac 云端 job 待后续标签验收。</td></tr>
-      <tr><td>Desktop 版本与组件命名</td><td><code>scripts/release/versions/</code>、<code>plan-component</code>、本地版本 IPC 与关于页已实现</td><td>Server 1.5.8 / Desktop 0.1.0；Server 构建时间戳与版本分开；开发版与数字版本分开；更新 manifest 匹配组件/系统/架构/通道；当前一体包保留旧发布链路，三包生成、安装迁移与自动安装未实现</td></tr>
-      <tr><td>Desktop 服务器列表与切换</td><td>设置内添加弹框、本地管理窗口和托盘入口；名称/地址编辑、删除、重连、上次连接恢复</td><td>userData/servers.json 原子保存；origin partition 隔离；本地管理及可信主窗口主 frame 分级 IPC 校验；health/页面超时和失败保留；legacy 默认本机保留 Go/Vite 启动，远端无本机回退；SSDP 待实现</td></tr>
-      <tr><td>Electron 壳层 MVP</td><td><code>electron/main.ts</code>、<code>electron/backend-process.ts</code>、<code>electron/frontend-process.ts</code>、<code>electron/preload.cjs</code>；主窗口使用 Curated 图标并加载现有 Web UI；开发态启动或复用 Vite <code>:5173</code>，窗口关闭隐藏到托盘；生产安装包顶层 <code>Curated.exe</code> 为 Electron 壳</td><td>复用 Go HTTP 后端与 <code>/api/health</code>；打包态 Go 后端位于 <code>resources/app/curated.exe</code>，前端位于 <code>resources/app/frontend-dist</code>，Electron 以版本化入口加载后端静态托管 <code>:8081</code>；入口 HTML 不缓存、哈希 assets 长缓存，installer 更新前清理受管理旧前端产物；业务仍走 REST API，preload 提供 <code>window.javLibrary.pickDirectory()</code> 原生目录选择与只读 <code>windowChrome</code>；macOS 使用融合标题栏；托盘退出仅停止 Electron 自己 spawn 的后端 / 前端</td></tr>
-      <tr><td>备份、验证与离线恢复</td><td><code>SettingsBackupSection.vue</code> 经 service contract 提供创建并验证、文件选择与恢复检查；浏览器/桌面均可选文件，最新包默认回填，Electron 可选择目录，成功创建后把目录以 <code>backupDirectory</code> 持久化并在刷新/重启后回填，每次仍生成新包名；Mock 禁用真实文件系统动作，页面无在线 restore</td><td><code>internal/backup</code> + <code>internal/maintenance</code> + <code>server/backup_handlers.go</code>；<code>VACUUM INTO</code> 一致快照、SHA-256 manifest、SQLite 完整性检查、磁盘/版本 preflight、hard-link / <code>O_EXCL</code> 不覆盖提交、运行时数据库锁、离线原子恢复与回滚副本</td></tr>
-      <tr><td>带盘换机</td><td>本机维护页准备迁移包、逐根检查、预约切换，缺盘可在接入后补绑；无界面部署可使用维护命令。</td><td><code>internal/portable</code> 复用一致性快照。<code>GET /api/maintenance/migration</code> 读取状态，<code>POST /api/maintenance/migration/{action}</code> 执行操作。重启时持有原安装的运行锁，通过核验才更新本机选择记录。</td></tr>
-      <tr><td>离线路径迁移</td><td>无在线 UI/HTTP apply；操作员完全退出 Curated 后先读 <code>path-migrate-plan</code> JSON，再显式确认 apply</td><td><code>internal/pathmigration</code> + <code>internal/storage/path_migration.go</code> + <code>0028_path_migration_audits.sql</code>；7 列白名单、Windows/UNC/Unix 与 Windows→Unix 路径段映射、目标/冲突检查、自动已验证备份、单事务更新/审计、旧存储 binding 清除与回滚证据</td></tr>
-      <tr><td>Library Health 与修复</td><td><code>SettingsLibraryHealthSection.vue</code> 经 service contract 提供只读扫描、JSON 导出、分类/实体/路径明细、元数据修复确认、清理确认、进度和逐项结果；Mock 禁用，375px 主动作保持 44px</td><td><code>library_health_handlers.go</code>、<code>library_health_repair_handlers.go</code>、<code>library_health_action_handlers.go</code>、<code>storage/library_health*.go</code>、migration <code>0030</code>/<code>0031</code>；稳定 finding、离线安全、持久化 parent/child、重启中断、白名单孤儿清理、严格 staging 范围与审计</td></tr>
-      <tr><td>Saved Views 与高级筛选</td><td><code>LibrarySavedViewsControls.vue</code>、<code>library-query.ts</code>、<code>saved-view-model.ts</code>、<code>library-saved-view-filter.ts</code>；应用视图重建 canonical route，Mock 使用隔离的版本化 localStorage</td><td><code>saved_views_handlers.go</code>、<code>storage/saved_views.go</code>、migration <code>0032</code>；五个 CRUD / reorder API、最多 50 项、名称唯一、严格 schema、事务化排序；影片列表补齐播放状态、用户评分、分辨率与入库时间筛选</td></tr>
-      <tr><td>可解释推荐与负反馈</td><td><code>HomeRecommendationCard.vue</code>、<code>HomepagePortal.vue</code>、<code>HomeView.vue</code>、<code>homepage-portal.ts</code>；每卡最多两个真实理由、当前卡撤销、反馈管理 Dialog，Mock 使用隔离的版本化 localStorage</td><td><code>homepage_recommendation_feedback_handlers.go</code>、<code>app/homepage_recommendation_feedback.go</code>、<code>storage/homepage_recommendation_feedback.go</code>、migrations <code>0033</code>/<code>0034</code>；三项 feedback API、真实目标校验、幂等、500 项上限、1～365 天 snooze、影片排除与实体降权</td></tr>
-      <tr><td>演员 alias / canonical 归并</td><td><code>ActorMergeDialog.vue</code>、<code>ActorDetailPage.vue</code>、<code>LibraryView.vue</code>、<code>actor-identity.ts</code>、<code>actor-merge-local-storage.ts</code>；搜索演员/别名、选择保留方向、最终资料预览、头像/来源组合冲突选择、迟到响应隔离与刷新失败提示、旧 route canonicalization，Mock 保存 alias/audit</td><td><code>actor_identity.go</code>、<code>actor_merge.go</code>、<code>actor_merge_handlers.go</code>、migrations <code>0035</code>/<code>0036</code>；三项 API、完整状态 token、稳定错误码、单事务迁移/去重/审计、链式归并、推荐反馈与萃取帧 actor canonicalization</td></tr>
-      <tr><td>萃取偏好</td><td>CaptureInsightsPanel.vue、capture_insights.go、capture_recommendations.go</td><td>按作品、演员与题材展示，首页推荐可选启用。Mock 仅统计。</td></tr>
-      <tr><td>Personal Insights</td><td><code>PersonalInsightsPage.vue</code>、懒加载 <code>/insights</code>、<code>personal-insights.ts</code>；四档范围、六项摘要、三类排行、空/错/重试、旧响应保护、三语和 375px 布局</td><td><code>storage/personal_insights.go</code>、<code>app/personal_insights.go</code>、<code>personal_insights_handlers.go</code>；overview/breakdown API、IANA timezone、90% 当前进度口径、null 分母、有界 stable sort、canonical actor 与 full-per-entity 归因</td></tr>
-      <tr><td>搜索 / 模式</td><td><code>movie-search.ts</code>、路由 <code>mode</code> query</td><td><code>ListMoviesRequest</code></td></tr>
-      <tr><td>详情与预览图</td><td><code>DetailPanel</code>、<code>PreviewImageViewer</code></td><td><code>GetMovieDetail</code></td></tr>
-      <tr><td>用户评分 / 收藏</td><td><code>MovieRatingStars</code>、Mock <code>mock-movie-prefs-storage</code></td><td><code>PatchMovieUserPrefs</code>、迁移 SQL</td></tr>
-      <tr><td>PIN App Lock（已下线，2026-12-25）</td><td>前端入口、锁屏页、路由守卫与空闲锁已移除（<code>/lock</code> 重定向至 <code>/</code>），保留「访问与连接」分组及「网络与设备」</td><td><code>withAuthLock</code>、启动会话策略及变更/会话接口已移除；<code>GET /api/auth/status</code> 固定返回已解锁以兼容 Desktop；历史 SQLite 迁移（<code>0024</code>/<code>0025</code>/<code>0027</code>）与快照清理保留</td></tr>
-      <tr><td>局域网访问</td><td>设置 → 访问与连接 → 网络与设备 <code>SettingsNetworkSection.vue</code>；不要求 PIN、完全退出后改绑、Mock 不可用</td><td><code>lan_access_settings.go</code>、<code>ResolveListenAddr</code>、<code>GET/PATCH /api/settings</code> 的 <code>lanEnabled</code> / <code>lanListening</code> / <code>lanAccessUrls</code>；Host 校验跟当前真实监听走</td></tr>
-      <tr><td>设置与库路径</td><td><code>SettingsView</code>、<code>SettingsPage</code></td><td><code>handleGetSettings</code>、paths CRUD、库路径存储状态检测与重绑</td></tr>
-      <tr><td>消息中心</td><td>现在、需要你、最近。批次摘要与普通通知不亮红点，清空历史保留待办。</td><td><code>GET /api/tasks/recent</code> 返回可选 <code>scrapeQueue</code>。面板打开时每两秒取样，监听终态按扫描路径或父任务归组。消息仅存客户端。</td></tr>
-      <tr><td>扫描进度</td><td><code>ScanProgressDock</code>、<code>use-scan-task-tracker</code></td><td><code>POST /api/scans</code>、任务持久化</td></tr>
-      <tr><td>三库导入扫描</td><td><code>app/import_scan.go</code>、<code>app/import_watch.go</code>、迁移 0072 / 0073</td><td>文件清单持久排队、监听去重、原任务恢复，漫画和写真仍使用 ZIP/CBZ 普通上传</td></tr>
-      <tr><td>导入影片</td><td><code>MovieImportDialog</code>、设置页默认导入路径选择器、<code>ScanProgressDock</code></td><td><code>POST /api/import/movies/code-check</code> 番号预检、<code>POST /api/import/movies</code>、<code>/api/import/movies/uploads</code> 分块续传、精简确认、最多两片并发、后台提交与 24 小时回执、<code>media_import_timing</code> 阶段计时、<code>0029_movie_import_upload_sessions.sql</code>、<code>movie_import_upload_repository.go</code>、<code>movie_import_upload_runtime.go</code>；SQLite session/chunk ledger、重启与提交中断恢复、离线延迟、审计 janitor、不覆盖与不删除最终文件；<code>defaultImportLibraryPathId</code>、<code>import.movies</code> 任务、默认路径 <code>canImport</code> 检查</td></tr>
-      <tr><td>整理库开关</td><td>设置 UI</td><td><code>OrganizeLibraryController</code> 写回 <code>library-config.cfg</code></td></tr>
-      <tr><td>监听触发的自动扫描</td><td>设置 UI（自动刮削）</td><td><code>AutoLibraryWatchController</code> + <code>librarywatch.Watcher</code>；<code>autoLibraryWatch</code> 写入 <code>library-config.cfg</code></td></tr>
-      <tr><td>自动补刮缺失的演员头像</td><td>设置 UI（自动刮削）</td><td><code>AutoActorProfileScrapeController</code> + 影片刮削后排队 + 启动/定时有界 sweep；<code>autoActorProfileScrape</code> 写入 <code>library-config.cfg</code></td></tr>
-      <tr><td>跨页面原生画中画</td><td><code>use-picture-in-picture.ts</code>、<code>use-playback-host.ts</code>、<code>ActivePlaybackHost.vue</code>、<code>SidebarPlaybackEntry.vue</code></td><td>同实例跨业务路由播放；返回 / 暂停 / 停止；媒体准入、错误反馈、防重入；锁定及换片退出。原生窗口能力依平台；后台结尾不自动下一部。</td></tr>
-      <tr><td>观看历史 / 续播 / 本机播放器拉起</td><td><code>HistoryView</code>、<code>PlaybackHistoryCard</code>、<code>playback-progress-storage.ts</code>、<code>PlayerPage.vue</code>、<code>native-player-launch.ts</code></td><td>直放 / 独立 HLS 会话；显式起点、可取消启动、有界恢复、换流回退与进程节流；支持 <code>/api/playback/sessions/recent</code> 与 <code>/api/playback/sessions/{id}</code> 观测会话状态；后端 <code>native-play</code> 仅保留为旧链路</td></tr>
-      <tr><td>漫画 / 写真 Beta</td><td>设置 → 资料库 → 漫画库 / 写真库；<code>SettingsComicLibrarySection.vue</code>、<code>SettingsPhotoLibrarySection.vue</code>、独立内容页面与默认关闭开关</td><td><code>/api/library/comics</code>、<code>/api/library/photos</code>；ZIP/CBZ 扫描与页面读取；漫画与写真支持独立导入和库页批量管理；写真批量收藏、追加标签和删除索引不删除源包；详情页个人备注与标题列本地评分；漫画额外支持进度和缓存清理</td></tr>
-      <tr><td>影片列表刷新</td><td><code>movie-list-cache.ts</code>、<code>web-library-service.ts</code></td><td>校验数量、重复 ID 与分页顺序版本。保留已有列表直至刷新成功，单片刮削可批量补取</td></tr>
-      <tr><td>任务事件流</td><td><code>src/lib/backend-events.ts</code>、<code>use-scan-task-tracker.ts</code>、<code>use-library-watch-toasts.ts</code></td><td><code>GET /api/events</code> SSE；<code>tasks.Manager</code> 发布 <code>task.updated</code>，缓冲溢出标注 <code>resync</code>。目录监听平时每分钟补查，断线时每两秒补查最近 100 个终态</td></tr>
-      <tr><td>每日观看时间统计</td><td><code>SettingsWatchTimeHeatmap.vue</code>、<code>watch-time-heatmap.ts</code>、<code>playback-watch-time-tracker.ts</code></td><td><code>GET/POST /api/playback/watch-time/daily</code>；按 <code>day_key + movie_id</code> 聚合，设置概览固定展示 91 天摘要指标</td></tr>
-      <tr><td>已连接客户端可见性</td><td><code>SettingsConnectedClientsSection.vue</code>、<code>use-connected-clients.ts</code>、服务层 <code>listConnectedClients()</code>；设置 → 网络与设备，仅该分区激活时轮询</td><td><code>backend/internal/clienttracker</code> + <code>GET /api/connected-clients</code>；进程内存追踪、普通浏览器按 IP + User-Agent 去重，Curated Desktop 使用 <code>X-Curated-Client</code> marker 显示为桌面客户端并与 Chrome 分开，同时使用 OS header 修正 Windows 11 显示；最多 50 条、不返回 MAC</td></tr>
-    </tbody>
-  </table>
-
-  <h3>漫画与写真署名识别（2026-12-22）</h3>
-  <p>后台整理按任务聚合可见作品的署名，投影本书出现的原文片段和匹配计数。识别与原文证据校验沿用既有确认流程。写真详情响应可带 <code>modelActorMatches</code>，仅以已确认模特的完整署名查找唯一演员，详情可打开演员页。未持久化跨库身份关系。</p>
-  <h3>漫画 / 写真本地评分（2026-09-12）</h3>
-  <p>影片、漫画、写真详情都把评分卡放在信息列标签下方，固定 250px 宽。漫画与写真复用影片评分卡样式：半星 0–5、综合分、清除。封面比例不固定，所以不放在封面列。只有本地用户分，没有站点分。漫画继续 <code>PATCH /api/library/comics/{id}</code>；写真走 <code>PATCH /api/library/photos/{id}</code>（<code>ratingSet</code> / <code>ratingClear</code> / <code>rating</code>），写入已有 <code>user_rating</code> 列。Mock 写真评分保存在 <code>curated-mock-photo-ratings-v1</code>。MCP 查询可以读取这两类评分，写入工具不修改评分。</p>
-  <h3>漫画 / 写真展示标题（2026-09-14）</h3>
-  <p>详情「媒体信息」可编辑展示标题；源文件名、路径、页数只读。独立 <code>user_title</code> 列（迁移 0050）优先于扫描得到的文件名标题；重扫更新来源标题但不覆盖展示标题。漫画现有 PATCH <code>title</code> 写入 overlay；写真 PATCH 增加同样字段。空标题拒绝，上限 500 Unicode 标量。专项操作 <code>translate_title</code> 三选一 <code>movieId</code> / <code>comicId</code> / <code>photoId</code>，确认后走 <code>update_comic_title</code> / <code>update_photo_title</code>。提示词为 <code>agent-actions-v3</code>。</p>
-  <h3>漫画 / 写真浏览与预览（2026-09-11）</h3>
-  <p>库页沿用影片库菜单式排序、加载与空态；详情强化封面、主操作与元数据。预览按图片实际比例调整卡片宽度并自动换行，每批数量依容器宽度限制为 4–20 张，切批替换节点，接近视口才加载缩略图，通过数字批次、首末批和省略号翻页，点击缩略图阅读对应页；已移除精确页码输入与定位控件。写真库页支持批量收藏、取消收藏、追加标签和删除索引；详情页尚未接通的单册管理操作不显示。漫画 / 写真仍使用独立服务，不经影片 <code>useLibraryService()</code>。</p>
-  <h3>添加媒体（2026-09-11）</h3>
-  <p>顶栏通过一个弹窗提供影片、漫画、写真 Tab；两个图片库 Tab 分别受 Beta 开关控制，默认仅显示影片。切换保留选择，上传中锁定切换与关闭。写真通过 <code>POST /api/import/photos</code> 上传到默认写真目录，禁止覆盖与越界写入，再启动独立扫描。</p>
-  <h3>漫画与写真 Beta（2026-09-10）</h3>
-  <p>写真详情标签可通过「添加」保存；<code>PATCH /api/library/photos/books/{id}/tags</code> 接收完整标签数组，事务更新独立写真标签表并返回详情。最多 64 个标签，每项最多 64 Unicode 字符，受写真 Beta 开关限制。前端同步写真缓存，Mock 使用独立 localStorage；MCP 没有写真标签写工具。</p>
-  <p><strong>漫画与写真 AI</strong> 启用对应 Beta 后，外部 MCP 可查询该库。Curated 支持书籍识别、评论润色、标题翻译和整理确认。个人洞察仍只统计影片。</p>
-  <p>设置 → 资料库 → 漫画库 / 写真库分别提供默认关闭的 Beta 开关；启用后才显示该库的路径、阅读/浏览、监听和缓存设置。停用隐藏内容入口与配置、停止独立 watcher，保留设置入口、索引与源包。Web 配置通过 <code>PATCH /api/settings</code> 持久化，启用允许无路径，扫描必须有已配置路径。</p>
-  <p>独立 <code>comic/photo</code> 领域、Web/Mock 服务、HTTP 端点和 SQLite 表。迁移为 0046–0048；漫画实现 ZIP/CBZ 扫描导入、阅读进度与偏好、收藏评分标签和缓存清理。写真实现 ZIP/CBZ 导入、扫描、详情与浏览，缩略图由独立 <code>photothumb</code> 生成 420px JPEG，采用 32 MiB 内存 LRU 与 ETag 校验；独立写真缓存清理和单册进度 API 尚未实现。</p>
-  <h3>6.1 Homepage daily recommendations</h3>
-  <p>Homepage recommendation freshness uses <code>homepage_daily_recommendations</code> as the same-day display cache and <code>homepage_recommendation_states</code> as per-movie memory. Generation version <code>v8</code> stores both the compatibility <code>recommendationMovieIds</code> and same-order <code>recommendations</code> items in <code>recommendation_items_json</code>; each item contains a movie ID, persisted truthful reason codes, and optional feedback effects. v8 also shares canonical Unicode actor identity normalization with alias lookup and merge behavior. The renderer localizes reason codes instead of reconstructing or inventing Web API reasons.</p>
-  <p>Migrations <code>0033</code> and <code>0034</code> add explicit <code>homepage_recommendation_feedback</code> and explanation items. <code>GET/POST /api/homepage/recommendations/feedback</code> and <code>DELETE /api/homepage/recommendations/feedback/{feedbackId}</code> manage the active set. <code>not_interested</code> and active <code>snooze</code> remove a movie from candidates; <code>less</code> multiplies actor/studio/tag weight by <code>0.35</code> per match while retaining a <code>0.1</code> exploration floor. Targets must belong to the active source movie, repeated submissions are idempotent, snooze is bounded to 1～365 days, expired rows are ignored/cleaned, and the active set is capped at 500.</p>
-  <p><code>HomeView</code> loads the snapshot and feedback through the service contract. <code>HomeRecommendationCard</code> renders up to two reasons and exposes not-interested, snooze, and entity down-ranking; the current card remains visible with immediate undo, while a management Dialog lists every active item. Web mode uses SQLite as authority; Mock mode mirrors persistence in <code>curated-homepage-recommendation-feedback-v1</code>. Creating or deleting feedback does not silently regenerate the current slate. The next explicit refresh applies the changed model, and refresh itself never writes feedback.</p>
-  <p>Weighted sampling without replacement still applies cooling, recency, count, freshness, historical exposure, and actor/studio diversity effects. The refresh body may preserve hero IDs and exclude the current rail where inventory allows. After D3 canonical actor integration, the current production build remains under the unchanged hard budget: initial JS <code>342915 raw / 123382 gzip</code>, total JS <code>2107543 raw / 697307 gzip</code>, HLS chunk <code>332962 / 103885</code>, ActorDetailView chunk <code>12420 / 3942</code>, HomeView chunk <code>29374 / 8685</code>, and LibraryView chunk <code>54233 / 13270</code>.</p>
-
-  <h2 id="dev">7. 本地开发与联调</h2>
-  <ul>
-    <li>后端：<code>cd backend && go run ./cmd/curated</code>，默认 <code>127.0.0.1:8080</code>；数据库路径、构建版本与可选安装包版本号可通过 <code>GET /api/health</code> 查看。</li>
-    <li>前端：<code>pnpm dev</code>；本地 loopback Web API 开发态默认直连 <code>http://127.0.0.1:8080</code>，<span class="path">vite.config.ts</span> 仍将 <code>/api</code> 代理到 <code>http://127.0.0.1:8080</code> 作为 fallback。</li>
-    <li>联调：根目录 <code>.env</code> 中 <code>VITE_USE_WEB_API=true</code>（或等价环境变量）。</li>
-    <li>开发态诊断：<span class="path">src/layouts/AppShell.vue</span> 挂载 <code>DevDebugTools</code>，由右下角 DEBUG 打开调试弹窗；性能监控 Tab 聚合前端 FPS / long task / memory / 路由切换 / 解码体验指标、HTTP 请求窗口统计，以及 <code>GET /api/dev/performance</code> 的 CPU 摘要。底部性能条及其恢复入口已移除。</li>
-  </ul>
-
-  <footer>
-    <p>文档生成自仓库结构说明，若代码变更请以实际源文件为准。相关设计文档见 <code>docs/</code> 下其他 Markdown。</p>
-  </footer>
-  <!-- 2026-08 GIF clip capture: POST /api/library/movies/{movieId}/clips creates a bounded 0.4–6s FFmpeg GIF task; GET /api/tasks/{taskId}/artifact serves the completed cache artifact. Source video paths are validated against configured library roots and artifacts expire after 24 hours. -->
-  <h2 id="wishlist">愿望单：2026-09-22 实现</h2>
-  <p>插件提交番号与可选来源网页，Curated 以独立 SQLite 条目与持久队列查询资料并保存图片。迁移 0055 独立保存来源网址，重复加入仅补齐空值且刮削不覆盖。迁移 0053/0054 保存条目、工作、资产和影片关联；历史令牌表不再使用。worker 在后台补全并周期对账。自动导入先复用已保存资料和图片，唯一身份关联从默认待入库墙隐藏；人工完成不写观看状态。</p>
-  <table><thead><tr><th>模块</th><th>实现与边界</th></tr></thead><tbody>
-    <tr><td>接入</td><td>POST /api/integrations/wishlist/items；严格 code 与可选 sourceUrl 字段（HTTP(S)、最多 4096 bytes、无账号密码），无需凭证；browserPluginEnabled 默认关闭，开启后提交按来源 IP 限速 60/min。POST /api/integrations/wishlist/status 严格读取 1–100 个 codes，按去重键只返回 statusMap/added，no-store；已完成与已入库仍属已加入，删除则未加入。插件显示绿色已加入/灰色加入愿望单，加载、重扫及可见时每 15 秒同步。关闭拒绝接入和已标识插件 API；只有这两个 POST 入口豁免 PIN/扩展 Origin，普通 API 保护不变。</td></tr>
-    <tr><td>UI</td><td>/wishlist、/wishlist/:id；共享影片海报网格、只读资料详情、状态筛选；详情元数据来源后以 JAVDB/Jable 等站点名超链接直达原影片页面；详情另有按需查询 Jable、MISSAV 收录状态的卡片，确认找到后显示外部观看入口。网络设置提供即时生效且持久化的插件联动开关。独立 Web/Mock adapter。</td></tr>
-    <tr><td>播放站点查询</td><td>GET /api/wishlist/items/{id}/playback 仅接受已保存的愿望单 ID；服务端固定目标站点，8 秒超时、2 MiB HTML 上限，仅同站 HTTPS 重定向。响应区分 available/missing/blocked/unknown；403/429/Cloudflare challenge 提供固定详情地址手动核对，不断言收录。不持久化查询结果，也不代理媒体流。</td></tr>
-    <tr><td>资源</td><td>数据库父目录 assets/wishlist，哈希原件与缩略图；影片入库复制资源，删除愿望不删除影片文件。</td></tr>
-    <tr><td>备份</td><td>格式 v2 包含愿望资产，兼容 v1；恢复先增量写不可变文件再交换 DB/配置，备份和回收共享维护锁。</td></tr>
-    <tr><td>验证边界</td><td>本地 Go、前端、浏览器回归和插件合成测试通过。真实站点扩展全链路待验收；人工关联选择 UI、逐图错误展示和通用任务中心投影尚未实现。</td></tr>
-  </tbody></table>
-  <p>代码入口：backend/internal/app/wishlist*.go、storage/wishlist*.go、server/wishlist_handlers.go、internal/wishlistassets、src/views/Wishlist*.vue。详见 <a href="../plan/2026-09-22-wishlist.md">实施记录</a>及 <a href="../guide.md#wishlist">使用说明</a>。</p>
-<section><h2>Split distribution — 2026-09-27</h2><p>Windows Full / Server / Desktop packages now use independent component identities and versions. Full runs the exact standalone installers; Server owns Web UI, FFmpeg and data, while Desktop only connects. Apple Silicon Desktop DMG/ZIP is included. Component manifests are isolated from legacy latest, with per-component update matching. Windows installer and lifecycle smoke checks gate CD. Legacy migration requires backup and same-user manual transition; SSDP and automatic custom-configuration migration remain pending. See docs/guide.md §8.</p></section>
-<section><h2>1.7.0 / Desktop 0.2.0 integration</h2><p>Implemented: bundled connection launcher, persistent Server UUID, public /api/server-info, LAN IPv4 SSDP and discovery description, local Desktop proxy/login settings. Existing servers.json and sessions are preserved; development profiles import atomically. Canonical Full/Server/Desktop packaging and independent update channels retained. Legacy all-in-one migration remains manual; macOS Apple Silicon remains ad-hoc signed.</p></section>
-<section><h2>Full 1.7.2 兼容升级</h2><p>源码已实现：Full 内嵌迁移助手，在原用户下识别旧一体版、锁定原数据库、校验备份并保存重试记录，再内部调用旧卸载器、安装独立组件。仅旧机器级卸载提升权限；Server 通过 server-startup.json 持续复用原外置数据与配置。用户须退出托盘，程序内数据、相对路径及冲突安装拒绝自动迁移。未新增 API 或 library-config 字段；Full/Server 目标 1.7.2，Desktop 0.2.0。本地单测与 Windows 交叉编译通过，真实 1.4.13/1.5.8 安装与 UAC 验收已加入 CD、待执行；历史公开包不变。</p><table><thead><tr><th>流程</th><th>实现</th><th>边界</th></tr></thead><tbody><tr><td>旧一体版升级</td><td>backup + verified journal → old uninstall → components → startup profile</td><td>支持同用户外置绝对数据路径；失败可重试，不自动回退已迁移的数据库</td></tr></tbody></table></section>
-<section><h2>2026-09-29：独立 Windows 安装流程</h2><p>Server 1.7.4 / Desktop 0.2.2 源码：欢迎页展示旧版与新版，独立目录页提供默认位置与首次安装自定义，升级沿用原位置；准备页明确覆盖或同版本重装，较旧包阻止降级。仅运行中的目标实例出现关闭确认页，可有序退出、手动退出后重查或取消。完成页可选启动，静默退出需要 /CLOSECURATED=1。两端独立发布，无新 Full；本地夹具实装通过，正式包仍需 CD 验收。未新增 API 或资料库配置。详见 <a href="../guide.md#windows-installation-flow">操作手册</a>。</p></section>
-<section><h2>Windows 安装器中文与自动退出（1.7.3 / 0.2.1 源码）</h2><p>Full、Server、Desktop 安装器支持简体中文和英文。安装前按可执行文件完整路径、用户与会话确认目标进程，通过 Restart Manager 请求退出并等待；拒绝退出则停止升级。Full 复用先验证备份再卸载旧一体版的流程，独立组件保持原 AppId 覆盖升级，保留资料库。Desktop 连接页支持系统退出；Server 忽略已取消的退出请求。未新增 HTTP API 或资料库配置。四类 Inno 模板编译、Windows 进程夹具、Go 与 Electron 检查通过；历史包与 UAC 实装仍由 CD 验收。现有已发布包不变。</p></section>
-<section><h2>GitHub Latest 与更新渠道解耦</h2><p>Latest 指向最高版本的公开 Full；Server/Desktop 使用独立清单。发布前不再要求 Latest 为旧一体版，发布及恢复后统一协调标记，失败不隐藏公开产物。旧一体版内置更新器无法远端修补，需从 Latest 手动下载 Full 完成一次迁移。Full 1.7.3 已通过 Windows/Mac CD 并发布。未变更 API、运行时或资料库配置。</p></section>
-  <h2 id="server-logging">Server 日志（2026-09-29）</h2>
-  <p>日志目录固定使用 config.DefaultLogDir()；旧 logDir 覆盖值不再生效，旧文件保留。SettingsLoggingSection 仅在本机 Desktop 展示打开按钮，经服务合约调用 POST /api/settings/logs/reveal，由 Go 在 Server 本机打开默认目录，无客户端路径输入。前端结合 health 与 Desktop 主进程连接目标判断权限，接口使用直接 loopback 校验拒绝远端和转发请求。</p>
-  <table><thead><tr><th>能力</th><th>本机 Desktop</th><th>本机 Web</th><th>远端客户端</th></tr></thead><tbody>
-    <tr><td>打开默认日志目录按钮</td><td>已实现</td><td>不展示</td><td>禁止</td></tr>
-    <tr><td>保留时间 / 日志等级</td><td>可修改，重启生效</td><td>可修改，重启生效</td><td>禁止</td></tr>
-    <tr><td>前端日志设置</td><td colspan="3">保留；默认开发 debug / 正式 warn</td></tr>
-  </tbody></table>
-<section><h2>AI 用户标签整理与题材浏览 · 2026-10-01</h2>
-<p>首页全库 / 单片右键或详情更多 / 批量已选 → 范围预览与显式开始 → 持久任务 → 既有用户标签分页复用与共用题材词汇 → 证据校验 → 内部授权网关 → user 标签事务与检查点。NFO 标签与文件只读；取消、重试、撤销沿用同一隔离边界。</p>
-<table><thead><tr><th>功能</th><th>当前实现</th></tr></thead><tbody>
-<tr><td>手动整理与恢复</td><td>已实现；全库事务快照、selected 1–600，单个活动任务；归纳批次检查点及独立进度、超预算自动缩批与词汇分页、临时故障有限重试，持续故障保留 pending；1,200/10,000 片 Fake Provider 中断恢复验证、逐片证据与人工冲突保护</td></tr>
-<tr><td>题材命名与复用</td><td>已实现；0060固定任务界面语言、v4短名/复用提示与 reuse-v1 分页对照所有用户标签；累计词汇不设160上限，单响应最多12项；0061显式改名审计，保留ID/归属/人工决定/撤销含义；冲突拒绝，NFO只读</td></tr>
-<tr><td>进度与历史</td><td>已实现；侧栏播放区附近的进度条及任务数，保留设置；最近50条窄行限高列表显示时间/影片数/状态，按需展开与读取证据</td></tr>
-<tr><td>首页题材</td><td>已实现；3×6、稳定路由、user-only 成员、隐藏恢复、低打扰状态</td></tr>
-<tr><td>自动增量 / 详情推荐</td><td>待实施</td></tr>
-<tr><td>真实分类质量</td><td>待受控资料和真实 Provider 验收</td></tr></tbody></table></section>
-<section><h2>AI 独立 TXT 提示词 · 2026-10-02</h2>
-<p>提示词正文集中在 <code>backend/internal/agent/prompts/*.txt</code>，参考 OpenCode 将文本与加载代码分离。<code>templates.go</code> 通过 Go embed 一次解析，严格检查缺失变量，源资料不二次求值；Go 继续投影动态数据并执行输出校验与写权限。独立 TXT 编辑后须重新编译、重启 Server。</p>
-<table><thead><tr><th>能力</th><th>当前实现</th></tr></thead><tbody>
-<tr><td>TXT 正文与统一加载</td><td>已实现；覆盖题材整理、评论润色、展示翻译、洞察解读、书籍资料识别与纠正、字幕翻译及模型连通性测试</td></tr>
-<tr><td>迁移行为一致性</td><td>保留原规则、消息角色及版本；题材正文与审计版本一起传递；逐字节基线和缺变量检查</td></tr>
-<tr><td>交付方式</td><td>编译进 Server，不依赖运行目录，无新 API/配置/数据库迁移</td></tr>
-<tr><td>任务固定模板版本 / 在线编辑 / 模型变体</td><td>待实施；本次不提供热更新</td></tr>
-</tbody></table></section>
-<section id="movie-file-trash"><h2>单文件回收与恢复</h2><p>文件回收时间和失联状态分别保存。扫描先跳过回收路径，播放与作品计数只读取在库文件。永久删除复核存储根和文件指纹，隔离后再删除。整片清理遇到单独回收项会停止，避免连带移除其他资源。</p></section>
-<section id="ltx-versions"><h2>2026-12-26 LTX 影片版本</h2><p>自动整理保留文件名中的 LTX。迁移 0080 仅检查已登记的文件名，自动与手动来源独立保存。文件级写入校验作品归属。列表、卡片、详情和已保存视图统一按未回收文件聚合，每部作品只计一次。系统标签由 hasLtx 派生，标签选择器沿用 ltxOnly 条件，与同名个人标签和 INFO 标签分开。回收与恢复改变汇总，保留标记和原播放选择规则。</p></section>
-<section id="fc2-multipart"><h2>2026-10-04 FC2 与同番号多文件</h2><p>用户确认同番号多个视频文件；不同番号继续为独立作品。迁移为旧当前路径、进度和萃取帧建立稳定文件归属。扫描追加文件并支持 FC2 PPV 别名，详情 files / 列表 fileCount 进入共用文件选择器，宿主按作品和文件重建播放目标。HLS、直连、截图、片段和外部播放都保持 fileId；历史按作品保留最后一行，底层各片进度独立。路径迁移、永久删除、根目录解除与健康检查覆盖所有子文件，无新增配置。前后端测试、静态检查和 Web 构建通过；浏览器采用合成 API，真实视频全链路及生产发布不由该记录代替。合规化继续暂缓。详见 <a href="../plan/2026-10-04-multipart-movies-and-fc2-library.md">实现记录</a>。</p></section>
-<section><h2>字幕漏译补齐与状态一致性（2026-10-17）</h2><p>AI用量记录结束前校验字幕完整性，合法子集记failed/incomplete_translation，错误ID/空译文记invalid_translation，保留实际Token。服务复验、先保存有效译文与真实进度，再只补遗漏ID，每组最多两轮；空结果不重试。无API/配置/迁移或提示词版本变化，历史状态不回写。示例任务失败由模型漏句造成，修复已编译并重启开发后端；本地回归通过，未自动发起付费重试。</p></section>
-<section><h2>字幕翻译优先整批（2026-10-17）</h2><p>翻译跨10分钟识别分片合并全部待译对白，按估算容量优先一次提交，容量不足才分组。请求不声明max_tokens，显式上下文超限或输出截断时二分当前组；每个成功组落检查点。鉴权、限流、审核及ID/JSON错误直接保留。翻译超时15分钟，仍可取消。无新增API、配置、迁移或提示词版本；本地Go测试、vet与开发构建通过，真实整片质量/耗时待验证。</p></section>
-<section><h2>字幕任务整次重试（2026-10-17）</h2><p>共享任务详情保留检查点续试，并新增带确认的整次重试。本机POST /api/subtitle-jobs/{jobId}/restart为失败、受阻或取消记录保留原ID/创建时间，在原任务上重新queued/preparing；清空进度和错误，使用当前默认模型/提示词及独立attemptId检查点，从头识别翻译并重新计费，保留既有成品。重复点击活动任务不重置，同文件其他活动任务拒绝。初版创建的新任务继续执行，唯一匹配的旧失败记录标记supersededBy后保留历史并退出需处理，详情提供接替链接。启动前把中断的running任务恢复为queued，保留阶段/进度/检查点，实际领取后才标记running。无配置或数据库表迁移。</p></section>
-<section id="ai-subtitles"><h2>AI 字幕识别与翻译 · 2026-10-16</h2>
-<p>2026-12-07 更新。等待云端识别期间，Server 最多提前抽取并上传下一片。翻译参考同模型、同提示词的近期 token 用量控制每批大小。详情页「仅重新翻译」沿用同文件修订、音轨和识别模型的日语 SRT，校验哈希后使用既有翻译、检查点和发布流程。</p>
-<p>独立字幕服务管理千问3.1文件转写、用户AI或Qwen Flash/Plus翻译。SQLite迁移0066仅记录任务/资产元数据；音频及结构化对白使用临时JSON检查点，成功清理，失败/取消约24小时清理。最终日语SRT、中文SRT、中文TXT存影片旁sub/，不覆盖用户文件。详情弹窗每2秒读取真实阶段数量，关闭不取消。</p>
-<table><thead><tr><th>部分</th><th>实施事实</th></tr></thead><tbody>
-<tr><td>配置/API</td><td>subtitleProvider持久化；密钥脱敏；字幕settings/provider-test/audio-tracks/jobs/assets/content/reveal端点。写入/测试/定位本机限定，认证远程可读/下载。见API.md。</td></tr>
-<tr><td>持久任务</td><td>串行worker、requestId幂等、ASR任务ID检查点、翻译和保存分阶段重试、取消后禁止迟到发布、临时文件清理。</td></tr>
-<tr><td>Web/原生播放器</td><td>中文/日文/双语/关闭、字号/背景/位置/偏移。Web绝对时间纯文本叠层；main受控下载、私有临时SRT、mpv调度；截图video-only。当前会话生成新版后需重开播放器。</td></tr>
-<tr><td>媒体联动</td><td>普通整理复制已登记且hash匹配的成品；永久删除保护未登记或用户改写文件。离线路径迁移在同一事务同步字幕源路径，成品由媒体备份恢复。</td></tr>
-<tr><td>验证范围</td><td>真实短音频千问3.1及Flash/Plus通过；前端/Go/Electron检查通过，Windows真实mpv命令验证通过。macOS字幕画面、整片质量及完整故障矩阵待验收，未发布。</td></tr>
-</tbody></table><p><a href="../plan/2026-10-16-subtitle-implementation-plan.md">实施计划与验证记录</a></p></section>
-<section><h2>字幕设置密钥显示</h2><p>四项独立纵向设置；密钥默认隐藏，眼睛按需调用本机限定POST /api/subtitles/provider/key，no-store响应；普通读取保持脱敏，远端禁止。</p></section>
-<section><h2>字幕识别模型选择</h2><p>设置右侧下拉提供千问3.1和千问3文件转写。subtitleProvider.recognitionModel持久化并在任务创建时冻结，上传授权及提交协议分别适配，旧任务默认3.1。协议回归通过，本轮无新增付费调用。</p></section>
-<section><h2>字幕任务侧栏进度</h2><p>GET /api/subtitle-jobs 提供认证后的全局只读持久任务快照；AppShell 持有观察器和恢复弹窗，侧栏支持展开/折叠显示，关闭弹窗后继续观察。成品使用可展开历史列表，无新配置或迁移。</p></section>
-<section><h2>通用任务中心（2026-10-17）</h2><p>字幕发起与任务列表共用 TaskDetailDialog 和 TaskDetailContent：提交后原弹窗切到统一详情，已有活动任务直接进入；发起与历史保留文件/音轨/模型和任务索引，进度、确认操作与成果展示不再重复实现。关闭不取消后台任务，无新增 API 或配置。</p><table><thead><tr><th>层</th><th>已实现</th></tr></thead><tbody><tr><td>查询</td><td>三个认证只读 task-center 接口投影现有 SQLite 字幕/整理记录，全量汇总与稳定游标分页；无新调度器、迁移或配置。</td></tr><tr><td>界面</td><td>统一侧栏入口、任务筛选/历史、两类详情、阶段进度、字幕成果、整理逐片结果及确认操作。</td></tr><tr><td>观察</td><td>AppShell 集中调度摘要和既有业务来源，活动2秒/空闲10秒/隐藏30秒；断线保留快照，停止时隔离旧响应，消息深链详情。</td></tr><tr><td>边界</td><td>阶段耗时/attempt日志未新增；扫描、刮削和导入未接入。源码和本地检查通过，未发布；安装包跨平台运行仍待验收。</td></tr></tbody></table><p><a href="../plan/2026-10-16-ai-task-center-requirements.md">实施与验证记录</a></p></section>
-<section><h2>书库 AI 资料整理（2026-10-17）</h2><p>全局 AI 写入额度默认每分钟 10,000 次，现有设置支持 1–1,000,000 次；已有显式值保留，正常批量操作可调高额度。权限、确认、来源冲突检查与异常超额重试仍执行，无新增配置键或迁移。</p><p>漫画与写真共用 recognize_book_metadata Action；标题/文件名经独立 TXT 提示词提取主标题、译文与有证据的作者/社团或模特/摄影师。服务端校验证据；确认网关绑定原始来源与当前资料，事务写入展示标题、metadata_json及回执。迁移0068，不改源文件或个人标签。列表与详情可读、可搜新字段。已确认作者、模特以名称标签展示（社团/摄影师在详情与任务预览隐藏，存储与搜索保留），点击复用当前库精确标签筛选；现有 tag 参数同时匹配个人标签与 metadata_json 对应角色名称。历史资料即时生效，待确认提案不参与；人物标签随资料变化，不复制到个人标签，无新增迁移。</p><table><thead><tr><th>能力</th><th>实现</th></tr></thead><tbody><tr><td>单项/批量</td><td>详情「更多」或卡片右键发起单本；批量管理勾选后从底部发起，只提交已选作品。核对范围后提交后台任务；复用影片整理 worker、任务中心及详情。待确认结果每页25本，勾选应用或忽略。</td></tr><tr><td>持久化</td><td>SQLite独立资料与原文标题；迁移0069持久任务/提案及版本，关闭页面/重启可继续确认。来源冲突拒写；资料、回执和已应用状态同事务提交。</td></tr><tr><td>边界</td><td>POST /api/ai/book-organizations 发起，GET /{jobId}/items 查询，POST /{jobId}/{cancel|retry|review} 管理与确认（写仅本机）。任务中心 organize 分类新增 needs_confirmation；确认不重新调用模型。不读取图片/联网查人物；Mock明示模拟。</td></tr></tbody></table></section>
-<section id="movie-ai-organization-confirmation"><h2>影片 AI 整理确认与多选（2026-10-17）</h2><table><tbody><tr><th>能力</th><th>实现与边界</th></tr><tr><td>单片／批量确认</td><td>标题、番号、Checkbox选择标签/标题/简介，确认才发起；状态与历史归任务中心。</td></tr><tr><td>持久翻译</td><td>既有整理POST增加tasks，0067保存逐字段检查点；用户展示字段写入和源/当前值比较同事务，共享网关权限、频控、审计。重试保留成功字段，标签撤销保留翻译。需更新Server与前端，无新配置。</td></tr></tbody></table></section>
-<section><h2>书库存储目录移除（2026-10-17）</h2><p>漫画/写真原路径 DELETE 在事务内重绑重叠目录、标记无覆盖作品 detached。迁移0070修复旧无关联记录；列表、搜索、详情排除脱离目录的作品。文件与用户资料保留，重扫恢复原ID。Web移除后重拉并隔离旧列表/详情响应。无新增API或配置。</p></section>
-<section id="android-media-performance"><h2>Android 媒体加载：2026-11-23 第一批</h2><table><thead><tr><th>链路</th><th>当前源码实现</th></tr></thead><tbody><tr><td>首页</td><td>include=cards 一次获取批量卡片摘要；旧 Server 受限并发渐进显示。</td></tr><tr><td>图片</td><td>320/640/960 档后台派生、2 worker/64 job/1 GiB 缓存、源版本与权限检查；仅已完成变体进入 DTO，首次仍可能原图。</td></tr><tr><td>网络与存储</td><td>Android 请求取消传递至 HTTP；媒体 client 无 JSON 总超时；文件 stat 前释放 SQLite rows。</td></tr><tr><td>未完成</td><td>前台 P95 验收、远端预览持久缓存、历史摘要缓存与原生播放真机验收；当前运行实例未自动升级。</td></tr></tbody></table><p>接口：GET /api/homepage/recommendations?include=cards；POST /api/library/movies/summaries；既有影片资产 GET 可选 width=320/640/960。无数据库迁移或新增配置字段。</p></section>
-<section><h2>Android 播放启动（2026-11-23 源码）</h2><table><tr><th>环节</th><th>实现与边界</th></tr><tr><td>协商</td><td>native-playback-v1：POST playback-session 的 plan 返回准确片源与文件版本 token；auto 校验后决策。支持的 8-bit 单轨 MP4/MKV 由手机按实际 MediaCodec 判断直放；未知格式保留旧决策。</td></tr><tr><td>恢复与释放</td><td>明确解码失败最多一次转码恢复；取消传播、失败可重试、会话释放；进度绑定原服务器/fileId，HLS 位置转回源时间。</td></tr><tr><td>诊断</td><td>Server-Timing 分段与 Android 实际首帧计时。详细探测目前使用内存缓存，未扩充 SQLite schema。</td></tr><tr><td>尚未完成</td><td>生产部署、实际慢片首帧 P95、10 分钟稳定性验收与缓冲策略对照；软件转码预缓冲保持原策略。</td></tr></table></section>
-<section><h2>Android 大 MP4 索引</h2><p>native 请求对已支持且可无损复制的源，在 moov 超过4 MiB时优先 remux-hls；不修改原片，不改变旧客户端策略。大索引样本 实测 moov 约16.7 MB，服务端无损封装约1秒就绪，手机首帧收益另行验收。</p></section>
-<section><h2>Server 出站代理模式（2026-11-24）</h2><table><tr><th>功能</th><th>实现与边界</th></tr><tr><td>三种模式</td><td>proxy.mode 为 direct/system/manual；旧 enabled 配置保持原行为。设置与测试沿用现有 API，本机管理限制不变。</td></tr><tr><td>系统代理</td><td>Windows 读取运行账户的 Internet Options（静态、PAC/WPAD、绕过）；macOS 静态规则，自动脚本报错；其它平台使用启动环境。</td></tr><tr><td>请求一致性</td><td>更新、AI、刮削等使用同一动态策略；环境缓存 SDK 经随机认证的内部回环 HTTP/CONNECT 转接。保存影响后续请求，不修改系统设置。</td></tr><tr><td>直连保护</td><td>系统无代理时直连，图片下载继续使用 DNS/IP 校验；Desktop 与 Server 配置独立。</td></tr></table><p><a href="../guide.md#server-outbound-proxy-modes">操作说明</a></p></section>
+</script>
 </body>
 </html>

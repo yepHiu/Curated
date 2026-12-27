@@ -38,6 +38,7 @@ type Handler struct {
 	scrapeQueue                    func() contracts.ScrapeQueueDTO
 	importScanner                  ImportScanner
 	scanStarter                    ScanStarter
+	directoryRepairer              DirectoryRepairer
 	organizeLibraryCtl             OrganizeLibraryController
 	autoLibraryWatchCtl            AutoLibraryWatchController
 	autoActorProfileScrapeCtl      AutoActorProfileScrapeController
@@ -105,6 +106,7 @@ type Deps struct {
 	ScrapeQueue                      func() contracts.ScrapeQueueDTO
 	ImportScanner                    ImportScanner
 	ScanStarter                      ScanStarter
+	DirectoryRepairer                     DirectoryRepairer
 	ComicScanStarter                 ComicScanStarter
 	PhotoScanStarter                 PhotoScanStarter
 	OrganizeLibraryCtl               OrganizeLibraryController
@@ -208,6 +210,7 @@ func NewHandler(deps Deps) *Handler {
 		scrapeQueue:                    deps.ScrapeQueue,
 		importScanner:                  deps.ImportScanner,
 		scanStarter:                    deps.ScanStarter,
+		directoryRepairer:              deps.DirectoryRepairer,
 		organizeLibraryCtl:             deps.OrganizeLibraryCtl,
 		autoLibraryWatchCtl:            deps.AutoLibraryWatchCtl,
 		autoActorProfileScrapeCtl:      deps.AutoActorProfileScrapeCtl,
@@ -387,6 +390,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/import/comics", h.handleImportComics)
 	mux.HandleFunc("POST /api/import/photos", h.handleImportPhotos)
 	mux.HandleFunc("POST /api/library/paths", localLibraryPathManagement(h.handleAddLibraryPath))
+	mux.HandleFunc("POST /api/library/paths/{id}/directory-repair", localLibraryPathManagement(h.handleDirectoryRepair))
 	mux.HandleFunc("GET /api/library/paths/storage-status", h.handleGetLibraryPathStorageStatus)
 	mux.HandleFunc("POST /api/library/paths/storage-status/check", h.handleCheckLibraryPathStorageStatus)
 	mux.HandleFunc("POST /api/library/paths/{id}/reveal", localLibraryPathManagement(h.handleRevealLibraryPathInFileManager))

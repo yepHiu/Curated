@@ -50,6 +50,7 @@ const SettingsPhotoLibrarySection = defineAsyncComponent(
 const SettingsMCPSection = defineAsyncComponent(() => import("@/components/jav-library/settings/SettingsMCPSection.vue"))
 const SettingsAISection = defineAsyncComponent(() => import("@/components/jav-library/settings/SettingsAISection.vue"))
 import SettingsOrganizeSection from "@/components/jav-library/settings/SettingsOrganizeSection.vue"
+import SettingsMovieMaintenance from "@/components/jav-library/settings/SettingsMovieMaintenance.vue"
 import SettingsMovieAIOrganizationCard from "@/components/jav-library/settings/SettingsMovieAIOrganizationCard.vue"
 import SettingsOverviewSection from "@/components/jav-library/settings/SettingsOverviewSection.vue"
 import SettingsPlaybackSection from "@/components/jav-library/settings/SettingsPlaybackSection.vue"
@@ -600,6 +601,12 @@ async function setLocaleFromSelect(value: string) {
         :organize-library-saving="organizeLibrarySaving"
         :organize-library-error="organizeLibraryError"
         @change-organize-library="onOrganizeLibraryChange"
+      />
+
+      <SettingsMovieMaintenance
+        v-if="isServerLocal"
+        :paths="libraryPathsList"
+        :supported="useWebApi"
       />
     </section>
     </TabsContent>

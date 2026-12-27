@@ -361,6 +361,7 @@ GET    /api/library/played-movies           # List played movies with timestamps
 POST   /api/library/played-movies/{id}      # Mark movie as played
 POST   /api/library/paths                   # Add library path (Server-local only)
 POST   /api/library/paths/{id}/reveal       # Open configured library root in OS file manager
+POST   /api/library/paths/{id}/directory-repair # Preview or apply video moves and verified image paths (Server-local only)
 GET    /api/library/paths/storage-status    # List storage availability for configured library roots
 POST   /api/library/paths/storage-status/check # Fresh storage probe; optional body libraryPathIds narrows scope
 GET    /api/library/comics/paths/storage-status # List stateless storage availability for comic roots

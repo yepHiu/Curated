@@ -20,6 +20,7 @@ import type {
   LibraryHealthFindingDTO,
   LibraryHealthRepairDTO,
   LibraryHealthReportDTO,
+  DirectoryRepairReport,
   LibraryPathStorageStatusDTO,
   MovieDetailDTO,
   MovieUserCoverPreviewDTO,
@@ -258,6 +259,18 @@ function isLibraryHealthFindingDTO(value: unknown): value is LibraryHealthFindin
     (value.details === undefined || isRecord(value.details)) &&
     isOptionalStringArray(value.repairActions)
   )
+}
+
+export function isDirectoryRepairReport(value: unknown): value is DirectoryRepairReport {
+  return isRecord(value) && typeof value.previewId === "string" && /^[a-f0-9]{64}$/.test(value.previewId)
+    && Array.isArray(value.items) && value.items.every((item: unknown) =>
+      isRecord(item) && typeof item.source === "string"
+      && typeof item.status === "string"
+      && ["ready", "unknown", "blocked", "relink", "linked", "moved", "failed", "retained"].includes(item.status)
+      && (item.target === undefined || typeof item.target === "string")
+      && (item.images === undefined || Number.isSafeInteger(item.images))
+      && (item.unresolved === undefined || Number.isSafeInteger(item.unresolved))
+      && (item.subtitleWarning === undefined || typeof item.subtitleWarning === "boolean"))
 }
 
 export function isLibraryHealthReportDTO(value: unknown): value is LibraryHealthReportDTO {

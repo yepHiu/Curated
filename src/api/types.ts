@@ -326,6 +326,18 @@ export interface MoviesPageDTO {
   offset: number
 }
 
+export interface DirectoryRepairReport {
+  previewId: string
+  items: Array<{
+    source: string
+    target?: string
+    status: "ready" | "unknown" | "blocked" | "relink" | "linked" | "moved" | "failed" | "retained"
+    images?: number
+    unresolved?: number
+    subtitleWarning?: boolean
+  }>
+}
+
 export interface LibraryPathDTO {
   id: string
   path: string

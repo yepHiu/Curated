@@ -11,6 +11,7 @@ import {
   isHomepageDailyRecommendationsDTO,
   isLibraryHealthRepairDTO,
   isLibraryHealthReportDTO,
+  isDirectoryRepairReport,
   isMovieDetailDTO,
   isMovieUserCoverPreviewDTO,
   isMoviesPageDTO,
@@ -85,6 +86,7 @@ import type {
   RefreshHomepageDailyRecommendationsBody,
   CheckLibraryPathStorageStatusBody,
   LibraryPathStorageStatusDTO,
+  DirectoryRepairReport,
   LibraryPathStorageStatusListDTO,
   LibraryHealthRepairDTO,
   LibraryHealthReportDTO,
@@ -757,6 +759,14 @@ export const api = {
       "/library/paths/storage-status/check",
       body ?? {},
     )
+  },
+
+  async repairMovieDirectory(id: string, previewId?: string): Promise<DirectoryRepairReport> {
+    const body = previewId === undefined ? { action: "preview" } : { action: "apply", previewId }
+    const value = await httpClient.post<unknown>(
+      `/library/paths/${encodeURIComponent(id)}/directory-repair`, body, undefined, { timeoutMs: 0 },
+    )
+    return assertApiResponse("POST /library/paths/{id}/directory-repair", value, isDirectoryRepairReport)
   },
 
   rebindLibraryPathStorage(id: string): Promise<LibraryPathStorageStatusDTO> {

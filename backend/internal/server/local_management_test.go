@@ -37,7 +37,7 @@ func TestRemoteLibraryPathManagementRejected(t *testing.T) {
 			})
 		}
 	}
-	for _, action := range []string{"reveal", "storage-binding/rebind"} {
+	for _, action := range []string{"reveal", "storage-binding/rebind", "directory-repair"} {
 		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8081/api/library/paths/existing/"+action, nil)
 		r.RemoteAddr = "192.168.1.30:1234"
 		w := httptest.NewRecorder()

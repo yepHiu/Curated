@@ -55,6 +55,16 @@ export function createWebLibraryPathsImport(
 
     checkLibraryPathStorageStatus,
 
+    async repairMovieDirectory(id, previewId) {
+      const report = await api.repairMovieDirectory(id, previewId)
+      if (previewId) {
+        void deps.reloadMoviesFromApiImmediate({}, true).catch((error) => {
+          console.error("[library] refresh after directory repair failed", error)
+        })
+      }
+      return report
+    },
+
     async rebindLibraryPathStorage(id: string) {
       const trimmed = id.trim()
       if (!trimmed) return

@@ -1829,6 +1829,12 @@ Body：
 
 说明：不会删除磁盘上的库目录本身。
 
+#### `POST /api/library/paths/{id}/directory-repair`
+
+只允许 Server 本机直连。对已配置的单个影片库根目录发送 `{"action":"preview"}` 获取只读预览。确认后发送 `{"action":"apply","previewId":"…"}`，使用预览返回的 64 位十六进制标识。Server 重新计算预览，不接收客户端源路径或目标路径。只移动根目录直下的视频，重名追加序号。仅在番号与 NFO 匹配且图片存在时更新图片引用。
+
+成功返回 `200 DirectoryRepairReport`。请求格式错误返回 `400`，远程请求返回 `403`，扫描占用、目录不可用或预览过期返回 `409`。逐项提交，检查每项结果，连接中断后重新预览。
+
 #### `POST /api/library/paths/{id}/reveal`
 
 用途：在服务端机器文件管理器中打开库目录。
@@ -3607,9 +3613,13 @@ interface ActorMergeValuesSummaryDTO {
 }
 ```
 
+### 5.12 `DirectoryRepairReport`
+
+`previewId` 和 `items[]`。每项返回 `source`、可选 `target`（相对路径）、`status`，可选图片计数 `images`、`unresolved` 和字幕警告 `subtitleWarning`。预览状态为 `ready`、`relink`、`unknown` 或 `blocked`。执行后可操作项变为 `moved`、`linked`、`retained`（路径已更新，源文件仍在）或 `failed`。
+
 ## 6. 全路由清单
 
-本清单与 `backend/internal/server/server.go`、`wishlist_handlers.go`、`subtitle_handlers.go`、`task_center_handlers.go` 当前注册的全部 **234** 条路由 1:1 对齐（`POST/DELETE /api/mcp` 对应一条无方法限定的 `HandleFunc("/api/mcp")` 注册）。
+本清单与 `backend/internal/server/server.go`、`wishlist_handlers.go`、`subtitle_handlers.go`、`task_center_handlers.go` 当前注册的全部 **235** 条路由 1:1 对齐（`POST/DELETE /api/mcp` 对应一条无方法限定的 `HandleFunc("/api/mcp")` 注册）。
 
 | Method | Path | 响应 |
 | --- | --- | --- |
@@ -3735,6 +3745,7 @@ interface ActorMergeValuesSummaryDTO {
 | `POST` | `/api/library/paths` | `AddLibraryPathResponse`（仅本机直连） |
 | `GET` | `/api/library/paths/storage-status` | `LibraryPathStorageStatusListDTO` |
 | `POST` | `/api/library/paths/storage-status/check` | `LibraryPathStorageStatusListDTO` |
+| `POST` | `/api/library/paths/{id}/directory-repair` | `DirectoryRepairReport`（仅本机直连） |
 | `POST` | `/api/library/paths/{id}/reveal` | `204`（仅本机直连） |
 | `POST` | `/api/library/paths/{id}/storage-binding/rebind` | `LibraryPathStorageStatusDTO`（仅本机直连） |
 | `PATCH` | `/api/library/paths/{id}` | `LibraryPathDTO`（仅本机直连） |

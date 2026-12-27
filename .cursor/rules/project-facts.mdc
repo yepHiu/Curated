@@ -7,6 +7,8 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+影片日常维护通过本机直连 `POST /api/library/paths/{id}/directory-repair` 预览和确认单个库根的散落视频归档及已有图片引用修复。预览后复核计划与文件身份，保留版本文件名，重名追加序号，硬链接成功且路径提交后才移除旧路径。普通扫描冲突规则不变。详见 guide 的 Repair movie folders。
+
 ## 2026-12-25 PIN App Lock 平滑下线（待新隐私体系重设计）
 
 - 移除前端「设置 → 安全」入口（保留 `navGroupAccess` 分组及「网络与设备」）、`/lock` 锁屏页（路由重定向至 `/`）、路由守卫、空闲锁、`auth-lock-service.ts` 及对应 API 客户端/类型/i18n。
