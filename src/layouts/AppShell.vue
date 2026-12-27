@@ -603,7 +603,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
           @touchcancel="onDrawerTouchCancel"
         >
           <div class="min-h-0 flex-1 overflow-hidden p-3 pt-4">
-            <AppSidebar @open-references="mobileSidebarOpen = false" />
+            <AppSidebar />
           </div>
         </aside>
       </div>
