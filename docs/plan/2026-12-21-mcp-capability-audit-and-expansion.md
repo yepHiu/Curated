@@ -250,3 +250,23 @@ flowchart TD
 - **前端与三语同步**：`SettingsMCPSection.vue` 新增 Tier 2 高权限开关、7 个 Capability Packs 开关区与 Pack/Tier 徽章，同步 `src/services/contracts/mcp-service.ts`、`mock-mcp-service.ts`、`src/lib/ai-tool-labels.ts` 及 `zh-CN`/`en`/`ja` 语言包。
 - **契约守门测试**：新增 `backend/internal/app/mcp_v2_contract_test.go`（`TestMCPContractConsistency`、`TestMCPRoundTripSymmetry`、`TestMCPv2CapabilitiesEndToEnd`）。
 - **后续阶段保留项**：多 Client Scoped Token（M2）、Tier 3 审批提案队列（演员合并/刮削撤销/失联重连/字段解锁）、Streamable HTTP `GET` SSE 进度流与 `curated -mode mcp` `stdio` 桥接（M4）。
+
+## 12. 2026-12-28 讨论稿 · 在外部 Agent 对话中引用一组萃取帧
+
+**状态为建议，尚未实现。** 当前「复制所选萃取帧 ID」输出完整 ID，MCP 的 `frames_get_image` 与 `frames_update_tags` 按单个 `frameId` 读图、改标签。现有写入快照记录的是变更历史，无法表示尚未修改的选区。
+
+### 用户体验
+
+用户在批量管理中选好图片，点击「复制给 Agent」。剪贴板得到一行可直接粘贴的文字，例如「Curated 萃取帧组 FR-K7M4-P2Q8（共 6 张）」。复制只创建引用，不向外部发送图片。保留「复制所选萃取帧 ID」供旧版客户端和需要原始 ID 的用户使用。
+
+第一次提问可以是「请看这组图，按编号建议标签，先不修改」。下一轮可说「只给第 2、5 张追加你建议的标签」。复制成功时提供「查看这组」入口，按复制时的顺序展示带编号的缩略图。切换筛选、改变排序、清空选择或另开窗口均不改变旧组的成员和编号。若对话中有多组且指代不明确，Agent 应先确认组号。
+
+### 最小实现与边界
+
+- 由 Curated Server 在用户主动复制时保存有序、去重的帧 ID 列表。沿用现有选择范围和 20 张上限，不保存图片副本。若有暂时被筛选隐藏的已选帧，复制前明确提示数量。每组生成随机短码并校验唯一性，避免直接截断 UUID。建议首版保留 24 小时，界面提示到期时间，过期或撤销后旧码不可指向新组。
+- 建议在视觉与萃取帧能力包中提供只读工具 `frames_resolve_selection`，按组号返回固定序号、帧 ID 和可用状态。工具说明明确如何处理粘贴的帧组引用。Agent 通过现有单帧工具按需读取图片、追加标签。短码只定位成员，访问仍受同一 Server、资料库范围、能力包和 MCP 读写权限约束。写入沿用快照保护。
+- 只有明确复制的分组可供解析，不暴露实时勾选状态。解析失败时提示重新复制，不回退到最近一组。某张帧被删除时保留原序号并标为缺失，不自动替换。复制或解析不会自动触发写入。仅支持现有完整 ID 的环境继续使用原入口。
+
+### 验收场景
+
+先复制 A 组，再复制 B 组，在两个对话中分别引用。改变页面排序并删除 A 组第 1 张，确认 A 组第 2 张仍是原图，B 组不受影响。校验无效码、过期码、关闭能力包和只读模式下的反馈。对话中只展示短引用，首版解析结果仍包含完整 ID，不承诺消除模型工具调用中的 ID 开销。
