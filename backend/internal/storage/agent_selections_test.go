@@ -5,6 +5,7 @@ import (
 	"curated-backend/internal/contracts"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -86,5 +87,80 @@ func TestSelectionLifecycle(t *testing.T) {
 	}
 	if _, e = s.ResolveSelection(ctx, second.Code, 0, 20, expired, allow); e != contracts.ErrSelectionUnavailable {
 		t.Fatal(e)
+	}
+}
+
+func TestSelectionRestartTrashAndMerge(t *testing.T) {
+	ctx := context.Background()
+	db := filepath.Join(t.TempDir(), "selection.db")
+	open := func() *SQLiteStore {
+		s, err := NewSQLiteStore(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	src := seedActorMergeActor(t, s, "Source", actorMergeFields(nil))
+	dst := seedActorMergeActor(t, s, "Target", actorMergeFields(nil))
+	seedActorMergeMovie(t, s, "film", src, dst)
+	now := time.Now()
+	create := func(kind string, ids ...string) string {
+		h, e := s.CreateSelection(ctx, contracts.SelectionRequest{Kind: kind, IDs: ids, RequestID: strings.Repeat(kind, 6), RevokeKey: strings.Repeat("k", 32)}, now)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return h.Code
+	}
+	actors := create("actor", fmt.Sprint(src), fmt.Sprint(dst))
+	movies := create("movie", "film")
+	scope, e := s.SelectionScope(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = s.Close(); e != nil {
+		t.Fatal(e)
+	}
+	s = open()
+	defer s.Close()
+	if got, e := s.SelectionScope(ctx); e != nil || got != scope {
+		t.Fatal(got, e)
+	}
+	resolve := func(code string) []contracts.SelectionItem {
+		page, e := s.ResolveSelection(ctx, code, 0, 20, now, func(string) bool { return true })
+		if e != nil {
+			t.Fatal(e)
+		}
+		return page.Items
+	}
+	if e = s.TrashMovie(ctx, "film"); e != nil {
+		t.Fatal(e)
+	}
+	if item := resolve(movies)[0]; item.Status != "trashed" || item.Target != nil {
+		t.Fatal(item)
+	}
+	if e = s.RestoreMovie(ctx, "film"); e != nil {
+		t.Fatal(e)
+	}
+	if item := resolve(movies)[0]; item.Target["movieId"] != "film" {
+		t.Fatal(item)
+	}
+	preview, e := s.PreviewActorMerge(ctx, contracts.ActorMergePreviewRequest{SourceName: "Source", TargetName: "Target"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = s.ApplyActorMerge(ctx, contracts.ApplyActorMergeRequest{SourceName: "Source", TargetName: "Target", PreviewToken: preview.PreviewToken, Confirm: true}, now)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.db.Exec("UPDATE actors SET name='Renamed' WHERE id=?", dst); e != nil {
+		t.Fatal(e)
+	}
+	items := resolve(actors)
+	if items[0].Status != "merged" || items[0].Target != nil || items[1].Index != 2 || items[1].Target["actorId"] != fmt.Sprint(dst) || items[1].Label != "Renamed" {
+		t.Fatal(items)
 	}
 }

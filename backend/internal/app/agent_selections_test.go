@@ -56,7 +56,23 @@ func TestSelectionHTTPToMCP(t *testing.T) {
 			if json.Unmarshal(raw, &p) != nil || !out.OK || len(p.Items) != 1 || p.Items[0].Target[sample.key] != sample.id || p.Items[0].Thumbnail != "" || p.Items[0].Index != 1 {
 				t.Fatalf("%+v", out)
 			}
-			if sample.kind == "frame" {
+			if sample.kind == "comic" || sample.kind == "photo" {
+				set := f.app.SetComicLibraryEnabled
+				if sample.kind == "photo" {
+					set = f.app.SetPhotoLibraryEnabled
+				}
+				if e := set(false); e != nil {
+					t.Fatal(e)
+				}
+				request("GET", path, nil, "", 403)
+				if _, r := f.callTool(t, sid, "selections_resolve", args); r.OK {
+					t.Fatal("disabled book library")
+				}
+				if e := set(true); e != nil {
+					t.Fatal(e)
+				}
+			}
+			if sample.kind != "actor" && sample.kind != "movie" {
 				packs := []string{"core.catalog"}
 				if _, e := f.app.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{EnabledPacks: &packs}); e != nil {
 					t.Fatal(e)
@@ -79,6 +95,28 @@ func TestSelectionHTTPToMCP(t *testing.T) {
 				t.Fatal("revoked")
 			}
 		})
+	}
+	write := false
+	if _, e := f.app.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{WriteEnabled: &write}); e != nil {
+		t.Fatal(e)
+	}
+	var h contracts.SelectionHeader
+	in := contracts.SelectionRequest{Kind: "movie", IDs: []string{f.movie2ID, f.movie1ID, f.fc2ID}, RequestID: strings.Repeat("read", 8), RevokeKey: strings.Repeat("k", 32)}
+	if err := json.Unmarshal(request("POST", "", in, "", 200), &h); err != nil {
+		t.Fatal(err)
+	}
+	_, out := f.callTool(t, sid, "selections_resolve", map[string]any{"code": h.Code, "offset": 1, "limit": 1})
+	raw, _ := json.Marshal(out.Data)
+	var page contracts.SelectionPage
+	if json.Unmarshal(raw, &page) != nil || !out.OK || len(page.Items) != 1 || page.Items[0].Index != 2 || page.Items[0].Target["movieId"] != f.movie1ID || page.NextOffset == nil || *page.NextOffset != 2 {
+		t.Fatal(out)
+	}
+	if _, r := f.callTool(t, sid, "actors_update", map[string]any{"actorId": actor.ActorID, "addTags": []string{"Denied"}}); r.OK {
+		t.Fatal("read-only client wrote tags")
+	}
+	write = true
+	if _, e := f.app.UpdateMCPSettings(contracts.PatchMCPSettingsRequest{WriteEnabled: &write}); e != nil {
+		t.Fatal(e)
 	}
 	for _, name := range []string{"actors_get", "actors_update"} {
 		args := map[string]any{"actorId": actor.ActorID}
