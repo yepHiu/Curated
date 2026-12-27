@@ -35,7 +35,7 @@ it("keeps the hint next to a photo rating until tags appear", /* 评分不影响
   expect(badges[0]!.text()).toBe("4.5")
   expect(badges[1]!.text()).toBe("添加标签")
   await badges[1]!.trigger("click")
-  expect(wrapper.emitted("toggleBatchSelect")).toEqual([[book.id]])
+  expect(wrapper.emitted("toggleBatchSelect")).toEqual([[{ id: book.id, shiftKey: false }]])
   expect(wrapper.emitted("openDetails")).toBeUndefined()
 
   await wrapper.setProps({ photo: { ...photo, tags: ["sky", "sea", "sand", "sun"] } })
