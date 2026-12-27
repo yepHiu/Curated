@@ -22,8 +22,8 @@ type selectionResource struct{ prefix, table, target, display string }
 var selectionResources = map[string]selectionResource{
 	"movie":    {"MV", "movies", "movieId", `r.code, r.title, '', COALESCE(r.trashed_at,'')<>''`},
 	"frame":    {"FR", "curated_frames", "frameId", `r.code, printf('%02d:%02d:%02d',r.position_sec/3600,(r.position_sec/60)%60,r.position_sec%60), '', 0`},
-	"comic":    {"CM", "comic_books", "comicId", `r.title, COALESCE(json_extract(r.metadata_json,'$.authors[0].name'),''), r.cover_page_index, 0`},
-	"photo":    {"PH", "photo_books", "photoId", `r.title, COALESCE(json_extract(r.metadata_json,'$.models[0].name'),''), r.cover_page_index, 0`},
+	"comic":    {"CM", "comic_books", "comicId", `COALESCE(NULLIF(TRIM(r.user_title), ''), r.title), COALESCE(json_extract(r.metadata_json,'$.authors[0].name'),''), r.cover_page_index, 0`},
+	"photo":    {"PH", "photo_books", "photoId", `COALESCE(NULLIF(TRIM(r.user_title), ''), r.title), COALESCE(json_extract(r.metadata_json,'$.models[0].name'),''), r.cover_page_index, 0`},
 	"actor":    {"AC", "actors", "actorId", `r.name, '', r.avatar_local_path, 0`},
 	"wishlist": {"WL", "wishlist_items", "itemId", `r.code, CASE WHEN EXISTS(SELECT 1 FROM wishlist_movie_links l WHERE l.item_id=r.id AND l.excluded=0) THEN 'in_library' WHEN r.completed THEN 'completed' ELSE 'pending' END, (SELECT a.id FROM wishlist_assets a WHERE a.item_id=r.id AND a.generation=r.generation ORDER BY CASE a.role WHEN 'thumb' THEN 0 WHEN 'cover' THEN 1 ELSE 2 END,a.position LIMIT 1), 0`},
 }

@@ -48,7 +48,24 @@ func TestSelectionHTTPToMCP(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := "/" + header.Code
-			request("GET", path, nil, "", 200)
+			if sample.kind == "comic" || sample.kind == "photo" {
+				title := "Updated title"
+				var err error
+				if sample.kind == "comic" {
+					_, err = f.store.PatchComicBook(ctx, sample.id, contracts.PatchComicBookRequest{Title: &title})
+				} else {
+					_, err = f.store.PatchPhotoBook(ctx, sample.id, contracts.PatchPhotoBookRequest{Title: &title})
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				var preview contracts.SelectionPage
+				if err := json.Unmarshal(request("GET", path, nil, "", 200), &preview); err != nil || len(preview.Items) != 1 || preview.Items[0].Label != title {
+					t.Fatalf("preview after rename: %+v, %v", preview, err)
+				}
+			} else {
+				request("GET", path, nil, "", 200)
+			}
 			args := map[string]any{"code": header.Code}
 			_, out := f.callTool(t, sid, "selections_resolve", args)
 			raw, _ := json.Marshal(out.Data)
