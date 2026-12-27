@@ -164,3 +164,29 @@ func TestSelectionRestartTrashAndMerge(t *testing.T) {
 		t.Fatal(items)
 	}
 }
+
+func TestPortableSnapshotDropsSelectionAccess(t *testing.T) {
+	ctx := context.Background()
+	s := newMigratedTestStore(t)
+	scope, err := s.SelectionScope(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := seedActorMergeActor(t, s, "Demo", actorMergeFields(nil))
+	h, err := s.CreateSelection(ctx, contracts.SelectionRequest{Kind: "actor", IDs: []string{fmt.Sprint(id)}, RequestID: strings.Repeat("r", 32), RevokeKey: strings.Repeat("k", 32)}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.PreparePortableSnapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if other, err := s.SelectionScope(ctx); err != nil || other == scope {
+		t.Fatal(other, err)
+	}
+	if _, err = s.ResolveSelection(ctx, h.Code, 0, 20, time.Now(), func(string) bool { return true }); err != contracts.ErrSelectionUnavailable {
+		t.Fatal(err)
+	}
+	if _, err = s.GetActorProfileByID(ctx, fmt.Sprint(id)); err != nil {
+		t.Fatal(err)
+	}
+}
