@@ -83,7 +83,7 @@ async function mountCenter() {
       stubs: {
         ArrowLeft: true,
         ArrowRight: true,
-        MessageSquare: true,
+        Mail: true,
         Check: true,
         Button: { template: "<button v-bind=\"$attrs\"><slot /></button>" },
         Popover: { template: "<div><slot /></div>" },

@@ -3,12 +3,12 @@ import type { Component } from "vue"
 import { computed, onMounted } from "vue"
 import { useI18n } from "vue-i18n"
 import {
+  Camera,
   Clapperboard,
   ChartNoAxesColumnIncreasing,
   Film,
   History,
   House,
-  Images,
   LibraryBig,
   RefreshCw,
   Settings2,
@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import SidebarPlaybackEntry from "@/components/jav-library/SidebarPlaybackEntry.vue"
 import SidebarTaskEntry from "@/components/jav-library/SidebarTaskEntry.vue"
+import { ComicBook, Unicorn } from "./sidebar-library-icons"
 import { useBackendHealth } from "@/composables/use-backend-health"
 import { buildBrowseRouteTarget } from "@/lib/library-query"
 import { statusDotClass } from "@/lib/ui/status-tone"
@@ -139,14 +140,14 @@ const sidebarNavGroups = computed(/* 使用同一导航结构展示影片和 FC2
   const browse: NavigationItem[] = [
     { label: t("nav.home"), page: "home", icon: House },
     { label: t("nav.library"), page: "library", icon: Film },
-    { label: t("nav.fc2"), page: "fc2", icon: Film },
+    { label: t("nav.fc2"), page: "fc2", icon: Unicorn },
   ]
 
   if (comicLibraryEnabled.value) {
-    browse.push({ label: t("nav.comics"), page: "comics", icon: Images })
+    browse.push({ label: t("nav.comics"), page: "comics", icon: ComicBook })
   }
   if (photoLibraryEnabled.value) {
-    browse.push({ label: t("nav.photos"), page: "photos", icon: Images })
+    browse.push({ label: t("nav.photos"), page: "photos", icon: Camera })
   }
 
   browse.push(

@@ -2,7 +2,7 @@
 import { ref, computed, onBeforeUnmount } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRouter } from "vue-router"
-import { ArrowLeft, ArrowRight, Check, MessageSquare, X } from "lucide-vue-next"
+import { ArrowLeft, ArrowRight, Check, Mail, X } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -116,7 +116,7 @@ defineExpose({ openPanel })
         :class="{ 'bg-muted text-foreground': popoverOpen }"
         :aria-label="t('notificationCenter.triggerAria')"
       >
-        <MessageSquare class="size-5" />
+        <Mail class="size-5" />
         <Badge
           v-if="unreadCount > 0"
           class="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center px-[3px] !py-0 text-[10px] leading-none tabular-nums shadow-[0_0_4px_rgba(254,98,142,0.4)]"
@@ -138,7 +138,7 @@ defineExpose({ openPanel })
         class="flex shrink-0 items-center justify-between px-4 py-3 border-b border-border/60"
       >
         <span class="text-sm font-semibold flex items-center gap-1.5">
-          <MessageSquare class="size-4" />
+          <Mail class="size-4" />
           {{ t("notificationCenter.title") }}
         </span>
         <Button
@@ -271,7 +271,7 @@ defineExpose({ openPanel })
           v-if="mainIsEmpty"
           class="flex flex-col items-center gap-2 py-10 text-muted-foreground"
         >
-          <MessageSquare class="size-8 opacity-30" />
+          <Mail class="size-8 opacity-30" />
           <p class="text-sm">{{ t("notificationCenter.empty") }}</p>
         </div>
       </ScrollArea>
@@ -304,7 +304,7 @@ defineExpose({ openPanel })
           v-else
           class="flex flex-col items-center gap-2 py-10 text-muted-foreground"
         >
-          <MessageSquare class="size-8 opacity-30" />
+          <Mail class="size-8 opacity-30" />
           <p class="text-sm">{{ t("notificationCenter.noHistory") }}</p>
         </div>
       </ScrollArea>

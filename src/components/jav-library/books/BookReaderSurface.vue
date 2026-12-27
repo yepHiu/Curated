@@ -117,6 +117,28 @@ function turn(step: number) {
   emit("turn", next)
 }
 
+const WHEEL_IDLE_MS = 100
+const WHEEL_THRESHOLD_PX = 16
+let lastWheelTime = 0
+let wheelDistance = 0
+
+/** 同向连续事件视作一次手势，过滤触控板微动和翻页后的惯性。 */
+function onWheel(event: WheelEvent) {
+  if (scrolling.value || picking.value || menu.value || event.defaultPrevented) return
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+  const { deltaMode, deltaY, deltaX } = event
+  if (Math.abs(deltaY) <= Math.abs(deltaX)) return
+
+  event.preventDefault()
+  const now = performance.now()
+  if (now - lastWheelTime >= WHEEL_IDLE_MS || wheelDistance * deltaY < 0) wheelDistance = 0
+  lastWheelTime = now
+  if (Math.abs(wheelDistance) >= WHEEL_THRESHOLD_PX) return
+
+  wheelDistance += deltaMode === WheelEvent.DOM_DELTA_PIXEL ? deltaY : Math.sign(deltaY) * WHEEL_THRESHOLD_PX
+  if (Math.abs(wheelDistance) >= WHEEL_THRESHOLD_PX) turn(Math.sign(deltaY))
+}
+
 /** 只在明确变更查看模式时退出拼页。 */
 function update(patch: Partial<ComicReaderSettings>) {
   if (patch.mode && patch.mode !== props.preferences.mode && adjacent.value != null) select()
@@ -174,7 +196,7 @@ watch([pages, shown, detecting], ([items, current, active], _, cleanup) => {
       <span v-bind="mark('fit')">{{ preferences.fit }}</span>
       <span v-if="photo">{{ t('photos.viewerBrowse') }}</span>
     </div>
-    <div ref="surface" v-bind="mark('surface')" tabindex="-1" class="relative h-full min-h-0 min-w-0 outline-none" @click="toggle">
+    <div ref="surface" v-bind="mark('surface')" tabindex="-1" class="relative h-full min-h-0 min-w-0 outline-none" @click="toggle" @wheel="onWheel">
       <div ref="port" v-bind="mark('scrollport')" class="h-full min-h-0 w-full" :class="scrolling ? 'overflow-auto overscroll-contain px-3 pt-20 pb-28' : 'overflow-hidden'">
         <div v-bind="mark('page-track')" class="flex min-h-0 w-full items-center justify-center gap-0" :class="wide ? 'min-h-full' : 'h-full max-h-full'">
           <figure v-for="(n, position) in shown" :key="n" v-bind="mark('visible-page')"
@@ -201,7 +223,7 @@ watch([pages, shown, detecting], ([items, current, active], _, cleanup) => {
       </template>
       <div v-bind="mark('hud-top')" :inert="!visible"
         class="absolute left-3 top-[max(.75rem,env(safe-area-inset-top))] z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-3 transition motion-reduce:transition-none"
-        :class="!visible && 'pointer-events-none -translate-y-3 opacity-0'" @click.stop>
+        :class="!visible && 'pointer-events-none -translate-y-3 opacity-0'" @click.stop @wheel.stop>
         <Button v-if="backTo" as-child variant="secondary" class="h-11 rounded-full lg:h-9">
           <RouterLink :to="backTo">
             <LayoutDashboard data-icon="inline-start" aria-hidden="true" />
@@ -215,7 +237,7 @@ watch([pages, shown, detecting], ([items, current, active], _, cleanup) => {
       </div>
       <div v-bind="{ ...mark('chrome-overlay'), ...mark('chrome-visible', String(visible)) }" :inert="!visible"
         class="pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex justify-center px-1 transition motion-reduce:transition-none"
-        :class="visible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'" @click.stop>
+        :class="visible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'" @click.stop @wheel.stop>
         <BookReaderChrome v-model:auto-stitch="autoStitch" :notice="stitch.notice.value" :kind="kind" :page-index="index" :page-count="book.pageCount" :adjacent="adjacent" v-bind="preferences"
           @previous="turn(-1)" @next="turn(1)" @menu="menu = $event" @pick="picking = true" @swap="swapped = !swapped" @clear-stitch="select()"
           @update:mode="update({ mode: $event })" @update:fit="update({ fit: $event })" @update:direction="update({ direction: $event })" />

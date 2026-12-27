@@ -20,6 +20,28 @@ async function openReader(page: Page, kind: "comics" | "photos") {
 
 for (const kind of ["comics", "photos"] as const) {
   const rtl = kind === "comics"
+  test(kind + " turns with the mouse wheel and scrolls tall pages in vertical mode", async ({ page }) => {
+    await openReader(page, kind)
+    const bar = page.locator("[data-book-reader-chrome]")
+    const port = page.locator("[data-reader-scrollport], [data-photo-viewer-scrollport]")
+    await port.hover()
+    await page.mouse.wheel(0, 120)
+    await expect(bar).toContainText("7 / ")
+    await page.mouse.wheel(0, -120)
+    await expect(bar).toContainText("6 / ")
+
+    const settings = page.locator("[data-reader-settings-trigger]")
+    const menu = page.locator("[data-reader-settings-menu]")
+    await settings.click()
+    await menu.getByText("Vertical scroll").click()
+    await settings.click()
+    await menu.getByText("Fit width").click()
+    await port.hover()
+    await page.mouse.wheel(0, 120)
+    await expect.poll(() => port.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    await expect(bar).toContainText("6 / ")
+  })
+
   test(kind + " chooses either neighbor, changes sides and turns past the whole spread", async ({ page }) => {
     await openReader(page, kind)
     const join = page.locator("[data-reader-stitch]")
