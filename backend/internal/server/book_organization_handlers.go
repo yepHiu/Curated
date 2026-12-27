@@ -60,6 +60,54 @@ func (h *Handler) handleBookOrganizations(w http.ResponseWriter, r *http.Request
 	writeJSON(w, 200, job)
 }
 
+func (h *Handler) handleBookOrganizationList(w http.ResponseWriter, r *http.Request) {
+	kind := r.URL.Query().Get("kind")
+	if kind != "comic" && kind != "photo" {
+		writeAppError(w, http.StatusBadRequest, "BAD_REQUEST", "kind must be comic or photo")
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	jobs, err := h.store.ListBookOrganizations(r.Context(), kind, limit)
+	if err != nil {
+		topicHTTPError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
+}
+
+func (h *Handler) handleBookOrganizationStats(w http.ResponseWriter, r *http.Request) {
+	kind := r.URL.Query().Get("kind")
+	if kind != "comic" && kind != "photo" {
+		writeAppError(w, http.StatusBadRequest, "BAD_REQUEST", "kind must be comic or photo")
+		return
+	}
+	stats, err := h.store.BookOrganizationStats(r.Context(), kind)
+	if err != nil {
+		topicHTTPError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, stats)
+}
+
+func (h *Handler) handleBookOrganizationIssues(w http.ResponseWriter, r *http.Request) {
+	kind := r.URL.Query().Get("kind")
+	if kind != "comic" && kind != "photo" {
+		writeAppError(w, http.StatusBadRequest, "BAD_REQUEST", "kind must be comic or photo")
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	items, err := h.store.BookOrganizationIssues(r.Context(), kind, limit, offset)
+	if err != nil {
+		topicHTTPError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
 func (h *Handler) handleBookOrganizationItems(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("jobId")
 	if _, err := h.store.GetBookOrganization(r.Context(), id); err != nil {

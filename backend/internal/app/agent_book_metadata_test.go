@@ -217,15 +217,21 @@ func TestBookMetadataCorrectsInvalidOutputOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.code == "" {
-				if item.Status != "ready" || len(item.Metadata.Models) != 1 || len(item.Metadata.Authors) != 0 {
-					t.Fatalf("corrected proposal: %+v", item)
+				if item.Status != "applied" || len(item.Metadata.Models) != 1 || len(item.Metadata.Authors) != 0 {
+					t.Fatalf("corrected proposal not auto-applied: %+v", item)
 				}
-			} else if item.Status != "failed" || item.Reason != tc.code {
-				t.Fatalf("wrong error classification: %+v", item)
-			}
-			state, err := a.GetBookMetadataState(ctx, "photo", book.ID)
-			if err != nil || state.Title != book.Title || state.Metadata.CleanTitle != "" {
-				t.Fatalf("recognition wrote metadata: %+v %v", state, err)
+				state, err := a.GetBookMetadataState(ctx, "photo", book.ID)
+				if err != nil || state.Title != item.Metadata.TranslatedTitle || state.Metadata.CleanTitle != item.Metadata.CleanTitle {
+					t.Fatalf("auto-apply did not persist corrected metadata: %+v %v", state, err)
+				}
+			} else {
+				if item.Status != "failed" || item.Reason != tc.code {
+					t.Fatalf("wrong error classification: %+v", item)
+				}
+				state, err := a.GetBookMetadataState(ctx, "photo", book.ID)
+				if err != nil || state.Title != book.Title || state.Metadata.CleanTitle != "" {
+					t.Fatalf("failed recognition wrote metadata: %+v %v", state, err)
+				}
 			}
 		})
 	}

@@ -88,22 +88,34 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 			a.cfg.AIProvider = fixtureConfig
 			a.runBookOrganization(ctx, "job")
 			job, err := store.GetBookOrganization(ctx, "job")
-			if err != nil || job.Status != "needs_confirmation" || job.PendingReview != 2 {
+			if err != nil || job.Status != "completed" || job.Applied != 2 || job.PendingReview != 0 || job.Failed != 0 {
 				t.Fatalf("job %+v %v", job, err)
 			}
 			for _, id := range ids {
 				state, _ := a.GetBookMetadataState(ctx, kind, id)
-				if state.Title == "记录" {
-					t.Fatal("generation wrote metadata")
+				if state.Title != "记录" {
+					t.Fatalf("auto-apply did not write metadata: %+v", state)
 				}
 			}
 			summary, err := store.TaskCenterSummary(ctx)
-			if err != nil || summary.Attention != 1 {
+			if err != nil || summary.Attention != 0 || summary.History != 1 {
 				t.Fatalf("summary %+v %v", summary, err)
 			}
-			keys, _, err := store.TaskCenterKeys(ctx, storage.TaskCenterFilter{Kind: "organize", State: "attention"})
+			keys, _, err := store.TaskCenterKeys(ctx, storage.TaskCenterFilter{Kind: "organize", State: "history"})
 			if err != nil || len(keys) != 1 || keys[0] != "book-organize:job" {
 				t.Fatalf("keys %v %v", keys, err)
+			}
+			// Legacy ready proposals remain reviewable across server restart.
+			legacyID := "legacy-job"
+			if _, err = store.CreateBookOrganization(ctx, legacyID, contracts.BookOrganizationRequest{Kind: kind, BookIDs: ids, Locale: "zh-CN", RequestID: "legacy-req"}); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range ids {
+				state, _ := a.GetBookMetadataState(ctx, kind, id)
+				snapshot, _ := json.Marshal(state)
+				if _, err = store.SaveBookOrganizationProposal(ctx, legacyID, id, "ready", string(snapshot), contracts.BookMetadata{CleanTitle: "旧記録", TranslatedTitle: "旧记录"}, ""); err != nil {
+					t.Fatal(err)
+				}
 			}
 			// Restart with a fresh gateway: none of the original volatile tickets survive.
 			if err = store.Close(); err != nil {
@@ -114,19 +126,19 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 				t.Fatal(err)
 			}
 			a = &App{store: store, cfg: enabledAITestConfig(), comicLibraryEnabled: true, photoLibraryEnabled: true}
-			task, err := store.TaskCenterTask(ctx, "book-organize:job")
+			task, err := store.TaskCenterTask(ctx, "book-organize:"+legacyID)
 			if err != nil || task.State != "needs_confirmation" || task.Unit != "books" || task.BookOrganization == nil {
 				t.Fatalf("task %+v %v", task, err)
 			}
 			review := contracts.BookOrganizationReview{BookID: ids[0], Revision: 99, Decision: "apply"}
-			if err = a.ReviewBookOrganization(ctx, "job", review); !errors.Is(err, storage.ErrAIWriteConflict) {
+			if err = a.ReviewBookOrganization(ctx, legacyID, review); !errors.Is(err, storage.ErrAIWriteConflict) {
 				t.Fatalf("stale revision: %v", err)
 			}
 			review.Revision = 1
-			if err = a.ReviewBookOrganization(ctx, "job", review); err != nil {
+			if err = a.ReviewBookOrganization(ctx, legacyID, review); err != nil {
 				t.Fatal(err)
 			}
-			applied, _ := store.BookOrganizationItem(ctx, "job", ids[0])
+			applied, _ := store.BookOrganizationItem(ctx, legacyID, ids[0])
 			if applied.Status != "applied" {
 				t.Fatalf("not atomic: %+v", applied)
 			}
@@ -143,7 +155,7 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 			}
 			patch(ids[0])
 			patch(ids[1])
-			if err = a.ReviewBookOrganization(ctx, "job", review); err != nil {
+			if err = a.ReviewBookOrganization(ctx, legacyID, review); err != nil {
 				t.Fatal(err)
 			}
 			state, _ := a.GetBookMetadataState(ctx, kind, ids[0])
@@ -151,39 +163,67 @@ func TestBookOrganizationDurableReview(t *testing.T) {
 				t.Fatal("replay overwrote later manual edit")
 			}
 			review.BookID = ids[1]
-			if err = a.ReviewBookOrganization(ctx, "job", review); err == nil {
+			if err = a.ReviewBookOrganization(ctx, legacyID, review); err == nil {
 				t.Fatal("source conflict accepted")
 			}
-			conflict, _ := store.BookOrganizationItem(ctx, "job", ids[1])
+			conflict, _ := store.BookOrganizationItem(ctx, legacyID, ids[1])
 			if conflict.Status != "conflict" {
 				t.Fatalf("conflict %+v", conflict)
 			}
-			if err = store.ControlBookOrganization(ctx, "job", "retry"); err != nil {
+			if err = store.ControlBookOrganization(ctx, legacyID, "retry"); err != nil {
 				t.Fatal(err)
 			}
+			callsBeforeRetry := calls.Load()
 			a.cfg.AIProvider = fixtureConfig
-			a.runBookOrganization(ctx, "job")
-			if calls.Load() != 4 {
-				t.Fatalf("retry regenerated applied item: %d", calls.Load())
+			a.runBookOrganization(ctx, legacyID)
+			if calls.Load() <= callsBeforeRetry {
+				t.Fatalf("retry did not run for conflict item: before=%d after=%d", callsBeforeRetry, calls.Load())
 			}
-			if err = a.ReviewBookOrganization(ctx, "job", review); err == nil {
-				t.Fatal("old revision applied regenerated result")
-			}
-			updated, _ := store.BookOrganizationItem(ctx, "job", ids[1])
-			review.Revision = updated.Revision
-			review.Decision = "discard"
-			if err = a.ReviewBookOrganization(ctx, "job", review); err != nil {
-				t.Fatal(err)
-			}
-			state, _ = a.GetBookMetadataState(ctx, kind, ids[1])
+			state, _ = a.GetBookMetadataState(ctx, kind, ids[0])
 			if state.Title != manual {
-				t.Fatal("discard wrote metadata")
+				t.Fatal("retry overwrote already applied item")
 			}
-			job, _ = store.GetBookOrganization(ctx, "job")
-			if job.Status != "completed" || job.Applied != 1 || job.PendingReview != 0 {
+			retried, _ := store.BookOrganizationItem(ctx, legacyID, ids[1])
+			if retried.Status != "applied" {
+				t.Fatalf("retried conflict item not auto-applied: %+v", retried)
+			}
+			job, _ = store.GetBookOrganization(ctx, legacyID)
+			if job.Status != "completed" || job.Applied != 2 || job.PendingReview != 0 {
 				t.Fatalf("final %+v", job)
 			}
 		})
+	}
+}
+
+func TestBookOrganizationScopedStartAndEmptyError(t *testing.T) {
+	ctx := context.Background()
+	store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "scope.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err = store.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": `{"cleanTitle":"記録","translatedTitle":"记录"}`}}}})
+	}))
+	defer provider.Close()
+	cfg := enabledAITestConfig()
+	cfg.AIProvider = config.AIProviderConfig{BaseURL: provider.URL, Model: "book-fixture"}
+	a := &App{store: store, cfg: cfg, comicLibraryEnabled: true}
+	if _, err = a.StartBookOrganization(ctx, contracts.BookOrganizationRequest{Kind: "comic", Scope: "unorganized", Locale: "zh-CN", RequestID: "empty"}); err == nil || !strings.Contains(err.Error(), "no books") {
+		t.Fatalf("expected BOOK_ORGANIZATION_NO_BOOKS, got %v", err)
+	}
+	if _, err = store.UpsertComicBook(ctx, storage.ComicBookUpsert{Title: "夏の記録", SourceFileName: "s.zip", Location: "s.zip", PageCount: 1}); err != nil {
+		t.Fatal(err)
+	}
+	job, err := a.StartBookOrganization(ctx, contracts.BookOrganizationRequest{Kind: "comic", Scope: "unorganized", Locale: "zh-CN", RequestID: "run-1"})
+	if err != nil || job.Total != 1 {
+		t.Fatalf("start scoped: %+v %v", job, err)
+	}
+	if _, err = a.StartBookOrganization(ctx, contracts.BookOrganizationRequest{Kind: "comic", Scope: "all", Locale: "zh-CN", RequestID: "run-2"}); err == nil || !strings.Contains(err.Error(), "active") {
+		t.Fatalf("expected active conflict, got %v", err)
 	}
 }
 

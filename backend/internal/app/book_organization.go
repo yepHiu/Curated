@@ -27,17 +27,46 @@ func (a *App) StartBookOrganization(ctx context.Context, req contracts.BookOrgan
 	if req.Locale == "" || req.Locale == "zh" {
 		req.Locale = "zh-CN"
 	}
-	if (req.Kind != "comic" && req.Kind != "photo") || (req.Locale != "zh-CN" && req.Locale != "en" && req.Locale != "ja") || len(req.BookIDs) < 1 || len(req.BookIDs) > 600 {
+	if (req.Kind != "comic" && req.Kind != "photo") || (req.Locale != "zh-CN" && req.Locale != "en" && req.Locale != "ja") {
 		return contracts.BookOrganizationJob{}, &core.ToolError{Code: "BAD_REQUEST", Message: "invalid book selection or locale"}
 	}
-	// Check the enabled library and scope before creating a durable task.
-	for _, id := range req.BookIDs {
-		if _, err := a.GetBookMetadataState(ctx, req.Kind, id); err != nil {
-			return contracts.BookOrganizationJob{}, err
-		}
+	scope := req.Scope
+	if scope == "" {
+		scope = "selected"
 	}
+	switch scope {
+	case "selected":
+		if len(req.BookIDs) < 1 || len(req.BookIDs) > 600 {
+			return contracts.BookOrganizationJob{}, &core.ToolError{Code: "BAD_REQUEST", Message: "invalid book selection or locale"}
+		}
+		// Check the enabled library and scope before creating a durable task.
+		for _, id := range req.BookIDs {
+			if _, err := a.GetBookMetadataState(ctx, req.Kind, id); err != nil {
+				return contracts.BookOrganizationJob{}, err
+			}
+		}
+	case "unorganized", "issues", "all":
+		if len(req.BookIDs) != 0 {
+			return contracts.BookOrganizationJob{}, &core.ToolError{Code: "BAD_REQUEST", Message: "bookIds must be empty for scoped organization"}
+		}
+		if req.Kind == "comic" && !a.ComicLibraryEnabled() {
+			return contracts.BookOrganizationJob{}, tools.ErrComicLibraryDisabled
+		}
+		if req.Kind == "photo" && !a.PhotoLibraryEnabled() {
+			return contracts.BookOrganizationJob{}, tools.ErrPhotoLibraryDisabled
+		}
+	default:
+		return contracts.BookOrganizationJob{}, &core.ToolError{Code: "BAD_REQUEST", Message: "invalid organization scope"}
+	}
+	req.Scope = scope
 	id, err := a.store.CreateBookOrganization(ctx, newAgentID("book-org-"), req)
 	if err != nil {
+		if errors.Is(err, storage.ErrBookOrganizationNoBooks) {
+			return contracts.BookOrganizationJob{}, &core.ToolError{Code: "BOOK_ORGANIZATION_NO_BOOKS", Message: "no books to organize in this scope"}
+		}
+		if errors.Is(err, storage.ErrBookOrganizationActive) {
+			return contracts.BookOrganizationJob{}, &core.ToolError{Code: "AI_ORGANIZATION_ACTIVE", Message: "an active book organization task already exists"}
+		}
 		return contracts.BookOrganizationJob{}, err
 	}
 	a.wakeTagOrganization()
@@ -133,12 +162,63 @@ func (a *App) processBookOrganization(ctx context.Context, id string, recognize 
 				} else if preview.Noop {
 					status = "unchanged"
 				}
-				if err = a.store.SaveBookOrganizationProposal(ctx, id, item.BookID, status, args.Snapshot, args.Metadata, reason); err != nil {
+				rev, err := a.store.SaveBookOrganizationProposal(ctx, id, item.BookID, status, args.Snapshot, args.Metadata, reason)
+				if err != nil {
 					return
+				}
+				if status == "ready" {
+					a.applyBookOrganizationItem(ctx, id, job.Kind, item.BookID, rev, preview.Arguments, args, preview.SessionID, preview.ConfirmToken)
 				}
 			}
 		}
 	}
+}
+
+// applyBookOrganizationItem commits a recognized result immediately using the
+// persisted revision and snapshot so books do not wait for manual review.
+func (a *App) applyBookOrganizationItem(ctx context.Context, id, kind, bookID string, revision int, rawArgs json.RawMessage, args tools.BookMetadataArgs, session, confirmToken string) {
+	if len(rawArgs) == 0 {
+		rawArgs, _ = json.Marshal(args)
+	}
+	if session == "" || confirmToken == "" {
+		session = newAgentID("auto_apply_")
+		result := a.ensureToolGateway().Invoke(ctx, core.Call{Name: tools.UpdateBookMetadataName, Args: rawArgs, SessionID: session, Channel: core.ChannelAction, Sanitize: core.SanitizeFull})
+		if result.Error != nil {
+			a.recordBookApplyError(ctx, id, bookID, revision, result.Error)
+			return
+		}
+		if result.ConfirmToken == "" {
+			_ = a.store.FinishBookReview(ctx, id, bookID, revision, "unchanged", "")
+			return
+		}
+		confirmToken = result.ConfirmToken
+	}
+	_, err := a.ApplyAITool(storage.WithBookOrganizationReview(ctx, id, bookID, revision), contracts.AIToolApplyRequest{
+		Name:         tools.UpdateBookMetadataName,
+		Arguments:    rawArgs,
+		SessionID:    session,
+		ConfirmToken: confirmToken,
+	})
+	if err != nil {
+		a.recordBookApplyError(ctx, id, bookID, revision, err)
+	}
+}
+
+func (a *App) recordBookApplyError(ctx context.Context, id, bookID string, revision int, err error) {
+	var toolErr *core.ToolError
+	if errors.Is(err, storage.ErrAIWriteConflict) || (errors.As(err, &toolErr) && toolErr.Code == "AI_WRITE_CONFLICT") {
+		latest, e := a.store.BookOrganizationItem(ctx, id, bookID)
+		if e == nil && latest.Status == "applied" && latest.Revision == revision {
+			return
+		}
+		_ = a.store.FinishBookReview(ctx, id, bookID, revision, "conflict", "AI_WRITE_CONFLICT")
+		return
+	}
+	reason := "BOOK_APPLY_FAILED"
+	if errors.As(err, &toolErr) && toolErr.Code != "" {
+		reason = toolErr.Code
+	}
+	_ = a.store.FinishBookReview(ctx, id, bookID, revision, "failed", reason)
 }
 
 // Confirmation uses the persisted revision and source snapshot, never a model call or an expired ticket.
