@@ -40,7 +40,23 @@ function baseSettings(overrides: Partial<MCPSettings> = {}): MCPSettings {
   }
 }
 
+const snapshotBatch = {
+  id: "snap_1",
+  title: "Cursor curation",
+  source: "mcp",
+  status: "closed",
+  changeCount: 1,
+  revertedCount: 0,
+  createdAt: "2026-11-29T00:00:00Z",
+  updatedAt: "2026-11-29T00:00:00Z",
+} satisfies MCPSnapshotBatchDetail["batch"]
+
 let currentState: MCPSettings
+
+/** 确认框通过 Portal 挂在历史面板外，单独定位以免点到父弹窗。 */
+function revertDialog() {
+  return new DOMWrapper(document.querySelector<HTMLElement>("[data-ai-mcp-revert-dialog]")!)
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -89,16 +105,7 @@ beforeEach(() => {
   })
   mocks.listSnapshots.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 })
   mocks.getSnapshotDetail.mockResolvedValue({
-    batch: {
-      id: "snap_1",
-      title: "Cursor curation",
-      source: "mcp",
-      status: "closed",
-      changeCount: 1,
-      revertedCount: 0,
-      createdAt: "2026-11-29T00:00:00Z",
-      updatedAt: "2026-11-29T00:00:00Z",
-    },
+    batch: snapshotBatch,
     entries: [],
   } satisfies MCPSnapshotBatchDetail)
   mocks.revertSnapshotBatch.mockResolvedValue({ mode: "batch", revertedCount: 1, skippedCount: 0, conflicts: [] })
@@ -243,7 +250,54 @@ describe("SettingsMCPSection", () => {
     wrapper.unmount()
   })
 
+  it.each([
+    ["batch", "batch", "revertBatchHint"],
+    ["before", "to_before", "revertToBeforeHint"],
+  ])("requires confirmation before reverting a snapshot in %s mode", async (button, mode, hint) => {
+    // 使用较早的批次验证两种范围，取消和关闭都应保留历史面板。
+    mocks.listSnapshots.mockResolvedValue({ items: [{ ...snapshotBatch, id: "snap_2" }, snapshotBatch], total: 2 })
+    const wrapper = mount(SettingsMCPSection, { attachTo: document.body })
+    try {
+      await flushPromises()
+      await wrapper.get("[data-ai-mcp-snapshots-toggle]").trigger("click")
+      await flushPromises()
+      const history = new DOMWrapper(document.querySelector<HTMLElement>("[data-ai-mcp-snapshots]")!)
+      const action = history.get(`[data-ai-mcp-revert-${button}="snap_1"]`)
+      for (const dismiss of ["[data-ai-mcp-revert-cancel]", '[data-slot="dialog-close"]']) {
+        await action.trigger("click")
+        await flushPromises()
+        const dialog = revertDialog()
+        expect(dialog.text()).toContain(`aiSettings.mcp.snapshots.${hint}`)
+        expect(document.activeElement).toBe(dialog.get("[data-ai-mcp-revert-cancel]").element)
+        await dialog.get(dismiss).trigger("click")
+        await flushPromises()
+        expect(document.querySelector("[data-ai-mcp-revert-dialog]")).toBeNull()
+        expect(mocks.revertSnapshotBatch).not.toHaveBeenCalled()
+      }
+
+      await action.trigger("click")
+      await flushPromises()
+      await revertDialog().trigger("keydown", { key: "Escape" })
+      await flushPromises()
+      expect(document.querySelector("[data-ai-mcp-revert-dialog]")).toBeNull()
+      expect(history.element.isConnected).toBe(true)
+
+      await action.trigger("click")
+      await flushPromises()
+      expect(mocks.revertSnapshotBatch).not.toHaveBeenCalled()
+      const confirm = revertDialog().get<HTMLButtonElement>("[data-ai-mcp-revert-confirm]").element
+      confirm.click()
+      confirm.click()
+      await flushPromises()
+      expect(mocks.revertSnapshotBatch).toHaveBeenCalledExactlyOnceWith("snap_1", { mode, force: false })
+      expect(mocks.revertSnapshotEntry).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it("expands snapshot batch diffs, handles manual-edit conflict, and forces rollback when confirmed", async () => {
+    // 单条、整批和冲突后的强制覆盖必须分别确认。
     currentState = baseSettings({ enabled: true, writeEnabled: true, readOnly: false, hasToken: true })
     mocks.listSnapshots.mockResolvedValue({
       items: [
@@ -321,12 +375,27 @@ describe("SettingsMCPSection", () => {
       await flushPromises()
       expect(dialog.get('[data-ai-mcp-snapshot-entry="42"]').text()).toContain("Great film")
 
+      await dialog.get('[data-ai-mcp-revert-entry="42"]').trigger("click")
+      await flushPromises()
+      expect(mocks.revertSnapshotEntry).not.toHaveBeenCalled()
+      expect(revertDialog().text()).toContain("aiSettings.mcp.snapshots.revertEntryHint")
+      await revertDialog().get("[data-ai-mcp-revert-confirm]").trigger("click")
+      await flushPromises()
+      expect(mocks.revertSnapshotEntry).toHaveBeenCalledExactlyOnceWith(42, false)
+
       await dialog.get('[data-ai-mcp-revert-batch="snap_1"]').trigger("click")
+      await flushPromises()
+      expect(mocks.revertSnapshotBatch).not.toHaveBeenCalled()
+      await revertDialog().get("[data-ai-mcp-revert-confirm]").trigger("click")
       await flushPromises()
       expect(mocks.revertSnapshotBatch).toHaveBeenCalledWith("snap_1", { mode: "batch", force: false })
       expect(dialog.find("[data-ai-mcp-snapshot-conflicts]").exists()).toBe(true)
 
       await dialog.get("[data-ai-mcp-snapshot-force-revert]").trigger("click")
+      await flushPromises()
+      expect(mocks.revertSnapshotBatch).toHaveBeenCalledOnce()
+      expect(revertDialog().text()).toContain("aiSettings.mcp.snapshots.forceRevertHint")
+      await revertDialog().get("[data-ai-mcp-revert-confirm]").trigger("click")
       await flushPromises()
       expect(mocks.revertSnapshotBatch).toHaveBeenLastCalledWith("snap_1", { mode: "batch", force: true })
       await dialog.get('[data-slot="dialog-close"]').trigger("click")

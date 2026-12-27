@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n"
 import { AlertTriangle, ChevronRight, History, RefreshCw, RotateCcw, Undo2 } from "lucide-vue-next"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { useMCPService } from "@/services/mcp-service"
 import type {
   MCPSnapshotBatch,
@@ -21,7 +21,7 @@ const { t, locale } = useI18n()
 const service = useMCPService()
 
 const loading = ref(false)
-const busyKey = ref("")
+const reverting = ref(false)
 const error = ref("")
 const batches = ref<MCPSnapshotBatch[]>([])
 const total = ref(0)
@@ -29,12 +29,13 @@ const expandedBatchId = ref<string | null>(null)
 const detailEntries = ref<Record<string, MCPSnapshotEntry[]>>({})
 const detailLoading = ref<Record<string, boolean>>({})
 const lastResult = ref<MCPSnapshotRevertResult | null>(null)
-const pendingForceAction = ref<{
-  kind: "batch" | "to_before" | "entry"
-  batchId?: string
-  entryId?: number
-  conflicts: MCPSnapshotConflict[]
-} | null>(null)
+
+type RevertTarget =
+  | { kind: "batch" | "to_before"; batch: MCPSnapshotBatch }
+  | { kind: "entry"; entry: MCPSnapshotEntry }
+
+const pendingForceAction = ref<{ target: RevertTarget; conflicts: MCPSnapshotConflict[] } | null>(null)
+const pendingRevert = ref<{ target: RevertTarget; force: boolean } | null>(null)
 
 const hasAnyBatches = computed(() => batches.value.length > 0)
 
@@ -147,71 +148,45 @@ async function toggleBatch(batchId: string) {
   await loadBatchDetail(batchId)
 }
 
-async function revertBatch(batchId: string, mode: "batch" | "to_before", force = false) {
-  if (!props.canManage || busyKey.value) return
-  busyKey.value = `${mode}:${batchId}`
+/** 在确认框中标明目标和影响范围，同名批次用创建时间区分。 */
+const revertDescription = computed(() => {
+  const target = pendingRevert.value?.target
+  if (!target) return ""
+  if (target.kind === "entry") {
+    return t("aiSettings.mcp.snapshots.revertEntryHint", { name: target.entry.entityLabel || target.entry.entityId })
+  }
+  const params = { title: target.batch.title, time: formatTimestamp(target.batch.createdAt) }
+  return target.kind === "batch"
+    ? t("aiSettings.mcp.snapshots.revertBatchHint", params)
+    : t("aiSettings.mcp.snapshots.revertToBeforeHint", params)
+})
+
+/** 首次点击只记录目标，强制覆盖也要单独确认。 */
+function requestRevert(target: RevertTarget, force = false) {
+  if (!props.canManage || reverting.value || pendingRevert.value) return
+  pendingRevert.value = { target, force }
+}
+
+/** 确认时重新检查权限，同步清除待确认操作，避免重复提交。 */
+async function confirmRevert() {
+  const pending = pendingRevert.value
+  pendingRevert.value = null
+  if (!pending || !props.canManage || reverting.value) return
+  const { target, force } = pending
+  reverting.value = true
   error.value = ""
   lastResult.value = null
-  if (force) pendingForceAction.value = null
   try {
-    const res = await service.revertSnapshotBatch(batchId, { mode, force })
+    const res = target.kind === "entry"
+      ? await service.revertSnapshotEntry(target.entry.id, force)
+      : await service.revertSnapshotBatch(target.batch.id, { mode: target.kind, force })
     lastResult.value = res
-    if (res.conflicts.length > 0 && !force) {
-      pendingForceAction.value = { kind: mode, batchId, conflicts: res.conflicts }
-    } else {
-      pendingForceAction.value = null
-    }
+    pendingForceAction.value = res.conflicts.length > 0 && !force ? { target, conflicts: res.conflicts } : null
     await loadBatches()
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
-    busyKey.value = ""
-  }
-}
-
-async function revertEntry(entry: MCPSnapshotEntry, force = false) {
-  if (!props.canManage || busyKey.value) return
-  busyKey.value = `entry:${entry.id}`
-  error.value = ""
-  lastResult.value = null
-  if (force) pendingForceAction.value = null
-  try {
-    const res = await service.revertSnapshotEntry(entry.id, force)
-    lastResult.value = res
-    if (res.conflicts.length > 0 && !force) {
-      pendingForceAction.value = { kind: "entry", batchId: entry.batchId, entryId: entry.id, conflicts: res.conflicts }
-    } else {
-      pendingForceAction.value = null
-    }
-    await loadBatches()
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
-  } finally {
-    busyKey.value = ""
-  }
-}
-
-async function runPendingForce() {
-  const pending = pendingForceAction.value
-  if (!pending) return
-  if (pending.kind === "entry" && pending.entryId !== undefined) {
-    const target = Object.values(detailEntries.value).flat().find((e) => e.id === pending.entryId)
-    if (target) {
-      await revertEntry(target, true)
-    } else {
-      busyKey.value = `entry:${pending.entryId}`
-      try {
-        lastResult.value = await service.revertSnapshotEntry(pending.entryId, true)
-        pendingForceAction.value = null
-        await loadBatches()
-      } finally {
-        busyKey.value = ""
-      }
-    }
-    return
-  }
-  if (pending.batchId && (pending.kind === "batch" || pending.kind === "to_before")) {
-    await revertBatch(pending.batchId, pending.kind, true)
+    reverting.value = false
   }
 }
 
@@ -289,9 +264,9 @@ onMounted(() => {
               variant="destructive"
               size="sm"
               class="min-h-8 rounded-full"
-              :disabled="Boolean(busyKey)"
+              :disabled="!canManage || reverting"
               data-ai-mcp-snapshot-force-revert
-              @click="runPendingForce"
+              @click="requestRevert(pendingForceAction.target, true)"
             >
               {{ t('aiSettings.mcp.snapshots.forceRevert') }}
             </Button>
@@ -349,9 +324,9 @@ onMounted(() => {
                   variant="outline"
                   size="sm"
                   class="min-h-8 rounded-full text-xs"
-                  :disabled="Boolean(busyKey)"
+                  :disabled="reverting"
                   :data-ai-mcp-revert-batch="batch.id"
-                  @click="revertBatch(batch.id, 'batch')"
+                  @click="requestRevert({ kind: 'batch', batch })"
                 >
                   <Undo2 class="size-3.5" data-icon="inline-start" aria-hidden="true" />
                   {{ t('aiSettings.mcp.snapshots.revertBatch') }}
@@ -361,9 +336,9 @@ onMounted(() => {
                   variant="outline"
                   size="sm"
                   class="min-h-8 rounded-full text-xs"
-                  :disabled="Boolean(busyKey)"
+                  :disabled="reverting"
                   :data-ai-mcp-revert-before="batch.id"
-                  @click="revertBatch(batch.id, 'to_before')"
+                  @click="requestRevert({ kind: 'to_before', batch })"
                 >
                   <RotateCcw class="size-3.5" data-icon="inline-start" aria-hidden="true" />
                   {{ t('aiSettings.mcp.snapshots.revertToBefore') }}
@@ -401,9 +376,9 @@ onMounted(() => {
                       variant="ghost"
                       size="sm"
                       class="h-7 rounded-full px-2.5 text-xs"
-                      :disabled="Boolean(busyKey)"
+                      :disabled="reverting"
                       :data-ai-mcp-revert-entry="entry.id"
-                      @click="revertEntry(entry)"
+                      @click="requestRevert({ kind: 'entry', entry })"
                     >
                       <Undo2 class="size-3" data-icon="inline-start" aria-hidden="true" />
                       {{ t('aiSettings.mcp.snapshots.revertEntry') }}
@@ -433,6 +408,39 @@ onMounted(() => {
           </li>
         </ul>
       </div>
+
+      <Dialog :open="Boolean(pendingRevert)" @update:open="!$event && (pendingRevert = null)">
+        <DialogContent class="sm:max-w-md" data-ai-mcp-revert-dialog>
+          <DialogHeader>
+            <DialogTitle>{{ t('aiSettings.mcp.snapshots.confirmTitle') }}</DialogTitle>
+            <DialogDescription class="max-h-[45dvh] overflow-y-auto wrap-anywhere">
+              {{ revertDescription }}
+              <span v-if="pendingRevert?.force" class="mt-2 block font-medium text-destructive">
+                {{ t('aiSettings.mcp.snapshots.forceRevertHint') }}
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              class="min-h-11 rounded-full sm:min-h-9"
+              data-ai-mcp-revert-cancel
+              @click="pendingRevert = null"
+            >
+              {{ t('common.cancel') }}
+            </Button>
+            <Button
+              variant="destructive"
+              class="min-h-11 rounded-full sm:min-h-9"
+              :disabled="!canManage || reverting || !pendingRevert"
+              data-ai-mcp-revert-confirm
+              @click="confirmRevert"
+            >
+              {{ pendingRevert?.force ? t('aiSettings.mcp.snapshots.forceRevert') : t('aiSettings.mcp.snapshots.confirmRevert') }}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DialogContent>
   </Dialog>
 </template>
