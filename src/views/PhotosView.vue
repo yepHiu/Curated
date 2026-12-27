@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyForAgent, orderedSelection } from "@/composables/use-agent-selection"
 import { computed, onMounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
@@ -162,6 +163,11 @@ async function runBatchAddTag(tag: string) {
 function runBatchDeletePhotos() {
   return runPhotoBatch("photos.batchDeleteSummary", (id) => photoService.deletePhoto(id))
 }
+
+function copySelectedForAgent() {
+  const { ids, hidden } = orderedSelection(batchSelectedIds.value, visiblePhotos.value.map(item => item.id))
+  copyForAgent("photo", ids, hidden)
+}
 </script>
 
 <template>
@@ -206,6 +212,7 @@ function runBatchDeletePhotos() {
         :total-count="visiblePhotos.length"
         :operation-busy="batchOperationBusy"
         @organize="bookAI?.openFor(visiblePhotos.filter(book => batchSelectedIds.has(book.id)))"
+        @copy-agent="copySelectedForAgent"
         @clear-selection="clearBatchSelection"
         @add-favorite="runBatchAddFavorite"
         @remove-favorite="runBatchRemoveFavorite"

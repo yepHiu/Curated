@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
 import { computed, ref } from "vue"
 import { useI18n } from "vue-i18n"
 import { Heart, HeartOff, Sparkles, Tag, Trash2 } from "lucide-vue-next"
@@ -24,6 +25,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  copyAgent: []
   organize: []
   clearSelection: []
   addFavorite: []
@@ -89,6 +91,7 @@ function confirmDelete() {
     :disabled="disabled"
     @clear-selection="emit('clearSelection')"
   >
+    <AgentSelectionButton :disabled="disabled" @click="emit('copyAgent')" />
     <Button
       v-if="canOrganize"
       variant="ghost"

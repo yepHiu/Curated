@@ -17,6 +17,8 @@ import BookDetailFacts from "@/components/jav-library/books/BookDetailFacts.vue"
 import BookMediaInfoDialog from "@/components/jav-library/books/BookMediaInfoDialog.vue"
 import BookRatingCard from "@/components/jav-library/books/BookRatingCard.vue"
 import { Badge } from "@/components/ui/badge"
+import { Send } from "lucide-vue-next"
+import { copyForAgent } from "@/composables/use-agent-selection"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -206,6 +208,7 @@ function browseByTag(tag: string) {
           </DropdownMenuTrigger>
           <DropdownMenuContent data-mobile-sheet align="end" class="min-w-[11rem]" @close-auto-focus="bookAI?.isOpen && $event.preventDefault()">
             <DropdownMenuGroup>
+              <DropdownMenuItem :disabled="busy" @select="copyForAgent('photo', [photo.id])"><Send aria-hidden="true" />{{ t('references.copy') }}</DropdownMenuItem>
               <DropdownMenuItem v-if="bookAI?.canSubmit" data-book-ai-organize @select="bookAI?.openFor([photo])"><Sparkles aria-hidden="true" />{{ t('topics.action') }}</DropdownMenuItem>
               <DropdownMenuItem data-photo-media-info @click="mediaInfoOpen = true">
                 <Info aria-hidden="true" />

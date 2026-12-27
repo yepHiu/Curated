@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyForAgent, orderedSelection } from "@/composables/use-agent-selection"
 import { computed, onMounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
@@ -243,6 +244,11 @@ async function runBatchDeleteComics() {
     },
   )
 }
+
+function copySelectedForAgent() {
+  const { ids, hidden } = orderedSelection(batchSelectedIds.value, visibleComics.value.map(item => item.id))
+  copyForAgent("comic", ids, hidden)
+}
 </script>
 
 <template>
@@ -293,6 +299,7 @@ async function runBatchDeleteComics() {
         :selected-count="batchSelectedCount"
         :total-count="visibleComics.length"
         :operation-busy="batchOperationBusy"
+        @copy-agent="copySelectedForAgent"
         @clear-selection="clearBatchSelection"
         @add-favorite="runBatchAddFavorite"
         @remove-favorite="runBatchRemoveFavorite"

@@ -18,6 +18,8 @@ import BookMetadataFacts from "@/components/jav-library/books/BookMetadataFacts.
 import BookDetailFacts from "@/components/jav-library/books/BookDetailFacts.vue"
 import BookMediaInfoDialog from "@/components/jav-library/books/BookMediaInfoDialog.vue"
 import { Badge } from "@/components/ui/badge"
+import { Send } from "lucide-vue-next"
+import { copyForAgent } from "@/composables/use-agent-selection"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -259,6 +261,7 @@ function commitRating(value: number | null) {
           </DropdownMenuTrigger>
           <DropdownMenuContent data-mobile-sheet align="end" class="min-w-[11rem]" @close-auto-focus="bookAI?.isOpen && $event.preventDefault()">
             <DropdownMenuGroup>
+              <DropdownMenuItem :disabled="busy" @select="copyForAgent('comic', [comic.id])"><Send aria-hidden="true" />{{ t('references.copy') }}</DropdownMenuItem>
               <DropdownMenuItem v-if="bookAI?.canSubmit" data-book-ai-organize @select="bookAI?.openFor([comic])"><Sparkles aria-hidden="true" />{{ t('topics.action') }}</DropdownMenuItem>
               <DropdownMenuItem data-comic-media-info @click="mediaInfoOpen = true">
                 <Info aria-hidden="true" />
