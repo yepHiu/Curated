@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BookBatchToggle } from "@/composables/use-book-batch-selection"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
 import { Images } from "lucide-vue-next"
@@ -31,7 +32,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   openDetails: [photoId: string]
   openViewer: [photoId: string, pageIndex: number]
-  toggleBatchSelect: [photoId: string]
+  toggleBatchSelect: [payload: BookBatchToggle]
 }>()
 
 const { t } = useI18n()
@@ -52,9 +53,9 @@ const progressPercent = computed(() => {
 const cardTags = computed(/* 与库页筛选共用已确认人物名称和个人标签。 */ () => bookDisplayTags(props.photo, "models"))
 
 /** 单击封面或正文时，批量模式切换选中状态，浏览模式打开详情。 */
-function openDetails() {
+function openDetails(event: MouseEvent) {
   if (props.batchMode) {
-    emit("toggleBatchSelect", props.photo.id)
+    emit("toggleBatchSelect", { id: props.photo.id, shiftKey: event.shiftKey })
     return
   }
   emit("openDetails", props.photo.id)
@@ -73,7 +74,7 @@ function openDetails() {
       data-photo-card-open
       :aria-label="photo.title"
       :aria-pressed="props.batchMode ? props.batchChecked : undefined"
-      class="flex w-full flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      class="flex w-full flex-col text-left select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       @click="openDetails"
       @dblclick.stop="!props.batchMode && emit('openViewer', photo.id, photo.currentPageIndex)"
     >

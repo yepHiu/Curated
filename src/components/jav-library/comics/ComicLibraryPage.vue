@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BookBatchToggle } from "@/composables/use-book-batch-selection"
 import { useI18n } from "vue-i18n"
 import type { ComicBook, ComicReadStatus } from "@/domain/comic/types"
 import type { TagCountEntry } from "@/lib/library-stats"
@@ -55,7 +56,7 @@ const emit = defineEmits<{
   enterBatchMode: []
   exitBatchMode: []
   selectAllVisibleInBatch: []
-  toggleBatchSelect: [comicId: string]
+  toggleBatchSelect: [payload: BookBatchToggle]
 }>()
 
 const { t } = useI18n()

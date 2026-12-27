@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from "vue"
+import { computed, onMounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOrganizationConfirmDialog.vue"
 import MediaBatchActionBar from "@/components/jav-library/MediaBatchActionBar.vue"
 import PhotoLibraryPage from "@/components/jav-library/photos/PhotoLibraryPage.vue"
 import { bookTagCounts } from "@/lib/book-metadata"
+import { useBookBatchSelection } from "@/composables/use-book-batch-selection"
 import { pushAppToast } from "@/composables/use-app-toast"
 import { useRoute, useRouter } from "vue-router"
 import {
@@ -25,12 +26,8 @@ const route = useRoute()
 const router = useRouter()
 const photoService = usePhotoLibraryService()
 const { t } = useI18n()
-const BATCH_SELECT_VISIBLE_MAX = 100
 const batchMode = ref(false)
-const batchSelectedIds = shallowRef<Set<string>>(new Set())
 const batchOperationBusy = ref(false)
-const batchSelectedIdsList = computed(() => [...batchSelectedIds.value])
-const batchSelectedCount = computed(() => batchSelectedIds.value.size)
 
 const browse = computed(() => parsePhotoLibraryBrowse(route.query))
 const searchQuery = computed(() => browse.value.q)
@@ -47,6 +44,10 @@ const visiblePhotos = computed(() =>
   ).map(withPhotoPosition),
 )
 const hasConstraints = computed(() => photoLibraryHasConstraints(browse.value))
+const { batchSelectedIds, clearBatchSelection, selectAllVisibleInBatch, toggleBatchSelect } =
+  useBookBatchSelection("photos", visiblePhotos, batchOperationBusy)
+const batchSelectedIdsList = computed(() => [...batchSelectedIds.value])
+const batchSelectedCount = computed(() => batchSelectedIds.value.size)
 
 /** 用规范化 query 替换当前写真墙地址，保留精确标签等约束。 */
 function replaceBrowseQuery(patch: Parameters<typeof patchBookLibraryQuery>[1]) {
@@ -111,10 +112,7 @@ function openViewer(photoId: string, pageIndex: number) {
     query: { returnTo: route.fullPath },
   })
 }
-/** Keep selections scoped to the current visible photo wall. */
-function clearBatchSelection() {
-  batchSelectedIds.value = new Set()
-}
+
 function enterBatchMode() {
   batchMode.value = true
 }
@@ -123,27 +121,8 @@ function exitBatchMode() {
   batchMode.value = false
   clearBatchSelection()
 }
-function toggleBatchSelect(photoId: string) {
-  if (batchOperationBusy.value) return
-  const next = new Set(batchSelectedIds.value)
-  if (next.has(photoId)) next.delete(photoId)
-  else next.add(photoId)
-  batchSelectedIds.value = next
-}
-function selectAllVisibleInBatch() {
-  if (batchOperationBusy.value) return
-  const ids = visiblePhotos.value.map((photo) => photo.id)
-  if (ids.length > BATCH_SELECT_VISIBLE_MAX) {
-    pushAppToast(t("photos.batchSelectVisibleCap", { max: BATCH_SELECT_VISIBLE_MAX }), { variant: "warning" })
-  }
-  batchSelectedIds.value = new Set(ids.slice(0, BATCH_SELECT_VISIBLE_MAX))
-}
+
 watch(() => [browse.value.q, browse.value.tag, browse.value.sort], clearBatchSelection)
-watch(visiblePhotos, (photos) => {
-  const visible = new Set(photos.map((photo) => photo.id))
-  const next = new Set([...batchSelectedIds.value].filter((id) => visible.has(id)))
-  if (next.size !== batchSelectedIds.value.size) batchSelectedIds.value = next
-})
 
 async function runPhotoBatch(summaryKey: string, action: (id: string) => Promise<unknown>, tag?: string) {
   const ids = [...batchSelectedIds.value]

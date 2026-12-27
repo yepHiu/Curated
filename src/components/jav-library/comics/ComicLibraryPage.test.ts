@@ -16,7 +16,7 @@ vi.mock("./VirtualComicGrid.vue", () => ({
     props: ["comics", "batchMode", "batchSelectedIds"],
     emits: ["toggleBatchSelect"],
     template:
-      "<div data-virtual-comic-grid :data-batch-mode=\"batchMode ? 'true' : 'false'\" :data-selected=\"(batchSelectedIds || []).join(',')\"><button v-for='comic in comics' :key='comic.id' data-comic-select @click=\"$emit('toggleBatchSelect', comic.id)\">{{ comic.title }}</button></div>",
+      "<div data-virtual-comic-grid :data-batch-mode=\"batchMode ? 'true' : 'false'\" :data-selected=\"(batchSelectedIds || []).join(',')\"><button v-for='comic in comics' :key='comic.id' data-comic-select @click=\"$emit('toggleBatchSelect', { id: comic.id, shiftKey: $event.shiftKey })\">{{ comic.title }}</button></div>",
   },
 }))
 
@@ -151,7 +151,7 @@ describe("ComicLibraryPage", () => {
 
     expect(wrapper.emitted("selectAllVisibleInBatch")).toHaveLength(1)
     expect(wrapper.emitted("exitBatchMode")).toHaveLength(1)
-    expect(wrapper.emitted("toggleBatchSelect")).toEqual([["comic-1"]])
+    expect(wrapper.emitted("toggleBatchSelect")).toEqual([[{ id: "comic-1", shiftKey: false }]])
   })
 })
 

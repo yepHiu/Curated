@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from "vue"
+import { computed, onMounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
 import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
@@ -7,6 +7,7 @@ import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOr
 import MediaBatchActionBar from "@/components/jav-library/MediaBatchActionBar.vue"
 import ComicLibraryPage from "@/components/jav-library/comics/ComicLibraryPage.vue"
 import { bookTagCounts } from "@/lib/book-metadata"
+import { useBookBatchSelection } from "@/composables/use-book-batch-selection"
 import { pushAppToast } from "@/composables/use-app-toast"
 import type { ComicReadStatus } from "@/domain/comic/types"
 import {
@@ -26,7 +27,6 @@ const route = useRoute()
 const router = useRouter()
 const comicService = useComicLibraryService()
 const { t } = useI18n()
-const BATCH_SELECT_VISIBLE_MAX = 100
 
 const browse = computed(() => parseComicLibraryBrowse(route.query))
 const searchQuery = computed(() => browse.value.q)
@@ -46,8 +46,9 @@ const visibleComics = computed(() =>
 )
 const hasConstraints = computed(() => comicLibraryHasConstraints(browse.value))
 const batchMode = ref(false)
-const batchSelectedIds = shallowRef<Set<string>>(new Set())
 const batchOperationBusy = ref(false)
+const { batchSelectedIds, clearBatchSelection, selectAllVisibleInBatch, toggleBatchSelect } =
+  useBookBatchSelection("comics", visibleComics, batchOperationBusy)
 const batchSelectedIdsList = computed(() => [...batchSelectedIds.value])
 const batchSelectedCount = computed(() => batchSelectedIds.value.size)
 
@@ -131,11 +132,6 @@ function toggleFavorite(payload: { comicId: string; nextValue: boolean }) {
   void comicService.patchComic(payload.comicId, { favorite: payload.nextValue })
 }
 
-/** 清空当前批量选择。 */
-function clearBatchSelection() {
-  batchSelectedIds.value = new Set()
-}
-
 /** 进入漫画墙选择态。 */
 function enterBatchMode() {
   batchMode.value = true
@@ -147,32 +143,6 @@ function exitBatchMode() {
   clearBatchSelection()
 }
 
-/** 勾选或取消勾选一本可见漫画。 */
-function toggleBatchSelect(comicId: string) {
-  const id = comicId.trim()
-  if (!id) return
-  const next = new Set(batchSelectedIds.value)
-  if (next.has(id)) {
-    next.delete(id)
-  } else {
-    next.add(id)
-  }
-  batchSelectedIds.value = next
-}
-
-/** 全选当前墙上可见漫画，超出上限时只取前 N 本。 */
-function selectAllVisibleInBatch() {
-  const ids = visibleComics.value.map((comic) => comic.id)
-  if (ids.length > BATCH_SELECT_VISIBLE_MAX) {
-    pushAppToast(t("comics.batchSelectVisibleCap", { max: BATCH_SELECT_VISIBLE_MAX }), {
-      variant: "warning",
-    })
-    batchSelectedIds.value = new Set(ids.slice(0, BATCH_SELECT_VISIBLE_MAX))
-    return
-  }
-  batchSelectedIds.value = new Set(ids)
-}
-
 watch(
   () => [browse.value.q, browse.value.tag, browse.value.favorite, browse.value.readStatus, browse.value.sort],
   () => {
@@ -180,14 +150,6 @@ watch(
     clearBatchSelection()
   },
 )
-
-watch(visibleComics, (comics) => {
-  const visibleIds = new Set(comics.map((comic) => comic.id))
-  const next = new Set([...batchSelectedIds.value].filter((id) => visibleIds.has(id)))
-  if (next.size !== batchSelectedIds.value.size) {
-    batchSelectedIds.value = next
-  }
-})
 
 /** 逐本执行批量操作并汇总成功/失败条数。 */
 async function runComicBatch(

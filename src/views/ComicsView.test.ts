@@ -107,7 +107,7 @@ vi.mock("@/components/jav-library/comics/ComicLibraryPage.vue", () => ({
           v-for="comic in comics"
           :key="comic.id"
           :data-select-comic="comic.id"
-          @click="$emit('toggleBatchSelect', comic.id)"
+          @click="$emit('toggleBatchSelect', { id: comic.id, shiftKey: $event.shiftKey })"
         />
         <button
           v-for="comic in comics"
@@ -176,6 +176,28 @@ describe("ComicsView batch management", () => {
     serviceMocks.deleteComic.mockReset()
     serviceMocks.deleteComic.mockResolvedValue(undefined)
     pushAppToastMock.mockReset()
+  })
+
+  it("keeps earlier selections and caps a Shift range in the sorted results", async () => {
+    serviceState.comics = Array.from({ length: 105 }, (_, i) => makeComic({ id: "comic-" + (105 - i) }))
+    const wrapper = mount(ComicsView)
+    await wrapper.get("[data-enter-batch]").trigger("click")
+    const cards = wrapper.findAll("[data-select-comic]")
+    await cards[0]!.trigger("click")
+    await cards[3]!.trigger("click")
+    await cards[104]!.trigger("click", { shiftKey: true })
+
+    const ids = wrapper.get("[data-comic-library-page]").attributes("data-selected")!.split(",")
+    expect(ids).toEqual(["comic-1", ...Array.from({ length: 99 }, (_, i) => "comic-" + (i + 4))])
+    expect(pushAppToastMock).toHaveBeenCalledWith(expect.stringContaining("comics.batchSelectVisibleCap"), {
+      variant: "warning",
+    })
+
+    await wrapper.get("[data-batch-clear]").trigger("click")
+    await cards[104]!.trigger("click")
+    await cards[0]!.trigger("click", { shiftKey: true })
+    const reverse = wrapper.get("[data-comic-library-page]").attributes("data-selected")!.split(",")
+    expect(reverse).toEqual(Array.from({ length: 100 }, (_, i) => "comic-" + (105 - i)))
   })
 
   it("selects visible comics and batch-updates favorite state through the comic service", async () => {

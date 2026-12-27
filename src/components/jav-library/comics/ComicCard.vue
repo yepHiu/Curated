@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BookBatchToggle } from "@/composables/use-book-batch-selection"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
 import { BookOpen } from "lucide-vue-next"
@@ -34,7 +35,7 @@ const emit = defineEmits<{
   openDetails: [comicId: string]
   openReader: [comicId: string, pageIndex: number]
   toggleFavorite: [payload: { comicId: string; nextValue: boolean }]
-  toggleBatchSelect: [comicId: string]
+  toggleBatchSelect: [payload: BookBatchToggle]
 }>()
 
 const { t } = useI18n()
@@ -55,9 +56,9 @@ const progressPercent = computed(() => {
 const cardTags = computed(/* 与库页筛选共用已确认人物名称和个人标签。 */ () => bookDisplayTags(props.comic, "authors"))
 
 /** 批量模式下改勾选当前卡片，否则打开详情。 */
-function handleOpenDetails() {
+function handleOpenDetails(event: MouseEvent) {
   if (props.batchMode) {
-    emit("toggleBatchSelect", props.comic.id)
+    emit("toggleBatchSelect", { id: props.comic.id, shiftKey: event.shiftKey })
     return
   }
   emit("openDetails", props.comic.id)
@@ -80,7 +81,7 @@ function handleOpenDetails() {
       data-comic-card-open
       :aria-label="comic.title"
       :aria-pressed="props.batchMode ? props.batchChecked : undefined"
-      class="flex w-full flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      class="flex w-full flex-col text-left select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       @click="handleOpenDetails"
     >
       <div class="p-[var(--movie-card-padding)] pb-0">

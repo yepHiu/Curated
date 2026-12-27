@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BookBatchToggle } from "@/composables/use-book-batch-selection"
 import BookCardContextMenu from "@/components/jav-library/books/BookCardContextMenu.vue"
 import { computed } from "vue"
 import { DynamicScroller, DynamicScrollerItem } from "vue-virtual-scroller"
@@ -19,7 +20,7 @@ const emit = defineEmits<{
   organize: [book: PhotoBook]
   openDetails: [photoId: string]
   openViewer: [photoId: string, pageIndex: number]
-  toggleBatchSelect: [photoId: string]
+  toggleBatchSelect: [payload: BookBatchToggle]
 }>()
 
 const batchSelectedSet = computed(() => new Set(props.batchSelectedIds ?? []))

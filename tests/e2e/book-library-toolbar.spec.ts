@@ -37,6 +37,27 @@ for (const [kind, item, tag] of [["comics", "comic", "cyberpunk"], ["photos", "p
     await expect(page).toHaveURL(`${base}/${kind}`)
   })
 
+  test(`${kind} selects a Shift range in either direction and clears the anchor`, async ({ page }) => {
+    await openBooks(page, kind)
+    await page.locator("[data-book-sort-trigger]").click()
+    await page.locator('[data-book-sort-option="fileName"]').click()
+    await page.locator("[data-library-batch-toggle]").click()
+    const cards = page.locator(`[data-${item}-card-open]`)
+    const selected = cards.and(page.locator('[aria-pressed="true"]'))
+    await expect(cards).toHaveCount(3)
+    await cards.last().click()
+    await cards.first().click({ modifiers: ["Shift"] })
+    await expect(selected).toHaveCount(3)
+    await cards.nth(1).click()
+    await expect(selected).toHaveCount(2)
+    await page.locator("[data-batch-clear]").click()
+    await cards.first().click({ modifiers: ["Shift"] })
+    await expect(selected).toHaveCount(1)
+    await cards.last().click({ modifiers: ["Shift"] })
+    await expect(selected).toHaveCount(3)
+    await expect(page.getByRole("toolbar").getByRole("status")).toContainText("3 / 3")
+  })
+
   test(`${kind} keeps filters, sort and batch controls in the header`, /* 通过真实菜单切换条件并批量选择当前结果。 */ async ({ page }) => {
     await openBooks(page, kind)
     const header = page.locator("[data-shell-header]")

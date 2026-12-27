@@ -84,7 +84,7 @@ vi.mock("@/components/jav-library/photos/PhotoLibraryPage.vue", () => ({
       <section data-photo-library-page :data-active-sort="activeSort" :data-batch-mode="batchMode ? 'true' : 'false'" :data-selected="(batchSelectedIds || []).join(',')">
         <button data-enter-batch @click="$emit('enterBatchMode')" />
         <button data-select-all @click="$emit('selectAllVisibleInBatch')" />
-        <button v-for="photo in photos" :key="'select-' + photo.id" :data-select-photo="photo.id" @click="$emit('toggleBatchSelect', photo.id)" />
+        <button v-for="photo in photos" :key="'select-' + photo.id" :data-select-photo="photo.id" @click="$emit('toggleBatchSelect', { id: photo.id, shiftKey: $event.shiftKey })" />
         <article v-for="photo in photos" :key="photo.id" :data-photo-id="photo.id">{{ photo.title }}</article>
         <button data-sort-filename @click="$emit('update:sort', 'fileName')" />
         <button v-for="photo in photos" :key="'open-' + photo.id" :data-open-photo="photo.id" @click="$emit('openDetails', photo.id)" />

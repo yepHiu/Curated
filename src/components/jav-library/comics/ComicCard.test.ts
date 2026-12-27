@@ -121,6 +121,6 @@ describe("ComicCard", () => {
     await wrapper.get("[data-comic-card-open]").trigger("click")
 
     expect(wrapper.emitted("openDetails")).toBeUndefined()
-    expect(wrapper.emitted("toggleBatchSelect")).toEqual([["comic-card-1"]])
+    expect(wrapper.emitted("toggleBatchSelect")).toEqual([[{ id: "comic-card-1", shiftKey: false }]])
   })
 })

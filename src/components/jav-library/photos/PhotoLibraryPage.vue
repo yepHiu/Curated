@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BookBatchToggle } from "@/composables/use-book-batch-selection"
 import { useI18n } from "vue-i18n"
 import type { PhotoBook } from "@/domain/photo/types"
 import type { TagCountEntry } from "@/lib/library-stats"
@@ -48,7 +49,7 @@ const emit = defineEmits<{
   enterBatchMode: []
   exitBatchMode: []
   selectAllVisibleInBatch: []
-  toggleBatchSelect: [photoId: string]
+  toggleBatchSelect: [payload: BookBatchToggle]
 }>()
 
 const { t } = useI18n()

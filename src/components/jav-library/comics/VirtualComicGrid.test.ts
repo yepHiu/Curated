@@ -32,7 +32,7 @@ vi.mock("@/components/jav-library/comics/ComicCard.vue", () => ({
     props: ["comic", "batchMode", "batchChecked"],
     emits: ["toggleBatchSelect"],
     template:
-      "<article data-comic-card :data-batch-mode=\"batchMode ? 'true' : 'false'\" :data-batch-checked=\"batchChecked ? 'true' : 'false'\" @click=\"$emit('toggleBatchSelect', comic.id)\">{{ comic.id }}</article>",
+      "<article data-comic-card :data-batch-mode=\"batchMode ? 'true' : 'false'\" :data-batch-checked=\"batchChecked ? 'true' : 'false'\" @click=\"$emit('toggleBatchSelect', { id: comic.id, shiftKey: $event.shiftKey })\">{{ comic.id }}</article>",
   },
 }))
 
@@ -115,7 +115,7 @@ describe("VirtualComicGrid", () => {
 
     await cards[0]!.trigger("click")
 
-    expect(wrapper.emitted("toggleBatchSelect")).toEqual([["c1"]])
+    expect(wrapper.emitted("toggleBatchSelect")).toEqual([[{ id: "c1", shiftKey: false }]])
   })
 
   it("keeps the active card DOM far smaller than a 300-book list", () => {
