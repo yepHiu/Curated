@@ -340,6 +340,7 @@ onUnmounted(() => {
           <CardTitle>{{ t("library.actorCardTitle") }}</CardTitle>
         </div>
         <div class="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+          <AgentSelectionButton v-if="profile?.actorId" class="rounded-full" @click="copyForAgent('actor', [profile.actorId])" />
           <slot name="actions" />
           <Button
             v-if="useWeb && profile && !initialLoading && !notFound && !loadError"
@@ -407,7 +408,6 @@ onUnmounted(() => {
         </Avatar>
         <div class="min-w-0 flex-1 space-y-2">
           <div>
-            <AgentSelectionButton v-if="profile.actorId" class="float-right rounded-full" @click="copyForAgent('actor', [profile.actorId])" />
             <p class="text-lg font-semibold tracking-tight">
               {{ profile.name }}
             </p>
