@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyForAgent, orderedSelection } from "@/composables/use-agent-selection"
 import { computed, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRoute, useRouter } from "vue-router"
@@ -774,6 +775,11 @@ const toggleFavorite = async (payload: { movieId: string; nextValue: boolean }) 
 const useLibraryOverlay = computed(() =>
   !fileBin.value && !libraryLoadError.value && !route.query.topicId,
 )
+
+function copySelectedForAgent() {
+  const { ids, hidden } = orderedSelection(batchSelectedIds.value, visibleMovies.value.map(item => item.id))
+  copyForAgent("movie", ids, hidden)
+}
 </script>
 
 <template>
@@ -834,6 +840,7 @@ const useLibraryOverlay = computed(() =>
         :scrape-busy="batchScrapeBusy"
         :operation-busy="batchOperationBusy"
         :user-tag-suggestions="batchUserTagSuggestions"
+        @copy-agent="copySelectedForAgent"
         @clear-selection="clearBatchSelection"
         @copy-codes="copySelectedMovieCodes"
         @add-favorite="runBatchAddFavorite"

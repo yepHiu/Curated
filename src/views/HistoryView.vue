@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { copyForAgent, orderedSelection } from "@/composables/use-agent-selection"
+import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
 import { computed, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { RouterLink, useRouter } from "vue-router"
@@ -188,6 +190,11 @@ watch(
   },
   { deep: false },
 )
+
+function copySelectedForAgent() {
+  const { ids, hidden } = orderedSelection(batchSelectedIds.value, historyRows.value.map(item => item.entry.movieId))
+  copyForAgent("movie", ids, hidden)
+}
 </script>
 
 <template>
@@ -309,7 +316,9 @@ watch(
         :disabled="batchSelectedCount === 0 || batchBusy"
         @clear-selection="clearBatchSelection"
       >
+        <AgentSelectionButton :disabled="batchSelectedCount === 0 || batchBusy" @click="copySelectedForAgent" />
         <Button
+          data-history-batch-remove
           variant="ghost"
           size="sm"
           class="text-destructive hover:bg-destructive/10 hover:text-destructive"
