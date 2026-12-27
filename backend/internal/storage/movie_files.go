@@ -142,6 +142,10 @@ func saveScanMovieFileTx(ctx context.Context, tx *sql.Tx, movieID, code, path st
 
 // RelocateMovieFile 在扫描整理改名后同步已登记的子路径和旧主路径投影，不改变文件 ID。
 func (s *SQLiteStore) RelocateMovieFile(ctx context.Context, oldPath, newPath string) error {
+	return s.relocateMovieFile(ctx, oldPath, newPath, "", nil)
+}
+
+func (s *SQLiteStore) relocateMovieFile(ctx context.Context, oldPath, newPath, expectedID string, images []string) error {
 	if filepath.Clean(oldPath) == filepath.Clean(newPath) {
 		return nil
 	}
@@ -150,6 +154,16 @@ func (s *SQLiteStore) RelocateMovieFile(ctx context.Context, oldPath, newPath st
 		return err
 	}
 	defer tx.Rollback()
+	if expectedID != "" {
+		var movieID string
+		if err := tx.QueryRowContext(ctx, `SELECT f.movie_id FROM movie_files f JOIN movies m ON m.id=f.movie_id
+        WHERE f.id=? AND f.location=? AND f.status='present' AND f.trashed_at='' AND f.purge_pending=0 AND coalesce(m.trashed_at,'')=''`, expectedID, oldPath).Scan(&movieID); err != nil {
+			return err
+		}
+		if err := repairImagesTx(ctx, tx, movieID, filepath.Dir(oldPath), filepath.Dir(newPath), images); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE movie_files SET location=?, original_location='', status='present', vanished_at='', vanished_reason='', last_seen_at=? WHERE trashed_at='' AND location=?`, newPath, nowUTC(), oldPath); err != nil {
 		return err
 	}

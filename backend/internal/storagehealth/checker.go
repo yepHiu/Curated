@@ -36,6 +36,15 @@ func NewChecker(probe Probe, store BindingStore) *Checker {
 
 // CheckPath probes and classifies one configured library path.
 func (c *Checker) CheckPath(ctx context.Context, path contracts.LibraryPathDTO) (contracts.LibraryPathStorageStatusDTO, error) {
+	return c.checkPath(ctx, path, true)
+}
+
+// InspectPath checks the saved volume binding without changing it during preview.
+func (c *Checker) InspectPath(ctx context.Context, path contracts.LibraryPathDTO) (contracts.LibraryPathStorageStatusDTO, error) {
+	return c.checkPath(ctx, path, false)
+}
+
+func (c *Checker) checkPath(ctx context.Context, path contracts.LibraryPathDTO, persist bool) (contracts.LibraryPathStorageStatusDTO, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	out := contracts.LibraryPathStorageStatusDTO{
 		LibraryPathID: path.ID,
@@ -72,7 +81,7 @@ func (c *Checker) CheckPath(ctx context.Context, path contracts.LibraryPathDTO) 
 	out.CanRescan = out.Status == contracts.LibraryPathStorageStatusOnline
 	out.CanImport = out.Status == contracts.LibraryPathStorageStatusOnline
 
-	if c.store != nil {
+	if persist && c.store != nil {
 		bindingToSave := bindingFromProbe(path.ID, probed)
 		if hasBinding {
 			bindingToSave = binding

@@ -327,6 +327,7 @@ func (a *App) HTTPHandler() http.Handler {
 			Tasks:                            a.tasks,
 			ScrapeQueue:                      a.scrapeQueueSnapshot,
 			ScanStarter:                      a,
+			DirectoryRepairer:                     a,
 			ImportScanner:                    a,
 			OrganizeLibraryCtl:               a,
 			AutoLibraryWatchCtl:              a,
