@@ -28,6 +28,10 @@ const numberPatterns: Array<{
     format: (m) => `CARIBBEANCOM-${m[2]!.replace(/ /g, "")}`,
   },
   {
+    re: /\b(200GANA|T28)[-_ ](\d{3,5})(?:\b|_)/i,
+    format: (m) => `${m[1]!.toUpperCase()}-${m[2]}`,
+  },
+  {
     re: /\b([a-z]{2,6})[-_ ]?(\d{2,5})[a-z]?(?:\b|_)/i,
     // 紧接番号的一位字母表示分部，不进入共同的作品番号。
     format: (m) => `${m[1]!.toUpperCase()}-${m[2]}`,
