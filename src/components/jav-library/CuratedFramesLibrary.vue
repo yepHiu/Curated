@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyForAgent, orderedSelection } from "@/composables/use-agent-selection"
 import { computed, nextTick, onUnmounted, ref, watch } from "vue"
 import { useTimeoutFn } from "@vueuse/core"
 import { useI18n } from "vue-i18n"
@@ -280,20 +281,20 @@ async function runExport(
   }
 }
 
-async function copySelectedFrameIds() {
-  const remaining = new Set(selectedFrameIds.value)
-  if (!remaining.size) return
-
-  // 同一帧可能出现在多个演员分组，按选中分组的顺序只取一次。
+function selectedFramesInOrder() {
   const actor = mainTab.value === "actors" ? namedActorForExport.value ?? noActorLabel.value : null
-  const ids: string[] = []
-  for (const { item, sectionActor } of dialogNavigationEntries.value) {
-    if (sectionActor !== actor) continue
-    if (remaining.delete(item.row.id)) ids.push(item.row.id)
-    if (!remaining.size) break
-  }
-  // 筛选后暂时不可见的帧仍计入工具栏的已选数量。
-  ids.push(...remaining)
+  const displayed = dialogNavigationEntries.value.filter(entry => entry.sectionActor === actor).map(entry => entry.item.row.id)
+  return orderedSelection(selectedFrameIds.value, displayed)
+}
+
+function copySelectedForAgent() {
+  const { ids, hidden } = selectedFramesInOrder()
+  copyForAgent("frame", ids, hidden)
+}
+
+async function copySelectedFrameIds() {
+  const { ids } = selectedFramesInOrder()
+  if (!ids.length) return
   try {
     await copyTextToClipboard(ids.join(" "))
     pushAppToast(t("curated.frameIdsCopied", { n: ids.length }), { variant: "success", durationMs: 2000 })
@@ -830,6 +831,7 @@ defineExpose({
   batchDeleteBusy,
   exportToolbarError,
   clearExportSelection,
+  copySelectedForAgent,
   copySelectedFrameIds,
   deleteSelectedFrames: () => {
     openDeleteConfirmForSelectedFrames()
