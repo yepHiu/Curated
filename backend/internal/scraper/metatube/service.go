@@ -173,14 +173,25 @@ func (s *Service) PreferredMovieProviderChain(strategy string) []string {
 	return preferred
 }
 
-// firstValidMovieSearchResult 跳过空项与无效搜索结果。
-func firstValidMovieSearchResult(results []*model.MovieSearchResult) *model.MovieSearchResult {
-	for _, r := range results {
-		if r != nil && r.IsValid() {
-			return r
+// exactMovieSearchResult prevents a blocked or fuzzy provider response from
+// applying another title's metadata to the requested catalog number.
+func exactMovieSearchResult(number string, results []*model.MovieSearchResult) *model.MovieSearchResult {
+	for _, result := range results {
+		if result == nil || !result.IsValid() {
+			continue
+		}
+		if movieNumbersMatch(number, result.Number) {
+			return result
 		}
 	}
 	return nil
+}
+
+func movieNumbersMatch(wanted, candidate string) bool {
+	wantedNorm := normalizeAlnumNumber(wanted)
+	candidateNorm := normalizeAlnumNumber(candidate)
+	return wantedNorm != "" && candidateNorm != "" &&
+		(wantedNorm == candidateNorm || comparer.Compare(strings.TrimSpace(wanted), strings.TrimSpace(candidate)) >= 0.99)
 }
 
 // rankMovieSearchResults dedupes and sorts like engine.SearchMovieAll post-processing.
@@ -394,9 +405,9 @@ func (s *Service) scrapeWithChain(ctx context.Context, movieID, number string, c
 			continue
 		}
 
-		first := firstValidMovieSearchResult(results)
+		first := exactMovieSearchResult(number, results)
 		if first == nil {
-			emptyErr := newProviderEmptyError(providerName, fmt.Sprintf("no results from %s", providerName))
+			emptyErr := newProviderEmptyError(providerName, fmt.Sprintf("no results from %s for %s (exact match required)", providerName, number))
 			failures = append(failures, emptyErr)
 			s.recordProviderFailure(providerName, latency, emptyErr)
 			s.logWarn("no results from provider in chain",
@@ -458,12 +469,12 @@ func (s *Service) scrapeSingleOrAuto(ctx context.Context, movieID, number, prefe
 		}
 	}
 
-	first := firstValidMovieSearchResult(results)
+	first := exactMovieSearchResult(number, results)
 	if first == nil {
 		if prefer != "" {
-			return scraper.Metadata{}, newProviderEmptyError(prefer, fmt.Sprintf("no results found for %s on metadata provider %q (try automatic provider selection in settings)", number, prefer))
+			return scraper.Metadata{}, newProviderEmptyError(prefer, fmt.Sprintf("no results found for %s on metadata provider %q (exact match required; try automatic provider selection in settings)", number, prefer))
 		}
-		return scraper.Metadata{}, newProviderEmptyError("", fmt.Sprintf("no results found for %s", number))
+		return scraper.Metadata{}, newProviderEmptyError("", fmt.Sprintf("no results found for %s (exact match required)", number))
 	}
 	s.logInfo("search result selected",
 		zap.String("number", number),

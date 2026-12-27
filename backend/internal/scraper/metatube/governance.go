@@ -351,9 +351,9 @@ func (s *Service) scrapeAutoGlobal(ctx context.Context, movieID, number string) 
 						)
 						continue
 					}
-					first := firstValidMovieSearchResult(results)
+					first := exactMovieSearchResult(number, results)
 					if first == nil {
-						emptyErr := newProviderEmptyError(providerName, fmt.Sprintf("no results from %s", providerName))
+						emptyErr := newProviderEmptyError(providerName, fmt.Sprintf("no results from %s for %s (exact match required)", providerName, number))
 						s.recordProviderFailure(providerName, latency, emptyErr)
 						recordFailure(emptyErr)
 						continue
