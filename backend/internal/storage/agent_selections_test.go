@@ -190,3 +190,40 @@ func TestPortableSnapshotDropsSelectionAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSelectionWishlistKeepsIdentityAfterImport(t *testing.T) {
+	s := newMigratedTestStore(t)
+	ctx := context.Background()
+	now := time.Now()
+	id, _, err := s.AddWishlist(ctx, "TEST-123", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.CreateSelection(ctx, contracts.SelectionRequest{Kind: "wishlist", IDs: []string{id}, RequestID: strings.Repeat("r", 32), RevokeKey: strings.Repeat("k", 32)}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	movie, err := s.PersistScanMovie(ctx, contracts.ScanFileResultDTO{Number: "TEST-123", Path: filepath.Join(t.TempDir(), "TEST-123.mp4")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ReconcileWishlist(ctx); err != nil {
+		t.Fatal(err)
+	}
+	read := func() contracts.SelectionItem {
+		p, e := s.ResolveSelection(ctx, h.Code, 0, 20, now, func(string) bool { return true })
+		if e != nil || len(p.Items) != 1 {
+			t.Fatal(p, e)
+		}
+		return p.Items[0]
+	}
+	if item := read(); item.Caption != "in_library" || item.Target["itemId"] != id || item.Target["movieId"] != "" {
+		t.Fatal(movie.MovieID, item)
+	}
+	if err = s.DeleteWishlist(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if item := read(); item.Status != "missing" || item.Target != nil {
+		t.Fatal(item)
+	}
+}
