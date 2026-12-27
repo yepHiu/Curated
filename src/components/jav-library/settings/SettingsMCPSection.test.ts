@@ -1,5 +1,5 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ref } from "vue"
 import {
   defaultMCPSettings,
@@ -24,6 +24,8 @@ vi.mock("@/services/mcp-service", () => ({ useMCPService: () => mocks }))
 vi.mock("vue-i18n", () => ({
   useI18n: () => ({
     locale: ref("en"),
+    // 本套测试仅比较翻译键，真实文案由面板测试覆盖。
+    te: () => false,
     t: (key: string, params?: Record<string, unknown>) =>
       params?.count !== undefined ? `${key}:${params.count}` : key,
   }),
@@ -58,7 +60,30 @@ function revertDialog() {
   return new DOMWrapper(document.querySelector<HTMLElement>("[data-ai-mcp-revert-dialog]")!)
 }
 
+/** 用键盘打开批次菜单，确认操作仅来自菜单项。 */
+async function requestBatchRevert(history: DOMWrapper<HTMLElement>, action: string) {
+  await history.get('[data-ai-mcp-batch-menu="snap_1"]').trigger("keydown", { key: "Enter" })
+  await flushPromises()
+  const menu = new DOMWrapper(document.querySelector<HTMLElement>('[role="menu"]')!)
+  await menu.get('[data-ai-mcp-revert-' + action + '="snap_1"]').trigger("click")
+  await flushPromises()
+}
+
+afterEach(() => {
+  // 恢复菜单定位所需的环境桩。
+  vi.unstubAllGlobals()
+})
+
 beforeEach(() => {
+  // jsdom 无布局计算，用空观察器挂载实际的菜单。
+  vi.stubGlobal("ResizeObserver", class {
+    /** 无需追踪测试节点大小。 */
+    observe() {}
+    /** 节点尺寸没有变化。 */
+    unobserve() {}
+    /** 不持有被观察的元素。 */
+    disconnect() {}
+  })
   vi.clearAllMocks()
   currentState = baseSettings()
   mocks.getSettings.mockImplementation(async () => ({ ...currentState }))
@@ -262,10 +287,9 @@ describe("SettingsMCPSection", () => {
       await wrapper.get("[data-ai-mcp-snapshots-toggle]").trigger("click")
       await flushPromises()
       const history = new DOMWrapper(document.querySelector<HTMLElement>("[data-ai-mcp-snapshots]")!)
-      const action = history.get(`[data-ai-mcp-revert-${button}="snap_1"]`)
+      expect(history.find("[data-ai-mcp-revert-batch]").exists()).toBe(false)
       for (const dismiss of ["[data-ai-mcp-revert-cancel]", '[data-slot="dialog-close"]']) {
-        await action.trigger("click")
-        await flushPromises()
+        await requestBatchRevert(history, button)
         const dialog = revertDialog()
         expect(dialog.text()).toContain(`aiSettings.mcp.snapshots.${hint}`)
         expect(document.activeElement).toBe(dialog.get("[data-ai-mcp-revert-cancel]").element)
@@ -275,15 +299,13 @@ describe("SettingsMCPSection", () => {
         expect(mocks.revertSnapshotBatch).not.toHaveBeenCalled()
       }
 
-      await action.trigger("click")
-      await flushPromises()
+      await requestBatchRevert(history, button)
       await revertDialog().trigger("keydown", { key: "Escape" })
       await flushPromises()
       expect(document.querySelector("[data-ai-mcp-revert-dialog]")).toBeNull()
       expect(history.element.isConnected).toBe(true)
 
-      await action.trigger("click")
-      await flushPromises()
+      await requestBatchRevert(history, button)
       expect(mocks.revertSnapshotBatch).not.toHaveBeenCalled()
       const confirm = revertDialog().get<HTMLButtonElement>("[data-ai-mcp-revert-confirm]").element
       confirm.click()
@@ -373,7 +395,9 @@ describe("SettingsMCPSection", () => {
       const dialog = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"][data-ai-mcp-snapshots]')!)
       await dialog.get('[data-ai-mcp-snapshot-expand="snap_1"]').trigger("click")
       await flushPromises()
-      expect(dialog.get('[data-ai-mcp-snapshot-entry="42"]').text()).toContain("Great film")
+      expect(dialog.text()).not.toContain("Great film")
+      await dialog.get('[data-ai-mcp-snapshot-entry="42"]').trigger("click")
+      expect(dialog.get("[data-ai-mcp-change-detail]").text()).toContain("Great film")
 
       await dialog.get('[data-ai-mcp-revert-entry="42"]').trigger("click")
       await flushPromises()
@@ -383,8 +407,9 @@ describe("SettingsMCPSection", () => {
       await flushPromises()
       expect(mocks.revertSnapshotEntry).toHaveBeenCalledExactlyOnceWith(42, false)
 
-      await dialog.get('[data-ai-mcp-revert-batch="snap_1"]').trigger("click")
-      await flushPromises()
+      await dialog.get("[data-ai-mcp-back]").trigger("click")
+      await dialog.get("[data-ai-mcp-back]").trigger("click")
+      await requestBatchRevert(dialog, "batch")
       expect(mocks.revertSnapshotBatch).not.toHaveBeenCalled()
       await revertDialog().get("[data-ai-mcp-revert-confirm]").trigger("click")
       await flushPromises()

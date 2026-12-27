@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue"
+import { computed, nextTick, onMounted, ref } from "vue"
 import { useI18n } from "vue-i18n"
-import { AlertTriangle, ChevronRight, History, RefreshCw, RotateCcw, Undo2 } from "lucide-vue-next"
+import { AlertTriangle, ChevronRight, Ellipsis, History, Layers, RefreshCw, RotateCcw, Undo2 } from "lucide-vue-next"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import SettingsMCPSnapshotChanges from "./SettingsMCPSnapshotChanges.vue"
 import { useMCPService } from "@/services/mcp-service"
 import type {
   MCPSnapshotBatch,
+  MCPSnapshotBatchDetail,
   MCPSnapshotConflict,
   MCPSnapshotEntry,
   MCPSnapshotRevertResult,
@@ -25,9 +28,13 @@ const reverting = ref(false)
 const error = ref("")
 const batches = ref<MCPSnapshotBatch[]>([])
 const total = ref(0)
-const expandedBatchId = ref<string | null>(null)
-const detailEntries = ref<Record<string, MCPSnapshotEntry[]>>({})
-const detailLoading = ref<Record<string, boolean>>({})
+const batchSize = 6
+const offset = ref(0)
+const active = ref<MCPSnapshotBatchDetail | null>(null)
+const batchList = ref<HTMLElement>()
+const changesPanel = ref<HTMLElement>()
+let batchScroll = 0
+let session = 0
 const lastResult = ref<MCPSnapshotRevertResult | null>(null)
 
 type RevertTarget =
@@ -37,8 +44,10 @@ type RevertTarget =
 const pendingForceAction = ref<{ target: RevertTarget; conflicts: MCPSnapshotConflict[] } | null>(null)
 const pendingRevert = ref<{ target: RevertTarget; force: boolean } | null>(null)
 
-const hasAnyBatches = computed(() => batches.value.length > 0)
+/** 加载和写入互斥，避免迟到的响应切换当前批次。 */
+const busy = computed(() => loading.value || reverting.value)
 
+/** 批次与确认框使用同一时区。 */
 function formatTimestamp(value?: string) {
   if (!value) return ""
   const parsed = new Date(value)
@@ -46,6 +55,7 @@ function formatTimestamp(value?: string) {
   return parsed.toLocaleString(locale.value)
 }
 
+/** 翻译批次状态。 */
 function statusLabel(status: MCPSnapshotBatch["status"]) {
   switch (status) {
     case "open":
@@ -59,66 +69,31 @@ function statusLabel(status: MCPSnapshotBatch["status"]) {
   }
 }
 
-function statusVariant(status: MCPSnapshotBatch["status"]): "default" | "secondary" | "outline" {
-  if (status === "reverted") return "outline"
-  if (status === "partially_reverted") return "secondary"
-  return "default"
+/** 离开操作上下文时，清除上一条的冲突和强制覆盖入口。 */
+function clearResult() {
+  error.value = ""
+  pendingForceAction.value = null
+  lastResult.value = null
 }
 
-interface DiffRow {
-  field: string
-  before: string
-  after: string
-}
-
-function formatDiffValue(val: unknown): string {
-  if (val === null || val === undefined || val === "") return "—"
-  if (typeof val === "string") return val
-  if (typeof val === "boolean" || typeof val === "number") return String(val)
-  try {
-    return JSON.stringify(val)
-  } catch {
-    return String(val)
-  }
-}
-
-function computeEntryDiffs(entry: MCPSnapshotEntry): DiffRow[] {
-  const beforeObj = entry.before && typeof entry.before === "object" && !Array.isArray(entry.before)
-    ? (entry.before as Record<string, unknown>)
-    : null
-  const afterObj = entry.after && typeof entry.after === "object" && !Array.isArray(entry.after)
-    ? (entry.after as Record<string, unknown>)
-    : null
-
-  if (!beforeObj && !afterObj) {
-    return [{ field: "value", before: formatDiffValue(entry.before), after: formatDiffValue(entry.after) }]
-  }
-  const keys = new Set<string>([...Object.keys(beforeObj ?? {}), ...Object.keys(afterObj ?? {})])
-  const rows: DiffRow[] = []
-  for (const key of keys) {
-    const bVal = beforeObj ? beforeObj[key] : undefined
-    const aVal = afterObj ? afterObj[key] : undefined
-    if (JSON.stringify(bVal) === JSON.stringify(aVal)) continue
-    rows.push({
-      field: key,
-      before: formatDiffValue(bVal),
-      after: formatDiffValue(aVal),
-    })
-  }
-  return rows.length > 0
-    ? rows
-    : [{ field: "snapshot", before: formatDiffValue(entry.before), after: formatDiffValue(entry.after) }]
-}
-
-async function loadBatches() {
+/** 只读取当前批次页；刷新或回滚时按原 ID 同步详情。 */
+async function loadBatches(nextOffset = offset.value) {
+  if (loading.value) return
   loading.value = true
   error.value = ""
   try {
-    const res = await service.listSnapshots(20, 0)
-    batches.value = res.items ?? []
-    total.value = res.total ?? batches.value.length
-    if (expandedBatchId.value) {
-      await loadBatchDetail(expandedBatchId.value)
+    const page = await service.listSnapshots(batchSize, nextOffset)
+    if (offset.value !== nextOffset) {
+      clearResult()
+      if (batchList.value) batchList.value.scrollTop = 0
+    }
+    offset.value = nextOffset
+    batches.value = page.items ?? []
+    total.value = page.total ?? batches.value.length
+    if (active.value) {
+      const id = active.value.batch.id
+      const detail = await service.getSnapshotDetail(id)
+      if (active.value?.batch.id === id) active.value = detail
     }
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
@@ -127,25 +102,37 @@ async function loadBatches() {
   }
 }
 
-async function loadBatchDetail(batchId: string) {
-  detailLoading.value = { ...detailLoading.value, [batchId]: true }
+/** 详情成功后再切换层级，读取失败时保留原列表供重试。 */
+async function openBatch(batchId: string) {
+  if (busy.value) return
+  const currentSession = session
+  clearResult()
+  loading.value = true
   try {
     const detail = await service.getSnapshotDetail(batchId)
-    detailEntries.value = { ...detailEntries.value, [batchId]: detail.entries ?? [] }
+    if (session !== currentSession) return
+    batchScroll = batchList.value?.scrollTop ?? 0
+    active.value = detail
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
-    detailLoading.value = { ...detailLoading.value, [batchId]: false }
+    loading.value = false
   }
+  await nextTick()
+  changesPanel.value?.querySelector<HTMLButtonElement>("[data-ai-mcp-back]")?.focus()
 }
 
-async function toggleBatch(batchId: string) {
-  if (expandedBatchId.value === batchId) {
-    expandedBatchId.value = null
-    return
+/** 恢复批次页码、滚动位置及键盘焦点。 */
+async function backToBatches() {
+  const id = active.value?.batch.id
+  active.value = null
+  clearResult()
+  await nextTick()
+  if (!batchList.value) return
+  batchList.value.scrollTop = batchScroll
+  for (const button of batchList.value.querySelectorAll<HTMLButtonElement>("[data-ai-mcp-snapshot-expand]")) {
+    if (button.dataset.aiMcpSnapshotExpand === id) button.focus({ preventScroll: true })
   }
-  expandedBatchId.value = batchId
-  await loadBatchDetail(batchId)
 }
 
 /** 在确认框中标明目标和影响范围，同名批次用创建时间区分。 */
@@ -163,7 +150,7 @@ const revertDescription = computed(() => {
 
 /** 首次点击只记录目标，强制覆盖也要单独确认。 */
 function requestRevert(target: RevertTarget, force = false) {
-  if (!props.canManage || reverting.value || pendingRevert.value) return
+  if (!props.canManage || busy.value || pendingRevert.value) return
   pendingRevert.value = { target, force }
 }
 
@@ -171,11 +158,10 @@ function requestRevert(target: RevertTarget, force = false) {
 async function confirmRevert() {
   const pending = pendingRevert.value
   pendingRevert.value = null
-  if (!pending || !props.canManage || reverting.value) return
+  if (!pending || !props.canManage || busy.value) return
   const { target, force } = pending
   reverting.value = true
-  error.value = ""
-  lastResult.value = null
+  clearResult()
   try {
     const res = target.kind === "entry"
       ? await service.revertSnapshotEntry(target.entry.id, force)
@@ -190,13 +176,28 @@ async function confirmRevert() {
   }
 }
 
+/** 每次打开都从批次列表开始，忽略上次关闭前发起的详情读取。 */
+function onHistoryOpen(open: boolean) {
+  if (!open) {
+    session++
+    pendingRevert.value = null
+    return
+  }
+  active.value = null
+  if (!busy.value) {
+    clearResult()
+    void loadBatches(0)
+  }
+}
+
 onMounted(() => {
+  // 入口显示批次总数，不预取批次详情。
   void loadBatches()
 })
 </script>
 
 <template>
-  <Dialog>
+  <Dialog @update:open="onHistoryOpen">
     <DialogTrigger as-child>
       <button
         type="button"
@@ -212,24 +213,24 @@ onMounted(() => {
       </button>
     </DialogTrigger>
 
-    <DialogContent class="flex max-h-[85dvh] flex-col sm:max-w-3xl" data-ai-mcp-snapshots>
+    <DialogContent class="flex max-h-[92dvh] flex-col gap-2 p-4 sm:max-h-[85dvh] sm:max-w-2xl sm:gap-3 sm:p-6" data-ai-mcp-snapshots>
       <DialogHeader class="shrink-0 pr-6">
         <div class="flex items-center gap-2">
           <DialogTitle>{{ t('aiSettings.mcp.snapshots.title', { count: total }) }}</DialogTitle>
           <Button
             variant="ghost"
             size="icon-sm"
-            :disabled="loading"
+            :disabled="busy"
             :aria-label="t('aiSettings.mcp.snapshots.refresh')"
             data-ai-mcp-snapshots-refresh
-            @click="loadBatches"
+            @click="loadBatches()"
           >
             <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" aria-hidden="true" />
           </Button>
         </div>
-        <DialogDescription>{{ t('aiSettings.mcp.snapshots.hint') }}</DialogDescription>
+        <DialogDescription class="sr-only">{{ t('aiSettings.mcp.snapshots.hint') }}</DialogDescription>
       </DialogHeader>
-      <div class="min-h-0 space-y-2.5 overflow-y-auto overscroll-contain">
+      <div v-if="error || pendingForceAction || lastResult?.revertedCount" class="max-h-[28dvh] shrink-0 space-y-2 overflow-y-auto overscroll-contain">
         <p
           v-if="error"
           role="alert"
@@ -264,7 +265,7 @@ onMounted(() => {
               variant="destructive"
               size="sm"
               class="min-h-8 rounded-full"
-              :disabled="!canManage || reverting"
+              :disabled="!canManage || busy"
               data-ai-mcp-snapshot-force-revert
               @click="requestRevert(pendingForceAction.target, true)"
             >
@@ -280,134 +281,73 @@ onMounted(() => {
         >
           {{ t('aiSettings.mcp.snapshots.revertedSummary', { count: lastResult.revertedCount }) }}
         </p>
+      </div>
 
-        <p v-if="loading && !hasAnyBatches" role="status" class="py-4 text-center text-xs text-muted-foreground">
-          {{ t('common.loading') }}
-        </p>
-        <p v-else-if="!error && !hasAnyBatches" class="rounded-lg border border-border/40 bg-muted/10 px-3 py-4 text-center text-xs text-muted-foreground">
-          {{ t('aiSettings.mcp.snapshots.empty') }}
-        </p>
-
-        <ul v-else class="flex flex-col gap-2">
-          <li
-            v-for="(batch, idx) in batches"
-            :key="batch.id"
-            class="flex flex-col rounded-lg border border-border/50 bg-muted/5"
-            :data-ai-mcp-snapshot-batch="batch.id"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+      <div v-if="active" ref="changesPanel" class="flex min-h-0 flex-col">
+        <SettingsMCPSnapshotChanges
+          :detail="active"
+          :can-manage="canManage"
+          :busy="busy"
+          @back="backToBatches"
+          @navigate="clearResult"
+          @revert="requestRevert({ kind: 'entry', entry: $event })"
+        />
+      </div>
+      <template v-else>
+        <div ref="batchList" class="min-h-0 overflow-y-auto overscroll-contain">
+          <p v-if="loading && !batches.length" role="status" class="py-4 text-center text-sm text-muted-foreground">
+            {{ t('common.loading') }}
+          </p>
+          <p v-else-if="!error && !batches.length" class="py-4 text-center text-sm text-muted-foreground">
+            {{ t('aiSettings.mcp.snapshots.empty') }}
+          </p>
+          <ul v-else class="divide-y">
+            <li v-for="(batch, idx) in batches" :key="batch.id" class="flex items-center gap-1" :data-ai-mcp-snapshot-batch="batch.id">
               <button
                 type="button"
-                class="flex min-w-0 flex-1 items-center gap-2 text-left"
+                class="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset"
                 :data-ai-mcp-snapshot-expand="batch.id"
-                @click="toggleBatch(batch.id)"
+                :disabled="busy"
+                @click="openBatch(batch.id)"
               >
-                <ChevronRight
-                  class="size-4 shrink-0 text-muted-foreground transition-transform"
-                  :class="{ 'rotate-90': expandedBatchId === batch.id }"
-                  aria-hidden="true"
-                />
-                <div class="flex min-w-0 flex-col gap-0.5">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="truncate text-sm font-medium text-foreground">{{ batch.title }}</span>
-                    <Badge :variant="statusVariant(batch.status)" class="text-[11px]">{{ statusLabel(batch.status) }}</Badge>
-                  </div>
-                  <span class="text-xs text-muted-foreground">
-                    {{ formatTimestamp(batch.createdAt) }} ·
-                    {{ t('aiSettings.mcp.snapshots.counts', { total: batch.changeCount, reverted: batch.revertedCount }) }}
-                  </span>
-                </div>
+                <span class="hidden size-9 shrink-0 items-center justify-center rounded-xl bg-muted sm:flex">
+                  <Layers class="size-4" aria-hidden="true" />
+                </span>
+                <span class="min-w-0 flex-1 space-y-1">
+                  <span class="block truncate text-sm font-medium">{{ batch.title }}</span>
+                  <span class="block text-xs text-muted-foreground">{{ formatTimestamp(batch.createdAt) }} · {{ statusLabel(batch.status) }}</span>
+                </span>
+                <Badge variant="secondary" class="max-w-1/3 whitespace-normal">
+                  {{ t('aiSettings.mcp.snapshots.changes', { count: batch.changeCount }) }}
+                </Badge>
+                <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </button>
-
-              <div v-if="canManage && batch.changeCount > batch.revertedCount" class="flex flex-wrap items-center gap-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  class="min-h-8 rounded-full text-xs"
-                  :disabled="reverting"
-                  :data-ai-mcp-revert-batch="batch.id"
-                  @click="requestRevert({ kind: 'batch', batch })"
-                >
-                  <Undo2 class="size-3.5" data-icon="inline-start" aria-hidden="true" />
-                  {{ t('aiSettings.mcp.snapshots.revertBatch') }}
-                </Button>
-                <Button
-                  v-if="idx > 0"
-                  variant="outline"
-                  size="sm"
-                  class="min-h-8 rounded-full text-xs"
-                  :disabled="reverting"
-                  :data-ai-mcp-revert-before="batch.id"
-                  @click="requestRevert({ kind: 'to_before', batch })"
-                >
-                  <RotateCcw class="size-3.5" data-icon="inline-start" aria-hidden="true" />
-                  {{ t('aiSettings.mcp.snapshots.revertToBefore') }}
-                </Button>
-              </div>
-            </div>
-
-            <div
-              v-if="expandedBatchId === batch.id"
-              class="flex flex-col gap-2 border-t border-border/40 bg-background/60 p-3"
-            >
-              <p v-if="detailLoading[batch.id]" class="text-xs text-muted-foreground">
-                {{ t('common.loading') }}
-              </p>
-              <p v-else-if="!(detailEntries[batch.id]?.length)" class="text-xs text-muted-foreground">
-                {{ t('aiSettings.mcp.snapshots.noEntries') }}
-              </p>
-              <ul v-else class="flex flex-col gap-2">
-                <li
-                  v-for="entry in detailEntries[batch.id]"
-                  :key="entry.id"
-                  class="flex flex-col gap-2 rounded-lg border border-border/50 bg-card p-2.5"
-                  :data-ai-mcp-snapshot-entry="entry.id"
-                >
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span class="truncate text-xs font-medium text-foreground">{{ entry.entityLabel || entry.entityId }}</span>
-                      <Badge variant="outline" class="font-mono text-[10px]">{{ entry.entityType }}</Badge>
-                      <Badge v-if="entry.status === 'reverted'" variant="secondary" class="text-[10px]">
-                        {{ t('aiSettings.mcp.snapshots.statusReverted') }}
-                      </Badge>
-                    </div>
-                    <Button
-                      v-if="canManage && entry.status === 'applied'"
-                      variant="ghost"
-                      size="sm"
-                      class="h-7 rounded-full px-2.5 text-xs"
-                      :disabled="reverting"
-                      :data-ai-mcp-revert-entry="entry.id"
-                      @click="requestRevert({ kind: 'entry', entry })"
-                    >
-                      <Undo2 class="size-3" data-icon="inline-start" aria-hidden="true" />
-                      {{ t('aiSettings.mcp.snapshots.revertEntry') }}
-                    </Button>
-                  </div>
-
-                  <p v-if="entry.summary" class="text-[11px] text-muted-foreground">{{ entry.summary }}</p>
-
-                  <div class="grid grid-cols-1 gap-1.5">
-                    <div
-                      v-for="row in computeEntryDiffs(entry)"
-                      :key="row.field"
-                      class="grid grid-cols-1 gap-1 rounded border border-border/40 bg-muted/20 p-2 font-mono text-[11px] sm:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)] sm:gap-2"
-                    >
-                      <span class="truncate font-semibold text-muted-foreground">{{ row.field }}</span>
-                      <div class="min-w-0 break-all text-destructive/90">
-                        <span class="mr-1 select-none opacity-70">-</span>{{ row.before }}
-                      </div>
-                      <div class="min-w-0 break-all text-emerald-600 dark:text-emerald-400">
-                        <span class="mr-1 select-none opacity-70">+</span>{{ row.after }}
-                      </div>
-                    </div>
-                  </div>
-                </li>
-              </ul>
-            </div>
-          </li>
-        </ul>
-      </div>
+              <DropdownMenu v-if="canManage && batch.changeCount > batch.revertedCount" :modal="false">
+                <DropdownMenuTrigger as-child>
+                  <Button variant="ghost" size="icon" class="max-sm:size-11" :disabled="busy" :aria-label="t('aiSettings.mcp.snapshots.actions', { title: batch.title })" :data-ai-mcp-batch-menu="batch.id">
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" @close-auto-focus="pendingRevert && $event.preventDefault()">
+                  <DropdownMenuItem :data-ai-mcp-revert-batch="batch.id" @select="requestRevert({ kind: 'batch', batch })">
+                    <Undo2 aria-hidden="true" />{{ t('aiSettings.mcp.snapshots.revertBatch') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem v-if="offset + idx > 0" variant="destructive" :data-ai-mcp-revert-before="batch.id" @select="requestRevert({ kind: 'to_before', batch })">
+                    <RotateCcw aria-hidden="true" />{{ t('aiSettings.mcp.snapshots.revertToBefore') }}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </li>
+          </ul>
+        </div>
+        <div v-if="total > batchSize || offset" class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <span class="text-xs text-muted-foreground tabular-nums" aria-live="polite">{{ offset + 1 }}–{{ offset + batches.length }} / {{ total }}</span>
+          <div class="flex gap-2">
+            <Button size="sm" variant="outline" class="max-sm:min-h-11" :disabled="busy || !offset" data-ai-mcp-batches-prev @click="loadBatches(offset - batchSize)">{{ t('aiSettings.previous') }}</Button>
+            <Button size="sm" variant="outline" class="max-sm:min-h-11" :disabled="busy || offset + batchSize >= total" data-ai-mcp-batches-next @click="loadBatches(offset + batchSize)">{{ t('aiSettings.next') }}</Button>
+          </div>
+        </div>
+      </template>
 
       <Dialog :open="Boolean(pendingRevert)" @update:open="!$event && (pendingRevert = null)">
         <DialogContent class="sm:max-w-md" data-ai-mcp-revert-dialog>
