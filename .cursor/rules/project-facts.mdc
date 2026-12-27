@@ -7,6 +7,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 2026-12-28 复制给 Agent（REQ-0092）
+
+`GET/POST /api/agent-selections` 提供能力与建组，`GET/DELETE /api/agent-selections/{code}` 提供预览和撤销。迁移 `0082_agent_selections.sql` 将六类对象按固定序号关联到同库 24 小时引用。`selections_resolve` 属于 `core.catalog`，每次额外校验具体资源权限。`actors_get` 与 `actors_update` 支持字符串 `actorId`。客户端 `AgentSelectionDialog.vue` 负责剪贴板、最近引用和撤销。便携导出清除引用并重新生成库标识。
+
 ## 2026-12-25 PIN App Lock 平滑下线（待新隐私体系重设计）
 
 - 移除前端「设置 → 安全」入口（保留 `navGroupAccess` 分组及「网络与设备」）、`/lock` 锁屏页（路由重定向至 `/`）、路由守卫、空闲锁、`auth-lock-service.ts` 及对应 API 客户端/类型/i18n。

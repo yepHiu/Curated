@@ -12,6 +12,8 @@ Curated is a local-first personal media library. Add your movie folders to brows
 
 [Identify and filter LTX versions](docs/guide.md#ltx-versions) or [manage individual video files](docs/guide.md#manage-individual-video-files).
 
+[Copy a selection for your MCP client](docs/guide.md#agent-selections) to discuss specific items by number.
+
 ## Download and set up your library
 
 Download the component you need from [GitHub Releases](https://github.com/yepHiu/Curated/releases). Server and Desktop update independently. Each release lists the components included in that batch.
