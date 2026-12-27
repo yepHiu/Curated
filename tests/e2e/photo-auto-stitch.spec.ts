@@ -157,3 +157,14 @@ test('a failed neighbor keeps the page readable, and scroll mode keeps manual co
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-reader-stitch]')).toBeVisible()
 })
+
+test('a wheel gesture enters or leaves a spread in one step', async ({ page }) => {
+  await setup(page)
+  await page.goto(base + '0')
+  await ready(page, 2)
+  await page.locator('[data-photo-viewer-surface]').hover()
+  await page.mouse.wheel(0, 100)
+  await expect(page.locator(bar)).toContainText('2–3 / 6')
+  await page.mouse.wheel(0, -100)
+  await expect(page.locator(bar)).toContainText('1 / 6')
+})
