@@ -2,7 +2,7 @@
 import { useFocusWithin } from "@vueuse/core"
 import { computed, nextTick, ref, useId, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { Heart, HeartOff, RefreshCw, RotateCcw, Sparkles, Tag, Trash2 } from "lucide-vue-next"
+import { Copy, Heart, HeartOff, RefreshCw, RotateCcw, Sparkles, Tag, Trash2 } from "lucide-vue-next"
 import type { LibraryMode } from "@/domain/library/types"
 import BatchActionToolbar from "@/components/jav-library/BatchActionToolbar.vue"
 import { Button } from "@/components/ui/button"
@@ -38,6 +38,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   clearSelection: []
+  copyCodes: []
   addFavorite: []
   removeFavorite: []
   addUserTag: [tag: string]
@@ -138,6 +139,16 @@ const { highlightIndex, onTagSuggestKeydown } = useUserTagSuggestKeyboard({
     :disabled="disabled"
     @clear-selection="emit('clearSelection')"
   >
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      :disabled="disabled"
+      @click="emit('copyCodes')"
+    >
+      <Copy aria-hidden="true" />
+      {{ t("library.batchCopyCodes") }}
+    </Button>
     <template v-if="mode === 'trash'">
       <Button
         type="button"

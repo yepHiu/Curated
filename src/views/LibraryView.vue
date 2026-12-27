@@ -33,6 +33,7 @@ import {
   serializeLibraryTagFilters,
 } from "@/lib/library-query"
 import { applyLibraryBatchToggle } from "@/lib/library-batch-selection"
+import { copyTextToClipboard } from "@/lib/clipboard"
 import { bumpMovieImageVersion } from "@/lib/image-version"
 import { buildLibraryBrowseScrollKey } from "@/lib/library-scroll-key"
 import { buildDetailRouteFromBrowse, buildPlayerRouteFromBrowseIntent } from "@/lib/navigation-intent"
@@ -355,6 +356,25 @@ watch(
     clearBatchSelection()
   },
 )
+
+async function copyMovieCodes(movies: readonly Movie[]) {
+  const codes = movies.map(movie => movie.code.trim()).filter(Boolean)
+  if (!codes.length) {
+    pushAppToast(t("library.noMovieCodes"), { variant: "warning" })
+    return
+  }
+  try {
+    await copyTextToClipboard(codes.join(" "))
+    pushAppToast(t("library.movieCodesCopied", { n: codes.length }), { variant: "success", durationMs: 2000 })
+  } catch {
+    pushAppToast(t("library.copyCodesFailed"), { variant: "destructive" })
+  }
+}
+
+function copySelectedMovieCodes() {
+  const selected = visibleMovies.value.filter(movie => batchSelectedIds.value.has(movie.id))
+  return copyMovieCodes(selected)
+}
 
 async function runBatchRefreshMetadata() {
   if (batchScrapeProgress.value) return
@@ -815,6 +835,7 @@ const useLibraryOverlay = computed(() =>
         :operation-busy="batchOperationBusy"
         :user-tag-suggestions="batchUserTagSuggestions"
         @clear-selection="clearBatchSelection"
+        @copy-codes="copySelectedMovieCodes"
         @add-favorite="runBatchAddFavorite"
         @remove-favorite="runBatchRemoveFavorite"
         @add-user-tag="runBatchAddUserTag"
