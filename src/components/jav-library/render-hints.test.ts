@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import detailPageSource from "./DetailPage.vue?raw"
 import libraryBatchActionBarSource from "./LibraryBatchActionBar.vue?raw"
-import scanProgressDockSource from "./ScanProgressDock.vue?raw"
+import scanProgressDockSource from "./ScanProgressDockView.vue?raw"
 
 function normalizeLineEndings(source: string) {
   return source.replace(/\r\n/g, "\n")
