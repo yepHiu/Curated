@@ -126,13 +126,14 @@ func buildActorMerge(ctx context.Context, q actorMergeQueryer, sourceName, targe
 			Name:    target.name,
 			Aliases: append([]string{}, target.aliases...),
 		},
-		Movies:          buildActorMergeAssociationSummary(source.movieIDs, target.movieIDs),
-		UserTags:        buildActorMergeValuesSummary(source.userTags, target.userTags),
-		ExternalLinks:   buildActorMergeValuesSummary(source.externalLinks, target.externalLinks),
-		AliasesToMove:   stableUniqueActorIdentityValues(append([]string{source.name}, source.aliases...)),
-		ProfileFields:   buildActorMergeProfileFields(source, target),
-		BlockingReasons: []contracts.ActorMergeBlockingReasonDTO{},
-		CanApply:        true,
+		Movies:            buildActorMergeAssociationSummary(source.movieIDs, target.movieIDs),
+		UserTags:          buildActorMergeValuesSummary(source.userTags, target.userTags),
+		ExternalLinks:     buildActorMergeValuesSummary(source.externalLinks, target.externalLinks),
+		AliasesToMove:     stableUniqueActorIdentityValues(append([]string{source.name}, source.aliases...)),
+		ProfileFields:     buildActorMergeProfileFields(source, target),
+		BlockingReasons:   []contracts.ActorMergeBlockingReasonDTO{},
+		RequiredDecisions: []string{},
+		CanApply:          true,
 	}
 	feedbackRows, feedbackSummary, err := loadActorMergeFeedback(ctx, q, source, target)
 	if err != nil {
@@ -557,6 +558,9 @@ func loadActorMergeCuratedFrameUpdates(
 		var actorsJSON string
 		if err := rows.Scan(&id, &actorsJSON); err != nil {
 			return nil, err
+		}
+		if strings.TrimSpace(actorsJSON) == "" {
+			continue
 		}
 		var actors []string
 		if err := json.Unmarshal([]byte(actorsJSON), &actors); err != nil {
@@ -1004,6 +1008,18 @@ func (s *SQLiteStore) ListActorMergeAudits(ctx context.Context, limit, offset in
 		}
 		if err := json.Unmarshal([]byte(summaryJSON), &item.Summary); err != nil {
 			return contracts.ActorMergeAuditListDTO{}, err
+		}
+		if item.Summary.UserTags == nil {
+			item.Summary.UserTags = []string{}
+		}
+		if item.Summary.ExternalLinks == nil {
+			item.Summary.ExternalLinks = []string{}
+		}
+		if item.Summary.Aliases == nil {
+			item.Summary.Aliases = []string{}
+		}
+		if item.Summary.ProfileDecisions == nil {
+			item.Summary.ProfileDecisions = map[string]string{}
 		}
 		items = append(items, item)
 	}

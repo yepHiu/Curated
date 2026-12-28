@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -517,5 +518,97 @@ func TestActorIdentityBackfillDeduplicatesLegacyRecommendationFeedback(t *testin
 	}
 	if count != 1 || id != "legacy-ascii" || normalized != "alice smith" {
 		t.Fatalf("legacy feedback backfill mismatch: count=%d id=%q normalized=%q", count, id, normalized)
+	}
+}
+
+func TestActorMergePreviewMarshalsEmptySlicesAsJSONArrays(t *testing.T) {
+	store := newActorMergeTestStore(t)
+	ctx := context.Background()
+	seedActorMergeActor(t, store, "No Conflict Source", actorMergeFields(nil))
+	seedActorMergeActor(t, store, "No Conflict Target", actorMergeFields(nil))
+
+	preview, err := store.PreviewActorMerge(ctx, contracts.ActorMergePreviewRequest{
+		SourceName: "No Conflict Source",
+		TargetName: "No Conflict Target",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.RequiredDecisions == nil {
+		t.Fatal("preview.RequiredDecisions is nil; want non-nil empty slice")
+	}
+
+	raw, err := json.Marshal(preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	assertJSONArray := func(obj map[string]any, key string, path string) {
+		t.Helper()
+		val, ok := obj[key]
+		if !ok {
+			t.Fatalf("%s missing", path)
+		}
+		if _, isArr := val.([]any); !isArr {
+			t.Fatalf("%s=%#v; want JSON array", path, val)
+		}
+	}
+	assertJSONArray(decoded, "requiredDecisions", "requiredDecisions")
+	assertJSONArray(decoded, "blockingReasons", "blockingReasons")
+	assertJSONArray(decoded, "aliasesToMove", "aliasesToMove")
+	assertJSONArray(decoded, "profileFields", "profileFields")
+
+	for _, refKey := range []string{"source", "target"} {
+		ref, ok := decoded[refKey].(map[string]any)
+		if !ok {
+			t.Fatalf("%s is not an object: %#v", refKey, decoded[refKey])
+		}
+		assertJSONArray(ref, "aliases", refKey+".aliases")
+	}
+	for _, summaryKey := range []string{"userTags", "externalLinks"} {
+		summary, ok := decoded[summaryKey].(map[string]any)
+		if !ok {
+			t.Fatalf("%s is not an object: %#v", summaryKey, decoded[summaryKey])
+		}
+		for _, fieldKey := range []string{"source", "target", "result"} {
+			assertJSONArray(summary, fieldKey, summaryKey+"."+fieldKey)
+		}
+	}
+
+	if _, err := store.ApplyActorMerge(ctx, contracts.ApplyActorMergeRequest{
+		SourceName:   preview.Source.Name,
+		TargetName:   preview.Target.Name,
+		PreviewToken: preview.PreviewToken,
+		Confirm:      true,
+	}, time.Date(2026, 7, 21, 5, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	audits, err := store.ListActorMergeAudits(ctx, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if audits.Total != 1 || len(audits.Items) != 1 {
+		t.Fatalf("unexpected audits: %+v", audits)
+	}
+	auditRaw, err := json.Marshal(audits.Items[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var auditDecoded map[string]any
+	if err := json.Unmarshal(auditRaw, &auditDecoded); err != nil {
+		t.Fatal(err)
+	}
+	summary, ok := auditDecoded["summary"].(map[string]any)
+	if !ok {
+		t.Fatalf("audit.summary is not an object: %#v", auditDecoded["summary"])
+	}
+	for _, fieldKey := range []string{"userTags", "externalLinks", "aliases"} {
+		assertJSONArray(summary, fieldKey, "audit.summary."+fieldKey)
+	}
+	if _, isMap := summary["profileDecisions"].(map[string]any); !isMap {
+		t.Fatalf("audit.summary.profileDecisions=%#v; want JSON object", summary["profileDecisions"])
 	}
 }

@@ -862,19 +862,74 @@ describe("api endpoint response validation", () => {
     await expect(api.listActorMergeAudits()).resolves.toMatchObject({ total: 1 })
   })
 
-  it("rejects malformed actor merge responses", async () => {
+  it("normalizes legacy null requiredDecisions and accepts empty array", async () => {
+    const basePreview = {
+      previewToken: "token",
+      source: { id: 1, name: "Source", aliases: [] },
+      target: { id: 2, name: "Target", aliases: [] },
+      movies: { sourceCount: 1, targetCount: 1, duplicateCount: 0, resultCount: 2 },
+      userTags: { source: [], target: [], result: [] },
+      externalLinks: { source: [], target: [], result: [] },
+      recommendationFeedback: { sourceCount: 0, targetCount: 0, duplicateCount: 0, resultCount: 0 },
+      curatedFramesAffected: 0,
+      aliasesToMove: ["Source"],
+      profileFields: [],
+      canApply: true,
+      blockingReasons: [],
+    }
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValueOnce(
-        jsonResponse({
-          previewToken: "token",
-          source: { id: 1, name: "Source", aliases: [] },
-          target: { id: 2, name: "Target", aliases: [] },
-          movies: { sourceCount: 1 },
-        }),
-      ),
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({ ...basePreview, requiredDecisions: [] }))
+        .mockResolvedValueOnce(jsonResponse({ ...basePreview, requiredDecisions: null })),
     )
 
+    await expect(
+      api.previewActorMerge({ sourceName: "Source", targetName: "Target" }),
+    ).resolves.toMatchObject({ requiredDecisions: [] })
+    await expect(
+      api.previewActorMerge({ sourceName: "Source", targetName: "Target" }),
+    ).resolves.toMatchObject({ requiredDecisions: [] })
+  })
+
+  it("rejects malformed actor merge responses", async () => {
+    const basePreview = {
+      previewToken: "token",
+      source: { id: 1, name: "Source", aliases: [] },
+      target: { id: 2, name: "Target", aliases: [] },
+      movies: { sourceCount: 1, targetCount: 1, duplicateCount: 0, resultCount: 2 },
+      userTags: { source: [], target: [], result: [] },
+      externalLinks: { source: [], target: [], result: [] },
+      recommendationFeedback: { sourceCount: 0, targetCount: 0, duplicateCount: 0, resultCount: 0 },
+      curatedFramesAffected: 0,
+      aliasesToMove: ["Source"],
+      profileFields: [],
+      canApply: true,
+      blockingReasons: [],
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse({
+            previewToken: "token",
+            source: { id: 1, name: "Source", aliases: [] },
+            target: { id: 2, name: "Target", aliases: [] },
+            movies: { sourceCount: 1 },
+          }),
+        )
+        .mockResolvedValueOnce(jsonResponse({ ...basePreview, requiredDecisions: "summary" }))
+        .mockResolvedValueOnce(jsonResponse(basePreview)),
+    )
+
+    await expect(
+      api.previewActorMerge({ sourceName: "Source", targetName: "Target" }),
+    ).rejects.toThrow("Invalid API response for POST /library/actors/merge-preview")
+    await expect(
+      api.previewActorMerge({ sourceName: "Source", targetName: "Target" }),
+    ).rejects.toThrow("Invalid API response for POST /library/actors/merge-preview")
     await expect(
       api.previewActorMerge({ sourceName: "Source", targetName: "Target" }),
     ).rejects.toThrow("Invalid API response for POST /library/actors/merge-preview")
