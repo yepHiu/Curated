@@ -64,6 +64,7 @@ func TestSavedViewHandlersCRUDAndCanonicalization(t *testing.T) {
 			"tab":             "all",
 			"playState":       "unwatched",
 			"resolution":      "2160P",
+			"series":          "sone, START, SONE",
 			"addedWithinDays": 30,
 		},
 	})
@@ -74,7 +75,7 @@ func TestSavedViewHandlersCRUDAndCanonicalization(t *testing.T) {
 	if err := json.NewDecoder(create.Body).Decode(&created); err != nil {
 		t.Fatalf("decode created: %v", err)
 	}
-	if created.Name != "My 4K" || created.Filters.Resolution != "4k" || created.Filters.PlayState != "unwatched" {
+	if created.Filters.Series != "SONE,START" || created.Name != "My 4K" || created.Filters.Resolution != "4k" || created.Filters.PlayState != "unwatched" {
 		t.Fatalf("created view was not canonicalized: %#v", created)
 	}
 

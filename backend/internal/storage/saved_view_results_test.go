@@ -66,3 +66,25 @@ func TestSavedViewOrderAndLegacyTabs(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedViewSeries(t *testing.T) {
+	s := newSavedViewTestStore(t)
+	ctx := t.Context()
+	for _, code := range []string{"SONE-001", "sone_002", "SONEX-001", "START-003", "123-456"} {
+		if _, err := s.PersistScanMovie(ctx, contracts.ScanFileResultDTO{Number: code, Path: "/fixture/" + code + ".mp4"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := s.ListMovies(ctx, contracts.ListMoviesRequest{Series: "sone", Limit: 1})
+	if err != nil || page.Total != 2 || len(page.Items) != 1 {
+		t.Fatalf("series page: %+v, %v", page, err)
+	}
+	f := contracts.SavedViewFiltersV1{SchemaVersion: 1, Series: "sone,START", Sort: "code"}
+	if _, err := s.CreateSavedView(ctx, "series", "Series", f, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	page, err = s.RunSavedView(ctx, "series", 1, 2)
+	if err != nil || page.Total != 3 || len(page.Items) != 1 || page.Items[0].Code != "START-003" {
+		t.Fatalf("saved series: %+v, %v", page, err)
+	}
+}

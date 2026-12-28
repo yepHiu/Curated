@@ -119,6 +119,7 @@ func (h *Handler) handleListMovies(w http.ResponseWriter, r *http.Request) {
 		Tags:       storage.ParseMovieTagFilters(rawTags...),
 		Actor:      strings.Join(storage.ParseMovieTagFilters(rawActors...), ","),
 		Studio:     strings.Join(storage.ParseMovieTagFilters(rawStudios...), ","),
+		Series:     strings.Join(storage.ParseMovieTagFilters(query["series"]...), ","),
 		PlayState:  playState,
 		UserRating: userRating,
 		Unrated:    unrated,

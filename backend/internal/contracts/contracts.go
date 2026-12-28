@@ -241,6 +241,7 @@ type ListMoviesRequest struct {
 	Actor string `json:"actor,omitempty"`
 	// Studio is comma-separated effective studio names (OR).
 	Studio     string   `json:"studio,omitempty"`
+	Series     string   `json:"series,omitempty"`
 	PlayState     string   `json:"playState,omitempty"`
 	UserRating    *float64 `json:"userRating,omitempty"`
 	MaxUserRating *float64 `json:"maxUserRating,omitempty"`
@@ -269,6 +270,7 @@ type SavedViewFiltersV1 struct {
 	Tag             string   `json:"tag,omitempty"`
 	Actor           string   `json:"actor,omitempty"`
 	Studio          string   `json:"studio,omitempty"`
+	Series          string   `json:"series,omitempty"`
 	Tab             string   `json:"tab,omitempty"`
 	PlayState       string   `json:"playState,omitempty"`
 	UserRating      *float64 `json:"userRating,omitempty"`

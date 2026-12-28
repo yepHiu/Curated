@@ -472,6 +472,11 @@ func buildMovieFilters(request contracts.ListMoviesRequest) (string, []any) {
 		}
 	}
 
+	if series := ParseMovieTagFilters(strings.ToUpper(request.Series)); len(series) > 0 {
+		clauses = append(clauses, "curated_movie_series(m.code) IN ("+inClausePlaceholders(len(series))+")")
+		args = append(args, inClauseArgs(series)...)
+	}
+
 	switch strings.ToLower(strings.TrimSpace(request.PlayState)) {
 	case "unwatched", "unplayed":
 		clauses = append(clauses, `NOT EXISTS (

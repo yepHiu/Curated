@@ -40,6 +40,7 @@ func NormalizeSavedViewFilters(input contracts.SavedViewFiltersV1) (contracts.Sa
 		Tag:           strings.Join(ParseMovieTagFilters(input.Tag), ","),
 		Actor:         strings.Join(ParseMovieTagFilters(input.Actor), ","),
 		Studio:        strings.Join(ParseMovieTagFilters(input.Studio), ","),
+		Series:        strings.ToUpper(strings.Join(ParseMovieTagFilters(input.Series), ",")),
 		Tab:           strings.ToLower(strings.TrimSpace(input.Tab)),
 		PlayState:     strings.ToLower(strings.TrimSpace(input.PlayState)),
 		Resolution:    normalizeSavedViewResolutionValue(input.Resolution),
@@ -66,7 +67,7 @@ func NormalizeSavedViewFilters(input contracts.SavedViewFiltersV1) (contracts.Sa
 	if !savedViewOneOf(out.PlayState, "all", "unwatched", "in-progress", "completed") {
 		return contracts.SavedViewFiltersV1{}, errors.New("invalid saved view playState")
 	}
-	for _, value := range []string{out.Query, out.Tag, out.Actor, out.Studio} {
+	for _, value := range []string{out.Query, out.Tag, out.Actor, out.Studio, out.Series} {
 		if utf8.RuneCountInString(value) > maxSavedViewTextRunes {
 			return contracts.SavedViewFiltersV1{}, errors.New("saved view filter text is too long")
 		}

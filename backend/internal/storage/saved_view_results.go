@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"curated-backend/internal/contracts"
+	"curated-backend/internal/library/moviecode"
 	sqlite "github.com/glebarez/go-sqlite"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
@@ -19,8 +20,12 @@ var sortCollators = sync.Pool{New: func() any {
 	return collate.New(language.Und, collate.Loose, collate.Numeric)
 }}
 
-// init registers the saved-view sort key before the first SQLite connection opens.
+// Register the library's deterministic functions before the first SQLite connection opens.
 func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("curated_movie_series", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		code, _ := args[0].(string)
+		return moviecode.Series(code), nil
+	})
 	sqlite.MustRegisterDeterministicScalarFunction("curated_sort_key", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 		// Return an owned key because the driver consumes it after this callback.
 		c := sortCollators.Get().(*collate.Collator)
@@ -41,7 +46,7 @@ func (s *SQLiteStore) RunSavedView(ctx context.Context, id string, limit, offset
 	if err != nil {
 		return contracts.MoviesPageDTO{}, err
 	}
-	req := contracts.ListMoviesRequest{LtxOnly: f.LtxOnly, Mode: f.Mode, Actor: f.Actor, Tag: f.Tag, Studio: f.Studio, PlayState: f.PlayState, UserRating: f.UserRating, Unrated: f.Unrated, Resolution: f.Resolution, Year: f.Year, Runtime: f.Runtime, Catalog: f.Catalog}
+	req := contracts.ListMoviesRequest{LtxOnly: f.LtxOnly, Mode: f.Mode, Actor: f.Actor, Tag: f.Tag, Studio: f.Studio, Series: f.Series, PlayState: f.PlayState, UserRating: f.UserRating, Unrated: f.Unrated, Resolution: f.Resolution, Year: f.Year, Runtime: f.Runtime, Catalog: f.Catalog}
 	if f.AddedWithinDays > 0 {
 		req.AddedAfter = time.Now().UTC().AddDate(0, 0, -f.AddedWithinDays).Format(time.RFC3339Nano)
 	}
