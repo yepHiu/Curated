@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
+import { formatStateLabel } from "./reference-format"
 import { Search, X } from "lucide-vue-next"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -18,7 +19,10 @@ const emit = defineEmits<{
 
 const sectionTitleById = new Map(BOARD_SECTIONS.map((s) => [s.id, s.title]))
 
-const normalized = computed(() => query.value.trim().toLowerCase())
+const normalized = computed(() => {
+  const text = query.value.trim().toLowerCase()
+  return text.match(/\[([a-z0-9.-]+)\]/)?.[1] ?? text
+})
 
 const matchingActive = computed(() => {
   const q = normalized.value
@@ -35,6 +39,7 @@ const matchingActive = computed(() => {
       s.variantLabel,
       s.group,
       ...s.states,
+      ...s.states.map(formatStateLabel),
       s.sourceFile,
       sectionTitleById.get(s.section) ?? "",
       ...s.usedIn,

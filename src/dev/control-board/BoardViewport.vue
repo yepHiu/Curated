@@ -123,6 +123,18 @@ function onPointerUp(event: PointerEvent) {
   viewportRef.value?.releasePointerCapture?.(event.pointerId)
 }
 
+function revealFocus(event: FocusEvent) {
+  const target = event.target
+  if (!(target instanceof HTMLElement) || !target.matches(":focus-visible")) return
+  const frame = target.closest<HTMLElement>("[data-specimen-frame]")
+  const viewport = viewportRef.value?.getBoundingClientRect()
+  if (!frame || !viewport) return
+  const rect = target.getBoundingClientRect()
+  if (rect.left < viewport.left || rect.right > viewport.right || rect.top < viewport.top || rect.bottom > viewport.bottom || scale.value < 0.5) {
+    focusElement('[data-specimen-frame="' + frame.dataset.specimenFrame + '"]', 1)
+  }
+}
+
 function onWheel(event: WheelEvent) {
   const viewport = viewportRef.value
   if (!viewport) return
@@ -305,6 +317,7 @@ defineExpose({
     :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
     tabindex="0"
     aria-label="控件画板，使用方向键平移"
+    @focusin="revealFocus"
     @keydown.left.self.prevent="panX += 96"
     @keydown.right.self.prevent="panX -= 96"
     @keydown.up.self.prevent="panY += 96"

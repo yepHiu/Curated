@@ -152,6 +152,7 @@ function locateSpecimen(specimen: ControlSpecimen) {
   showOverview.value = false
   if (specimen.id !== trySpecimenId.value) trySpecimenId.value = null
   selectedId.value = specimen.id
+  coverageOpen.value = false
   highlightedId.value = specimen.id
   searchQuery.value = ""
   void nextTick(() => {
@@ -219,7 +220,7 @@ function handleKeydown(event: KeyboardEvent) {
       return
     }
   }
-  if (event.key !== "Escape") return
+  if (event.key !== "Escape" || event.isComposing) return
   event.preventDefault()
   event.stopPropagation()
   if (searchQuery.value) {
