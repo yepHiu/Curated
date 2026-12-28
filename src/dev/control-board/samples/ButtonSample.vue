@@ -26,9 +26,6 @@ const props = withDefaults(
 const isDisabled = computed(() => props.state === "disabled" || props.state === "loading")
 const isLoading = computed(() => props.state === "loading")
 const ariaInvalid = computed(() => (props.state === "error" ? true : undefined))
-const focusClass = computed(() =>
-  props.state === "focus" ? "ring-[3px] ring-ring/50 border-ring" : "",
-)
 </script>
 
 <template>
@@ -38,7 +35,6 @@ const focusClass = computed(() =>
     :disabled="isDisabled"
     :aria-invalid="ariaInvalid"
     :aria-label="iconOnly ? label : undefined"
-    :class="focusClass"
   >
     <Loader2
       v-if="isLoading"

@@ -13,7 +13,7 @@ const props = withDefaults(
     maxScale?: number
   }>(),
   {
-    minScale: 0.15,
+    minScale: 0.025,
     maxScale: 3,
   },
 )
@@ -102,7 +102,7 @@ function onPointerDown(event: PointerEvent) {
   if (event.button !== 0 && event.button !== 1) return
   const forcePan = event.button === 1 || spacePressed.value
   if (!forcePan && isInteractiveElement(event.target)) return
-  if (forcePan && event.button === 0) event.preventDefault()
+  event.preventDefault()
   dragging.value = true
   dragStartX = event.clientX
   dragStartY = event.clientY
@@ -203,7 +203,8 @@ function zoomBy(factor: number) {
 }
 
 function resetTo100() {
-  scale.value = 1
+  const viewport = viewportRef.value
+  applyZoomAtPoint(1, (viewport?.clientWidth ?? 0) / 2, (viewport?.clientHeight ?? 0) / 2)
   panX.value = Math.round(panX.value)
   panY.value = Math.round(panY.value)
 }
@@ -220,7 +221,7 @@ function fitOverview() {
   const nextScale = clampScale(Math.min(vw / cw, vh / ch, 1))
   scale.value = nextScale
   panX.value = (viewport.clientWidth - cw * nextScale) / 2
-  panY.value = 24
+  panY.value = (viewport.clientHeight - ch * nextScale) / 2
 }
 
 function focusElement(selector: string, targetScale?: number) {
@@ -237,6 +238,13 @@ function focusElement(selector: string, targetScale?: number) {
   const localY = (targetRect.top - contentRect.top) / currentScale
   const localW = targetRect.width / currentScale
   const localH = targetRect.height / currentScale
+  if (target.hasAttribute("data-board-section")) {
+    const sectionScale = clampScale(Math.min(1, (viewport.clientWidth - 48) / localW))
+    scale.value = sectionScale
+    panX.value = (viewport.clientWidth - localW * sectionScale) / 2 - localX * sectionScale
+    panY.value = 24 - localY * sectionScale
+    return
+  }
   scale.value = nextScale
   panX.value = viewport.clientWidth / 2 - (localX + localW / 2) * nextScale
   panY.value = viewport.clientHeight / 2 - (localY + localH / 2) * nextScale
@@ -295,8 +303,14 @@ defineExpose({
     ref="viewportRef"
     data-board-viewport
     :data-space-pan="spacePressed ? 'true' : undefined"
-    class="board-grid-bg relative min-h-0 flex-1 overflow-hidden overscroll-none select-none touch-none"
+    class="board-grid-bg relative min-h-0 min-w-0 flex-1 overflow-clip overscroll-none select-none touch-none"
     :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
+    tabindex="0"
+    aria-label="控件画板，使用方向键平移"
+    @keydown.left.self.prevent="panX += 96"
+    @keydown.right.self.prevent="panX -= 96"
+    @keydown.up.self.prevent="panY += 96"
+    @keydown.down.self.prevent="panY -= 96"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"

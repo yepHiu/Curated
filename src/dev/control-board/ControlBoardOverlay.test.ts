@@ -64,7 +64,7 @@ describe("ControlBoardOverlay", () => {
     await wrapper.setProps({ open: true })
     await nextTick()
     expect(document.querySelector("[data-control-board-overlay]")).not.toBeNull()
-    expect(document.querySelector("[data-board-coverage-summary]")).not.toBeNull()
+    expect(document.querySelectorAll("[data-board-section]")).toHaveLength(5)
     expect(document.querySelector("[data-specimen-render-error]")).toBeNull()
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))

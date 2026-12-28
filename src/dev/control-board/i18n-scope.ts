@@ -27,16 +27,21 @@ export function createPreviewI18n(initialLocale: BoardLocale) {
   })
 }
 
+const loading = new Map<BoardLocale, Promise<void>>()
+
 export async function syncPreviewI18nLocale(
   previewI18n: ReturnType<typeof createPreviewI18n>,
   locale: BoardLocale,
 ): Promise<void> {
+  previewI18n.global.locale.value = locale
   if (locale !== "zh-CN") {
     const existing = previewI18n.global.getLocaleMessage(locale)
     if (!existing || Object.keys(existing).length === 0) {
-      await ensureLocaleMessages(locale)
+      if (!loading.has(locale)) {
+        loading.set(locale, ensureLocaleMessages(locale).finally(() => { loading.delete(locale) }))
+      }
+      await loading.get(locale)
       previewI18n.global.setLocaleMessage(locale, readGlobalMessages(locale))
     }
   }
-  previewI18n.global.locale.value = locale
 }

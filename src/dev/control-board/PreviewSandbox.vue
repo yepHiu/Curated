@@ -51,7 +51,7 @@ const containerStyle = computed(() => {
   if (props.containerWidth !== "auto") {
     style.width = `${props.containerWidth}px`
   } else if (props.stageMinWidth) {
-    style.minWidth = `${props.stageMinWidth}px`
+    style.width = `${props.stageMinWidth}px`
   }
   if (props.stageMinHeight) style.minHeight = props.stageMinHeight + "px"
   return style
@@ -68,6 +68,6 @@ const containerStyle = computed(() => {
     :style="containerStyle"
     data-board-scroll-inner
   >
-    <slot />
+    <div class="min-w-0 max-w-full"><slot /></div>
   </div>
 </template>

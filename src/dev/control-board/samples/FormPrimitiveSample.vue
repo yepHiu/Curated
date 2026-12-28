@@ -22,7 +22,7 @@ const props = defineProps<{
   resetKey: number
 }>()
 
-const textValue = ref("Curated 示例输入")
+const textValue = ref(props.state === "empty" ? "" : "Curated 示例输入")
 const checked = ref(true)
 const switched = ref(true)
 const sliderValue = ref([40])

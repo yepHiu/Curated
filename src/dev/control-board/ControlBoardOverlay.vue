@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
-import { BarChart3, Maximize2, Minus, Plus, RotateCcw, X } from "lucide-vue-next"
+import { BarChart3, LayoutGrid, Maximize2, Minus, Plus, RotateCcw, X } from "lucide-vue-next"
 import { Button } from "@/components/ui/button"
 import { useTheme } from "@/composables/use-theme"
 import BoardViewport from "./BoardViewport.vue"
@@ -29,7 +29,7 @@ const scale = ref(1)
 const panX = ref(32)
 const panY = ref(24)
 const searchQuery = ref("")
-const coverageOpen = ref(true)
+const coverageOpen = ref(false)
 const selectedId = ref<string | null>(null)
 const highlightedId = ref<string | null>(null)
 const trySpecimenId = ref<string | null>(null)
@@ -61,6 +61,15 @@ const trySpecimen = computed(() =>
 const coverageRows = computed(() =>
   buildCoverageSummary(BOARD_SPECIMENS, COVERAGE_MANIFEST, failedIdSet.value),
 )
+
+watch(selectedSpecimen, (item) => {
+  if (!item) trySpecimenId.value = null
+})
+
+watch([perSpecimenWidth, perSpecimenState], () => {
+  const item = selectedSpecimen.value
+  if (item) void nextTick(() => viewportRef.value?.focusElement('[data-specimen-frame="' + item.id + '"]'))
+})
 
 const groupedSections = computed(() =>
   BOARD_SECTIONS.map((section) => {
@@ -95,6 +104,11 @@ function widthOf(specimen: ControlSpecimen): BoardWidthPreset {
   return perSpecimenWidth[specimen.id] ?? specimen.defaultWidth ?? "auto"
 }
 
+function stageWidth(specimen: ControlSpecimen) {
+  if (specimen.stageMinWidth) return specimen.stageMinWidth
+  return ["typography", "surfaces"].includes(specimen.section) ? 460 : 340
+}
+
 function resetKeyOf(specimen: ControlSpecimen): number {
   return perSpecimenResetKey[specimen.id] ?? 0
 }
@@ -124,6 +138,7 @@ async function copySpecimenRef(specimen: ControlSpecimen) {
     theme: themeOf(specimen),
     locale: localeOf(specimen),
     containerWidth: widthOf(specimen),
+    measuredWidthPx: stageWidth(specimen),
   })
   try {
     await copyTextToClipboard(text)
@@ -147,7 +162,10 @@ function locateSpecimen(specimen: ControlSpecimen) {
 }
 
 function jumpToSection(sectionId: ControlSectionId) {
-  viewportRef.value?.focusElement(`[data-board-section="${sectionId}"]`, Math.min(scale.value, 1))
+  trySpecimenId.value = null
+  selectedId.value = null
+  searchQuery.value = ""
+  void nextTick(() => viewportRef.value?.focusElement('[data-board-section="' + sectionId + '"]'))
 }
 
 function toggleInteractive(specimen: ControlSpecimen, next: boolean) {
@@ -167,6 +185,12 @@ function closeBoard() {
 
 function handleKeydown(event: KeyboardEvent) {
   if (!open.value) return
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.stopPropagation()
+    event.preventDefault()
+    dialog.value?.querySelector<HTMLInputElement>("[data-board-search]")?.select()
+    return
+  }
   if (event.metaKey || event.ctrlKey) {
     if (event.key === "0") {
       event.preventDefault()
@@ -214,7 +238,7 @@ watch(
         dialog.value?.showModal?.()
         dialog.value?.querySelector<HTMLElement>("[data-board-search]")?.focus({ preventScroll: true })
         if (BOARD_SPECIMENS.length > 0) {
-          viewportRef.value?.resetTo100()
+          viewportRef.value?.fitOverview()
         }
       })
     } else {
@@ -249,12 +273,10 @@ onBeforeUnmount(() => {
       aria-label="Curated UI 控件画板"
       class="fixed inset-0 m-0 size-full max-h-none max-w-none border-0 p-0 z-[95] flex flex-col overscroll-none bg-background text-foreground"
     >
-      <header class="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2">
+      <header class="relative z-30 flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
         <div class="flex items-center gap-2 shrink-0">
-          <span class="font-semibold text-sm">控件画板</span>
-          <span class="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-amber-800 dark:text-amber-300">
-            单一实现
-          </span>
+          <LayoutGrid class="size-5 text-primary" />
+          <span class="font-semibold text-sm max-sm:sr-only">控件画板</span>
         </div>
 
         <BoardSearchBar
@@ -264,7 +286,7 @@ onBeforeUnmount(() => {
           @locate="locateSpecimen"
         />
 
-        <div class="flex flex-wrap items-center gap-1 ml-auto">
+        <div class="flex items-center gap-1 ml-auto max-sm:gap-0">
           <div class="hidden sm:flex items-center gap-1 mr-1 border-r border-border pr-2">
             <Button
               size="sm"
@@ -319,7 +341,7 @@ onBeforeUnmount(() => {
           >
             <Minus class="size-3.5" />
           </Button>
-          <span class="min-w-[3.2rem] text-center font-mono text-xs tabular-nums">
+          <span class="min-w-[3rem] text-center font-mono text-xs tabular-nums">
             {{ Math.round(scale * 100) }}%
           </span>
           <Button
@@ -333,7 +355,7 @@ onBeforeUnmount(() => {
           <Button
             size="sm"
             variant="outline"
-            class="h-7 px-2 text-xs"
+            class="h-7 px-2 text-xs max-sm:hidden"
             @click="viewportRef?.resetTo100()"
           >
             <RotateCcw class="size-3" />
@@ -351,7 +373,7 @@ onBeforeUnmount(() => {
           <Button
             size="sm"
             :variant="coverageOpen ? 'secondary' : 'ghost'"
-            class="h-7 px-2 text-xs"
+            class="h-7 px-2 text-xs max-sm:px-1"
             @click="coverageOpen = !coverageOpen"
           >
             <BarChart3 class="size-3" />
@@ -370,46 +392,45 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
+      <nav aria-label="分区导航" class="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-surface px-3 py-1.5">
+        <button
+          v-for="(entry, index) in groupedSections"
+          :key="entry.section.id"
+          class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          @click="jumpToSection(entry.section.id)"
+        >
+          <span class="font-mono text-muted-foreground">0{{ index + 1 }}</span>
+          {{ entry.section.title }}
+          <span class="text-muted-foreground">{{ entry.count }}</span>
+        </button>
+      </nav>
       <BoardCoverageSummary
         :rows="coverageRows"
         :open="coverageOpen"
         @jump-section="jumpToSection"
       />
 
-      <div class="flex min-h-0 flex-1 overflow-hidden">
+      <div class="relative flex min-h-0 flex-1 overflow-hidden max-md:flex-col">
         <BoardViewport
           ref="viewportRef"
           v-model:scale="scale"
           v-model:pan-x="panX"
           v-model:pan-y="panY"
         >
-          <div class="flex flex-col gap-12 p-6">
+          <div class="board-layout" :style="{ '--label-scale': Math.min(4, Math.max(1, 1 / scale)) }">
             <section
-              v-for="entry in groupedSections"
+              v-for="(entry, index) in groupedSections"
               :key="entry.section.id"
               :data-board-section="entry.section.id"
-              class="flex flex-col gap-5 rounded-3xl border border-border bg-surface/60 p-6 min-w-[960px]"
+              class="board-section flex flex-col gap-7 rounded-3xl border border-border bg-surface p-7 shadow-card"
             >
-              <header class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
-                <div>
-                  <h2 class="text-lg font-bold text-foreground">
-                    {{ entry.section.title }}
-                  </h2>
-                  <p class="mt-0.5 text-xs text-muted-foreground">
-                    {{ entry.section.subtitle }}
-                  </p>
-                </div>
-                <span class="rounded-full border border-border bg-muted px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {{ entry.count }} 项 · {{ entry.section.plannedPhase }}
-                </span>
-              </header>
-
-              <div
-                v-if="entry.groups.length === 0"
-                class="rounded-2xl border border-dashed border-border p-8 text-center text-xs text-muted-foreground"
+              <button
+                class="section-heading flex w-fit items-center gap-4 font-semibold hover:text-primary"
+                @click="jumpToSection(entry.section.id)"
               >
-                该分区将在 {{ entry.section.plannedPhase }} 反查并接入产品唯一实现。
-              </div>
+                <span class="text-primary">0{{ index + 1 }}</span>
+                {{ entry.section.title }}
+              </button>
 
               <div
                 v-for="group in entry.groups"
@@ -419,7 +440,7 @@ onBeforeUnmount(() => {
                 <h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                   {{ group.name }}
                 </h3>
-                <div class="flex flex-wrap items-start gap-5">
+                <div class="flex flex-wrap items-start gap-3">
                   <SpecimenFrame
                     v-for="specimen in group.specimens"
                     :key="specimen.id"
@@ -451,11 +472,12 @@ onBeforeUnmount(() => {
                         :theme="themeOf(specimen)"
                         :locale="localeOf(specimen)"
                         :container-width="widthOf(specimen)"
-                        :stage-min-width="specimen.stageMinWidth"
+                        :stage-min-width="stageWidth(specimen)"
                         :stage-min-height="specimen.stageMinHeight"
                       >
                         <component
                           :is="specimen.component"
+                          :key="stateOf(specimen) + resetKeyOf(specimen)"
                           v-bind="specimen.props"
                           :state="stateOf(specimen)"
                           :interactive="trySpecimenId === specimen.id"
@@ -475,6 +497,8 @@ onBeforeUnmount(() => {
 
         <SpecimenInspectorPanel
           :specimen="selectedSpecimen"
+          :measured-width="selectedSpecimen ? stageWidth(selectedSpecimen) : undefined"
+          @related="locateSpecimen"
           :state="selectedSpecimen ? stateOf(selectedSpecimen) : 'default'"
           :theme="selectedSpecimen ? themeOf(selectedSpecimen) : globalPreviewTheme"
           :locale="selectedSpecimen ? localeOf(selectedSpecimen) : globalPreviewLocale"
@@ -508,3 +532,25 @@ onBeforeUnmount(() => {
     </dialog>
   </Teleport>
 </template>
+
+<style scoped>
+.board-layout {
+  display: grid;
+  grid-template-columns: 1060px 1540px 1360px 1190px;
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 60px;
+  padding: 12px;
+}
+.board-section { min-width: 0; }
+[data-board-section="surfaces"] { grid-row: 2; grid-column: 1; }
+[data-board-section="primitives"] { grid-row: 1 / 3; grid-column: 2; }
+[data-board-section="overlays"] { grid-row: 1 / 3; grid-column: 3; }
+[data-board-section="business"] { grid-row: 1 / 3; grid-column: 4; }
+.section-heading {
+  font-size: 22px;
+  transform: scale(var(--label-scale));
+  transform-origin: left center;
+  margin-top: 22px;
+}
+</style>

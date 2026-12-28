@@ -34,7 +34,6 @@ export interface ControlSectionMeta {
   id: ControlSectionId
   title: string
   subtitle: string
-  plannedPhase: string
 }
 
 export interface SpecimenRenderProps {
@@ -159,30 +158,25 @@ export const BOARD_SECTIONS: ControlSectionMeta[] = [
     id: "typography",
     title: "文字、字符与图标",
     subtitle: "字级、字重、行高、中英日混排、数值标点与图标",
-    plannedPhase: "Phase 2",
   },
   {
     id: "surfaces",
     title: "颜色与表面",
     subtitle: "语义色、边框、圆角、阴影、Liquid Glass 与焦点样式",
-    plannedPhase: "Phase 2",
   },
   {
     id: "primitives",
     title: "基础控件",
-    subtitle: "src/components/ui 非浮层组件与实际变体、尺寸、状态",
-    plannedPhase: "Phase 2",
+    subtitle: "按钮、表单、选择与展示",
   },
   {
     id: "overlays",
     title: "浮层与反馈",
     subtitle: "弹窗、菜单、气泡、选择器、提示、骨架、空态与错误态",
-    plannedPhase: "Phase 3",
   },
   {
     id: "business",
     title: "业务组合与局部样式",
-    subtitle: "页面局部变体样板已接入；其余业务目录将在 Phase 4 全量反查收敛",
-    plannedPhase: "Phase 4",
+    subtitle: "导航、媒体、阅读、播放、设置与桌面端",
   },
 ]

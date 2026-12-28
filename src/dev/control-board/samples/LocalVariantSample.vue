@@ -20,8 +20,5 @@ const { t } = useI18n()
     >
       {{ t("common.cancel") }}
     </Button>
-    <span class="text-[11px] text-muted-foreground">
-      引用来源：<code>movieDeleteDialogCancelButtonProps</code>
-    </span>
   </div>
 </template>

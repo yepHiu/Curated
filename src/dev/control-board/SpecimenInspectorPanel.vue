@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import { Check, Copy, Play, RotateCcw, Square, X } from "lucide-vue-next"
+import { BOARD_SPECIMENS } from "./registry"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { copyTextToClipboard } from "@/lib/clipboard"
@@ -21,9 +22,11 @@ const props = defineProps<{
   containerWidth: BoardWidthPreset
   interactive: boolean
   failedMessage?: string
+  measuredWidth?: number
 }>()
 
 const emit = defineEmits<{
+  related: [item: ControlSpecimen]
   close: []
   "update:state": [state: SpecimenStateId]
   "update:theme": [theme: BoardThemeMode]
@@ -53,11 +56,12 @@ const referenceText = computed(() => {
     theme: props.theme,
     locale: props.locale,
     containerWidth: props.containerWidth,
+    measuredWidthPx: props.measuredWidth,
   })
 })
 
 watch(
-  () => props.specimen?.id,
+  referenceText,
   () => {
     copyStatus.value = "idle"
     showManualCopy.value = false
@@ -76,6 +80,13 @@ async function copyRef() {
   }
 }
 
+const related = computed(() => {
+  const ids = ["movie.delete-dialog.cancel", "ui.button.outline.default", "movie.delete-dialog.trash", "movie.delete-dialog.permanent"]
+  const current = props.specimen?.id
+  if (!current || !ids.includes(current)) return []
+  return BOARD_SPECIMENS.filter(item => item.id !== current && ids.includes(item.id))
+})
+
 const specLabel = computed(() => {
   if (!props.specimen) return ""
   if (props.specimen.specCompliance === "compliant") return "符合 UI 规范"
@@ -89,7 +100,7 @@ const specLabel = computed(() => {
     v-if="specimen"
     data-board-inspector
     aria-label="控件样例详情"
-    class="flex w-80 max-w-[92vw] shrink-0 flex-col border-l border-border bg-surface text-xs"
+    class="flex w-80 max-md:h-[43%] max-md:w-full max-md:border-t shrink-0 flex-col border-l border-border bg-surface text-xs"
     @pointerdown.stop
   >
     <div class="flex items-start justify-between gap-2 border-b border-border px-3 py-2.5">
@@ -112,97 +123,7 @@ const specLabel = computed(() => {
     </div>
 
     <div class="flex-1 space-y-3 overflow-y-auto px-3 py-3">
-      <div class="flex flex-wrap gap-1.5">
-        <Badge :variant="specimen.reuseScope === 'local-exception' ? 'warning' : 'secondary'">
-          {{ specimen.reuseScope === "local-exception" ? "局部例外" : "通用实现" }}
-        </Badge>
-        <Badge :variant="specimen.specCompliance === 'compliant' ? 'success' : specimen.specCompliance === 'diff-pending' ? 'warning' : 'outline'">
-          {{ specLabel }}
-        </Badge>
-        <Badge
-          v-if="specimen.verificationStatus === 'pending-env'"
-          variant="info"
-        >
-          待指定环境实测
-        </Badge>
-      </div>
-
-      <div
-        v-if="failedMessage"
-        role="alert"
-        class="rounded-lg border border-amber-500/50 bg-amber-500/10 p-2 text-[11px] text-amber-900 dark:text-amber-200"
-      >
-        工具故障：{{ failedMessage }}
-      </div>
-
-      <dl class="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1.5 text-[11px]">
-        <dt class="text-muted-foreground">
-          组件/样式
-        </dt>
-        <dd class="font-mono text-foreground break-all">
-          {{ specimen.symbolName }}
-        </dd>
-        <dt class="text-muted-foreground">
-          变体
-        </dt>
-        <dd class="text-foreground break-all">
-          {{ specimen.variantLabel }}
-        </dd>
-        <dt
-          v-if="specimen.sizeLabel"
-          class="text-muted-foreground"
-        >
-          尺寸
-        </dt>
-        <dd
-          v-if="specimen.sizeLabel"
-          class="text-foreground"
-        >
-          {{ specimen.sizeLabel }}
-        </dd>
-        <dt class="text-muted-foreground">
-          复用说明
-        </dt>
-        <dd class="text-foreground">
-          {{ specimen.reuseNote }}
-        </dd>
-        <dt class="text-muted-foreground">
-          平台
-        </dt>
-        <dd class="text-foreground">
-          {{ specimen.platform === "all" ? "全端" : specimen.platform === "desktop" ? "Desktop 专用" : "Web" }}
-          <span
-            v-if="specimen.platformNote"
-            class="text-muted-foreground"
-          > · {{ specimen.platformNote }}</span>
-        </dd>
-        <dt class="text-muted-foreground">
-          来源文件
-        </dt>
-        <dd class="font-mono text-foreground break-all">
-          {{ specimen.sourceFile }}
-        </dd>
-      </dl>
-
-      <div
-        v-if="specimen.usedIn.length > 0"
-        class="space-y-1"
-      >
-        <div class="text-[11px] font-medium text-muted-foreground">
-          使用位置
-        </div>
-        <ul class="space-y-0.5 font-mono text-[10px] text-foreground/90">
-          <li
-            v-for="usage in specimen.usedIn"
-            :key="usage"
-            class="break-all"
-          >
-            {{ usage }}
-          </li>
-        </ul>
-      </div>
-
-      <div class="space-y-1.5 border-t border-border pt-2.5">
+      <div class="space-y-1.5">
         <div class="text-[11px] font-medium text-muted-foreground">
           样例状态
         </div>
@@ -294,7 +215,7 @@ const specLabel = computed(() => {
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-1.5 border-t border-border pt-2.5">
+      <div class="flex flex-wrap gap-1.5 ">
         <Button
           v-if="specimen.isOverlay"
           data-board-try
@@ -318,7 +239,7 @@ const specLabel = computed(() => {
         </Button>
       </div>
 
-      <div class="space-y-1.5 border-t border-border pt-2.5">
+      <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-medium text-muted-foreground">Agent 稳定引用</span>
           <Button
@@ -336,7 +257,7 @@ const specLabel = computed(() => {
         </div>
         <pre
           v-if="!showManualCopy"
-          class="overflow-x-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/60 p-2 font-mono text-[10px] text-foreground leading-relaxed"
+          class="break-all overflow-x-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/60 p-2 font-mono text-[10px] text-foreground leading-relaxed"
         >{{ referenceText }}</pre>
         <div
           v-else
@@ -355,6 +276,101 @@ const specLabel = computed(() => {
           />
         </div>
       </div>
+      <div class="flex flex-wrap gap-1.5">
+        <Badge :variant="specimen.reuseScope === 'local-exception' ? 'warning' : 'secondary'">
+          {{ specimen.reuseScope === "local-exception" ? "局部例外" : "通用实现" }}
+        </Badge>
+        <Badge :variant="specimen.specCompliance === 'compliant' ? 'success' : specimen.specCompliance === 'diff-pending' ? 'warning' : 'outline'">
+          {{ specLabel }}
+        </Badge>
+        <Badge
+          v-if="specimen.verificationStatus === 'pending-env'"
+          variant="info"
+        >
+          待指定环境实测
+        </Badge>
+      </div>
+
+      <div
+        v-if="failedMessage"
+        role="alert"
+        class="rounded-lg border border-amber-500/50 bg-amber-500/10 p-2 text-[11px] text-amber-900 dark:text-amber-200"
+      >
+        工具故障：{{ failedMessage }}
+      </div>
+
+      <div v-if="related.length" class="flex flex-wrap gap-1">
+        <Button v-for="item in related" :key="item.id" size="sm" variant="link" class="h-7 px-0 text-xs" @click="emit('related', item)">
+          对照 · {{ item.title }}
+        </Button>
+      </div>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1.5 text-[11px]">
+        <dt class="text-muted-foreground">
+          组件/样式
+        </dt>
+        <dd class="font-mono text-foreground break-all">
+          {{ specimen.symbolName }}
+        </dd>
+        <dt class="text-muted-foreground">
+          变体
+        </dt>
+        <dd class="text-foreground break-all">
+          {{ specimen.variantLabel }}
+        </dd>
+        <dt
+          v-if="specimen.sizeLabel"
+          class="text-muted-foreground"
+        >
+          尺寸
+        </dt>
+        <dd
+          v-if="specimen.sizeLabel"
+          class="text-foreground"
+        >
+          {{ specimen.sizeLabel }}
+        </dd>
+        <dt class="text-muted-foreground">
+          复用说明
+        </dt>
+        <dd class="text-foreground">
+          {{ specimen.reuseNote }}
+        </dd>
+        <dt class="text-muted-foreground">
+          平台
+        </dt>
+        <dd class="text-foreground">
+          {{ specimen.platform === "all" ? "全端" : specimen.platform === "desktop" ? "Desktop 专用" : "Web" }}
+          <span
+            v-if="specimen.platformNote"
+            class="text-muted-foreground"
+          > · {{ specimen.platformNote }}</span>
+        </dd>
+        <dt class="text-muted-foreground">
+          来源文件
+        </dt>
+        <dd class="font-mono text-foreground break-all">
+          {{ specimen.sourceFile }}
+        </dd>
+      </dl>
+
+      <div
+        v-if="specimen.usedIn.length > 0"
+        class="space-y-1"
+      >
+        <div class="text-[11px] font-medium text-muted-foreground">
+          使用位置
+        </div>
+        <ul class="space-y-0.5 font-mono text-[10px] text-foreground/90">
+          <li
+            v-for="usage in specimen.usedIn"
+            :key="usage"
+            class="break-all"
+          >
+            {{ usage }}
+          </li>
+        </ul>
+      </div>
+
     </div>
   </aside>
 </template>

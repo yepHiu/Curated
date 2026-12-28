@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref, watch } from "vue"
 import { Search, X } from "lucide-vue-next"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -23,6 +23,9 @@ const normalized = computed(() => query.value.trim().toLowerCase())
 const matchingActive = computed(() => {
   const q = normalized.value
   if (!q) return []
+  const exact = props.specimens.find(s => s.id === q)
+  if (exact) return [exact]
+  if (props.deprecated.some(item => item.id === q)) return []
   return props.specimens.filter((s) => {
     const haystack = [
       s.id,
@@ -31,6 +34,7 @@ const matchingActive = computed(() => {
       s.symbolName,
       s.variantLabel,
       s.group,
+      ...s.states,
       s.sourceFile,
       sectionTitleById.get(s.section) ?? "",
       ...s.usedIn,
@@ -53,16 +57,18 @@ const matchingDeprecated = computed(() => {
   )
 })
 
-const exactMatch = computed(() =>
-  matchingActive.value.find((s) => s.id.toLowerCase() === normalized.value),
-)
+const activeIndex = ref(0)
+watch(normalized, () => { activeIndex.value = 0 })
+function step(delta: number) {
+  const count = matchingActive.value.length
+  if (!count) return
+  activeIndex.value = (activeIndex.value + delta + count) % count
+  document.getElementById("board-result-" + activeIndex.value)?.scrollIntoView({ block: "nearest" })
+}
 
 function onSubmit() {
-  if (exactMatch.value) {
-    emit("locate", exactMatch.value)
-  } else if (matchingActive.value.length > 0) {
-    emit("locate", matchingActive.value[0]!)
-  }
+  const item = matchingActive.value[activeIndex.value]
+  if (item) emit("locate", item)
 }
 
 function clear() {
@@ -72,7 +78,7 @@ function clear() {
 
 <template>
   <div
-    class="relative min-w-0 flex-1 max-w-md"
+    class="relative min-w-0 flex-1 max-w-lg max-sm:order-last max-sm:basis-full"
     @pointerdown.stop
   >
     <div class="relative flex items-center">
@@ -83,6 +89,9 @@ function clear() {
         type="search"
         placeholder="搜索名称、组件名、稳定 ID、变体或页面…"
         class="h-8 pl-8 pr-8 text-xs"
+        aria-label="搜索控件"
+        @keydown.down.prevent="step(1)"
+        @keydown.up.prevent="step(-1)"
         @keydown.enter.prevent="onSubmit"
       />
       <Button
@@ -100,11 +109,13 @@ function clear() {
     <div
       v-if="normalized"
       data-board-search-results
-      class="glass-panel absolute top-full left-0 right-0 z-50 mt-1.5 max-h-72 overflow-y-auto rounded-xl border p-1.5 text-xs shadow-float"
+      class="bg-popover absolute top-full left-0 right-0 z-50 mt-1.5 max-h-72 overflow-y-auto rounded-xl border p-1.5 text-xs shadow-float"
     >
       <template v-if="matchingActive.length > 0 || matchingDeprecated.length > 0">
         <button
-          v-for="item in matchingActive.slice(0, 16)"
+          v-for="(item, index) in matchingActive"
+          :id="'board-result-' + index"
+          :class="{ 'bg-accent': activeIndex === index }"
           :key="item.id"
           type="button"
           class="flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
