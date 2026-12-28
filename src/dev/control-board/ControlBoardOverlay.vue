@@ -140,7 +140,27 @@ async function copySpecimenRef(specimen: ControlSpecimen) {
   await inspector.value?.copyRef()
 }
 
+// Preview the real instance beneath the results. Cancelling restores the previous view.
+let beforeSearch: { x: number; y: number; scale: number } | undefined
+const previewId = ref<string>()
+function previewResult(item?: ControlSpecimen) {
+  previewId.value = item?.id
+  if (!item) {
+    if (beforeSearch) {
+      panX.value = beforeSearch.x
+      panY.value = beforeSearch.y
+      scale.value = beforeSearch.scale
+      beforeSearch = undefined
+    }
+    return
+  }
+  beforeSearch ??= { x: panX.value, y: panY.value, scale: scale.value }
+  const bottom = dialog.value?.querySelector("[data-board-search-results]")?.getBoundingClientRect().bottom
+  viewportRef.value?.focusElement('[data-specimen-frame="' + item.id + '"]', 1, bottom)
+}
+
 function locateSpecimen(specimen: ControlSpecimen) {
+  previewResult()
   showOverview.value = false
   if (specimen.id !== trySpecimenId.value) trySpecimenId.value = null
   selectedId.value = specimen.id
@@ -157,6 +177,8 @@ function locateSpecimen(specimen: ControlSpecimen) {
 }
 
 function overview() {
+  previewResult()
+  coverageOpen.value = false
   selectedId.value = null
   trySpecimenId.value = null
   searchQuery.value = ""
@@ -165,6 +187,8 @@ function overview() {
 }
 
 function jumpToSection(sectionId: ControlSectionId) {
+  previewResult()
+  coverageOpen.value = false
   showOverview.value = false
   trySpecimenId.value = null
   selectedId.value = null
@@ -300,6 +324,7 @@ onBeforeUnmount(() => {
           v-model:query="searchQuery"
           :specimens="BOARD_SPECIMENS"
           :deprecated="DEPRECATED_SPECIMENS"
+          @preview="previewResult"
           @locate="locateSpecimen"
         />
 
@@ -467,7 +492,7 @@ onBeforeUnmount(() => {
                     :key="specimen.id"
                     :specimen="specimen"
                     :selected="selectedId === specimen.id"
-                    :highlighted="highlightedId === specimen.id"
+                    :highlighted="(previewId ?? highlightedId) === specimen.id"
                     :failed="Boolean(failedMessages[specimen.id])"
                     @select="locateSpecimen(specimen)"
                   >

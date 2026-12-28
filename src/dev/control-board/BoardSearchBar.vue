@@ -15,6 +15,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   locate: [specimen: ControlSpecimen]
+  preview: [specimen: ControlSpecimen | undefined]
 }>()
 
 const sectionTitleById = new Map(BOARD_SECTIONS.map((s) => [s.id, s.title]))
@@ -63,7 +64,12 @@ const matchingDeprecated = computed(() => {
 })
 
 const activeIndex = ref(0)
-watch(normalized, () => { activeIndex.value = 0 })
+const results = ref<HTMLElement>()
+watch(normalized, () => {
+  activeIndex.value = 0
+  if (results.value) results.value.scrollTop = 0
+})
+watch(() => matchingActive.value[activeIndex.value], item => emit("preview", item), { flush: "post" })
 function step(delta: number) {
   const count = matchingActive.value.length
   if (!count) return
@@ -91,7 +97,12 @@ function clear() {
       <Input
         v-model="query"
         data-board-search
-        type="search"
+        type="text" inputmode="search"
+        role="combobox"
+        aria-autocomplete="list"
+        :aria-expanded="Boolean(normalized)"
+        aria-controls="board-search-results"
+        :aria-activedescendant="matchingActive.length ? 'board-result-' + activeIndex : undefined"
         placeholder="搜索名称、组件名、稳定 ID、变体或页面…"
         class="h-8 pl-8 pr-8 text-xs"
         aria-label="搜索控件"
@@ -113,13 +124,20 @@ function clear() {
 
     <div
       v-if="normalized"
+      ref="results"
+      role="listbox"
+      id="board-search-results"
       data-board-search-results
-      class="bg-popover absolute top-full left-0 right-0 z-50 mt-1.5 max-h-72 overflow-y-auto rounded-xl border p-1.5 text-xs shadow-float"
+      class="bg-popover absolute top-full left-0 right-0 z-50 mt-1.5 max-h-[min(32vh,18rem)] overflow-y-auto rounded-xl border p-1.5 text-xs shadow-float"
     >
       <template v-if="matchingActive.length > 0 || matchingDeprecated.length > 0">
         <button
           v-for="(item, index) in matchingActive"
           :id="'board-result-' + index"
+          role="option"
+          tabindex="-1"
+          :aria-selected="activeIndex === index"
+          @pointermove="activeIndex = index"
           :class="{ 'bg-accent': activeIndex === index }"
           :key="item.id"
           type="button"

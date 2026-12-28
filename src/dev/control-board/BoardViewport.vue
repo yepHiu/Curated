@@ -234,7 +234,7 @@ function fitOverview() {
   panY.value = (viewport.clientHeight - ch * nextScale) / 2
 }
 
-function focusElement(selector: string, targetScale?: number) {
+function focusElement(selector: string, targetScale?: number, previewBelow?: number) {
   const viewport = viewportRef.value
   const content = contentRef.value
   if (!viewport || !content) return
@@ -253,6 +253,16 @@ function focusElement(selector: string, targetScale?: number) {
     scale.value = sectionScale
     panX.value = (viewport.clientWidth - localW * sectionScale) / 2 - localX * sectionScale
     panY.value = 24 - localY * sectionScale
+    return
+  }
+  if (previewBelow !== undefined) {
+    const top = Math.max(0, previewBelow - viewport.getBoundingClientRect().top + 16)
+    const height = viewport.clientHeight - top
+    if (height < 72) return
+    const fit = clampScale(Math.min(1, (viewport.clientWidth - 32) / localW, (height - 16) / localH))
+    scale.value = fit
+    panX.value = viewport.clientWidth / 2 - (localX + localW / 2) * fit
+    panY.value = top + height / 2 - (localY + localH / 2) * fit
     return
   }
   scale.value = nextScale
