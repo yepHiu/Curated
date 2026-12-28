@@ -29,6 +29,15 @@ describe("control board inventory", () => {
     }
   })
 
+  it("counts file reviews separately and waits for isolated documents to render", () => {
+    const loading = new Set(["movie.delete-dialog.trash"])
+    const rows = buildCoverageSummary(BOARD_SPECIMENS, COVERAGE_MANIFEST, new Set(), loading)
+    const dialogs = rows.find(row => row.section === "overlays")!
+    expect(dialogs.loading).toBe(1)
+    expect(dialogs.covered).toBe(dialogs.expected - 1)
+    expect(rows.reduce((sum, row) => sum + row.expected, 0)).toBe(BOARD_SPECIMENS.length)
+  })
+
   it("checks the runtime registry in both directions and catches removed samples", () => {
     expect(validateBoardCatalog(BOARD_SPECIMENS, DEPRECATED_SPECIMENS, COVERAGE_MANIFEST)).toEqual([])
     for (const item of BOARD_SPECIMENS) {

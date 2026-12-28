@@ -12,8 +12,6 @@ import OverlayPreview from "./OverlayPreview.vue"
 import PreviewSandbox from "./PreviewSandbox.vue"
 import SpecimenInspectorPanel from "./SpecimenInspectorPanel.vue"
 import { buildCoverageSummary } from "./reference-format"
-import { copyTextToClipboard } from "@/lib/clipboard"
-import { formatSpecimenReference } from "./reference-format"
 import { BOARD_SECTIONS, type BoardLocale, type BoardThemeMode, type BoardWidthPreset, type ControlSectionId, type ControlSpecimen, type SpecimenStateId } from "./types"
 import { BOARD_SPECIMENS } from "./registry"
 import { DEPRECATED_SPECIMENS } from "./registry/deprecated"
@@ -44,6 +42,8 @@ const perSpecimenTheme = reactive<Record<string, BoardThemeMode>>({})
 const perSpecimenLocale = reactive<Record<string, BoardLocale>>({})
 const perSpecimenWidth = reactive<Record<string, BoardWidthPreset>>({})
 const perSpecimenResetKey = reactive<Record<string, number>>({})
+const inspector = ref<InstanceType<typeof SpecimenInspectorPanel> | null>(null)
+const loadingIds = reactive(new Set<string>())
 const failedMessages = reactive<Record<string, string>>({})
 
 let previousFocus: Element | null = null
@@ -60,7 +60,7 @@ const trySpecimen = computed(() =>
 )
 
 const coverageRows = computed(() =>
-  buildCoverageSummary(BOARD_SPECIMENS, COVERAGE_MANIFEST, failedIdSet.value),
+  buildCoverageSummary(BOARD_SPECIMENS, COVERAGE_MANIFEST, failedIdSet.value, loadingIds),
 )
 
 watch(selectedSpecimen, (item) => {
@@ -127,6 +127,7 @@ function resetSpecimen(specimen: ControlSpecimen) {
 
 function handleFailureChange(specimenId: string, failed: boolean, message?: string) {
   if (failed) {
+    loadingIds.delete(specimenId)
     failedMessages[specimenId] = message ?? "未知渲染异常"
   } else {
     delete failedMessages[specimenId]
@@ -134,18 +135,9 @@ function handleFailureChange(specimenId: string, failed: boolean, message?: stri
 }
 
 async function copySpecimenRef(specimen: ControlSpecimen) {
-  const text = formatSpecimenReference(specimen, {
-    state: stateOf(specimen),
-    theme: themeOf(specimen),
-    locale: localeOf(specimen),
-    containerWidth: widthOf(specimen),
-    measuredWidthPx: stageWidth(specimen),
-  })
-  try {
-    await copyTextToClipboard(text)
-  } catch {
-    selectedId.value = specimen.id
-  }
+  locateSpecimen(specimen)
+  await nextTick()
+  await inspector.value?.copyRef()
 }
 
 function locateSpecimen(specimen: ControlSpecimen) {
@@ -231,6 +223,10 @@ function handleKeydown(event: KeyboardEvent) {
     event.preventDefault()
     event.stopPropagation()
     trySpecimenId.value = null
+    return
+  }
+  if (coverageOpen.value) {
+    coverageOpen.value = false
     return
   }
   if (selectedId.value) {
@@ -490,6 +486,7 @@ onBeforeUnmount(() => {
                         :theme="themeOf(specimen)"
                         :locale="localeOf(specimen)"
                         :interactive="trySpecimenId === specimen.id"
+                        @loading="$event ? loadingIds.add(specimen.id) : loadingIds.delete(specimen.id)"
                         @exit="trySpecimenId = null"
                       />
                       <PreviewSandbox
@@ -523,6 +520,7 @@ onBeforeUnmount(() => {
         </BoardViewport>
 
         <SpecimenInspectorPanel
+          ref="inspector"
           :key="selectedId ?? 'unselected'"
           :specimen="selectedSpecimen"
           :measured-width="selectedSpecimen ? stageWidth(selectedSpecimen) : undefined"

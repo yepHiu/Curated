@@ -177,6 +177,7 @@ export function buildCoverageSummary(
   specimens: readonly ControlSpecimen[],
   manifest: readonly CoverageEntry[],
   failedIds: ReadonlySet<string> = new Set(),
+  loadingIds: ReadonlySet<string> = new Set(),
 ): CoverageSummaryRow[] {
   const byId = new Map<string, ControlSpecimen>()
   for (const s of specimens) byId.set(s.id, s)
@@ -197,14 +198,13 @@ export function buildCoverageSummary(
         continue
       }
       if (entry.classification === "pending") {
-        expected += 1
         pendingInventory += 1
         continue
       }
       expected += 1
       const allExist = entry.specimenIds.length > 0 && entry.specimenIds.every((id) => byId.has(id))
       if (!allExist) missing += 1
-      else if (entry.specimenIds.every(id => !failedIds.has(id) && byId.get(id)?.verificationStatus === "verified")) covered += 1
+      else if (entry.specimenIds.every(id => !failedIds.has(id) && !loadingIds.has(id) && byId.get(id)?.verificationStatus === "verified")) covered += 1
     }
 
     const pendingEnv = sectionSpecimens.filter((s) => s.verificationStatus === "pending-env").length
@@ -219,6 +219,7 @@ export function buildCoverageSummary(
       pendingEnv,
       excluded,
       pendingInventory,
+      loading: sectionSpecimens.filter(s => loadingIds.has(s.id) && !failedIds.has(s.id)).length,
       renderFailed,
     }
   })

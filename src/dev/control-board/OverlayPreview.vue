@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from "vue"
+import { onBeforeUnmount, onMounted, ref } from "vue"
 import type { BoardLocale, BoardThemeMode, BoardWidthPreset, ControlSpecimen } from "./types"
 
 const props = defineProps<{
@@ -9,7 +9,8 @@ const props = defineProps<{
   width: BoardWidthPreset
   interactive: boolean
 }>()
-const emit = defineEmits<{ exit: [] }>()
+const emit = defineEmits<{ exit: []; loading: [value: boolean] }>()
+onMounted(() => emit("loading", true))
 const ready = ref(false)
 const failed = ref(false)
 const timer = window.setTimeout(() => { failed.value = !ready.value }, 20000)
@@ -36,7 +37,7 @@ function frameStyle() {
       :tabindex="interactive ? 0 : -1"
       :class="[!interactive && 'pointer-events-none', !ready && 'invisible']"
       class="block size-full rounded-xl border-0"
-      @preview-ready="ready = true"
+      @preview-ready="ready = true; emit('loading', false)"
       @preview-failed="failed = true"
       @preview-exit="emit('exit')"
     />

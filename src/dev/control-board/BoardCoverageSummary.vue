@@ -42,6 +42,7 @@ const issues = computed(() => COVERAGE_MANIFEST.flatMap(entry => {
         <span class="tabular-nums text-muted-foreground">
           {{ row.covered }}/{{ row.expected }}
         </span>
+        <span v-if="row.loading" class="text-muted-foreground tabular-nums">加载中 {{ row.loading }}</span>
         <span
           v-if="row.missing > 0"
           class="rounded bg-destructive/15 px-1 text-destructive tabular-nums"
@@ -64,7 +65,7 @@ const issues = computed(() => COVERAGE_MANIFEST.flatMap(entry => {
           v-if="row.pendingInventory > 0"
           class="rounded bg-muted px-1 text-muted-foreground tabular-nums"
         >
-          待盘点 {{ row.pendingInventory }}
+          待盘点 {{ row.pendingInventory }} 个文件
         </span>
       </button>
     </div>

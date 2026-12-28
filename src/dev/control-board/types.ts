@@ -87,7 +87,7 @@ export interface ControlSpecimen {
   stageMinWidth?: number
   /** 卡片舞台推荐最小高度（CSS px，常用于浮层同屏展开） */
   stageMinHeight?: number
-  /** 是否为浮层类样例（静态展开使用 overlayHostContext） */
+  /** 是否为浮层类样例（在独立文档内展示与试用） */
   isOverlay?: boolean
   /** 直接引用产品唯一实现的渲染组件 */
   component: Component
@@ -129,6 +129,7 @@ export interface CoverageSummaryRow {
   pendingEnv: number
   excluded: number
   pendingInventory: number
+  loading: number
   renderFailed: number
 }
 

@@ -80,6 +80,8 @@ async function copyRef() {
   }
 }
 
+defineExpose({ copyRef })
+
 const related = computed(() => {
   const ids = ["movie.delete-dialog.cancel", "ui.button.outline.default", "movie.delete-dialog.trash", "movie.delete-dialog.permanent"]
   const current = props.specimen?.id
