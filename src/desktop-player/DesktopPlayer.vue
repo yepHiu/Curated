@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { provide, computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef } from "vue"
+import { provide, computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { usePlayerChromeLayout } from "@/composables/use-player-chrome-layout"
 import { Camera, Film, Info, Loader2, Maximize2, Minimize2, Monitor, Repeat2, RotateCcw, SkipBack, SkipForward, X } from "lucide-vue-next"
@@ -11,6 +11,7 @@ import CaptureReceipt from "@/components/jav-library/CaptureReceipt.vue"
 import FrameImageViewer from "@/components/jav-library/FrameImageViewer.vue"
 import PlayerTransportControls from "@/components/jav-library/PlayerTransportControls.vue"
 import PlayerProgressFrameMarkers from "@/components/jav-library/PlayerProgressFrameMarkers.vue"
+import PlayerProgressHoverIndicator from "@/components/jav-library/PlayerProgressHoverIndicator.vue"
 import PlayerSubtitleMenu from "@/components/jav-library/PlayerSubtitleMenu.vue"
 import { useNativeSubtitles } from "./use-native-subtitles"
 import PlayerPlaybackSettingsMenu from "@/components/jav-library/PlayerPlaybackSettingsMenu.vue"
@@ -79,6 +80,10 @@ const bufferedAheadStyle = computed(() => {
 })
 const immersive = usePlayerImmersiveChrome({ hasPlayback: active, isPlaying: playing, outside })
 const chromeShown = computed(() => immersive.chromeVisible.value || diagnostics.value || settings.value || subtitleSettings.value || busy.value || capture.busy.value || Boolean(clipFeedback.value) || Boolean(capture.receipt.value) || capture.previewOpen.value || Boolean(error.value))
+const timelineRoot = ref<HTMLElement>()
+const progressHoverRatio = ref<number | null>(null)
+const canHoverTimeline = computed(() => active.value && Number.isFinite(state.value?.durationSec) && (state.value?.durationSec ?? 0) > 0)
+watch([canHoverTimeline, chromeShown], ([canHover, shown]) => { if (!canHover || !shown) progressHoverRatio.value = null })
 const files = computed(() => snapshot.value?.movie?.files.map((file, index) => ({ ...file, partIndex: index + 1 })) ?? [])
 const queueIndex = computed(() => snapshot.value?.queue.indexOf(snapshot.value?.movie?.id ?? "") ?? -1)
 const labels = computed(() => ({ play: t(replayable.value ? "replay" : "resume"), pause: t("pause"), seekBack: t("seekBack"), seekForward: t("seekForward"),
@@ -102,7 +107,7 @@ function receive(next: DesktopPlaybackSnapshot) {
   positionSec.value = next.state.positionSec
   locale.value = lang.value
   document.documentElement.lang = lang.value
-  if (previous?.sessionId !== next.sessionId) { error.value = ""; infoFeedback.value = ""; immersive.revealChrome() }
+  if (previous?.sessionId !== next.sessionId) { progressHoverRatio.value = null; error.value = ""; infoFeedback.value = ""; immersive.revealChrome() }
 }
 /** 只有播放时间变化时不替换快照，避免整页计算跟着每一帧重跑。 */
 function positionTick(previous: DesktopPlaybackSnapshot, next: DesktopPlaybackSnapshot): boolean {
@@ -206,6 +211,16 @@ function cancelGif() {
   if (capture.recording.value) capture.cancelPress()
   else void capture.clipAction("cancel")
 }
+function onTimelineHoverMove(event: MouseEvent) {
+  if (!timelineRoot.value || !canHoverTimeline.value) { progressHoverRatio.value = null; return }
+  const rect = timelineRoot.value.getBoundingClientRect()
+  if (!(rect.width > 0)) return
+  const ratio = (event.clientX - rect.left) / rect.width
+  if (!Number.isFinite(ratio)) return
+  progressHoverRatio.value = Math.min(1, Math.max(0, ratio))
+}
+function onTimelineHoverLeave() { progressHoverRatio.value = null }
+function onWindowBlur() { capture.cancelPress(); onTimelineHoverLeave() }
 onMounted(async () => {
   if (!bridge) { error.value = t("failure"); return }
   unsubscribe = bridge.subscribe(receive)
@@ -213,7 +228,7 @@ onMounted(async () => {
   await capture.preferences()
   window.addEventListener("keydown", keydown)
   window.addEventListener("keyup", keyup)
-  window.addEventListener("blur", capture.cancelPress)
+  window.addEventListener("blur", onWindowBlur)
   window.addEventListener("focus", capture.preferences)
 })
 onBeforeUnmount(() => {
@@ -221,7 +236,7 @@ onBeforeUnmount(() => {
   immersive.dispose()
   window.removeEventListener("keydown", keydown)
   window.removeEventListener("keyup", keyup)
-  window.removeEventListener("blur", capture.cancelPress)
+  window.removeEventListener("blur", onWindowBlur)
   window.removeEventListener("focus", capture.preferences)
 })
 </script>
@@ -273,7 +288,7 @@ onBeforeUnmount(() => {
       <PlayerControlPanel :elapsed="time(timelineSec)" :duration="time(state?.durationSec ?? 0)">
         <template #timeline>
           <!-- 禁用时整条时间轴一起淡出，避免 Slider 单独形成堆叠上下文，把滑块压到刻度下方。 -->
-          <div class="relative isolate min-w-0 flex-1" :class="{ 'opacity-50': !active || busy }">
+          <div ref="timelineRoot" class="relative isolate min-w-0 flex-1" :class="{ 'opacity-50': !active || busy }" @mousemove="onTimelineHoverMove" @mouseleave="onTimelineHoverLeave">
             <Slider :model-value="[timelineSec]" :max="Math.max(1, state?.durationSec ?? 0)" :step="0.1" :disabled="!active || busy" :aria-label="t('time')" class="data-[disabled]:opacity-100 [&_[data-slot=slider-thumb]]:z-20" @update:model-value="draft = $event?.[0]" @value-commit="command({ action: 'seek', value: $event?.[0] }); draft = undefined" />
             <div v-if="bufferedAheadStyle" class="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-1.5 -translate-y-1/2 overflow-hidden rounded-full" aria-hidden="true">
               <div data-slot="native-player-buffered-ahead" class="absolute inset-y-0 rounded-full bg-white/26" :style="bufferedAheadStyle" />
@@ -281,6 +296,7 @@ onBeforeUnmount(() => {
             <PlayerProgressFrameMarkers v-if="active && state && state.durationSec > 0 && capture.frameMarkers.value.length"
               :markers="capture.frameMarkers.value" :duration-sec="state.durationSec"
               :class="{ '[&_button]:pointer-events-none': !chromeShown || busy }" @seek="command({ action: 'seek', value: $event })" />
+            <PlayerProgressHoverIndicator :ratio="canHoverTimeline ? progressHoverRatio : null" />
           </div>
         </template>
         <PlayerTransportControls in-glass-panel follow-volume-pointer :playing="playing" :disabled="!active || busy" :can-replay="ended && !busy" :volume-values="[nativeVolume.percent.value]" :volume-percent="nativeVolume.percent.value" :muted="nativeVolume.percent.value === 0" :labels="labels" @toggle="toggle" @seek-back="seek(-10)" @seek-forward="seek(10)" @mute="mute" @volume="nativeVolume.update">
