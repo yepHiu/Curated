@@ -313,7 +313,7 @@ curl -i http://127.0.0.1:8080/api/auth/status
 ### 3.2 Browse Movies
 
 1. Call `GET /library/movies?limit=50&offset=0` for a page of movies.
-2. Add `q` to search, or `actor` / `studio` to filter.
+2. Add `q` to search, or use `actor`, `studio` or `series` to filter.
 3. Call `GET /library/movies/{movieId}` for detail view.
 4. Use cover, thumb, and preview URLs from the DTO directly; resolve relative URLs against the backend origin.
 5. Update favorite, rating, tags, and display overrides with `PATCH /library/movies/{movieId}`.
@@ -734,6 +734,7 @@ Query parameters:
 | `tag` | string | Exact match against metadata (INFO/NFO) or user tags; comma-separated or repeated `tag` params require ALL to match (AND) |
 | `actor` | string | Exact match against actor names (including aliases); comma-separated or repeated `actor` params require ALL to match (AND) |
 | `studio` | string | Exact match against effective studio name; comma-separated or repeated `studio` params match ANY (OR) |
+| `series` | string | Exact code series, case-insensitive. `SONE-001` matches `SONE`. Use comma-separated values or repeated `series` parameters to match any selected series. |
 | `playState` | string | `all` / `unwatched` / `in-progress` / `completed`; progress >= 95% counts as completed |
 | `userRating` | number | Minimum **local user rating** `0..5` (does not fall back to scraped rating). Ignored if `unrated` is also set |
 | `unrated` | boolean | `1` / `true` / `yes` returns only movies without a local user rating |
@@ -3087,6 +3088,8 @@ Body:
 ```
 
 Success: `201 SavedViewDTO`. Names must be 1–40 Unicode characters after trim and unique case-insensitively; max 50 views per library. Filter strings max 200 chars; `addedWithinDays` is `1–3650`. `userRating` is a minimum local rating (ignored when `unrated: true`). Optional `year` (`YYYY` or `unknown`), `runtime` (`short` / `standard` / `long`), `catalog` (`unscraped` / `no-cover`), `sort` (`added` / `release` / `rating` / `code` / `actor` / `studio` / `year`; omitted or `added` sorts by added time). `tag` accepts comma-separated tags (AND semantics across user and INFO/NFO tags). The server re-normalizes fields (e.g. `2160p` / `UHD` saved as `4k`).
+
+The optional `filters.series` field stores comma-separated series in uppercase. For example, `"series": "SONE,START"` matches either series and combines with the other filters.
 
 #### `PATCH /api/library/saved-views/{savedViewId}`
 
