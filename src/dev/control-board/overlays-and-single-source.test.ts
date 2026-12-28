@@ -65,6 +65,15 @@ describe("control-board phase 3 catalog, overlays, and single-source guarantees"
     expect((manual.element as HTMLTextAreaElement).value).toContain("禁用")
   })
 
+  it("finds a renamed, moved local variant by the original pasted reference (AC08)", async () => {
+    const original = BOARD_SPECIMENS.find(item => item.id === "movie.delete-dialog.cancel")!
+    const query = formatSpecimenReference(original, { theme: "light", locale: "zh-CN", state: "default", containerWidth: 448 })
+    const moved = { ...original, title: "取消操作", sourceFile: "src/components/example/MovedDialog.vue" }
+    const wrapper = mount(BoardSearchBar, { props: { query, specimens: [moved], deprecated: [] } })
+    await wrapper.get("input").trigger("keydown.enter")
+    expect(wrapper.emitted("locate")).toEqual([[moved]])
+  })
+
   it("surfaces deprecation reason and replacement without silently redirecting (AC08)", async () => {
     const wrapper = mount(BoardSearchBar, {
       props: {

@@ -1,3 +1,4 @@
+import { movieDeleteDialogCancelButtonProps as cancelButton } from "@/components/jav-library/MovieDeleteConfirmDialog.vue"
 import FeedbackSample from "../samples/FeedbackSample.vue"
 import LocalVariantSample from "../samples/LocalVariantSample.vue"
 import OverlaySample from "../samples/OverlaySample.vue"
@@ -304,22 +305,22 @@ export const LOCAL_VARIANT_SPECIMENS: ControlSpecimen[] = [
     section: "business",
     group: "影片详情",
     title: "影片删除确认 · 取消按钮",
-    subtitle: "Button · outline · default · rounded-2xl",
+    subtitle: ["Button", cancelButton.variant, cancelButton.size, cancelButton.class].join(" · "),
     symbolName: "Button",
-    variantLabel: "variant=outline · size=default",
-    sizeLabel: "default",
+    variantLabel: "variant=" + cancelButton.variant + " · size=" + cancelButton.size,
+    sizeLabel: cancelButton.size,
     reuseScope: "local-exception",
-    reuseNote: "局部圆角 rounded-2xl",
+    reuseNote: "局部圆角 " + cancelButton.class,
     implementationKind: "local-variant",
     sourceFile: "src/components/jav-library/MovieDeleteConfirmDialog.vue",
     usedIn: ["src/components/jav-library/MovieDeleteConfirmDialog.vue"],
     platform: "all",
     verificationStatus: "verified",
     specCompliance: "diff-pending",
-    specNote: "通用 Button 默认为胶囊形。影片删除确认的取消按钮使用 rounded-2xl，仅在本弹窗复用。",
+    specNote: "影片删除确认的取消按钮使用 " + cancelButton.class + "，仅在本弹窗复用。请与通用按钮对照。",
     states: ["default", "disabled"],
     defaultWidth: 448,
-    keywords: ["取消", "按钮", "删除", "rounded-2xl", "局部圆角"],
+    keywords: ["取消", "按钮", "删除", cancelButton.class, "局部圆角"],
     component: LocalVariantSample,
   },
 ]
