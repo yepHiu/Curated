@@ -129,10 +129,13 @@ func (s *SQLiteStore) PersistScanMovieWithIdentity(
 					last_seen_at=?, file_size=CASE WHEN ?>0 THEN ? ELSE file_size END,
 					file_mtime_ns=CASE WHEN ?>0 THEN ? ELSE file_mtime_ns END,
 					os_file_id=CASE WHEN ?!='' THEN ? ELSE os_file_id END,
-					partial_hash=CASE WHEN ?!='' THEN ? ELSE partial_hash END
+					partial_hash=CASE WHEN ?!='' THEN ? ELSE partial_hash END,
+					duration_sec=CASE WHEN ?>0 THEN ? ELSE duration_sec END,
+					resolution=CASE WHEN ?!='' THEN ? ELSE resolution END
 				WHERE id=?`,
 				ts, ident.Size, ident.Size, ident.MtimeNS, ident.MtimeNS,
-				ident.OSFileID, ident.OSFileID, ident.PartialHash, ident.PartialHash, existFileID); err != nil {
+				ident.OSFileID, ident.OSFileID, ident.PartialHash, ident.PartialHash,
+				ident.DurationSec, ident.DurationSec, ident.Resolution, ident.Resolution, existFileID); err != nil {
 				return ScanReconcileOutcome{}, err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE movie_file_recovery_candidates SET status='expired', updated_at=?, resolved_at=? WHERE vanished_file_id=? AND status='pending'`, ts, ts, existFileID); err != nil {
@@ -249,11 +252,14 @@ func (s *SQLiteStore) PersistScanMovieWithIdentity(
 					file_size=CASE WHEN ?>0 THEN ? ELSE file_size END,
 					file_mtime_ns=CASE WHEN ?>0 THEN ? ELSE file_mtime_ns END,
 					os_file_id=CASE WHEN ?!='' THEN ? ELSE os_file_id END,
-					partial_hash=CASE WHEN ?!='' THEN ? ELSE partial_hash END
+					partial_hash=CASE WHEN ?!='' THEN ? ELSE partial_hash END,
+					duration_sec=CASE WHEN ?>0 THEN ? ELSE duration_sec END,
+					resolution=CASE WHEN ?!='' THEN ? ELSE resolution END
 				WHERE id=?`,
 				cleanPath, moviecode.ExtractPartIndex(cleanPath, result.Number), ts,
 				ident.Size, ident.Size, ident.MtimeNS, ident.MtimeNS,
-				ident.OSFileID, ident.OSFileID, ident.PartialHash, ident.PartialHash, v.id); err != nil {
+				ident.OSFileID, ident.OSFileID, ident.PartialHash, ident.PartialHash,
+				ident.DurationSec, ident.DurationSec, ident.Resolution, ident.Resolution, v.id); err != nil {
 				return ScanReconcileOutcome{}, err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE movie_file_recovery_candidates SET status='expired', updated_at=?, resolved_at=? WHERE vanished_file_id=? AND status='pending'`, ts, ts, v.id); err != nil {
@@ -632,16 +638,18 @@ func (s *SQLiteStore) ConfirmFileRecoveryCandidate(ctx context.Context, candidat
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var vanishedID, movieID, candPath, candFileID, candOSID, candHash, status, trashedAt string
+	var vanishedID, movieID, candPath, candFileID, candOSID, candHash, candResolution, status, trashedAt string
 	var candSize int64
+	var candDurationSec float64
 	err = tx.QueryRowContext(ctx, `
 		SELECT c.vanished_file_id, mf.movie_id, c.candidate_path, c.candidate_file_id,
-			c.candidate_size, c.candidate_os_file_id, c.candidate_partial_hash, c.status, IFNULL(m.trashed_at, '')
+			c.candidate_size, c.candidate_os_file_id, c.candidate_partial_hash,
+			c.candidate_duration_sec, c.candidate_resolution, c.status, IFNULL(m.trashed_at, '')
 		FROM movie_file_recovery_candidates c
 		JOIN movie_files mf ON mf.id = c.vanished_file_id
 		JOIN movies m ON m.id = mf.movie_id
 		WHERE mf.trashed_at='' AND c.id = ? AND NOT EXISTS(SELECT 1 FROM movie_files candidate WHERE candidate.id=c.candidate_file_id AND candidate.trashed_at<>'')`, candidateID).
-		Scan(&vanishedID, &movieID, &candPath, &candFileID, &candSize, &candOSID, &candHash, &status, &trashedAt)
+		Scan(&vanishedID, &movieID, &candPath, &candFileID, &candSize, &candOSID, &candHash, &candDurationSec, &candResolution, &status, &trashedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return contracts.MovieFileRecoveryCandidateDTO{}, ErrRecoveryCandidateNotFound
 	}
@@ -687,9 +695,12 @@ func (s *SQLiteStore) ConfirmFileRecoveryCandidate(ctx context.Context, candidat
 		SET location = ?, original_location = '', status = 'present', vanished_at = '', vanished_reason = '',
 			last_seen_at = ?, file_size = ?,
 			os_file_id = CASE WHEN ? != '' THEN ? ELSE os_file_id END,
-			partial_hash = CASE WHEN ? != '' THEN ? ELSE partial_hash END
+			partial_hash = CASE WHEN ? != '' THEN ? ELSE partial_hash END,
+			duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END,
+			resolution = CASE WHEN ? != '' THEN ? ELSE resolution END
 		WHERE id = ?`,
-		candPath, ts, info.Size(), candOSID, candOSID, candHash, candHash, vanishedID); err != nil {
+		candPath, ts, info.Size(), candOSID, candOSID, candHash, candHash,
+		candDurationSec, candDurationSec, candResolution, candResolution, vanishedID); err != nil {
 		return contracts.MovieFileRecoveryCandidateDTO{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE movie_file_recovery_candidates SET status='accepted', updated_at=?, resolved_at=? WHERE id=?`, ts, ts, candidateID); err != nil {

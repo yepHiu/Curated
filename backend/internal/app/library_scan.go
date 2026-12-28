@@ -318,6 +318,16 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 						}
 					}
 				}
+				if dur, res, hit := a.store.LookupCachedFileMediaMeta(ctx, cleanPath, osIdent.Size, osIdent.MtimeNS); hit {
+					fileIdent.DurationSec = dur
+					fileIdent.Resolution = res
+				} else {
+					probeCtx, probeCancel := context.WithTimeout(ctx, 5*time.Second)
+					dur, res := a.probeMovieFileMediaMetadata(probeCtx, cleanPath)
+					probeCancel()
+					fileIdent.DurationSec = dur
+					fileIdent.Resolution = res
+				}
 			}
 
 			reconcileOut, err := a.store.PersistScanMovieWithIdentity(ctx, result, fileIdent)

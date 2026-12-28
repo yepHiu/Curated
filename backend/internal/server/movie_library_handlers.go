@@ -168,6 +168,9 @@ func (h *Handler) handleGetMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.enrichMovieDetailLocalPosters(r.Context(), &movie)
+	if h.movieFileMetadataEnricher != nil && len(movie.Files) > 0 {
+		h.movieFileMetadataEnricher.EnrichMovieFilesMetadata(r.Context(), movie.Files)
+	}
 	writeJSON(w, http.StatusOK, movie)
 }
 

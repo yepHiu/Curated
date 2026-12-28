@@ -33,6 +33,7 @@ func (a *App) enqueueScrape(parentCtx context.Context, output io.Writer, result 
 			return
 		}
 		defer a.releaseScrapeSlot()
+		a.ensureMovieFilesMediaMetadata(parentCtx, r.MovieID)
 		// 先复用愿望资料，命中后不再重复请求整个刮削链。
 		if a.reuseWishlistForMovie(parentCtx, r.MovieID) {
 			a.logger.Info("scrape.wishlist.reused", zap.String("parentScanTaskId", parent), zap.String("movieId", r.MovieID))
@@ -97,6 +98,7 @@ func (a *App) finishMovieMetadataScrapeAttempt(parentCtx context.Context, result
 // runMovieScrapeBody runs scraper, persists metadata, NFO/assets hooks; ctx must be the scrape timeout context.
 func (a *App) runMovieScrapeBody(ctx context.Context, parentCtx context.Context, output io.Writer, task contracts.TaskDTO, result contracts.ScanFileResultDTO) {
 	scrapeStarted := time.Now()
+	a.ensureMovieFilesMediaMetadata(ctx, result.MovieID)
 	scrapeOpts := a.movieScrapeOptionsForRun()
 	metadata, err := a.scraper.Scrape(ctx, result.MovieID, result.Number, scrapeOpts)
 	if err != nil {

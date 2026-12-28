@@ -208,3 +208,45 @@ func TestMultipartFrameIdentity(t *testing.T) {
 		t.Fatalf("wrong-file replay=%v err=%v", replay, err)
 	}
 }
+
+func TestMovieFileMediaMetadataHelpers(t *testing.T) {
+	store, root := multipartStore(t)
+	ctx := context.Background()
+	id := addMultipartFile(t, store, root, "META-001.mp4", "META-001")
+	detail, err := store.GetMovieDetail(ctx, id)
+	if err != nil || len(detail.Files) != 1 {
+		t.Fatalf("detail=%+v err=%v", detail, err)
+	}
+	file := detail.Files[0]
+
+	if _, _, ok := store.LookupCachedFileMediaMeta(ctx, file.Location, 2048, 123456); ok {
+		t.Fatal("expected cache miss before metadata is saved")
+	}
+
+	if err := store.UpdateMovieFileMediaMetadata(ctx, file.ID, 2048, 123456, 75.5, "1920×1080"); err != nil {
+		t.Fatalf("UpdateMovieFileMediaMetadata failed: %v", err)
+	}
+	dur, res, ok := store.LookupCachedFileMediaMeta(ctx, file.Location, 2048, 123456)
+	if !ok || dur != 75.5 || res != "1920×1080" {
+		t.Fatalf("LookupCachedFileMediaMeta = (%v, %q, %v), want (75.5, 1920×1080, true)", dur, res, ok)
+	}
+	if _, _, ok := store.LookupCachedFileMediaMeta(ctx, file.Location, 2049, 123456); ok {
+		t.Fatal("expected cache miss for mismatched size")
+	}
+
+	// Partial update must not wipe existing non-empty duration or resolution.
+	if err := store.UpdateMovieFileMediaMetadata(ctx, file.ID, 0, 0, 0, ""); err != nil {
+		t.Fatalf("noop UpdateMovieFileMediaMetadata failed: %v", err)
+	}
+	if err := store.UpdateMovieFileMediaMetadataByPath(ctx, file.Location, 4096, 654321, 0, ""); err != nil {
+		t.Fatalf("UpdateMovieFileMediaMetadataByPath failed: %v", err)
+	}
+	after, err := store.GetMovieDetail(ctx, id)
+	if err != nil || len(after.Files) != 1 {
+		t.Fatalf("after=%+v err=%v", after, err)
+	}
+	got := after.Files[0]
+	if got.FileSize != 4096 || got.DurationSec != 75.5 || got.Resolution != "1920×1080" {
+		t.Fatalf("got file=%+v, want size=4096 dur=75.5 res=1920×1080", got)
+	}
+}

@@ -238,6 +238,11 @@ type PlaybackResolver interface {
 	DeletePlaybackSession(sessionID string) error
 }
 
+// MovieFileMetadataEnricher backfills missing media metadata (size, duration, resolution) on movie files.
+type MovieFileMetadataEnricher interface {
+	EnrichMovieFilesMetadata(ctx context.Context, files []contracts.MovieFileDTO)
+}
+
 // NativePlaybackLauncher launches an external native player process for a movie.
 type NativePlaybackLauncher interface {
 	LaunchNativePlayback(ctx context.Context, movieID string, startPositionSec float64) (contracts.NativePlaybackLaunchDTO, error)

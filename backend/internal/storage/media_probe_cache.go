@@ -7,7 +7,7 @@ import (
 
 // MediaProbeCacheSchema is the probe-field generation stored in media_probe_cache.
 // Rows below this value must be re-probed so new fields are populated.
-const MediaProbeCacheSchema = 2
+const MediaProbeCacheSchema = 3
 
 // MediaProbeCacheRow persists one ffprobe media snapshot keyed by source path.
 // Callers validate size+modtime before trusting a cached row.
@@ -22,6 +22,8 @@ type MediaProbeCacheRow struct {
 	RFrameRate          string
 	AvgFrameRate        string
 	HasNegativeVideoPTS int
+	VideoWidth          int
+	VideoHeight         int
 	ProbeSchema         int
 }
 
@@ -29,7 +31,7 @@ type MediaProbeCacheRow struct {
 func (s *SQLiteStore) GetMediaProbeCache(ctx context.Context, path string) (*MediaProbeCacheRow, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT path, size_bytes, mtime_unix_ns, container, video_codec, audio_codec, duration_sec,
-			r_frame_rate, avg_frame_rate, has_negative_video_pts, probe_schema
+			r_frame_rate, avg_frame_rate, has_negative_video_pts, video_width, video_height, probe_schema
 		FROM media_probe_cache
 		WHERE path = ?
 	`, path)
@@ -45,6 +47,8 @@ func (s *SQLiteStore) GetMediaProbeCache(ctx context.Context, path string) (*Med
 		&cached.RFrameRate,
 		&cached.AvgFrameRate,
 		&cached.HasNegativeVideoPTS,
+		&cached.VideoWidth,
+		&cached.VideoHeight,
 		&cached.ProbeSchema,
 	)
 	if err == sql.ErrNoRows {
@@ -61,9 +65,9 @@ func (s *SQLiteStore) UpsertMediaProbeCache(ctx context.Context, cached MediaPro
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO media_probe_cache (
 			path, size_bytes, mtime_unix_ns, container, video_codec, audio_codec, duration_sec,
-			r_frame_rate, avg_frame_rate, has_negative_video_pts, probe_schema, updated_at
+			r_frame_rate, avg_frame_rate, has_negative_video_pts, video_width, video_height, probe_schema, updated_at
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(path) DO UPDATE SET
 			size_bytes = excluded.size_bytes,
 			mtime_unix_ns = excluded.mtime_unix_ns,
@@ -74,8 +78,10 @@ func (s *SQLiteStore) UpsertMediaProbeCache(ctx context.Context, cached MediaPro
 			r_frame_rate = excluded.r_frame_rate,
 			avg_frame_rate = excluded.avg_frame_rate,
 			has_negative_video_pts = excluded.has_negative_video_pts,
+			video_width = excluded.video_width,
+			video_height = excluded.video_height,
 			probe_schema = excluded.probe_schema,
 			updated_at = CURRENT_TIMESTAMP
-	`, cached.Path, cached.SizeBytes, cached.MtimeUnixNs, cached.Container, cached.VideoCodec, cached.AudioCodec, cached.DurationSec, cached.RFrameRate, cached.AvgFrameRate, cached.HasNegativeVideoPTS, cached.ProbeSchema)
+	`, cached.Path, cached.SizeBytes, cached.MtimeUnixNs, cached.Container, cached.VideoCodec, cached.AudioCodec, cached.DurationSec, cached.RFrameRate, cached.AvgFrameRate, cached.HasNegativeVideoPTS, cached.VideoWidth, cached.VideoHeight, cached.ProbeSchema)
 	return err
 }

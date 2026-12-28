@@ -1,0 +1,2 @@
+ALTER TABLE media_probe_cache ADD COLUMN video_width INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media_probe_cache ADD COLUMN video_height INTEGER NOT NULL DEFAULT 0;
