@@ -8,6 +8,7 @@ import BoardSearchBar from "./BoardSearchBar.vue"
 import BoardCoverageSummary from "./BoardCoverageSummary.vue"
 import SpecimenFrame from "./SpecimenFrame.vue"
 import SpecimenErrorBoundary from "./SpecimenErrorBoundary.vue"
+import OverlayPreview from "./OverlayPreview.vue"
 import PreviewSandbox from "./PreviewSandbox.vue"
 import SpecimenInspectorPanel from "./SpecimenInspectorPanel.vue"
 import { buildCoverageSummary } from "./reference-format"
@@ -22,8 +23,8 @@ const open = defineModel<boolean>("open", { required: true })
 
 const { resolvedMode } = useTheme()
 const viewportRef = ref<InstanceType<typeof BoardViewport> | null>(null)
-const tryOverlayHostRef = ref<HTMLElement | null>(null)
 
+const dialog = ref<HTMLDialogElement | null>(null)
 const scale = ref(1)
 const panX = ref(32)
 const panY = ref(24)
@@ -132,6 +133,7 @@ async function copySpecimenRef(specimen: ControlSpecimen) {
 }
 
 function locateSpecimen(specimen: ControlSpecimen) {
+  if (specimen.id !== trySpecimenId.value) trySpecimenId.value = null
   selectedId.value = specimen.id
   highlightedId.value = specimen.id
   searchQuery.value = ""
@@ -152,7 +154,14 @@ function toggleInteractive(specimen: ControlSpecimen, next: boolean) {
   trySpecimenId.value = next ? specimen.id : null
 }
 
+watch(trySpecimenId, (next, previous) => {
+  if (!next && previous && previous === selectedId.value) {
+    void nextTick(() => dialog.value?.querySelector<HTMLElement>("[data-board-try]")?.focus({ preventScroll: true }))
+  }
+})
+
 function closeBoard() {
+  dialog.value?.close?.()
   open.value = false
 }
 
@@ -176,15 +185,22 @@ function handleKeydown(event: KeyboardEvent) {
     }
   }
   if (event.key !== "Escape") return
-  // 优先关闭最内层试用宿主；若未处于试用态，再关闭整张画板
+  event.preventDefault()
+  event.stopPropagation()
+  if (searchQuery.value) {
+    searchQuery.value = ""
+    return
+  }
   if (trySpecimenId.value) {
     event.preventDefault()
     event.stopPropagation()
     trySpecimenId.value = null
     return
   }
-  event.preventDefault()
-  event.stopPropagation()
+  if (selectedId.value) {
+    selectedId.value = null
+    return
+  }
   closeBoard()
 }
 
@@ -195,6 +211,8 @@ watch(
       previousFocus = document.activeElement
       globalPreviewTheme.value = resolvedMode.value
       void nextTick(() => {
+        dialog.value?.showModal?.()
+        dialog.value?.querySelector<HTMLElement>("[data-board-search]")?.focus({ preventScroll: true })
         if (BOARD_SPECIMENS.length > 0) {
           viewportRef.value?.resetTo100()
         }
@@ -213,22 +231,23 @@ watch(
   { immediate: true },
 )
 
-onMounted(() => window.addEventListener("keydown", handleKeydown))
+onMounted(() => window.addEventListener("keydown", handleKeydown, true))
 onBeforeUnmount(() => {
-  window.removeEventListener("keydown", handleKeydown)
+  window.removeEventListener("keydown", handleKeydown, true)
   window.clearTimeout(highlightTimer)
 })
 </script>
 
 <template>
   <Teleport to="body">
-    <div
+    <dialog
+      ref="dialog"
       v-if="open"
       data-control-board-overlay
       role="dialog"
-      aria-modal="false"
+      @cancel.prevent
       aria-label="Curated UI 控件画板"
-      class="fixed inset-0 z-[95] flex flex-col overscroll-none bg-background text-foreground"
+      class="fixed inset-0 m-0 size-full max-h-none max-w-none border-0 p-0 z-[95] flex flex-col overscroll-none bg-background text-foreground"
     >
       <header class="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2">
         <div class="flex items-center gap-2 shrink-0">
@@ -408,7 +427,7 @@ onBeforeUnmount(() => {
                     :selected="selectedId === specimen.id"
                     :highlighted="highlightedId === specimen.id"
                     :failed="Boolean(failedMessages[specimen.id])"
-                    @select="selectedId = specimen.id"
+                    @select="locateSpecimen(specimen)"
                   >
                     <SpecimenErrorBoundary
                       :specimen-id="specimen.id"
@@ -417,13 +436,21 @@ onBeforeUnmount(() => {
                       @failure-change="handleFailureChange"
                       @copy-ref="copySpecimenRef(specimen)"
                     >
+                      <OverlayPreview
+                        v-if="specimen.isOverlay"
+                        :key="[themeOf(specimen), localeOf(specimen), trySpecimenId === specimen.id, resetKeyOf(specimen)].join('-')"
+                        :specimen="specimen"
+                        :width="widthOf(specimen)"
+                        :theme="themeOf(specimen)"
+                        :locale="localeOf(specimen)"
+                        :interactive="trySpecimenId === specimen.id"
+                        @exit="trySpecimenId = null"
+                      />
                       <PreviewSandbox
+                        v-else
                         :theme="themeOf(specimen)"
                         :locale="localeOf(specimen)"
                         :container-width="widthOf(specimen)"
-                        :is-overlay="specimen.isOverlay"
-                        :interactive="trySpecimenId === specimen.id"
-                        :try-portal-target="tryOverlayHostRef"
                         :stage-min-width="specimen.stageMinWidth"
                         :stage-min-height="specimen.stageMinHeight"
                       >
@@ -454,7 +481,7 @@ onBeforeUnmount(() => {
           :container-width="selectedSpecimen ? widthOf(selectedSpecimen) : 'auto'"
           :interactive="selectedSpecimen ? trySpecimenId === selectedSpecimen.id : false"
           :failed-message="selectedSpecimen ? failedMessages[selectedSpecimen.id] : undefined"
-          @close="selectedId = null"
+          @close="trySpecimenId = null; selectedId = null"
           @update:state="selectedSpecimen && (perSpecimenState[selectedSpecimen.id] = $event)"
           @update:theme="selectedSpecimen && (perSpecimenTheme[selectedSpecimen.id] = $event)"
           @update:locale="selectedSpecimen && (perSpecimenLocale[selectedSpecimen.id] = $event)"
@@ -463,13 +490,6 @@ onBeforeUnmount(() => {
           @reset="selectedSpecimen && resetSpecimen(selectedSpecimen)"
         />
       </div>
-
-      <!-- 独立「试用」浮层宿主：恢复 modal 与焦点捕获，不污染静态预览舞台 -->
-      <div
-        ref="tryOverlayHostRef"
-        data-board-try-host
-        class="pointer-events-none fixed inset-0 z-[105]"
-      />
 
       <div
         v-if="trySpecimen"
@@ -485,6 +505,6 @@ onBeforeUnmount(() => {
           退出试用
         </Button>
       </div>
-    </div>
+    </dialog>
   </Teleport>
 </template>

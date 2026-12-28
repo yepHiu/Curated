@@ -33,7 +33,7 @@
   src: local("HarmonyOS Sans SC Bold"), url("./assets/fonts/HarmonyOS_Sans_SC_Bold.ttf") format("truetype");
 }
 
-@custom-variant dark (&:is(.dark *, .dark):not(.board-theme-light, .board-theme-light *), &:is(.board-theme-dark *, .board-theme-dark));
+@custom-variant dark (&:is(.dark *):where(:not(.board-theme-light *)));
 
 @theme inline {
   --font-sans: var(--app-font-stack);

@@ -5,9 +5,7 @@ import { i18n as globalI18n } from "@/i18n"
 import { movieDeleteDialogCancelButtonProps } from "@/components/jav-library/MovieDeleteConfirmDialog.vue"
 import { copyTextToClipboard } from "@/lib/clipboard"
 import BoardSearchBar from "./BoardSearchBar.vue"
-import PreviewSandbox from "./PreviewSandbox.vue"
 import SpecimenInspectorPanel from "./SpecimenInspectorPanel.vue"
-import OverlaySample from "./samples/OverlaySample.vue"
 import LocalVariantSample from "./samples/LocalVariantSample.vue"
 import { COVERAGE_MANIFEST } from "./coverage-manifest"
 import { formatSpecimenReference, validateBoardCatalog } from "./reference-format"
@@ -29,39 +27,6 @@ describe("control-board phase 3 catalog, overlays, and single-source guarantees"
   it("validates the live catalog and manifest with zero integrity issues", () => {
     const issues = validateBoardCatalog(BOARD_SPECIMENS, DEPRECATED_SPECIMENS, COVERAGE_MANIFEST)
     expect(issues).toEqual([])
-  })
-
-  it("mounts two real MovieDeleteConfirmDialog instances side-by-side without locking body (AC04)", async () => {
-    const mountDialog = (kind: "movie-delete-trash" | "movie-delete-permanent") =>
-      mount(PreviewSandbox, {
-        props: { theme: "light", locale: "zh-CN", containerWidth: 448, isOverlay: true, interactive: false },
-        global: {
-          plugins: [globalI18n],
-          components: { OverlaySample },
-        },
-        slots: {
-          default: `<OverlaySample kind="${kind}" :interactive="false" :reset-key="0" />`,
-        },
-        attachTo: document.body,
-      })
-
-    const trash = mountDialog("movie-delete-trash")
-    const permanent = mountDialog("movie-delete-permanent")
-    await nextTick()
-    await nextTick()
-
-    expect(trash.findAll("[data-slot='dialog-content']")).toHaveLength(1)
-    expect(permanent.findAll("[data-slot='dialog-content']")).toHaveLength(1)
-    expect(document.body.style.overflow).toBe("")
-    expect(document.body.style.pointerEvents).not.toBe("none")
-
-    const confirmBtn = trash.findAll("button").find((b) => b.classes().includes("bg-destructive"))!
-    await confirmBtn.trigger("click")
-    await nextTick()
-    expect(trash.get("[data-board-demo-notice]").text()).toContain("真实资料库与文件未变化")
-
-    trash.unmount()
-    permanent.unmount()
   })
 
   it("binds the local cancel variant directly from MovieDeleteConfirmDialog export and distinguishes it in references (AC05/AC09)", () => {

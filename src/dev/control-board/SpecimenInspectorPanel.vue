@@ -297,6 +297,7 @@ const specLabel = computed(() => {
       <div class="flex flex-wrap gap-1.5 border-t border-border pt-2.5">
         <Button
           v-if="specimen.isOverlay"
+          data-board-try
           size="sm"
           :variant="interactive ? 'destructive' : 'secondary'"
           @click="emit('update:interactive', !interactive)"

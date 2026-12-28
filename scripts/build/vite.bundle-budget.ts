@@ -55,6 +55,9 @@ export function bundleBudgetPlugin(): Plugin {
       const chunks: Chunk[] = []
       for (const output of Object.values(bundle)) {
         if (output.type !== "chunk") continue
+        if (config.mode !== "desktop-test" && Object.keys(output.modules).some(id =>
+          id.replaceAll("\\", "/").includes("/src/dev/control-board/"),
+        )) this.error("正式构建意外包含控件画板模块")
         chunks.push({
           name: output.name, fileName: output.fileName,
           rawBytes: Buffer.byteLength(output.code), gzipBytes: gzipSync(output.code).length,

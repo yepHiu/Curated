@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue"
+import { onMounted, ref } from "vue"
 import { Button } from "@/components/ui/button"
 import {
   ContextMenu,
@@ -52,26 +52,18 @@ const props = defineProps<{
   resetKey: number
 }>()
 
-const open = ref(true)
+const open = ref(!props.interactive)
 const selectedValue = ref("date-desc")
 const demoNotice = ref("")
 
-watch(
-  () => props.resetKey,
-  () => {
-    open.value = true
-    selectedValue.value = "date-desc"
-    demoNotice.value = ""
-  },
-)
-
-watch(
-  () => props.interactive,
-  (isTry) => {
-    open.value = true
-    if (!isTry) demoNotice.value = ""
-  },
-)
+onMounted(() => {
+  // ContextMenuRoot is uncontrolled. Use its real trigger to open the preview.
+  if (props.kind === "context-menu" && !props.interactive) {
+    document.querySelector('[data-slot="context-menu-trigger"]')?.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 36, clientY: 62 }),
+    )
+  }
+})
 
 function onDemoConfirm(label: string) {
   demoNotice.value = `已模拟确认「${label}」，真实资料库与文件未变化`
@@ -103,7 +95,7 @@ function onDemoConfirm(label: string) {
           <DialogHeader>
             <DialogTitle>基础对话框</DialogTitle>
             <DialogDescription>
-              直接渲染真实 DialogContent；静态预览仅约束在当前舞台内，不遮挡其他样例。
+              确定要保存本次修改吗？
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -226,7 +218,7 @@ function onDemoConfirm(label: string) {
     </template>
 
     <template v-else-if="kind === 'context-menu'">
-      <ContextMenu v-model:open="open">
+      <ContextMenu>
         <ContextMenuTrigger as-child>
           <div class="flex h-16 w-60 items-center justify-center rounded-xl border border-dashed border-border bg-card text-xs text-muted-foreground">
             右键菜单触发区域
@@ -267,7 +259,7 @@ function onDemoConfirm(label: string) {
             筛选说明
           </div>
           <p class="text-muted-foreground">
-            使用真实 PopoverContent，静态展开态不会因点击其他样例而收起。
+            选择一个或多个标签来筛选影片。
           </p>
         </PopoverContent>
       </Popover>

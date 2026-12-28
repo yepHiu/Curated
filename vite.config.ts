@@ -9,7 +9,7 @@ import { pinyinDataPlugin } from './scripts/build/vite.pinyin-data.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [vue(), tailwindcss(), pinyinDataPlugin(), bundleBudgetPlugin()],
   resolve: {
     alias: {
@@ -24,6 +24,9 @@ export default defineConfig({
     // 单块仅作宽松提醒；分级上限和增长规则统一在 scripts/build/bundle-policy.json。
     chunkSizeWarningLimit: loadPolicy(__dirname).chunkWarningBytes / 1000,
     rollupOptions: {
+      ...(mode === 'desktop-test' && {
+        input: ['index.html', 'src/dev/control-board/preview.html'],
+      }),
       treeshake: {
         /** 未被所选服务模式引用的 Mock 适配器不应执行初始化或进入生产包。 */
         moduleSideEffects(id) {
@@ -52,7 +55,7 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     watch: {
-      ignored: ['**/.workspace/**', '**/.playwright-cli/**', '**/backend/runtime/**', '**/release/**'],
+      ignored: [path.resolve(__dirname, '.workspace/**'), '**/.playwright-cli/**', '**/backend/runtime/**', '**/release/**'],
     },
     proxy: {
       '/api': {
@@ -63,4 +66,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

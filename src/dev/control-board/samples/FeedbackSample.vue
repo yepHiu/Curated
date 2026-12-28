@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue"
+import { onMounted, ref } from "vue"
 import { AlertCircle, Film, RotateCcw } from "lucide-vue-next"
 import { toast } from "vue-sonner"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -15,9 +15,16 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Toaster } from "@/components/ui/sonner"
 
-defineProps<{
+const props = defineProps<{
+  interactive?: boolean
   kind: "toaster" | "skeleton" | "empty" | "business-error"
 }>()
+
+onMounted(() => {
+  if (props.kind === "toaster" && !props.interactive) {
+    toast.success("示例设置已保存", { duration: Infinity })
+  }
+})
 
 const retryCount = ref(0)
 

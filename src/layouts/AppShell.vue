@@ -98,6 +98,11 @@ const ControlBoardOverlay = import.meta.env.DEV || import.meta.env.MODE === "des
   : undefined
 const inspecting = ref(false)
 const controlBoardOpen = ref(false)
+watch(controlBoardOpen, isOpen => {
+  if (!isOpen) requestAnimationFrame(() => {
+    document.querySelector<HTMLElement>("[data-control-board-trigger]")?.focus({ preventScroll: true })
+  })
+}, { flush: "post" })
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
 const isLgUp = useMediaQuery("(min-width: 1024px)")
@@ -572,7 +577,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     <ScanProgressDock />
     <DevDebugTools v-if="isDev" v-model:debug-open="debugOpen" />
     <Inspector v-if="Inspector" v-model:active="inspecting" :show-trigger="false" :page="route.fullPath" @start="debugOpen = false" />
-    <ControlBoardOverlay v-if="ControlBoardOverlay" v-model:open="controlBoardOpen" />
+    <ControlBoardOverlay v-if="ControlBoardOverlay && controlBoardOpen" v-model:open="controlBoardOpen" />
     <div
       v-if="!isDev && (Inspector || ControlBoardOverlay) && !inspecting && !controlBoardOpen"
       data-desktop-test-tools

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { DialogContentEmits, DialogContentProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
-import { computed } from "vue"
 import { reactiveOmit } from "@vueuse/core"
 import { X } from "lucide-vue-next"
 import {
@@ -10,7 +9,6 @@ import {
   DialogPortal,
   useForwardPropsEmits,
 } from "reka-ui"
-import { useOverlayHostContext } from "@/lib/overlay-host-context"
 import { cn } from "@/lib/utils"
 import DialogOverlay from "./DialogOverlay.vue"
 
@@ -34,21 +32,14 @@ const props = withDefaults(
   },
 )
 const emits = defineEmits<DialogContentEmits>()
-const overlayHost = useOverlayHostContext()
 
 const delegatedProps = reactiveOmit(props, "class", "minimalMotion", "showCloseButton", "portalTo")
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
-const effectivePortalTo = computed(() => props.portalTo ?? overlayHost?.portalTo.value)
-const isStaticPreview = computed(() => Boolean(overlayHost?.staticPreview.value))
-
-function handleStaticOutside(event: Event) {
-  if (isStaticPreview.value) event.preventDefault()
-}
 </script>
 
 <template>
-  <DialogPortal :to="effectivePortalTo">
+  <DialogPortal :to="portalTo">
     <DialogOverlay :minimal-motion="props.minimalMotion" />
     <DialogContent
       data-slot="dialog-content"
@@ -63,9 +54,6 @@ function handleStaticOutside(event: Event) {
           props.class,
         )
       "
-      @pointer-down-outside="handleStaticOutside"
-      @interact-outside="handleStaticOutside"
-      @escape-key-down="handleStaticOutside"
     >
       <slot />
 

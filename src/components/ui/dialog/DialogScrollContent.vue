@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { DialogContentEmits, DialogContentProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
-import { computed } from "vue"
 import { reactiveOmit } from "@vueuse/core"
 import { X } from "lucide-vue-next"
 import {
@@ -11,30 +10,22 @@ import {
   DialogPortal,
   useForwardPropsEmits,
 } from "reka-ui"
-import { useOverlayHostContext } from "@/lib/overlay-host-context"
 import { cn } from "@/lib/utils"
 
 defineOptions({
   inheritAttrs: false,
 })
 
-const props = defineProps<DialogContentProps & { class?: HTMLAttributes["class"]; portalTo?: HTMLElement | string }>()
+const props = defineProps<DialogContentProps & { class?: HTMLAttributes["class"] }>()
 const emits = defineEmits<DialogContentEmits>()
-const overlayHost = useOverlayHostContext()
 
-const delegatedProps = reactiveOmit(props, "class", "portalTo")
+const delegatedProps = reactiveOmit(props, "class")
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
-const effectivePortalTo = computed(() => props.portalTo ?? overlayHost?.portalTo.value)
-const isStaticPreview = computed(() => Boolean(overlayHost?.staticPreview.value))
-
-function handleStaticOutside(event: Event) {
-  if (isStaticPreview.value) event.preventDefault()
-}
 </script>
 
 <template>
-  <DialogPortal :to="effectivePortalTo">
+  <DialogPortal>
     <DialogOverlay
       class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
     >
@@ -47,18 +38,12 @@ function handleStaticOutside(event: Event) {
         "
         v-bind="{ ...$attrs, ...forwarded }"
         @pointer-down-outside="(event) => {
-          if (isStaticPreview) {
-            event.preventDefault();
-            return;
-          }
           const originalEvent = event.detail.originalEvent;
           const target = originalEvent.target as HTMLElement;
           if (originalEvent.offsetX > target.clientWidth || originalEvent.offsetY > target.clientHeight) {
             event.preventDefault();
           }
         }"
-        @interact-outside="handleStaticOutside"
-        @escape-key-down="handleStaticOutside"
       >
         <slot />
 

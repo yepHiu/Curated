@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { SelectContentEmits, SelectContentProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
-import { computed } from "vue"
 import { reactiveOmit } from "@vueuse/core"
 import {
   SelectContent,
@@ -9,7 +8,6 @@ import {
   SelectViewport,
   useForwardPropsEmits,
 } from "reka-ui"
-import { useOverlayHostContext } from "@/lib/overlay-host-context"
 import { cn } from "@/lib/utils"
 
 defineOptions({
@@ -17,27 +15,20 @@ defineOptions({
 })
 
 const props = withDefaults(
-  defineProps<SelectContentProps & { class?: HTMLAttributes["class"]; portalTo?: HTMLElement | string }>(),
+  defineProps<SelectContentProps & { class?: HTMLAttributes["class"]; portalTo?: HTMLElement }>(),
   {
     position: "popper",
   },
 )
 const emits = defineEmits<SelectContentEmits>()
-const overlayHost = useOverlayHostContext()
 
 const delegatedProps = reactiveOmit(props, "class", "portalTo")
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
-const effectivePortalTo = computed(() => props.portalTo ?? overlayHost?.portalTo.value)
-const isStaticPreview = computed(() => Boolean(overlayHost?.staticPreview.value))
-
-function handleStaticOutside(event: Event) {
-  if (isStaticPreview.value) event.preventDefault()
-}
 </script>
 
 <template>
-  <SelectPortal :to="effectivePortalTo">
+  <SelectPortal :to="props.portalTo">
     <SelectContent
       data-slot="select-content"
       v-bind="{ ...$attrs, ...forwarded }"
@@ -48,8 +39,6 @@ function handleStaticOutside(event: Event) {
         props.class,
       )
       "
-      @pointer-down-outside="handleStaticOutside"
-      @escape-key-down="handleStaticOutside"
     >
       <SelectViewport
         :class="cn(
