@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from "vue-i18n"
 import { computed } from "vue"
 import { Loader2, Plus, Search } from "lucide-vue-next"
 import { Button, type ButtonVariants } from "@/components/ui/button"
@@ -23,6 +24,13 @@ const props = withDefaults(
   },
 )
 
+const { t } = useI18n()
+const caption = computed(() => {
+  if (props.state === "loading") return t("common.loading")
+  if (props.withIcon) return t("common.add")
+  const key = { default: "save", secondary: "reload", outline: "cancel", destructive: "remove", ghost: "close", link: "addTag" }
+  return t("common." + key[props.variant ?? "default"])
+})
 const isDisabled = computed(() => props.state === "disabled" || props.state === "loading")
 const isLoading = computed(() => props.state === "loading")
 const ariaInvalid = computed(() => (props.state === "error" ? true : undefined))
@@ -42,6 +50,6 @@ const ariaInvalid = computed(() => (props.state === "error" ? true : undefined))
     />
     <Search v-else-if="iconOnly" />
     <Plus v-else-if="withIcon" />
-    <span v-if="!iconOnly">{{ isLoading ? "处理中…" : label }}</span>
+    <span v-if="!iconOnly">{{ caption }}</span>
   </Button>
 </template>

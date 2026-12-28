@@ -13,7 +13,6 @@ import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import PlayerProgressHoverIndicator from "@/components/jav-library/PlayerProgressHoverIndicator.vue"
 import PlayerProgressFrameMarkers from "@/components/jav-library/PlayerProgressFrameMarkers.vue"
 import PlayerGlassHeader from "@/components/jav-library/PlayerGlassHeader.vue"
-import "@/components/jav-library/task-center.css"
 import { Slider } from "@/components/ui/slider"
 import { provide, ref } from "vue"
 import { createMemoryHistory, createRouter, routerKey } from "vue-router"
@@ -36,19 +35,12 @@ import TaskProcessingItem from "@/components/jav-library/TaskProcessingItem.vue"
 import TaskStatusBadge from "@/components/jav-library/TaskStatusBadge.vue"
 import TaskStageNode from "@/components/jav-library/TaskStageNode.vue"
 import ConnectionRow from "@/desktop-connection/ConnectionRow.vue"
-import { connectionMessages } from "@/desktop-connection/messages"
-import { useI18n } from "vue-i18n"
-
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{ kind: string; state: SpecimenStateId }>()
 if (props.kind === "actor") {
   provide(routerKey, createRouter({ history: createMemoryHistory(), routes: [
     { path: "/actor/:actorName", name: "actor-detail", component: ActorLibraryCard },
   ] }))
-}
-if (props.kind === "connection") {
-  const { mergeLocaleMessage } = useI18n()
-  for (const [locale, messages] of Object.entries(connectionMessages)) mergeLocaleMessage(locale, messages)
 }
 const movie = ref<Movie>({
   id: "board-film", code: "DEMO-01", title: "星空与海 · Across the Sea", studio: "Studio",
@@ -128,3 +120,5 @@ const saved = ref(true)
     </ul>
   </div>
 </template>
+
+<style src="@/components/jav-library/task-center.css"></style>

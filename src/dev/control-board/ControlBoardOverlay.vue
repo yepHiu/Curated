@@ -497,6 +497,7 @@ onBeforeUnmount(() => {
                         :theme="themeOf(specimen)"
                         :locale="localeOf(specimen)"
                         :container-width="widthOf(specimen)"
+                        :connection="specimen.id === 'desktop.connection.row'"
                         :full-width="specimen.section === 'business'"
                         :stage-min-width="stageWidth(specimen)"
                         :stage-min-height="specimen.stageMinHeight"
@@ -522,6 +523,7 @@ onBeforeUnmount(() => {
         </BoardViewport>
 
         <SpecimenInspectorPanel
+          :key="selectedId ?? 'unselected'"
           :specimen="selectedSpecimen"
           :measured-width="selectedSpecimen ? stageWidth(selectedSpecimen) : undefined"
           @related="locateSpecimen"
@@ -560,7 +562,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-:global(html[data-window-chrome="macos"]) [data-control-board-overlay] > header {
+:global(html[data-window-chrome="macos"] [data-control-board-overlay] > header) {
   padding-left: 96px;
 }
 .board-layout {

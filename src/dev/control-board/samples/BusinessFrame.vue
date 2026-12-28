@@ -3,7 +3,7 @@ import ReferenceBatchActionBar from "@/components/jav-library/ReferenceBatchActi
 import CuratedFrameDeleteConfirmDialog from "@/components/jav-library/CuratedFrameDeleteConfirmDialog.vue"
 import MovieMetadataRefreshConfirmDialog from "@/components/jav-library/MovieMetadataRefreshConfirmDialog.vue"
 import SettingsWatchTimeHeatmap from "@/components/jav-library/settings/SettingsWatchTimeHeatmap.vue"
-import { ref, provide } from "vue"
+import { ref } from "vue"
 import { useI18n } from "vue-i18n"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
@@ -34,7 +34,7 @@ const preferences = ref<ComicReaderSettings>({ mode: "page", fit: "contain", dir
 const proxy = ref<DesktopProxyMode>("manual")
 const address = ref("https://proxy.example.invalid")
 const source = ref<"auto" | "specified" | "chain">("auto")
-provide("playerTooltipPortal", ref(document.body))
+
 </script>
 
 <template>
@@ -59,7 +59,7 @@ provide("playerTooltipPortal", ref(document.body))
     <DesktopProxyFields v-else-if="kind === 'proxy'" v-model:mode="proxy" v-model:url="address" :disabled="false" />
     <SettingsMetadataModeSection v-else-if="kind === 'metadata'" :metadata-movie-mode-ui="source" :metadata-movie-saving="false" :metadata-movie-chain-saving="false" :provider-ping-all-busy="false" can-pick-specified-metadata can-use-metadata-chain-mode
       @select-auto="source = 'auto'" @select-specified="source = 'specified'" @select-chain="source = 'chain'" />
-    <ScanProgressDockView v-else-if="kind === 'scan' && visible" :progress-poll-error="null" :progress-task="{ taskId: 'demo', createdAt: '', type: 'scan.movies', status: 'running', progress: 60, metadata: { scanProcessed: 12, scanTotal: 20 } }" @dismiss="visible = false" />
+    <ScanProgressDockView v-else-if="kind === 'scan' && visible" :progress-poll-error="null" :progress-task="{ taskId: 'demo', createdAt: '', type: 'scan.movies', status: 'running', progress: 60, metadata: { scanProcessed: 12, scanTotal: 20, scanImported: 5, scanUpdated: 4, scanSkipped: 3 } }" @dismiss="visible = false" />
     <template v-else-if="kind === 'refresh' || kind === 'delete-frame'">
       <Button v-if="interactive" variant="outline" @click="open = true">打开确认弹窗</Button>
       <CuratedFrameDeleteConfirmDialog v-if="kind === 'delete-frame'" v-model:open="open" label="DEMO-01 · 00:20" error="" :busy="false" @confirm="open = false" />
@@ -67,6 +67,6 @@ provide("playerTooltipPortal", ref(document.body))
     </template>
     <ReferenceBatchActionBar v-else-if="kind === 'toolbar'" :count="selected" @clear="selected = 0" />
     <SettingsWatchTimeHeatmap v-else-if="kind === 'heatmap'" :days="[{ dayKey: '2026-01-01', watchedSec: 2700 }]" :today="new Date(2026, 0, 7)" />
-    <span v-if="!visible" role="status">{{ t('common.cancelled') }}</span>
+    <span v-if="!visible" role="status">{{ t('tasks.states.cancelled') }}</span>
   </div>
 </template>

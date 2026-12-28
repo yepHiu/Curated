@@ -9,6 +9,7 @@ const props = withDefaults(
     theme: BoardThemeMode
     locale: BoardLocale
     containerWidth: BoardWidthPreset
+    connection?: boolean
     fullWidth?: boolean
     stageMinWidth?: number
     stageMinHeight?: number
@@ -19,7 +20,7 @@ const props = withDefaults(
   },
 )
 
-const previewI18n = createPreviewI18n(props.locale)
+const previewI18n = createPreviewI18n(props.locale, props.connection)
 
 // 向下注入独立 i18n 实例，绝不改变全局 i18n / html.lang / localStorage。
 // vue-i18n v9 在非 CE 模式下通过 app.__VUE_I18N_SYMBOL__ 读取注入实例，因此同时覆盖该 symbol。
