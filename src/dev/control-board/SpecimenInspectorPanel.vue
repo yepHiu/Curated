@@ -293,6 +293,8 @@ const specLabel = computed(() => {
         </Badge>
       </div>
 
+      <p v-if="specimen.specNote" class="text-xs leading-relaxed text-muted-foreground">{{ specimen.specNote }}</p>
+
       <div
         v-if="failedMessage"
         role="alert"
