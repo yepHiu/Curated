@@ -35,6 +35,7 @@ scripts/dev/*
 !scripts/dev/start-electron.cjs
 !scripts/dev/macos-dev-bundle.cjs
 !scripts/dev/start-desktop-test.cjs
+!scripts/dev/index-board-assets.mjs
 !scripts/dev/start-native-player-prototype.cjs
 !scripts/dev/copy-native-player-preload.cjs
 !scripts/dev/build-native-player-host.cjs

@@ -6,6 +6,7 @@ import { buildCoverageSummary, validateBoardCatalog } from "./reference-format"
 
 const sources = Object.keys(import.meta.glob([
   "/src/**/*.vue", "!/src/dev/**", "!/src/native-player-prototype/**",
+  "/src/components/jav-library/sidebar-library-icons.ts", "/src/composables/use-app-toast.ts",
   "/src/components/ui/*/index.ts", "/src/style.css", "/package.json", "/src/i18n/index.ts", "/src/components/dev/ControlInspector.vue",
 ])).map(path => path.slice(1))
 

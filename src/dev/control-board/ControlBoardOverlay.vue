@@ -463,7 +463,7 @@ onBeforeUnmount(() => {
           v-model:pan-x="panX"
           v-model:pan-y="panY"
         >
-          <div class="board-layout" :style="{ '--label-scale': Math.min(4, Math.max(1, 0.86 / scale)) }">
+          <div class="board-layout" :style="{ '--label-scale': Math.min(5, Math.max(1, 0.78 / scale)) }">
             <section
               v-for="(entry, index) in groupedSections"
               :key="entry.section.id"
@@ -590,29 +590,23 @@ onBeforeUnmount(() => {
 }
 .board-layout {
   display: grid;
-  grid-template-columns: 1060px 1540px 1360px 2540px;
-  grid-template-rows: auto 1fr;
+  grid-template-columns: 1750px 1150px 1540px 1360px 2540px;
   align-items: start;
   gap: 60px;
   padding: 12px;
 }
 .board-section { min-width: 0; }
-[data-board-section="surfaces"] { grid-row: 2; grid-column: 1; }
-[data-board-section="primitives"] { grid-row: 1 / 3; grid-column: 2; }
-[data-board-section="overlays"] { grid-row: 1 / 3; grid-column: 3; }
 [data-board-section="business"] {
-  grid-row: 1 / 3;
-  grid-column: 4;
   display: block;
   columns: 2;
   column-gap: 44px;
 }
-[data-board-section="business"] > button { column-span: all; display: flex; margin-bottom: 28px; }
+[data-board-section="business"] > button { column-span: all; display: flex; margin-bottom: 84px; }
 [data-board-section="business"] > div { break-inside: avoid; padding-bottom: 28px; }
 .section-heading {
   font-size: 22px;
   transform: scale(var(--label-scale));
   transform-origin: left center;
-  margin-top: 22px;
+  margin-block: calc(16px * (var(--label-scale) - 1));
 }
 </style>

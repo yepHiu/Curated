@@ -1,3 +1,4 @@
+import { ICON_SPECIMENS, COLOR_SPECIMENS } from "./visual-assets"
 import { usages } from "./usage"
 import { BUSINESS_SPECIMENS } from "./business"
 import { TYPOGRAPHY_SPECIMENS } from "./typography"
@@ -8,7 +9,9 @@ import type { ControlSpecimen } from "../types"
 
 export const BOARD_SPECIMENS: ControlSpecimen[] = [
   ...TYPOGRAPHY_SPECIMENS,
+  ...ICON_SPECIMENS,
   ...SURFACE_SPECIMENS,
+  ...COLOR_SPECIMENS,
   ...PRIMITIVE_SPECIMENS,
   ...OVERLAY_SPECIMENS,
   ...LOCAL_VARIANT_SPECIMENS,

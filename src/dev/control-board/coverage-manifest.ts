@@ -1,9 +1,12 @@
+import { colors, icons } from "./registry/assets"
 import type { ControlSectionId, CoverageEntry } from "./types"
 
 // Independent expected IDs. Removing a registry entry must leave a detectable gap.
 const required: [ControlSectionId, string, string[]][] = [
   ["typography", "src/style.css", ["typo.scale.hierarchy", "typo.brand.curated", "typo.sample.mixed-cjk", "typo.sample.numeric-kbd", "typo.sample.truncation"]],
-  ["typography", "package.json", ["typo.icons.lucide-set"]],
+  ["typography", "package.json", ["typo.icons.lucide-set", ...icons.map(icon => "icon.lucide." + icon.name.toLowerCase())]],
+  ["typography", "src/components/jav-library/sidebar-library-icons.ts", ["icon.sidebar.comicbook", "icon.sidebar.unicorn"]],
+  ["surfaces", "src/style.css", colors.map(color => "token.color." + color.slice(2))],
   ["surfaces", "src/style.css", ["token.color.semantic-palette", "token.surface.radii-shadow", "surface.glass.materials"]],
   ["surfaces", "src/components/ui/button/index.ts", ["surface.focus.ring"]],
   ["primitives", "src/components/ui/button/index.ts", ["ui.button.default.sm", "ui.button.default.default", "ui.button.default.lg", "ui.button.default.icon-sm", "ui.button.default.icon", "ui.button.default.icon-lg", "ui.button.secondary.sm", "ui.button.secondary.default", "ui.button.secondary.lg", "ui.button.secondary.icon-sm", "ui.button.secondary.icon", "ui.button.secondary.icon-lg", "ui.button.outline.sm", "ui.button.outline.default", "ui.button.outline.lg", "ui.button.outline.icon-sm", "ui.button.outline.icon", "ui.button.outline.icon-lg", "ui.button.destructive.sm", "ui.button.destructive.default", "ui.button.destructive.lg", "ui.button.destructive.icon-sm", "ui.button.destructive.icon", "ui.button.destructive.icon-lg", "ui.button.ghost.sm", "ui.button.ghost.default", "ui.button.ghost.lg", "ui.button.ghost.icon-sm", "ui.button.ghost.icon", "ui.button.ghost.icon-lg", "ui.button.link.sm", "ui.button.link.default", "ui.button.link.lg", "ui.button.link.icon-sm", "ui.button.link.icon", "ui.button.link.icon-lg", "ui.button.default.default.with-icon"]],

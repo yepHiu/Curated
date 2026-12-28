@@ -19,6 +19,7 @@ const emit = defineEmits<{ select: [specimen: ControlSpecimen] }>()
   >
     <button
       type="button"
+      :class="{ 'asset-label': specimen.id.startsWith('icon.') || specimen.id.startsWith('token.color.') && specimen.title.startsWith('--') }"
       :title="specimen.subtitle + ' · ' + specimen.id"
       class="flex items-center gap-2 rounded-md text-left text-sm font-medium text-foreground group-hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
       @click="emit('select', specimen)"
@@ -30,3 +31,12 @@ const emit = defineEmits<{ select: [specimen: ControlSpecimen] }>()
     <slot />
   </article>
 </template>
+
+<style scoped>
+.asset-label {
+  width: 140px;
+  min-height: 32px;
+  font: 12px/16px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+</style>
