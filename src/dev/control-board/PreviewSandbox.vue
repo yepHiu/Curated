@@ -9,6 +9,7 @@ const props = withDefaults(
     theme: BoardThemeMode
     locale: BoardLocale
     containerWidth: BoardWidthPreset
+    fullWidth?: boolean
     stageMinWidth?: number
     stageMinHeight?: number
   }>(),
@@ -68,6 +69,6 @@ const containerStyle = computed(() => {
     :style="containerStyle"
     data-board-scroll-inner
   >
-    <div class="min-w-0 max-w-full"><slot /></div>
+    <div class="min-w-0 max-w-full" :class="{ 'w-full': fullWidth }"><slot /></div>
   </div>
 </template>

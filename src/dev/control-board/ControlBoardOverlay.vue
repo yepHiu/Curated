@@ -472,6 +472,7 @@ onBeforeUnmount(() => {
                         :theme="themeOf(specimen)"
                         :locale="localeOf(specimen)"
                         :container-width="widthOf(specimen)"
+                        :full-width="specimen.section === 'business'"
                         :stage-min-width="stageWidth(specimen)"
                         :stage-min-height="specimen.stageMinHeight"
                       >

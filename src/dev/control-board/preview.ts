@@ -11,7 +11,8 @@ import { OVERLAY_SPECIMENS } from "./registry/overlays"
 // This entry deliberately installs no router, application bootstrap or service adapters.
 async function mountPreview(frame: Element) {
   const params = new URLSearchParams(location.hash.slice(1))
-  const specimen = OVERLAY_SPECIMENS.find(item => item.isOverlay && item.id === params.get("id"))
+  const match = (item: typeof OVERLAY_SPECIMENS[number]) => item.isOverlay && item.id === params.get("id")
+  const specimen = OVERLAY_SPECIMENS.find(match) ?? (await import("./registry/business")).BUSINESS_SPECIMENS.find(match)
   if (!specimen) throw new Error("未知浮层")
   const lang = params.get("locale")
   const locale = lang === "en" || lang === "ja" ? lang : "zh-CN"

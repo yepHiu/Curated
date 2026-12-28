@@ -1,3 +1,4 @@
+import { BUSINESS_SPECIMENS } from "./business"
 import { TYPOGRAPHY_SPECIMENS } from "./typography"
 import { SURFACE_SPECIMENS } from "./surfaces"
 import { PRIMITIVE_SPECIMENS } from "./primitives"
@@ -10,4 +11,5 @@ export const BOARD_SPECIMENS: ControlSpecimen[] = [
   ...PRIMITIVE_SPECIMENS,
   ...OVERLAY_SPECIMENS,
   ...LOCAL_VARIANT_SPECIMENS,
+  ...BUSINESS_SPECIMENS,
 ]
