@@ -3,7 +3,7 @@ import { ref, watch } from "vue"
 import { AlertCircle, ChevronDown, Info } from "lucide-vue-next"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
+import { Badge, type BadgeVariants } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -39,6 +39,7 @@ const props = defineProps<{
     | "collapsible"
     | "carousel"
     | "scroll-area"
+  variant?: BadgeVariants["variant"]
   state: SpecimenStateId
   resetKey: number
 }>()
@@ -56,8 +57,9 @@ watch(
 </script>
 
 <template>
+  <Badge v-if="kind === 'badge' && variant" :variant="variant">{{ variant }}</Badge>
   <div
-    v-if="kind === 'badge'"
+    v-else-if="kind === 'badge'"
     class="flex max-w-md flex-wrap gap-1.5"
   >
     <Badge variant="default">
@@ -166,7 +168,7 @@ watch(
 
   <div
     v-else-if="kind === 'alert'"
-    class="w-80 space-y-2"
+    class="w-80 max-w-full space-y-2"
   >
     <Alert :variant="state === 'error' ? 'destructive' : 'default'">
       <AlertCircle v-if="state === 'error'" />

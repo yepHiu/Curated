@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from "vue"
+import { ref, useId, watch } from "vue"
 import { Bold } from "lucide-vue-next"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Field,
+  FieldGroup,
   FieldContent,
   FieldDescription,
   FieldError,
@@ -18,6 +19,9 @@ import type { SpecimenStateId } from "../types"
 
 const props = defineProps<{
   kind: "input" | "label" | "field" | "checkbox" | "switch" | "slider" | "toggle"
+  orientation?: "vertical" | "horizontal" | "responsive"
+  variant?: "default" | "outline"
+  size?: "sm" | "default" | "lg"
   state: SpecimenStateId
   resetKey: number
 }>()
@@ -26,7 +30,8 @@ const textValue = ref(props.state === "empty" ? "" : "Curated 示例输入")
 const checked = ref(true)
 const switched = ref(true)
 const sliderValue = ref([40])
-const togglePressed = ref(false)
+const fieldId = useId()
+const togglePressed = ref(props.state === "selected")
 
 watch(
   () => props.resetKey,
@@ -65,17 +70,14 @@ watch(
     />
   </div>
 
-  <div
-    v-else-if="kind === 'field'"
-    class="w-72 space-y-3"
-  >
-    <Field :orientation="state === 'selected' ? 'horizontal' : 'vertical'">
-      <FieldLabel for="board-field-input">
+  <FieldGroup v-else-if="kind === 'field'">
+    <Field :orientation="orientation">
+      <FieldLabel :for="fieldId">
         资料库显示名
       </FieldLabel>
       <FieldContent>
         <Input
-          id="board-field-input"
+          :id="fieldId"
           v-model="textValue"
           :disabled="state === 'disabled'"
           :aria-invalid="state === 'error' ? true : undefined"
@@ -86,7 +88,7 @@ watch(
         </FieldError>
       </FieldContent>
     </Field>
-  </div>
+  </FieldGroup>
 
   <div
     v-else-if="kind === 'checkbox'"
@@ -128,38 +130,17 @@ watch(
     </div>
   </div>
 
-  <div
-    v-else
-    class="flex flex-wrap items-center gap-2"
-  >
-    <Toggle
-      v-model="togglePressed"
-      variant="default"
-      size="sm"
-      :disabled="state === 'disabled'"
-      aria-label="加粗（默认 sm）"
-    >
-      <Bold />
-    </Toggle>
-    <Toggle
-      v-model="togglePressed"
-      variant="outline"
-      size="default"
-      :disabled="state === 'disabled'"
-      aria-label="加粗（轮廓 default）"
-    >
-      <Bold />
-      <span>切换</span>
-    </Toggle>
-    <Toggle
-      v-model="togglePressed"
-      variant="outline"
-      size="lg"
-      :disabled="state === 'disabled'"
-      aria-label="加粗（轮廓 lg）"
-    >
-      <Bold />
-      <span>大号</span>
-    </Toggle>
+  <Toggle v-else-if="variant" v-model="togglePressed" :variant="variant" :size="size"
+    :disabled="state === 'disabled'" aria-label="加粗">
+    <Bold />
+  </Toggle>
+
+  <div v-else class="flex flex-wrap items-center gap-2">
+    <template v-for="style in ['default', 'outline'] as const" :key="style">
+      <Toggle v-for="dimension in ['sm', 'default', 'lg'] as const" :key="dimension"
+        :variant="style" :size="dimension" :disabled="state === 'disabled'" :aria-label="style + ' ' + dimension">
+        <Bold />
+      </Toggle>
+    </template>
   </div>
 </template>

@@ -520,7 +520,7 @@ onBeforeUnmount(() => {
                         :locale="localeOf(specimen)"
                         :container-width="widthOf(specimen)"
                         :connection="specimen.id === 'desktop.connection.row'"
-                        :full-width="specimen.section === 'business'"
+                        :full-width="specimen.section === 'business' || specimen.symbolName === 'Field'"
                         :stage-min-width="stageWidth(specimen)"
                         :stage-min-height="specimen.stageMinHeight"
                       >

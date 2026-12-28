@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { requiredVariants } from "./registry/assets"
 import { BOARD_SPECIMENS } from "./registry"
 import { DEPRECATED_SPECIMENS } from "./registry/deprecated"
 import { COVERAGE_MANIFEST } from "./coverage-manifest"
@@ -28,6 +29,11 @@ describe("control board inventory", () => {
       expect(source, path).toMatch(/from "(?:@\/(?:components|desktop-connection)\/|lucide-vue-next)/)
       expect(source, path).not.toMatch(/from "@\/(?:services|api)\/|localStorage\.|window\.javLibrary/)
     }
+  })
+
+  it("assigns a stable reference to every product CVA combination", () => {
+    const ids = new Set(BOARD_SPECIMENS.map(item => item.id))
+    for (const id of requiredVariants) expect(ids.has(id), id).toBe(true)
   })
 
   it("counts file reviews separately and waits for isolated documents to render", () => {

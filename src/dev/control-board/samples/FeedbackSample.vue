@@ -17,6 +17,7 @@ import { Toaster } from "@/components/ui/sonner"
 
 const props = defineProps<{
   interactive?: boolean
+  variant?: "default" | "icon"
   kind: "toaster" | "skeleton" | "empty" | "business-error"
 }>()
 
@@ -84,7 +85,7 @@ function fireToast(level: "success" | "info" | "error") {
     class="w-72 rounded-xl border border-dashed border-border py-5"
   >
     <EmptyHeader>
-      <EmptyMedia variant="icon">
+      <EmptyMedia :variant="variant ?? 'icon'">
         <Film />
       </EmptyMedia>
       <EmptyTitle>暂无匹配影片</EmptyTitle>
