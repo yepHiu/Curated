@@ -5,6 +5,10 @@ alwaysApply: true
 
 现行 Server / Desktop 版本和 macOS libmpv 边界见 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
 
+## 测试环境控件画板 · 2026-12-29
+
+Web 开发版和 Desktop 热更新、预编译测试版在主界面右下角打开「控件画板」。按名称或完整 ID 检索，复制引用供复用与验收。根目录运行 `pnpm audit:control-board` 检查登记项，`pnpm test:e2e control-board.spec.ts` 验证交互。详见 `docs/guide.md` 的 Development debug tools 节。
+
 ## 按平台构建 · 2026-12-18
 
 根目录 `VITE_USE_WEB_API=true pnpm build` 后 `python3 -m scripts.release.release_lib.linux_server --arch amd64` 或 `--arch arm64`。正式 Desktop 使用 `pnpm build:desktop:release`，开发命令不变。 见 `docs/guide.md` 的 Linux Server and Docker 节。

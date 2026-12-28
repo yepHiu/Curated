@@ -146,6 +146,8 @@ pnpm dev
 
 ## 4. 前端：类型检查 /  Lint / 测试 / 构建
 
+控件画板相关变更在仓库根目录运行 `pnpm audit:control-board` 和 `pnpm test:e2e control-board.spec.ts`。前者检查图标、语义色、CVA 变体及样例清单。若产品定义已更改，用 `node scripts/dev/index-board-assets.mjs` 刷新索引，核对 ID 与退役记录后重新检查。页面内联控件仍需对照产品实测，详见 [REQ-0094](../plan/2026-12-28-ui-control-board-requirements.md)。
+
 均在**仓库根目录**执行：
 
 | 目的 | 命令 |
