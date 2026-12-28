@@ -67,6 +67,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -86,6 +92,11 @@ jobs:
         run: |
           unset GITHUB_STEP_SUMMARY
           pnpm test --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$RUNNER_TEMP/frontend.json"
+
+      - name: Run backend-frontend API contract tests
+        env:
+          NODE_OPTIONS: --no-experimental-webstorage
+        run: pnpm test:contract
 
       - name: Run Electron unit tests
         run: |

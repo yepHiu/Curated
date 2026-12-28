@@ -2292,7 +2292,8 @@
     "available": "Available models ({count})",
     "search": "Search model IDs",
     "noMatches": "No matching models",
-    "mock": "Demo mode simulates discovery and testing. Settings are stored in this browser. Do not enter real keys."
+    "mock": "Demo mode simulates discovery and testing. Settings are stored in this browser. Do not enter real keys.",
+    "empty": "No models added yet."
   },
   "aiSettings": {
     "rowsPerPage": "Rows per page",
@@ -3239,7 +3240,7 @@
     "keepHint": "Give the incoming file a new name if the destination exists."
   },
   "movieFiles": {
-    "title": "Manage files",
+    "title": "Media file management",
     "movies": "Movies",
     "files": "Files",
     "empty": "No individual video files in the bin.",

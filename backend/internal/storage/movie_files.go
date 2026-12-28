@@ -176,3 +176,65 @@ func (s *SQLiteStore) relocateMovieFile(ctx context.Context, oldPath, newPath, e
 	s.InvalidateStreamPathCache()
 	return nil
 }
+
+// LookupCachedFileMediaMeta returns cached duration and resolution when path, size, and mtime match.
+func (s *SQLiteStore) LookupCachedFileMediaMeta(ctx context.Context, cleanPath string, size, mtimeNS int64) (durationSec float64, resolution string, ok bool) {
+	if size <= 0 || mtimeNS == 0 {
+		return 0, "", false
+	}
+	var dur float64
+	var res string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT duration_sec, resolution FROM movie_files
+		WHERE location = ? AND status = 'present' AND file_size = ? AND file_mtime_ns = ?
+		  AND duration_sec > 0 AND resolution != ''
+		LIMIT 1`, filepath.Clean(cleanPath), size, mtimeNS).Scan(&dur, &res)
+	if err != nil || dur <= 0 || strings.TrimSpace(res) == "" {
+		return 0, "", false
+	}
+	return dur, strings.TrimSpace(res), true
+}
+
+// UpdateMovieFileMediaMetadata fills known media properties on a present movie_files row without overwriting existing non-empty values with zeros/empties.
+func (s *SQLiteStore) UpdateMovieFileMediaMetadata(ctx context.Context, fileID string, size, mtimeNS int64, durationSec float64, resolution string) error {
+	fileID = strings.TrimSpace(fileID)
+	resolution = strings.TrimSpace(resolution)
+	if fileID == "" || (size <= 0 && mtimeNS == 0 && durationSec <= 0 && resolution == "") {
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE movie_files SET
+			file_size = CASE WHEN ? > 0 THEN ? ELSE file_size END,
+			file_mtime_ns = CASE WHEN ? > 0 THEN ? ELSE file_mtime_ns END,
+			duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END,
+			resolution = CASE WHEN ? != '' THEN ? ELSE resolution END
+		WHERE id = ? AND status = 'present'`,
+		size, size,
+		mtimeNS, mtimeNS,
+		durationSec, durationSec,
+		resolution, resolution,
+		fileID)
+	return err
+}
+
+// UpdateMovieFileMediaMetadataByPath fills known media properties on a present movie_files row matched by location without overwriting existing non-empty values with zeros/empties.
+func (s *SQLiteStore) UpdateMovieFileMediaMetadataByPath(ctx context.Context, cleanPath string, size, mtimeNS int64, durationSec float64, resolution string) error {
+	cleanPath = filepath.Clean(strings.TrimSpace(cleanPath))
+	resolution = strings.TrimSpace(resolution)
+	if cleanPath == "" || cleanPath == "." || (size <= 0 && mtimeNS == 0 && durationSec <= 0 && resolution == "") {
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE movie_files SET
+			file_size = CASE WHEN ? > 0 THEN ? ELSE file_size END,
+			file_mtime_ns = CASE WHEN ? > 0 THEN ? ELSE file_mtime_ns END,
+			duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END,
+			resolution = CASE WHEN ? != '' THEN ? ELSE resolution END
+		WHERE location = ? AND status = 'present'`,
+		size, size,
+		mtimeNS, mtimeNS,
+		durationSec, durationSec,
+		resolution, resolution,
+		cleanPath)
+	return err
+}

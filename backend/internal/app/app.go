@@ -143,6 +143,7 @@ type App struct {
 	// scrapeMovieInflight dedupes in-flight movie scrapes by movieId -> taskId.
 	scrapeMovieMu       sync.Mutex
 	scrapeMovieInflight map[string]string
+	fileMetaProbeFailed sync.Map
 
 	watchScanMu           sync.Mutex
 	watchScanPending      map[string]struct{}
@@ -376,6 +377,7 @@ func (a *App) HTTPHandler() http.Handler {
 			LibraryWatchReloader:             a,
 			DevPerformanceProvider:           a,
 			PlaybackResolver:                 a,
+			MovieFileMetadataEnricher:        a,
 			NativePlaybackLauncher:           a.nativeLauncher(),
 			TopicOrganization:                a,
 			HomepageRecommendations:          a,

@@ -134,7 +134,7 @@ router 在 PlayerView/HLS prefetch 前选择可选 native，专用 `electron-dis
 
 ## REQ-0090 影片文件回收（2026-12-26）
 
-迁移 0079 为 movie_files 增加独立的 trashed_at 和 purge_pending。详情「⋮ → 管理文件」和回收站「文件」共用 MovieFilesPanel。已回收文件保留路径和进度，排除在扫描整理、在库计数和播放之外。恢复与永久删除校验回收时间。单文件永久删除核验库根、卷、文件身份和指纹，隔离后只清理目标。接口见 API.md 的 Individual movie file trash，操作见 docs/guide.md。REQ-0089 的完整标记及筛选联测另记。
+迁移 0079 为 movie_files 增加独立的 trashed_at 和 purge_pending。详情「⋮ → 媒体文件管理」和回收站「文件」共用 MovieFilesPanel。已回收文件保留路径和进度，排除在扫描整理、在库计数和播放之外。恢复与永久删除校验回收时间。单文件永久删除核验库根、卷、文件身份和指纹，隔离后只清理目标。接口见 API.md 的 Individual movie file trash，操作见 docs/guide.md。REQ-0089 的完整标记及筛选联测另记。
 
 ## 2026-10-04 FC2 与同番号多文件（已实现）
 

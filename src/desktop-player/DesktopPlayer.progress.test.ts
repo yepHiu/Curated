@@ -32,6 +32,7 @@ describe("native player progress", () => {
     }
     const wrapper = shallowMount(DesktopPlayer, {
       global: { stubs: { PlayerControlPanel: false, PlayerGlassHeader: false, PlayerTransportControls: false,
+        PlayerProgressHoverIndicator: false,
         Button: { template: "<button><slot /></button>" } },
         plugins: [createI18n({ legacy: false, locale: "zh-CN", messages: {} })] },
     })
@@ -148,5 +149,105 @@ describe("native player progress", () => {
       expect(buffer().exists()).toBe(false)
     } finally { wrapper.unmount() }
     expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it("shows paired primary hover triangles following the pointer and clamps to the track", async () => {
+    const { wrapper } = mountPlayer()
+    try {
+      await flushPromises()
+      const root = wrapper.getComponent(Slider).element.parentElement as HTMLElement
+      vi.spyOn(root, "getBoundingClientRect").mockReturnValue({
+        left: 100, width: 200, right: 300, top: 0, bottom: 24, height: 24, x: 100, y: 0, toJSON: () => ({}),
+      } as DOMRect)
+      const indicator = () => wrapper.find("[data-slot='player-progress-hover-indicator']")
+      expect(indicator().exists()).toBe(false)
+
+      await wrapper.getComponent(Slider).trigger("mousemove", { clientX: 150 })
+      expect(indicator().attributes("style")).toContain("left: 25%")
+      expect(indicator().findAll("span")).toHaveLength(2)
+      expect(indicator().classes()).toContain("pointer-events-none")
+
+      root.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 50 }))
+      await flushPromises()
+      expect(indicator().attributes("style")).toContain("left: 0%")
+
+      root.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 400 }))
+      await flushPromises()
+      expect(indicator().attributes("style")).toContain("left: 100%")
+
+      root.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }))
+      await flushPromises()
+      expect(indicator().exists()).toBe(false)
+    } finally { wrapper.unmount() }
+  })
+
+  it("hides the hover indicator when duration is zero or playback is not active", async () => {
+    const { wrapper, receive, initial } = mountPlayer()
+    try {
+      await flushPromises()
+      const root = wrapper.getComponent(Slider).element.parentElement as HTMLElement
+      vi.spyOn(root, "getBoundingClientRect").mockReturnValue({
+        left: 0, width: 200, right: 200, top: 0, bottom: 24, height: 24, x: 0, y: 0, toJSON: () => ({}),
+      } as DOMRect)
+      const indicator = () => wrapper.find("[data-slot='player-progress-hover-indicator']")
+
+      receive({ ...initial, revision: 2, state: { ...initial.state, durationSec: 0 } })
+      await flushPromises()
+      root.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 100 }))
+      await flushPromises()
+      expect(indicator().exists()).toBe(false)
+
+      receive({ ...initial, revision: 3, state: { ...initial.state, status: "starting", durationSec: 100 } })
+      await flushPromises()
+      root.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 100 }))
+      await flushPromises()
+      expect(indicator().exists()).toBe(false)
+
+      receive({ ...initial, revision: 4, state: { ...initial.state, status: "ended", durationSec: 100 } })
+      await flushPromises()
+      root.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 100 }))
+      await flushPromises()
+      expect(indicator().exists()).toBe(false)
+    } finally { wrapper.unmount() }
+  })
+
+  it("clears the hover indicator on session switch, chrome auto-hide, and window blur", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const { wrapper, receive, initial } = mountPlayer()
+    try {
+      await flushPromises()
+      const root = wrapper.getComponent(Slider).element.parentElement as HTMLElement
+      vi.spyOn(root, "getBoundingClientRect").mockReturnValue({
+        left: 0, width: 200, right: 200, top: 0, bottom: 24, height: 24, x: 0, y: 0, toJSON: () => ({}),
+      } as DOMRect)
+      const indicator = () => wrapper.find("[data-slot='player-progress-hover-indicator']")
+      const hover = async (clientX = 100) => {
+        root.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX }))
+        await flushPromises()
+      }
+
+      await hover()
+      expect(indicator().exists()).toBe(true)
+      receive({ ...initial, revision: 2, sessionId: "two" })
+      await flushPromises()
+      expect(indicator().exists()).toBe(false)
+
+      await hover()
+      expect(indicator().exists()).toBe(true)
+      await vi.advanceTimersByTimeAsync(5100)
+      await flushPromises()
+      expect(wrapper.get("footer").classes()).toContain("opacity-0")
+      expect(indicator().exists()).toBe(false)
+
+      await wrapper.get("main").trigger("pointermove")
+      await flushPromises()
+      expect(indicator().exists()).toBe(false)
+
+      await hover()
+      expect(indicator().exists()).toBe(true)
+      window.dispatchEvent(new Event("blur"))
+      await flushPromises()
+      expect(indicator().exists()).toBe(false)
+    } finally { wrapper.unmount() }
   })
 })

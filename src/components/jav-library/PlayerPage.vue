@@ -36,6 +36,7 @@ import PlayerPlaybackSettingsMenu from "@/components/jav-library/PlayerPlaybackS
 import PlayerPlaylistPanel from "@/components/jav-library/PlayerPlaylistPanel.vue"
 import PlayerPlaylistRevealTab from "@/components/jav-library/PlayerPlaylistRevealTab.vue"
 import PlayerProgressFrameMarkers from "@/components/jav-library/PlayerProgressFrameMarkers.vue"
+import PlayerProgressHoverIndicator from "@/components/jav-library/PlayerProgressHoverIndicator.vue"
 import Button from "@/components/jav-library/PlayerButton.vue"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { Slider } from "@/components/ui/slider"
@@ -1278,20 +1279,7 @@ const videoPreloadMode = computed(() =>
                 @seek="onFrameMarkerSeek"
               />
 
-              <div
-                v-if="progressHoverRatio != null"
-                data-slot="player-progress-hover-indicator"
-                class="pointer-events-none absolute top-1/2 z-[13] h-0 -translate-x-1/2"
-                :style="{ left: `${progressHoverRatio * 100}%` }"
-                aria-hidden="true"
-              >
-                <span
-                  class="absolute bottom-[4px] left-1/2 -translate-x-1/2 border-x-[5px] border-t-[6px] border-x-transparent border-t-primary"
-                />
-                <span
-                  class="absolute top-[4px] left-1/2 -translate-x-1/2 border-x-[5px] border-b-[6px] border-x-transparent border-b-primary"
-                />
-              </div>
+              <PlayerProgressHoverIndicator :ratio="progressHoverRatio" />
             </div>
           </template>
 

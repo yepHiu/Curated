@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -52,6 +53,12 @@ func (a *App) nativePlaybackSource(ctx context.Context, movieID string) (contrac
 	}
 	if before.Size() != after.Size() || before.ModTime() != after.ModTime() {
 		return contracts.NativePlaybackPlanDTO{}, info, fmt.Errorf("source changed during playback planning")
+	}
+	if a.store != nil && (info.DurationSec > 0 || (info.Width > 0 && info.Height > 0)) {
+		_ = a.store.UpdateMovieFileMediaMetadataByPath(
+			ctx, filepath.Clean(detail.Location), after.Size(), after.ModTime().UnixNano(),
+			info.DurationSec, playback.FormatVideoResolution(info.Width, info.Height),
+		)
 	}
 	encoded, _ := json.Marshal(struct {
 		FileID   string

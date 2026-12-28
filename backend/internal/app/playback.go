@@ -342,7 +342,7 @@ func (a *App) probeMediaInfoWithPersistentCache(ctx context.Context, location st
 		if cacheErr == nil && cached != nil &&
 			cached.SizeBytes == info.Size() && cached.MtimeUnixNs == info.ModTime().UnixNano() &&
 			cached.ProbeSchema >= storage.MediaProbeCacheSchema {
-			return playback.MediaInfo{
+			mediaInfo := playback.MediaInfo{
 				Container:           cached.Container,
 				VideoCodec:          cached.VideoCodec,
 				AudioCodec:          cached.AudioCodec,
@@ -350,7 +350,16 @@ func (a *App) probeMediaInfoWithPersistentCache(ctx context.Context, location st
 				RFrameRate:          cached.RFrameRate,
 				AvgFrameRate:        cached.AvgFrameRate,
 				HasNegativeVideoPTS: cached.HasNegativeVideoPTS != 0,
-			}, nil
+				Width:               cached.VideoWidth,
+				Height:              cached.VideoHeight,
+			}
+			if mediaInfo.DurationSec > 0 || (mediaInfo.Width > 0 && mediaInfo.Height > 0) {
+				_ = a.store.UpdateMovieFileMediaMetadataByPath(
+					ctx, cleanPath, info.Size(), info.ModTime().UnixNano(),
+					mediaInfo.DurationSec, playback.FormatVideoResolution(mediaInfo.Width, mediaInfo.Height),
+				)
+			}
+			return mediaInfo, nil
 		}
 	}
 
@@ -373,8 +382,16 @@ func (a *App) probeMediaInfoWithPersistentCache(ctx context.Context, location st
 			RFrameRate:          mediaInfo.RFrameRate,
 			AvgFrameRate:        mediaInfo.AvgFrameRate,
 			HasNegativeVideoPTS: boolToInt(mediaInfo.HasNegativeVideoPTS),
+			VideoWidth:          mediaInfo.Width,
+			VideoHeight:         mediaInfo.Height,
 			ProbeSchema:         storage.MediaProbeCacheSchema,
 		})
+		if mediaInfo.DurationSec > 0 || (mediaInfo.Width > 0 && mediaInfo.Height > 0) {
+			_ = a.store.UpdateMovieFileMediaMetadataByPath(
+				ctx, cleanPath, info.Size(), info.ModTime().UnixNano(),
+				mediaInfo.DurationSec, playback.FormatVideoResolution(mediaInfo.Width, mediaInfo.Height),
+			)
+		}
 	}
 	return mediaInfo, nil
 }

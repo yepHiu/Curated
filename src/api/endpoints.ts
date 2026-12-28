@@ -354,6 +354,17 @@ async function resumeMovieImportUpload(
   return commitMovieImport(uploadId)
 }
 
+function normalizeActorMergePreviewResponse(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return value
+  }
+  const record = value as Record<string, unknown>
+  if (record.requiredDecisions === null) {
+    return { ...record, requiredDecisions: [] }
+  }
+  return value
+}
+
 export const api = {
   health(): Promise<HealthDTO> {
     return httpClient
@@ -545,7 +556,13 @@ export const api = {
   previewActorMerge(body: ActorMergePreviewRequest): Promise<ActorMergePreviewDTO> {
     return httpClient
       .post<unknown>("/library/actors/merge-preview", body)
-      .then((value) => assertApiResponse("POST /library/actors/merge-preview", value, isActorMergePreviewDTO))
+      .then((value) =>
+        assertApiResponse(
+          "POST /library/actors/merge-preview",
+          normalizeActorMergePreviewResponse(value),
+          isActorMergePreviewDTO,
+        ),
+      )
   },
 
   applyActorMerge(body: ApplyActorMergeRequest): Promise<ActorMergeAuditDTO> {

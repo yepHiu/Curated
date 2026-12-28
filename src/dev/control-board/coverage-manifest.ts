@@ -147,6 +147,7 @@ const pending = [
   "src/components/jav-library/PlayerPlaylistPanel.vue",
   "src/components/jav-library/PlayerPlaylistRevealTab.vue",
   "src/components/jav-library/PlayerProgressFrameMarkers.vue",
+  "src/components/jav-library/PlayerProgressHoverIndicator.vue",
   "src/components/jav-library/PlayerSubtitleMenu.vue",
   "src/components/jav-library/PlayerTransportControls.vue",
   "src/components/jav-library/PreviewImageViewer.vue",

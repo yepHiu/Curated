@@ -55,6 +55,7 @@ type ffprobeMediaInfo struct {
 		PixelFormat  string `json:"pix_fmt"`
 		Width        int    `json:"width"`
 		Height       int    `json:"height"`
+		Duration     string `json:"duration"`
 		Channels     int    `json:"channels"`
 		SampleRate   string `json:"sample_rate"`
 	} `json:"streams"`
@@ -111,7 +112,7 @@ func probeMediaInfoViaFFprobe(ctx context.Context, sourcePath string, ffmpegComm
 			candidate,
 			"-v", "error",
 			"-read_intervals", "%+#16",
-			"-show_entries", "format=format_name,duration,bit_rate:stream=codec_type,codec_name,r_frame_rate,avg_frame_rate,profile,level,pix_fmt,width,height,channels,sample_rate:packet=codec_type,pts_time",
+			"-show_entries", "format=format_name,duration,bit_rate:stream=codec_type,codec_name,r_frame_rate,avg_frame_rate,profile,level,pix_fmt,width,height,duration,channels,sample_rate:packet=codec_type,pts_time",
 			"-of", "json",
 			sourcePath,
 		)
@@ -163,6 +164,11 @@ func mediaInfoFromFFprobe(raw ffprobeMediaInfo) MediaInfo {
 				mediaInfo.VideoCodec = strings.TrimSpace(stream.CodecName)
 				mediaInfo.RFrameRate = strings.TrimSpace(stream.RFrameRate)
 				mediaInfo.AvgFrameRate = strings.TrimSpace(stream.AvgFrameRate)
+				if mediaInfo.DurationSec <= 0 && stream.Duration != "" {
+					if duration, err := parseNumericDuration(stream.Duration); err == nil {
+						mediaInfo.DurationSec = duration
+					}
+				}
 			}
 		case "audio":
 			mediaInfo.AudioStreams++
@@ -176,6 +182,14 @@ func mediaInfoFromFFprobe(raw ffprobeMediaInfo) MediaInfo {
 	}
 	mediaInfo.HasNegativeVideoPTS = videoPacketsHaveNegativePTS(raw.Packets)
 	return mediaInfo
+}
+
+// FormatVideoResolution formats coded video dimensions (e.g. "1920×1080"), or "" when unknown.
+func FormatVideoResolution(width, height int) string {
+	if width <= 0 || height <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d×%d", width, height)
 }
 
 func videoPacketsHaveNegativePTS(packets []struct {
