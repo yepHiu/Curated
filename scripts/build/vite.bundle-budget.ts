@@ -146,7 +146,13 @@ export function bundleBudgetPlugin(): Plugin {
       if (findings.some((finding) => {
         // 仅绝对严重上限触发失败，增长类提醒不会阻断新功能。
         return finding.level === "error"
-      })) this.error("Curated 构建体积超过严重上限，请查看 bundle-report.md 并减少体积。")
+      })) {
+        if (config.mode === "desktop-test") {
+          this.warn("desktop-test 测试版包含开发画板，跳过生产体积严重上限阻断；正式构建仍严格执行预算。")
+        } else {
+          this.error("Curated 构建体积超过严重上限，请查看 bundle-report.md 并减少体积。")
+        }
+      }
     },
   }
 }
