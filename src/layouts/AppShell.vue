@@ -93,7 +93,11 @@ const debugOpen = ref(false)
 const Inspector = import.meta.env.DEV || import.meta.env.MODE === "desktop-test"
   ? defineAsyncComponent(() => import("@/components/dev/ControlInspector.vue"))
   : undefined
+const ControlBoardOverlay = import.meta.env.DEV || import.meta.env.MODE === "desktop-test"
+  ? defineAsyncComponent(() => import("@/dev/control-board/ControlBoardOverlay.vue"))
+  : undefined
 const inspecting = ref(false)
+const controlBoardOpen = ref(false)
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
 const isLgUp = useMediaQuery("(min-width: 1024px)")
@@ -567,7 +571,35 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     <SubtitleJobDialog v-if="subtitleJobs.movie.value && subtitleJobs.dialogOpen.value" v-model:open="subtitleJobs.dialogOpen.value" :movie="subtitleJobs.movie.value" :initial-file-id="subtitleJobs.fileId.value" />
     <ScanProgressDock />
     <DevDebugTools v-if="isDev" v-model:debug-open="debugOpen" />
-    <Inspector v-if="Inspector" v-model:active="inspecting" :show-trigger="!isDev" :page="route.fullPath" @start="debugOpen = false" />
+    <Inspector v-if="Inspector" v-model:active="inspecting" :show-trigger="false" :page="route.fullPath" @start="debugOpen = false" />
+    <ControlBoardOverlay v-if="ControlBoardOverlay" v-model:open="controlBoardOpen" />
+    <div
+      v-if="!isDev && (Inspector || ControlBoardOverlay) && !inspecting && !controlBoardOpen"
+      data-desktop-test-tools
+      class="fixed right-3 bottom-3 z-50 flex items-center gap-1.5"
+    >
+      <Button
+        v-if="Inspector"
+        size="sm"
+        variant="secondary"
+        class="shadow"
+        aria-keyshortcuts="Alt+Shift+M"
+        :title="t('inspector.measure') + ' · Alt ⇧ M'"
+        @click="inspecting = true"
+      >
+        {{ t("inspector.measure") }}
+      </Button>
+      <Button
+        v-if="ControlBoardOverlay"
+        size="sm"
+        variant="secondary"
+        class="shadow"
+        data-control-board-trigger
+        @click="controlBoardOpen = true"
+      >
+        {{ t("controlBoard.trigger") }}
+      </Button>
+    </div>
 
     <Teleport to="body">
       <div
@@ -609,9 +641,10 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
 
     <DevEnvironmentBadge
       v-if="isDev && !isBookReaderRoute"
-      v-show="!inspecting"
+      v-show="!inspecting && !controlBoardOpen"
       @show-debug-tools="debugOpen = true"
       @inspect="inspecting = true"
+      @open-control-board="controlBoardOpen = true"
     />
   </div>
 </template>

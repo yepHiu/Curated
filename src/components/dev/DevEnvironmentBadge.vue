@@ -6,6 +6,7 @@ const isDev = import.meta.env.DEV
 const emit = defineEmits<{
   showDebugTools: []
   inspect: []
+  openControlBoard: []
 }>()
 </script>
 
@@ -39,6 +40,14 @@ const emit = defineEmits<{
       @click="emit('inspect')"
     >
       {{ $t("inspector.measure") }}
+    </button>
+    <button
+      type="button"
+      :class="triggerClass"
+      data-control-board-trigger
+      @click="emit('openControlBoard')"
+    >
+      {{ $t("controlBoard.trigger") }}
     </button>
   </div>
 </template>

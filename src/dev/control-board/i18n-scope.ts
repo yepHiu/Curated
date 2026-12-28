@@ -1,0 +1,42 @@
+import { createI18n, type LocaleMessages, type VueMessageType } from "vue-i18n"
+import { ensureLocaleMessages, i18n as globalI18n } from "@/i18n"
+import type { BoardLocale } from "./types"
+
+type PreviewMessageDict = LocaleMessages<VueMessageType>
+
+function readGlobalMessages(locale: BoardLocale): PreviewMessageDict {
+  return (globalI18n.global.getLocaleMessage(locale) ?? {}) as PreviewMessageDict
+}
+
+/**
+ * 为画板预览创建独立的 vue-i18n 实例。
+ * 词典按需复用主应用加载好的 JSON，但绝不修改全局 `i18n.global.locale`、`document.documentElement.lang` 或本地存储。
+ */
+export function createPreviewI18n(initialLocale: BoardLocale) {
+  return createI18n({
+    legacy: false,
+    locale: initialLocale,
+    fallbackLocale: "zh-CN",
+    missingWarn: false,
+    fallbackWarn: false,
+    messages: {
+      "zh-CN": readGlobalMessages("zh-CN"),
+      en: readGlobalMessages("en"),
+      ja: readGlobalMessages("ja"),
+    },
+  })
+}
+
+export async function syncPreviewI18nLocale(
+  previewI18n: ReturnType<typeof createPreviewI18n>,
+  locale: BoardLocale,
+): Promise<void> {
+  if (locale !== "zh-CN") {
+    const existing = previewI18n.global.getLocaleMessage(locale)
+    if (!existing || Object.keys(existing).length === 0) {
+      await ensureLocaleMessages(locale)
+      previewI18n.global.setLocaleMessage(locale, readGlobalMessages(locale))
+    }
+  }
+  previewI18n.global.locale.value = locale
+}

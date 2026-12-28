@@ -2634,6 +2634,9 @@
     "viewerNext": "下一张",
     "viewerMode": "模式"
   },
+  "controlBoard": {
+    "trigger": "控件画板"
+  },
   "inspector": {
     "measure": "测量控件",
     "hint": "移动鼠标测量 · 单击锁定 · Esc 退出",

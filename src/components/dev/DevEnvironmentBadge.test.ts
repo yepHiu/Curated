@@ -27,6 +27,14 @@ describe("DevEnvironmentBadge", () => {
     expect(wrapper.emitted("showDebugTools")).toBeUndefined()
   })
 
+  it("opens the control board beside measure control", async () => {
+    const wrapper = renderBadge()
+    await wrapper.get("[data-control-board-trigger]").trigger("click")
+    expect(wrapper.emitted("openControlBoard")).toHaveLength(1)
+    expect(wrapper.emitted("inspect")).toBeUndefined()
+    expect(wrapper.emitted("showDebugTools")).toBeUndefined()
+  })
+
   it("keeps the dev watermark without a separate perf entry", () => {
     const wrapper = renderBadge()
 
