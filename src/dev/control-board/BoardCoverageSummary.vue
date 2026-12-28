@@ -1,21 +1,34 @@
 <script setup lang="ts">
-import type { ControlSectionId, CoverageSummaryRow } from "./types"
+import { computed } from "vue"
+import { COVERAGE_MANIFEST } from "./coverage-manifest"
+import { BOARD_SPECIMENS } from "./registry"
+import type { ControlSectionId, CoverageSummaryRow, ControlSpecimen } from "./types"
 
-defineProps<{
+const props = defineProps<{
+  failed: ReadonlySet<string>
   rows: readonly CoverageSummaryRow[]
   open: boolean
 }>()
 
 const emit = defineEmits<{
+  locate: [item: ControlSpecimen]
   jumpSection: [section: ControlSectionId]
 }>()
+
+const specimens = new Map(BOARD_SPECIMENS.map(item => [item.id, item]))
+const issues = computed(() => COVERAGE_MANIFEST.flatMap(entry => {
+  const item = specimens.get(entry.name)
+  const reason = entry.classification === "pending" ? "待盘点" : !item ? "缺失"
+    : props.failed.has(item.id) ? "加载失败" : item.verificationStatus === "pending-env" ? "待实测" : ""
+  return reason ? [{ entry, item, reason }] : []
+}).sort((a, b) => Number(Boolean(b.item)) - Number(Boolean(a.item))))
 </script>
 
 <template>
   <div
     v-if="open"
     data-board-coverage-summary
-    class="border-b border-border bg-surface/90 px-3 py-2 text-[11px]"
+    class="max-h-[32vh] overflow-y-auto border-b border-border bg-surface/90 px-3 py-2 text-xs"
   >
     <div class="flex flex-wrap items-center gap-2">
       <button
@@ -55,5 +68,16 @@ const emit = defineEmits<{
         </span>
       </button>
     </div>
+    <details v-if="issues.length" class="mt-2">
+      <summary class="cursor-pointer text-muted-foreground">查看 {{ issues.length }} 项待处理记录 · 样例按标识计，待盘点按文件计</summary>
+      <ul class="mt-2 space-y-1 font-mono text-xs">
+        <li v-for="issue in issues" :key="issue.entry.path + issue.entry.name" class="break-all">
+          {{ issue.reason }} ·
+          <button v-if="issue.item" class="text-primary underline" @click="emit('locate', issue.item)">{{ issue.item.title }}</button>
+          <span v-else-if="issue.reason === '缺失'">{{ issue.entry.name }}</span>
+          {{ issue.entry.path }}
+        </li>
+      </ul>
+    </details>
   </div>
 </template>

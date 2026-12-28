@@ -120,7 +120,7 @@ describe("control-board reference-format", () => {
     const rows = buildCoverageSummary(specimens, manifest, new Set(["ui.button.default.default"]))
     const primitives = rows.find((row) => row.section === "primitives")!
     expect(primitives.expected).toBe(2)
-    expect(primitives.covered).toBe(1)
+    expect(primitives.covered).toBe(0)
     expect(primitives.missing).toBe(1)
     expect(primitives.pendingEnv).toBe(1)
     expect(primitives.renderFailed).toBe(1)

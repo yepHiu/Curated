@@ -197,13 +197,14 @@ export function buildCoverageSummary(
         continue
       }
       if (entry.classification === "pending") {
+        expected += 1
         pendingInventory += 1
         continue
       }
       expected += 1
       const allExist = entry.specimenIds.length > 0 && entry.specimenIds.every((id) => byId.has(id))
-      if (allExist) covered += 1
-      else missing += 1
+      if (!allExist) missing += 1
+      else if (entry.specimenIds.every(id => !failedIds.has(id) && byId.get(id)?.verificationStatus === "verified")) covered += 1
     }
 
     const pendingEnv = sectionSpecimens.filter((s) => s.verificationStatus === "pending-env").length

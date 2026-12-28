@@ -406,6 +406,8 @@ onBeforeUnmount(() => {
       </nav>
       <BoardCoverageSummary
         :rows="coverageRows"
+        :failed="failedIdSet"
+        @locate="locateSpecimen"
         :open="coverageOpen"
         @jump-section="jumpToSection"
       />

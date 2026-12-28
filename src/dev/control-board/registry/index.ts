@@ -1,3 +1,4 @@
+import { usages } from "./usage"
 import { BUSINESS_SPECIMENS } from "./business"
 import { TYPOGRAPHY_SPECIMENS } from "./typography"
 import { SURFACE_SPECIMENS } from "./surfaces"
@@ -13,3 +14,8 @@ export const BOARD_SPECIMENS: ControlSpecimen[] = [
   ...LOCAL_VARIANT_SPECIMENS,
   ...BUSINESS_SPECIMENS,
 ]
+
+for (const specimen of BOARD_SPECIMENS) {
+  const source = specimen.sourceFile.split("/").at(-1)?.replace(/\.vue$/, "")
+  if (source && usages[source]?.length) specimen.usedIn = usages[source]!
+}
