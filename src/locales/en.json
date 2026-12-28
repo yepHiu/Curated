@@ -2292,7 +2292,8 @@
     "available": "Available models ({count})",
     "search": "Search model IDs",
     "noMatches": "No matching models",
-    "mock": "Demo mode simulates discovery and testing. Settings are stored in this browser. Do not enter real keys."
+    "mock": "Demo mode simulates discovery and testing. Settings are stored in this browser. Do not enter real keys.",
+    "empty": "No models added yet."
   },
   "aiSettings": {
     "rowsPerPage": "Rows per page",
