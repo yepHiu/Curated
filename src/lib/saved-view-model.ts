@@ -99,6 +99,7 @@ export function normalizeSavedViewFiltersV1(input: SavedViewFiltersV1): SavedVie
     tag: normalizeText(serializeLibraryTagFilters(parseLibraryTagFilterText(input.tag))),
     actor: normalizeText(serializeLibraryTagFilters(parseLibraryTagFilterText(input.actor))),
     studio: normalizeText(serializeLibraryTagFilters(parseLibraryTagFilterText(input.studio))),
+    series: normalizeText(serializeLibraryTagFilters(parseLibraryTagFilterText(input.series))?.toUpperCase()),
     tab,
     sort: resolvedSort === "added" ? undefined : resolvedSort,
     playState,

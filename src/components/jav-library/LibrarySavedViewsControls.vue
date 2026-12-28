@@ -11,6 +11,7 @@ import {
   Check,
   ChevronRight,
   Filter,
+  Layers,
   ListChecks,
   LoaderCircle,
   Pencil,
@@ -77,6 +78,7 @@ import {
   getLibraryPlayStateQuery,
   getLibraryResolutionQuery,
   getLibraryRuntimeQuery,
+  getLibrarySearchQuery,
   getLibrarySortQuery,
   getLibraryStudioExactFilters,
   getLibraryTagExactFilters,
@@ -85,9 +87,11 @@ import {
   getLibraryYearQuery,
   mergeLibraryQuery,
   normalizeLibrarySortFilter,
+  parseLibraryTagFilterText,
   resolveLibraryMode,
   serializeLibraryTagFilters,
 } from "@/lib/library-query"
+import { movieCodeSeries, seriesFromSearch } from "@/lib/movie-search"
 import { librarySortKeys, libraryTabFromSortKey } from "@/lib/movie-sort"
 import { useLibraryService } from "@/services/library-service"
 import { useMobileHeaderOverflow, useMobileHeaderOverflowItems } from "@/composables/use-mobile-header-overflow"
@@ -145,8 +149,12 @@ const tagFilters = computed(() => getLibraryTagExactFilters(route.query))
 const tagCount = computed(/* 系统标签和普通标签共用一个入口。 */ () => tagFilters.value.length + Number(ltxOnly.value))
 const actorFilters = computed(() => getLibraryActorExactFilters(route.query))
 const studioFilters = computed(() => getLibraryStudioExactFilters(route.query))
+const seriesFilters = computed(() => parseLibraryTagFilterText(currentFilters.value.series))
+const seriesFromSpotlight = computed(() =>
+  !currentFilters.value.q && Boolean(seriesFromSearch(getLibrarySearchQuery(route.query))),
+)
 const filterOpen = ref(false)
-type LibraryFacetKind = "tag" | "actor" | "studio"
+type LibraryFacetKind = "tag" | "actor" | "studio" | "series"
 const activeFacet = ref<LibraryFacetKind | null>(null)
 watch(filterOpen, (open) => {
   if (!open) activeFacet.value = null
@@ -167,7 +175,8 @@ const advancedFilterCount = computed(
     Number(catalog.value !== "") +
     Number(tagCount.value > 0) +
     Number(actorFilters.value.length > 0) +
-    Number(studioFilters.value.length > 0),
+    Number(studioFilters.value.length > 0) +
+    Number(seriesFilters.value.length > 0),
 )
 const sortActive = computed(() => sort.value !== "added")
 const sortButtonLabel = computed(() =>
@@ -200,6 +209,14 @@ const studioPickerGroups = computed(() => [
     id: "studios",
     ariaKey: "detailPanel.ariaFilterStudio",
     rows: studioSuggestions.value,
+  },
+])
+
+const seriesPickerGroups = computed(() => [
+  {
+    id: "series",
+    ariaKey: "library.savedViewSeriesOption",
+    rows: aggregateNamedCounts(props.filterResult.seriesMovies().map(movie => movieCodeSeries(movie.code)), locale.value),
   },
 ])
 
@@ -254,6 +271,7 @@ async function updateAdvancedFilters(
       | "tag"
       | "actor"
       | "studio"
+      | "series"
       | "sort"
       | "q"
       | "tab",
@@ -264,6 +282,7 @@ async function updateAdvancedFilters(
   await router.replace({
     name: mode.value,
     query: mergeLibraryQuery(route.query, {
+      ...("series" in patch && seriesFromSpotlight.value ? { q: undefined } : {}),
       ...patch,
       selected: undefined,
     }),
@@ -342,7 +361,7 @@ function clearTagFilters() {
 }
 
 function toggleDelimitedFilter(
-  key: "actor" | "studio",
+  key: "actor" | "studio" | "series",
   current: readonly string[],
   value: string,
 ) {
@@ -368,6 +387,10 @@ function clearActorFilters() {
 
 function toggleStudioFilter(studio: string) {
   toggleDelimitedFilter("studio", studioFilters.value, studio)
+}
+
+function toggleSeriesFilter(series: string) {
+  toggleDelimitedFilter("series", seriesFilters.value, series)
 }
 
 function clearStudioFilters() {
@@ -402,6 +425,7 @@ function clearAdvancedFilters() {
     tag: undefined,
     actor: undefined,
     studio: undefined,
+    series: undefined,
   })
 }
 
@@ -502,6 +526,13 @@ const activeFilterChips = computed(() => {
       key: `studio:${studio.toLocaleLowerCase()}`,
       label: t("library.savedViewSummaryStudio", { value: studio }),
       clear: () => toggleStudioFilter(studio),
+    })
+  }
+  for (const series of seriesFilters.value) {
+    chips.push({
+      key: seriesFromSpotlight.value ? "q" : `series:${series.toLocaleLowerCase()}`,
+      label: t("library.savedViewSummarySeries", { value: series }),
+      clear: () => toggleSeriesFilter(series),
     })
   }
   return chips
@@ -772,6 +803,17 @@ useMobileHeaderOverflowItems("movie-library", () => {
             @clear="clearStudioFilters"
             @toggle="toggleStudioFilter"
           />
+          <LibraryFacetPickerPanel
+            v-else-if="activeFacet === 'series'"
+            test-id="library-series-filter"
+            :title="t('library.savedViewSeries')"
+            :search-label="t('library.savedViewSeriesSearch')"
+            :empty-label="t('library.savedViewSeriesEmpty')"
+            :selected="seriesFilters"
+            :groups="seriesPickerGroups"
+            @clear="updateAdvancedFilters({ series: undefined })"
+            @toggle="toggleSeriesFilter"
+          />
           <div v-show="!isMobileHeader || !activeFacet" class="flex w-[min(28rem,calc(100vw-2rem))] shrink-0 flex-col gap-4">
             <div class="flex max-h-[min(32rem,70vh)] flex-col gap-4 overflow-y-auto">
           <p v-if="!isMobileHeader" class="text-sm font-semibold text-foreground">
@@ -918,7 +960,7 @@ useMobileHeaderOverflowItems("movie-library", () => {
               </Select>
             </label>
 
-            <label class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground min-[360px]:col-span-2">
+            <label class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground" :class="{ 'min-[360px]:col-span-2': mode === 'fc2' }">
               {{ t("library.savedViewTag") }}
               <Button
                 type="button"
@@ -974,6 +1016,26 @@ useMobileHeaderOverflowItems("movie-library", () => {
                 <Building2 class="size-4 shrink-0 opacity-80" aria-hidden="true" />
                 <span class="min-w-0 truncate">
                   {{ facetTriggerLabel(studioFilters.length, "library.savedViewStudioSelectedCount") }}
+                </span>
+              </Button>
+            </label>
+
+            <label v-if="mode !== 'fc2'" class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground">
+              {{ t("library.savedViewSeries") }}
+              <Button
+                type="button"
+                size="sm"
+                data-library-series-filter-toggle
+                class="h-9 w-full justify-start gap-1.5 rounded-xl"
+                :variant="seriesFilters.length > 0 || activeFacet === 'series' ? 'secondary' : 'outline'"
+                :aria-label="t('library.savedViewSeries')"
+                :aria-pressed="seriesFilters.length > 0"
+                :aria-expanded="activeFacet === 'series'"
+                @click="toggleFacet('series')"
+              >
+                <Layers class="size-4 shrink-0 opacity-80" aria-hidden="true" />
+                <span class="min-w-0 truncate">
+                  {{ facetTriggerLabel(seriesFilters.length, "library.savedViewSeriesSelectedCount") }}
                 </span>
               </Button>
             </label>

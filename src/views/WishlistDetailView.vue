@@ -109,6 +109,7 @@ onBeforeUnmount(() => {
       @browse-by-tag="browseByTag"
       @browse-by-actor="browseByActor"
       @browse-by-studio="browseByStudio"
+      @browse-by-series="router.push({ name: 'library', query: { series: $event } })"
     >
       <template #after-detail-panel>
         <WishlistPlaybackCard :key="`${item!.id}:${item!.code}`" :item-id="item!.id" />

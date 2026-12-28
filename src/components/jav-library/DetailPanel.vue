@@ -56,6 +56,7 @@ import { useAIService } from "@/services/ai-service"
 import { useTagOrganization } from "@/composables/use-tag-organization"
 import { AIServiceError } from "@/services/contracts/ai-service"
 import { getMovieImageVersion } from "@/lib/image-version"
+import { movieCodeSeries } from "@/lib/movie-search"
 import { isFC2MovieCode } from "@/lib/movie-category"
 import { sourcePageLink } from "@/lib/source-page-link"
 import DetailTagAddControl from "./DetailTagAddControl.vue"
@@ -163,6 +164,7 @@ const canRevealInFileManager = computed(
 )
 
 const metadataProvider = computed(() => props.movie.metadataProvider?.trim() ?? "")
+const series = computed(() => movieCodeSeries(props.movie.code))
 const releaseDate = computed(() => props.movie.releaseDate?.trim() ?? "")
 const sourceLink = computed(() => sourcePageLink(props.sourceUrl))
 
@@ -186,6 +188,7 @@ const emit = defineEmits<{
   browseByActor: [payload: { actor: string }]
   /** 在资料库中按厂商精确筛选（URL `studio`） */
   browseByStudio: [payload: { studio: string }]
+  browseBySeries: [series: string]
   /** 整表替换元数据/NFO 标签（删除单个时传过滤后的数组） */
   updateMetadataTags: [payload: { movieId: string; tags: string[] }]
   deleteMovie: [movieId: string]
@@ -461,6 +464,15 @@ watch(
               <template v-else>
                 <span>—</span>
               </template>
+              <span v-if="series && series !== 'FC2'" class="whitespace-nowrap" data-movie-series>
+                <span aria-hidden="true"> · </span>{{ t("library.savedViewSeries") }}
+                <button
+                  type="button"
+                  class="inline cursor-pointer border-0 bg-transparent p-0 align-baseline text-primary underline-offset-2 hover:underline"
+                  :aria-label="t('detailPanel.ariaFilterSeries', { series })"
+                  @click="emit('browseBySeries', series)"
+                >{{ series }}</button>
+              </span>
               <span v-if="releaseDate" data-release-date>
                 <span aria-hidden="true"> · </span>{{ t("detailPanel.releaseDate") }} <time :datetime="releaseDate">{{ releaseDate }}</time>
               </span>

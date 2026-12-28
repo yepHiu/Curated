@@ -60,6 +60,7 @@ const emit = defineEmits<{
   browseByTag: [payload: { tag: string; system?: "ltx" }]
   browseByActor: [payload: { actor: string }]
   browseByStudio: [payload: { studio: string }]
+  browseBySeries: [series: string]
   updateMetadataTags: [payload: { movieId: string; tags: string[] }]
   deleteMovie: [movieId: string]
   restoreMovie: [movieId: string]
@@ -233,6 +234,7 @@ function openPosterInViewer() {
       @browse-by-tag="emit('browseByTag', $event)"
       @browse-by-actor="emit('browseByActor', $event)"
       @browse-by-studio="emit('browseByStudio', $event)"
+      @browse-by-series="emit('browseBySeries', $event)"
       @update-metadata-tags="emit('updateMetadataTags', $event)"
       @delete-movie="emit('deleteMovie', $event)"
       @restore-movie="emit('restoreMovie', $event)"

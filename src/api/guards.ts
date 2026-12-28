@@ -569,6 +569,7 @@ function isSavedViewFiltersV1(value: unknown): value is SavedViewFiltersV1 {
     isOptionalString(value.tag) &&
     isOptionalString(value.actor) &&
     isOptionalString(value.studio) &&
+    isOptionalString(value.series) &&
     isOptionalFiniteNumber(value.userRating) &&
     (value.unrated === undefined || value.unrated === true || value.unrated === false) &&
     isOptionalString(value.resolution) &&

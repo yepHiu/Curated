@@ -25,6 +25,7 @@ import {
   getLibraryActorExactFilters,
   getLibrarySearchQuery,
   getLibrarySortQuery,
+  getLibrarySeriesFilters,
   getLibraryStudioExactFilters,
   getLibraryTabQuery,
   getLibraryTagExactFilters,
@@ -351,6 +352,7 @@ watch(
     () => getLibrarySearchQuery(route.query),
     () => serializeLibraryTagFilters(getLibraryActorExactFilters(route.query)) ?? "",
     () => serializeLibraryTagFilters(getLibraryStudioExactFilters(route.query)) ?? "",
+    () => serializeLibraryTagFilters(getLibrarySeriesFilters(route.query)) ?? "",
   ],
   () => {
     clearBatchSelection()
@@ -600,7 +602,6 @@ const libraryMovies = computed(/* 先限定类别，再计算影响作品集合�
   libraryMode.value === "trash" ? libraryService.trashedMovies.value : libraryService.movies.value,
   libraryMode.value,
 ))
-const searchQuery = computed(() => getLibrarySearchQuery(route.query))
 const actorExactFilters = computed(() => getLibraryActorExactFilters(route.query))
 const actorExactQuery = computed(() =>
   actorExactFilters.value.length === 1 ? actorExactFilters.value[0]!.trim() : "",
@@ -640,6 +641,7 @@ const savedViewFilters = computed(() => {
   }
   return filters
 })
+const searchQuery = computed(() => savedViewFilters.value.q ?? "")
 /**
  * 小写 -> 库内规范演员名（用于 q 与演员名匹配）。
  * 仅在「无 actor= 且顶栏 q 非空」时需要解析；有 `actor=` 或 q 为空时跳过全库扫描，避免大库下卡主线程。
@@ -730,7 +732,7 @@ const filterResult = computed(() => {
 /** Only filters that affect membership count; sorting and navigation metadata do not. */
 const hasContentConstraints = computed(/* 先限定类别，再计算影响作品集合的筛选条件。 */ () => {
   const f = savedViewFilters.value
-  return Boolean(f.ltxOnly || f.favoriteOnly || route.query.topicId || f.q || f.tag || f.actor || f.studio ||
+  return Boolean(f.ltxOnly || f.favoriteOnly || route.query.topicId || f.q || f.tag || f.actor || f.studio || f.series ||
     (f.playState && f.playState !== "all") || f.userRating !== undefined || f.unrated ||
     f.resolution || f.addedWithinDays !== undefined || f.year || f.runtime || f.catalog)
 })
