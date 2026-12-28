@@ -6,6 +6,7 @@ import type { ControlSpecimen } from "../types"
 const buttonUsedIn = ["src/components/ui/button/Button.vue", "src/layouts/AppShell.vue"]
 
 const buttonVariantEntries: Array<{
+  id: string
   variant: "default" | "secondary" | "outline" | "destructive" | "ghost" | "link"
   size: "default" | "sm" | "lg" | "icon" | "icon-sm" | "icon-lg"
   title: string
@@ -13,31 +14,26 @@ const buttonVariantEntries: Array<{
   iconOnly?: boolean
   withIcon?: boolean
 }> = [
-  { variant: "default", size: "default", title: "主按钮 · 标准尺寸", subtitle: "default · default" },
-  { variant: "default", size: "sm", title: "主按钮 · 小尺寸", subtitle: "default · sm" },
-  { variant: "default", size: "lg", title: "主按钮 · 大尺寸", subtitle: "default · lg" },
-  { variant: "default", size: "default", title: "主按钮 · 图文组合", subtitle: "default · default · icon+text", withIcon: true },
-  { variant: "secondary", size: "default", title: "次级按钮 · 标准尺寸", subtitle: "secondary · default" },
-  { variant: "outline", size: "default", title: "轮廓按钮 · 标准尺寸", subtitle: "outline · default" },
-  { variant: "outline", size: "sm", title: "轮廓按钮 · 小尺寸", subtitle: "outline · sm" },
-  { variant: "outline", size: "lg", title: "轮廓按钮 · 大尺寸", subtitle: "outline · lg" },
-  { variant: "destructive", size: "default", title: "危险按钮 · 标准尺寸", subtitle: "destructive · default" },
-  { variant: "ghost", size: "default", title: "幽灵按钮 · 标准尺寸", subtitle: "ghost · default" },
-  { variant: "link", size: "default", title: "链接按钮 · 标准尺寸", subtitle: "link · default" },
-  { variant: "outline", size: "icon", title: "纯图标按钮 · 标准", subtitle: "outline · icon (36px)", iconOnly: true },
-  { variant: "ghost", size: "icon-sm", title: "纯图标按钮 · 小", subtitle: "ghost · icon-sm (32px)", iconOnly: true },
-  { variant: "secondary", size: "icon-lg", title: "纯图标按钮 · 大", subtitle: "secondary · icon-lg (40px)", iconOnly: true },
+  { id: "ui.button.default.default", variant: "default", size: "default", title: "主按钮 · 标准尺寸", subtitle: "default · default" },
+  { id: "ui.button.default.sm", variant: "default", size: "sm", title: "主按钮 · 小尺寸", subtitle: "default · sm" },
+  { id: "ui.button.default.lg", variant: "default", size: "lg", title: "主按钮 · 大尺寸", subtitle: "default · lg" },
+  { id: "ui.button.default.default.with-icon", variant: "default", size: "default", title: "主按钮 · 图文组合", subtitle: "default · default · icon+text", withIcon: true },
+  { id: "ui.button.secondary.default", variant: "secondary", size: "default", title: "次级按钮 · 标准尺寸", subtitle: "secondary · default" },
+  { id: "ui.button.outline.default", variant: "outline", size: "default", title: "轮廓按钮 · 标准尺寸", subtitle: "outline · default" },
+  { id: "ui.button.outline.sm", variant: "outline", size: "sm", title: "轮廓按钮 · 小尺寸", subtitle: "outline · sm" },
+  { id: "ui.button.outline.lg", variant: "outline", size: "lg", title: "轮廓按钮 · 大尺寸", subtitle: "outline · lg" },
+  { id: "ui.button.destructive.default", variant: "destructive", size: "default", title: "危险按钮 · 标准尺寸", subtitle: "destructive · default" },
+  { id: "ui.button.ghost.default", variant: "ghost", size: "default", title: "幽灵按钮 · 标准尺寸", subtitle: "ghost · default" },
+  { id: "ui.button.link.default", variant: "link", size: "default", title: "链接按钮 · 标准尺寸", subtitle: "link · default" },
+  { id: "ui.button.outline.icon", variant: "outline", size: "icon", title: "纯图标按钮 · 标准", subtitle: "outline · icon (36px)", iconOnly: true },
+  { id: "ui.button.ghost.icon-sm", variant: "ghost", size: "icon-sm", title: "纯图标按钮 · 小", subtitle: "ghost · icon-sm (32px)", iconOnly: true },
+  { id: "ui.button.secondary.icon-lg", variant: "secondary", size: "icon-lg", title: "纯图标按钮 · 大", subtitle: "secondary · icon-lg (40px)", iconOnly: true },
 ]
 
 export const PRIMITIVE_SPECIMENS: ControlSpecimen[] = [
   ...buttonVariantEntries.map((entry): ControlSpecimen => {
-    const idSuffix = entry.iconOnly
-      ? `${entry.variant}.${entry.size}`
-      : entry.withIcon
-        ? `${entry.variant}.${entry.size}.with-icon`
-        : `${entry.variant}.${entry.size}`
     return {
-      id: `ui.button.${idSuffix}`,
+      id: entry.id,
       status: "active",
       section: "primitives",
       group: "按钮（Button）",

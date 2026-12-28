@@ -1,3 +1,16 @@
+<script lang="ts">
+/**
+ * 单一实现导出：删除确认弹窗取消按钮的局部圆角变体。
+ * 业务弹窗模板与控件画板共同引用此定义，避免复制样式 class。
+ */
+export const movieDeleteDialogCancelButtonProps = {
+  type: "button" as const,
+  variant: "outline" as const,
+  size: "default" as const,
+  class: "rounded-2xl",
+}
+</script>
+
 <script setup lang="ts">
 import { useI18n } from "vue-i18n"
 import { Button } from "@/components/ui/button"
@@ -50,7 +63,7 @@ function onConfirm() {
       </DialogHeader>
       <DialogFooter class="gap-3">
         <DialogClose as-child>
-          <Button type="button" variant="outline" class="rounded-2xl">
+          <Button v-bind="movieDeleteDialogCancelButtonProps">
             {{ t("common.cancel") }}
           </Button>
         </DialogClose>
