@@ -13,7 +13,9 @@ function buildTestDesktop() {
   const pnpmCli = process.env.npm_execpath
   if (!pnpmCli || !fs.existsSync(pnpmCli)) throw new Error("请通过 pnpm desktop:test:build 准备测试版本。")
   for (const args of [["build", "--mode", "desktop-test", "--outDir", ".workspace/desktop-test-ui"], ["build:electron"]]) {
-    const result = spawnSync(process.execPath, [pnpmCli, ...args], {
+    // pnpm 12 can expose a native executable through npm_execpath.
+    const script = /\.[cm]?js$/i.test(pnpmCli)
+    const result = spawnSync(script ? process.execPath : pnpmCli, script ? [pnpmCli, ...args] : args, {
       cwd: root, env, stdio: "inherit",
     })
     if (result.error) throw result.error
