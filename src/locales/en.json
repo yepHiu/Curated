@@ -2702,9 +2702,6 @@
     "viewerNext": "Next image",
     "viewerMode": "Mode"
   },
-  "controlBoard": {
-    "trigger": "Control board"
-  },
   "inspector": {
     "measure": "Measure control",
     "hint": "Hover to measure · Click to pin · Esc to exit",

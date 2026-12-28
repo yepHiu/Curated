@@ -1,9 +1,10 @@
 import { mount } from "@vue/test-utils"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { i18n } from "@/i18n"
 import DevEnvironmentBadge from "./DevEnvironmentBadge.vue"
 
 function renderBadge() {
-  return mount(DevEnvironmentBadge, { global: { mocks: { $t: (key: string) => key } } })
+  return mount(DevEnvironmentBadge, { global: { plugins: [i18n] } })
 }
 
 afterEach(() => vi.unstubAllEnvs())

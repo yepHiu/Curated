@@ -2702,9 +2702,6 @@
     "viewerNext": "次の画像",
     "viewerMode": "モード"
   },
-  "controlBoard": {
-    "trigger": "コントロールボード"
-  },
   "inspector": {
     "measure": "コントロールを計測",
     "hint": "ホバーで計測 · クリックで固定 · Esc で終了",

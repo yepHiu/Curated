@@ -537,6 +537,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+:global(html[data-window-chrome="macos"]) [data-control-board-overlay] > header {
+  padding-left: 96px;
+}
 .board-layout {
   display: grid;
   grid-template-columns: 1060px 1540px 1360px 1190px;

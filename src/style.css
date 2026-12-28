@@ -33,7 +33,7 @@
   src: local("HarmonyOS Sans SC Bold"), url("./assets/fonts/HarmonyOS_Sans_SC_Bold.ttf") format("truetype");
 }
 
-@custom-variant dark (&:is(.dark *):where(:not(.board-theme-light *)));
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-sans: var(--app-font-stack);
@@ -90,8 +90,7 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-:root,
-.board-theme-light {
+:root {
   --app-font-stack: "Noto Sans Variable", "Curated HarmonyOS Sans SC", "Noto Sans JP Variable", ui-sans-serif, system-ui, sans-serif;
   --radius: 0.625rem;
   /* 明亮模式（默认无 html.dark 时） */
@@ -172,14 +171,8 @@
 }
 
 :root:lang(ja),
-:root:lang(en),
-[data-board-locale]:lang(ja),
-[data-board-locale]:lang(en) {
+:root:lang(en) {
   --app-font-stack: "Noto Sans Variable", "Noto Sans JP Variable", "Curated HarmonyOS Sans SC", ui-sans-serif, system-ui, sans-serif;
-}
-
-[data-board-locale]:lang(zh-CN) {
-  --app-font-stack: "Noto Sans Variable", "Curated HarmonyOS Sans SC", "Noto Sans JP Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 @media (max-width: 1023px) {
@@ -212,8 +205,7 @@
   }
 }
 
-.dark,
-.board-theme-dark {
+.dark {
   --background: #0d0f1a;
   --foreground: #f8f7fb;
   --card: #141826;
@@ -264,7 +256,7 @@
 }
 
 /* Liquid Glass. Opaque defaults also cover engines without backdrop sampling. */
-:root, .board-theme-light, .dark, .board-theme-dark {
+:root, .dark {
   --glass-panel: var(--popover);
   --glass-control: var(--surface-elevated);
   --glass-reading: var(--card);
@@ -275,14 +267,14 @@
   --glass-selected-ink: #97234d;
 }
 
-.dark, .board-theme-dark {
+.dark {
   --glass-shadow: rgb(0 0 0 / 36%);
   --glass-selection: var(--sidebar-accent);
   --glass-selected-ink: #ff94b2;
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root, .board-theme-light, .dark, .board-theme-dark {
+  :root, .dark {
     --glass-blur: blur(12px);
     --glass-panel: color-mix(in srgb, var(--popover) 88%, transparent);
     --glass-control: color-mix(in srgb, var(--surface-elevated) 84%, transparent);
@@ -292,7 +284,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  :root, .board-theme-light, .dark, .board-theme-dark {
+  :root, .dark {
     --glass-blur: none;
     --glass-panel: var(--popover);
     --glass-control: var(--surface-elevated);

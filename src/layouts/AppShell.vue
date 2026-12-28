@@ -20,7 +20,6 @@ import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
 import LibrarySpotlight from "@/components/jav-library/LibrarySpotlight.vue"
 import AppSidebar from "@/components/jav-library/AppSidebar.vue"
 import ImportMenu from "@/components/jav-library/ImportMenu.vue"
-import DevEnvironmentBadge from "@/components/dev/DevEnvironmentBadge.vue"
 import DevDebugTools from "@/components/dev/DevDebugTools.vue"
 import SubtitleJobDialog from "@/components/jav-library/SubtitleJobDialog.vue"
 import { useSubtitleJobs } from "@/composables/use-subtitle-jobs"
@@ -94,16 +93,11 @@ const debugOpen = ref(false)
 const Inspector = import.meta.env.DEV || import.meta.env.MODE === "desktop-test"
   ? defineAsyncComponent(() => import("@/components/dev/ControlInspector.vue"))
   : undefined
-const ControlBoardOverlay = import.meta.env.DEV || import.meta.env.MODE === "desktop-test"
-  ? defineAsyncComponent(() => import("@/dev/control-board/ControlBoardOverlay.vue"))
+const TestTools = import.meta.env.DEV || import.meta.env.MODE === "desktop-test"
+  ? defineAsyncComponent(() => import("@/dev/control-board/TestTools.vue"))
   : undefined
 const inspecting = ref(false)
-const controlBoardOpen = ref(false)
-watch(controlBoardOpen, isOpen => {
-  if (!isOpen) requestAnimationFrame(() => {
-    document.querySelector<HTMLElement>("[data-control-board-trigger]")?.focus({ preventScroll: true })
-  })
-}, { flush: "post" })
+const boardOpen = ref(false)
 
 /** 与 Tailwind lg 对齐：以下视为「窄屏」，侧栏自动收起，用抽屉进入导航 */
 const isLgUp = useMediaQuery("(min-width: 1024px)")
@@ -578,36 +572,7 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
     <SubtitleJobDialog v-if="subtitleJobs.movie.value && subtitleJobs.dialogOpen.value" v-model:open="subtitleJobs.dialogOpen.value" :movie="subtitleJobs.movie.value" :initial-file-id="subtitleJobs.fileId.value" />
     <ScanProgressDock />
     <DevDebugTools v-if="isDev" v-model:debug-open="debugOpen" />
-    <Inspector v-if="Inspector" v-model:active="inspecting" :show-trigger="false" :page="route.fullPath" @start="debugOpen = false" />
-    <ControlBoardOverlay v-if="ControlBoardOverlay && controlBoardOpen" v-model:open="controlBoardOpen" />
-    <div
-      v-if="!isDev && (Inspector || ControlBoardOverlay) && !inspecting && !controlBoardOpen"
-      data-desktop-test-tools
-      class="fixed right-3 bottom-3 z-50 flex items-center gap-1.5"
-    >
-      <Button
-        v-if="Inspector"
-        size="sm"
-        variant="secondary"
-        class="shadow"
-        aria-keyshortcuts="Alt+Shift+M"
-        :title="t('inspector.measure') + ' · Alt ⇧ M'"
-        @click="inspecting = true"
-      >
-        {{ t("inspector.measure") }}
-      </Button>
-      <Button
-        v-if="ControlBoardOverlay"
-        size="sm"
-        variant="secondary"
-        class="shadow"
-        data-control-board-trigger
-        @click="controlBoardOpen = true"
-      >
-        {{ t("controlBoard.trigger") }}
-      </Button>
-    </div>
-
+    <Inspector v-if="Inspector && !boardOpen" v-model:active="inspecting" :show-trigger="false" :page="route.fullPath" @start="debugOpen = false" />
     <Teleport to="body">
       <div
         v-if="!isLgUp"
@@ -646,12 +611,12 @@ watch([() => route.name, topicFullscreen], ([name, fullscreen]) => { /* 播放�
       </div>
     </Teleport>
 
-    <DevEnvironmentBadge
-      v-if="isDev && !isBookReaderRoute"
-      v-show="!inspecting && !controlBoardOpen"
+    <TestTools
+      v-if="TestTools && (!isDev || !isBookReaderRoute)"
+      v-model:open="boardOpen"
+      :inspecting="inspecting"
       @show-debug-tools="debugOpen = true"
       @inspect="inspecting = true"
-      @open-control-board="controlBoardOpen = true"
     />
   </div>
 </template>

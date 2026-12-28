@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
+import { controlBoardStyles } from './scripts/build/vite.control-board.ts'
 import { bundleBudgetPlugin } from './scripts/build/vite.bundle-budget.ts'
 import { loadPolicy } from './scripts/build/vite.bundle-policy.ts'
 import { pinyinDataPlugin } from './scripts/build/vite.pinyin-data.ts'
@@ -10,7 +11,7 @@ import { pinyinDataPlugin } from './scripts/build/vite.pinyin-data.ts'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig(({ mode }) => ({
-  plugins: [vue(), tailwindcss(), pinyinDataPlugin(), bundleBudgetPlugin()],
+  plugins: [controlBoardStyles(), vue(), tailwindcss(), pinyinDataPlugin(), bundleBudgetPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
