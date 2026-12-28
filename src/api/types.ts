@@ -1168,6 +1168,7 @@ export interface MovieImportUploadDTO {
 }
 
 export interface ActorProfileDTO {
+  actorId?: string
   name: string
   avatarUrl?: string
   avatarRemoteUrl?: string
@@ -1202,6 +1203,7 @@ export interface PatchActorExternalLinksBody {
 
 /** GET /library/actors 单行；userTags 为演员维度用户标签，与影片 tag 无关 */
 export interface ActorListItemDTO {
+  actorId?: string
   name: string
   avatarUrl?: string
   avatarRemoteUrl?: string
@@ -1238,6 +1240,8 @@ export interface ListMoviesParams {
   actor?: string
   /** Exact studio names; comma-separated or repeated values match any studio (OR). */
   studio?: string
+  /** Comma-separated exact code series (OR). */
+  series?: string
   playState?: "all" | "unwatched" | "in-progress" | "completed"
   /** Minimum local user rating 0–5. Ignored when `unrated` is true. */
   userRating?: number
@@ -1371,6 +1375,8 @@ export interface SavedViewFiltersV1 {
   actor?: string
   /** Comma-separated exact studios; movies may match any selected studio (OR). */
   studio?: string
+  /** Comma-separated exact code series (OR). */
+  series?: string
   tab?: SavedViewTab
   /** Grid sort; omitted means added-at (or the legacy tab mapping). */
   sort?: SavedViewSort

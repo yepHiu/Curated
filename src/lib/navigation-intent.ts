@@ -228,6 +228,7 @@ export function buildFilteredBrowseRouteFromDetail({
     ltxOnly: undefined,
     actor: undefined,
     studio: undefined,
+    series: undefined,
     tab: "all",
     selected: movieId,
   }

@@ -41,6 +41,7 @@ func listActors(q LibraryQuery) core.ToolDefinition {
 			items := make([]map[string]any, 0, len(page.Actors))
 			for _, actor := range page.Actors {
 				items = append(items, map[string]any{
+					"actorId":    actor.ActorID,
 					"name":       actor.Name,
 					"movieCount": actor.MovieCount,
 					"userTags":   actor.UserTags,
@@ -60,10 +61,11 @@ func listActors(q LibraryQuery) core.ToolDefinition {
 func getActorProfile(q LibraryQuery) core.ToolDefinition {
 	return core.ToolDefinition{
 		Name:        "actors_get",
-		Description: "Get one actor profile by display name or alias. Includes summary, scraped homepage, aliases, user tags, and user external links.",
+		Description: "Get one actor profile by actorId, display name or alias. Includes summary, scraped homepage, aliases, user tags, and user external links.",
 		ParamsSchema: object(map[string]core.Schema{
-			"name": strField("Actor display name or alias"),
-		}, "name"),
+			"actorId": strField("Stable actor ID"),
+			"name":    strField("Actor display name or alias"),
+		}),
 		Permission:  core.PermissionRead,
 		Domain:      core.DomainQuery,
 		Pack:        core.PackCoreCatalog,
@@ -71,11 +73,26 @@ func getActorProfile(q LibraryQuery) core.ToolDefinition {
 		Annotations: core.ReadAnnotations(),
 		Handler: func(ctx context.Context, call core.Call) (core.Result, error) {
 			args := decodeArgs(call.Args)
-			profile, err := q.GetActorProfile(ctx, strArg(args, "name"))
+			id, name := strArg(args, "actorId"), strArg(args, "name")
+			var profile contracts.ActorProfileDTO
+			var err error
+			if name != "" {
+				profile, err = q.GetActorProfile(ctx, name)
+			} else if byID, ok := q.(interface {
+				GetActorProfileByID(context.Context, string) (contracts.ActorProfileDTO, error)
+			}); ok && id != "" {
+				profile, err = byID.GetActorProfileByID(ctx, id)
+			} else {
+				return mcpErr(core.ErrCodeInvalidArgs, "Missing actor", "Supply actorId or name."), nil
+			}
+			if id != "" && profile.ActorID != id {
+				return mcpErr(core.ErrCodeNotFound, "Actor not found or mismatched", "Recheck the actor ID."), nil
+			}
 			if err != nil {
 				return mcpErr(core.ErrCodeNotFound, "actor not found", "Use actors_list or entities_resolve to confirm the canonical actor name."), nil
 			}
 			payload := map[string]any{
+				"actorId":        profile.ActorID,
 				"name":           profile.Name,
 				"summary":        profile.Summary,
 				"aliases":        profile.Aliases,

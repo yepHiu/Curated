@@ -313,7 +313,7 @@ curl -i http://127.0.0.1:8080/api/auth/status
 ### 3.2 Browse Movies
 
 1. Call `GET /library/movies?limit=50&offset=0` for a page of movies.
-2. Add `q` to search, or `actor` / `studio` to filter.
+2. Add `q` to search, or use `actor`, `studio` or `series` to filter.
 3. Call `GET /library/movies/{movieId}` for detail view.
 4. Use cover, thumb, and preview URLs from the DTO directly; resolve relative URLs against the backend origin.
 5. Update favorite, rating, tags, and display overrides with `PATCH /library/movies/{movieId}`.
@@ -734,6 +734,7 @@ Query parameters:
 | `tag` | string | Exact match against metadata (INFO/NFO) or user tags; comma-separated or repeated `tag` params require ALL to match (AND) |
 | `actor` | string | Exact match against actor names (including aliases); comma-separated or repeated `actor` params require ALL to match (AND) |
 | `studio` | string | Exact match against effective studio name; comma-separated or repeated `studio` params match ANY (OR) |
+| `series` | string | Exact code series, case-insensitive. `SONE-001` matches `SONE`. Use comma-separated values or repeated `series` parameters to match any selected series. |
 | `playState` | string | `all` / `unwatched` / `in-progress` / `completed`; progress >= 95% counts as completed |
 | `userRating` | number | Minimum **local user rating** `0..5` (does not fall back to scraped rating). Ignored if `unrated` is also set |
 | `unrated` | boolean | `1` / `true` / `yes` returns only movies without a local user rating |
@@ -2567,6 +2568,30 @@ Specialist actions, subtitle translations, and connectivity tests record one row
 
 Audit returns `{items,total,limit,offset}` with `id`/`createdAt`/`channel`/`sessionId`/`tool`/`permission`/`result`/`errorCode`/`durationMs` (no `args_summary` or raw text). Governance queries and completed runs automatically clean expired usage, audit, and unlinked action receipts; archived chats and linked receipts are only removed by explicit offline cleanup. Cleanup never reverts business mutations; unused confirmation tickets follow their original TTL.
 
+#### Agent selections (REQ-0092)
+
+The Web and Desktop clients use the following Server routes. A code identifies one ordered group in the same database for 24 hours. MCP clients still need their own access token. No endpoint lists all groups.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/api/agent-selections` | Returns the database `scope`, MCP `enabled` and allowed `kinds`. |
+| POST | `/api/agent-selections` | Send `{kind, ids, requestId, revokeKey}`. IDs are ordered unique strings. Use two independent random UUIDs for the last two fields. Retry the identical request to reuse an active group. Returns `{code, kind, count, createdAt, expiresAt}` in UTC. |
+| GET | `/api/agent-selections/{code}` | Header plus `items` with 1-based `index`, `status`, `target` and optional preview `label`, `caption`, `thumbnail`. |
+| DELETE | `/api/agent-selections/{code}` | Send the creator's `X-Selection-Revoke` header. Returns `{"revoked":true}`. Only a hash of the key is stored by Server. |
+
+The read-only `core.catalog` tool `selections_resolve` accepts `{code, offset?, limit?}`. Start at offset 0 and follow `nextOffset` until null (default 20, max 50). It omits previews except wishlist code and status. For `available` entries pass the typed target to the resource tool. `missing`, `trashed` and `merged` keep their original position with a null target. Only the wishlist record tracks its own library status. No write permission is implied. Actor list and profile responses expose string `actorId`. `actors_get` and `actors_update` accept that ID or a name and require a match if both are supplied.
+
+| Kind | Prefix | Target | Max | Required pack |
+| --- | --- | --- | --- | --- |
+| movie | MV | movieId | 100 | core.catalog |
+| frame | FR | frameId | 20 | media.visual |
+| comic | CM | comicId | 100 | books.library + enabled comic library |
+| photo | PH | photoId | 100 | books.library + enabled photo library |
+| actor | AC | actorId | 100 | core.catalog |
+| wishlist | WL | itemId | 100 | discovery.wishlist |
+
+Each group needs at least one item. HTTP errors include 400 for invalid input or missing members at creation, 403 for disabled access, 404 for an unavailable group or wrong revocation key, and 429 for throttling (60 new groups per minute per database). Revocation stops further resolution and leaves previously read IDs and edits intact.
+
 #### MCP v2 Service & Governance (updated 2026-12-21)
 
 Exposes Streamable HTTP (JSON-RPC 2.0) to direct local and enabled LAN MCP clients using orthogonal `<domain>_<verb>` tool naming, 7 dynamic Capability Packs (`core.catalog`, `core.curation`, `discovery.wishlist`, `media.subtitles`, `media.visual`, `books.library` Beta-gated, `ops.control`), and Execution Tiers (`tier0_read`, `tier1_snapshot_write`, `tier2_action` explicitly off by default). Independent of the specialist AI toggle and LLM provider.
@@ -3087,6 +3112,8 @@ Body:
 ```
 
 Success: `201 SavedViewDTO`. Names must be 1–40 Unicode characters after trim and unique case-insensitively; max 50 views per library. Filter strings max 200 chars; `addedWithinDays` is `1–3650`. `userRating` is a minimum local rating (ignored when `unrated: true`). Optional `year` (`YYYY` or `unknown`), `runtime` (`short` / `standard` / `long`), `catalog` (`unscraped` / `no-cover`), `sort` (`added` / `release` / `rating` / `code` / `actor` / `studio` / `year`; omitted or `added` sorts by added time). `tag` accepts comma-separated tags (AND semantics across user and INFO/NFO tags). The server re-normalizes fields (e.g. `2160p` / `UHD` saved as `4k`).
+
+The optional `filters.series` field stores comma-separated series in uppercase. For example, `"series": "SONE,START"` matches either series and combines with the other filters.
 
 #### `PATCH /api/library/saved-views/{savedViewId}`
 

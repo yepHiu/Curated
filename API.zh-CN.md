@@ -313,7 +313,7 @@ curl -i http://127.0.0.1:8080/api/auth/status
 ### 3.2 浏览影片
 
 1. `GET /library/movies?limit=50&offset=0` 获取影片页。
-2. 需要搜索时加 `q`，需要筛选演员或片商时加 `actor` / `studio`。
+2. 需要搜索时加 `q`，可用 `actor`、`studio`、`series` 分别筛选演员、片商、系列。
 3. 详情页调用 `GET /library/movies/{movieId}`。
 4. 封面、缩略图、预览图直接使用 DTO 中的 URL；相对 URL 解析为后端绝对 URL。
 5. 收藏、评分、标签、展示字段覆盖使用 `PATCH /library/movies/{movieId}`。
@@ -734,6 +734,7 @@ Query：
 | `tag` | string | 精确匹配元数据（INFO/nfo）或用户标签；逗号分隔或多个 `tag` 参数表示全部命中（AND） |
 | `actor` | string | 精确匹配演员名；逗号分隔或多个 `actor` 参数表示全部命中（AND，须同时出演；含 alias） |
 | `studio` | string | 精确匹配有效片商名；逗号分隔或多个 `studio` 参数表示命中任一（OR） |
+| `series` | string | 按番号系列精确匹配，忽略大小写。例如 `SONE-001` 属于 `SONE` 系列。逗号分隔或多个 `series` 参数表示命中任一系列。 |
 | `playState` | string | `all` / `unwatched` / `in-progress` / `completed`；播放进度达到 95% 视为完成 |
 | `userRating` | number | 用户本地评分**最低分** 0～5；不使用刮削评分替代。与 `unrated` 同时出现时以未评分为准 |
 | `unrated` | boolean | `1` / `true` / `yes` 只返回没有本地用户评分的影片 |
@@ -2563,6 +2564,30 @@ usage 返回 `{summary,items,total,limit,offset}`。summary 包含 runs/failed/p
 
 audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessionId/tool/permission/result/errorCode/durationMs，不返回 args_summary 或原始文本。新的审计不再保存原始参数摘要。治理查询和新请求完成会自动清理到期统计、审计及未关联聊天会话的 Action 回执；旧聊天和关联回执仅在明确执行离线清理时移除。清理不撤销业务修改；未用确认票据继续遵循原 TTL。
 
+#### 复制给 Agent（REQ-0092）
+
+Web 和 Desktop 使用以下 Server 接口。同库短码固定一组对象及顺序，有效期 24 小时。MCP 客户端仍须独立令牌。服务端不提供列举所有引用的接口。
+
+| 方法 | 路径 | 行为 |
+| --- | --- | --- |
+| GET | `/api/agent-selections` | 返回库标识 `scope`、MCP 开关 `enabled`、可用类型 `kinds`。 |
+| POST | `/api/agent-selections` | 发送 `{kind, ids, requestId, revokeKey}`。`ids` 是有序且唯一的字符串数组。后两项分别使用独立的随机 UUID。相同请求重试复用有效组。返回 `{code, kind, count, createdAt, expiresAt}`，时间为 UTC。 |
+| GET | `/api/agent-selections/{code}` | 返回组信息和 `items`，每项有从 1 开始的 `index`、`status`、`target` 及可选预览 `label`、`caption`、`thumbnail`。 |
+| DELETE | `/api/agent-selections/{code}` | 通过 `X-Selection-Revoke` 传创建端持有的撤销凭据。返回 `{"revoked":true}`。服务端仅存凭据哈希。 |
+
+`core.catalog` 只读工具 `selections_resolve` 接收 `{code, offset?, limit?}`。从 0 开始，按 `nextOffset` 继续直到 null，默认 20 项，最多 50 项。仅愿望单保留番号与状态摘要。`available` 提供对应工具可用的目标，`missing`、`trashed`、`merged` 保留原编号，目标为 null。愿望单入库后仍引用原条目。引用不授予写权限。演员列表和详情带字符串 `actorId`。`actors_get` 与 `actors_update` 可传 ID 或姓名，同时传入时须匹配。
+
+| 类型 | 前缀 | 目标 | 上限 | 所需能力包 |
+| --- | --- | --- | --- | --- |
+| movie | MV | movieId | 100 | core.catalog |
+| frame | FR | frameId | 20 | media.visual |
+| comic | CM | comicId | 100 | books.library 且漫画库开启 |
+| photo | PH | photoId | 100 | books.library 且写真库开启 |
+| actor | AC | actorId | 100 | core.catalog |
+| wishlist | WL | itemId | 100 | discovery.wishlist |
+
+每组至少 1 项。参数无效或创建时成员不存在返回 400，功能关闭返回 403，引用失效或撤销凭据错误返回 404，超过每库每分钟 60 个新组的限额返回 429。撤销后停止解析。已读取的 ID 与已完成的修改仍然保留。
+
 #### MCP v2 服务与治理管理（2026-12-21 更新）
 
 向本机及已启用局域网中的直连 MCP 客户端提供 Streamable HTTP（JSON-RPC 2.0）接口，采用 `<domain>_<verb>` 正交命名、7 大 Capability Packs 动态裁剪（`core.catalog` / `core.curation` / `discovery.wishlist` / `media.subtitles` / `media.visual` / `books.library` Beta 动态门控 / `ops.control`）与 Execution Tiers（`tier0_read`、`tier1_snapshot_write`、`tier2_action` 显式开关默认关闭）；独立于专项 AI 开关和 LLM Provider。
@@ -3083,6 +3108,8 @@ Body：
 ```
 
 成功：`201 SavedViewDTO`。名称 trim 后为 1～40 个 Unicode 字符，忽略大小写及首尾空白后必须唯一；每个库最多 50 个视图。筛选文本最长 200 字符，`addedWithinDays` 为 1～3650。`userRating` 表示本地评分最低分；`unrated` 为 true 时忽略 `userRating`。可选 `year`（`YYYY` 或 `unknown`）、`runtime`（`short` / `standard` / `long`）、`catalog`（`unscraped` / `no-cover`）、`sort`（`added` / `release` / `rating` / `code` / `actor` / `studio` / `year`；省略或 `added` 表示按入库时间）。`tag` 可为逗号分隔的多个标签，影片必须同时具备全部所选标签（用户标签或 INFO/nfo 标签均可）。服务端重新规范化所有字段，`2160p` / `UHD` 等保存为 `4k`。
+
+可选字段 `filters.series` 以逗号分隔，统一保存为大写。例如 `"series": "SONE,START"` 会匹配两个系列中的任意一个，其他筛选条件同时生效。
 
 #### `PATCH /api/library/saved-views/{savedViewId}`
 

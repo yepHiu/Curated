@@ -13,6 +13,18 @@ import (
 	"curated-backend/internal/scraper"
 )
 
+func (s *SQLiteStore) GetActorProfileByID(ctx context.Context, id string) (contracts.ActorProfileDTO, error) {
+	var name string
+	if err := s.db.QueryRowContext(ctx, "SELECT name FROM actors WHERE id=?", id).Scan(&name); err != nil {
+		return contracts.ActorProfileDTO{}, err
+	}
+	profile, err := s.GetActorProfile(ctx, name)
+	if err == nil && profile.ActorID != id {
+		return contracts.ActorProfileDTO{}, contracts.ErrActorNotFound
+	}
+	return profile, err
+}
+
 // GetActorProfile resolves canonical names and aliases, then loads the canonical row.
 func (s *SQLiteStore) GetActorProfile(ctx context.Context, name string) (contracts.ActorProfileDTO, error) {
 	identity, err := resolveActorIdentity(ctx, s.db, name)
@@ -53,6 +65,7 @@ func (s *SQLiteStore) GetActorProfile(ctx context.Context, name string) (contrac
 	case err != nil:
 		return contracts.ActorProfileDTO{}, err
 	}
+	dto.ActorID = fmt.Sprint(identity.ID)
 	dto.AvatarRemoteURL = strings.TrimSpace(avatar.String)
 	dto.AvatarURL = dto.AvatarRemoteURL
 	if strings.TrimSpace(avatarLocalPath.String) != "" {
@@ -353,6 +366,7 @@ func (s *SQLiteStore) ListActors(ctx context.Context, req contracts.ListActorsRe
 			continue
 		}
 		out = append(out, contracts.ActorListItemDTO{
+			ActorID:         fmt.Sprint(r.id),
 			Name:            r.name,
 			AvatarURL:       strings.TrimSpace(r.avatar),
 			AvatarRemoteURL: strings.TrimSpace(r.avatar),
@@ -460,6 +474,7 @@ func (s *SQLiteStore) ActorListItemByName(ctx context.Context, name string) (con
 		return contracts.ActorListItemDTO{}, err
 	}
 	return contracts.ActorListItemDTO{
+		ActorID:         fmt.Sprint(identity.ID),
 		Name:            identity.Name,
 		AvatarURL:       strings.TrimSpace(avatar),
 		AvatarRemoteURL: strings.TrimSpace(avatar),

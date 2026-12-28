@@ -70,13 +70,15 @@ describe("listPlayerPlaylistMovies", () => {
     movie("c", { actors: ["Mina"], addedAt: "2026-08-01T00:00:00Z", isFavorite: true }),
   ]
 
-  it("limits a series queue to matching codes even when titles overlap", () => {
+  it.each([
+    ["q", "series:SONE"], ["series", "SONE"],
+  ])("limits the %s series queue to matching codes even when titles overlap", (key, value) => {
     const queue = listPlayerPlaylistMovies({
       source: "browse",
       movies: [movie("1", { code: "SONE-123" }), movie("2", { code: "sone456" }),
         movie("3", { code: "SONEX-123", title: "SONE" })],
       trashedMovies: [],
-      query: { browse: "library", q: "series:SONE" },
+      query: { browse: "library", [key]: value },
       hasPlayedMovie: () => false,
     })
     expect(queue.map(item => item.id)).toEqual(["2", "1"])

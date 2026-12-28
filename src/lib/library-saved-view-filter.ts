@@ -1,4 +1,5 @@
 import type { SavedViewFiltersV1 } from "@/api/types"
+import { movieCodeSeries } from "@/lib/movie-search"
 import type { Movie } from "@/domain/movie/types"
 import type { PlaybackProgressEntry } from "@/lib/playback-progress-storage"
 import { normalizeLibraryResolutionFilter, parseLibraryTagFilterText } from "@/lib/library-query"
@@ -170,7 +171,9 @@ export function filterMoviesBySavedView(
   const tags = parseLibraryTagFilterText(filters.tag)
   const actors = parseLibraryTagFilterText(filters.actor)
   const studios = parseLibraryTagFilterText(filters.studio)
+  const series = new Set(parseLibraryTagFilterText(filters.series?.toUpperCase()))
   return movies.filter((movie) => {
+    if (series.size && !series.has(movieCodeSeries(movie.code))) return false
     if (filters.ltxOnly && !movie.hasLtx) return false
     if (filters.favoriteOnly && !movie.isFavorite) return false
     if (!matchesPlayState(movie, filters.playState, runtime)) {
@@ -209,9 +212,9 @@ export function createLibraryFilterResult(
   const movies = filterMoviesBySavedView(scope, filters, snapshot)
 
   // Actors and tags are additive AND filters, so their choices come directly from movies.
-  // Changing a single-select or adding an OR studio must still allow other matching values.
+  // Changing a single-select or adding an OR studio or series must still allow other matching values.
   function candidates(
-    key: "studio" | "playState" | "userRating" | "resolution" | "addedWithinDays" | "year" | "runtime" | "catalog",
+    key: "studio" | "series" | "playState" | "userRating" | "resolution" | "addedWithinDays" | "year" | "runtime" | "catalog",
   ) {
     if (key === "userRating" && filters.unrated) {
       return filterMoviesBySavedView(scope, { ...filters, unrated: false, userRating: undefined }, snapshot)
@@ -261,7 +264,12 @@ export function createLibraryFilterResult(
     }
   }
 
-  return { movies, studioMovies: () => candidates("studio"), selectOptions }
+  return {
+    movies,
+    studioMovies: () => candidates("studio"),
+    seriesMovies: () => candidates("series"),
+    selectOptions,
+  }
 }
 
 export type LibraryFilterResult = ReturnType<typeof createLibraryFilterResult>

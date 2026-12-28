@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { copyForAgent } from "@/composables/use-agent-selection"
+import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { HttpClientError } from "@/api/http-client"
@@ -338,6 +340,7 @@ onUnmounted(() => {
           <CardTitle>{{ t("library.actorCardTitle") }}</CardTitle>
         </div>
         <div class="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+          <AgentSelectionButton v-if="profile?.actorId" class="rounded-full" @click="copyForAgent('actor', [profile.actorId])" />
           <slot name="actions" />
           <Button
             v-if="useWeb && profile && !initialLoading && !notFound && !loadError"

@@ -264,10 +264,9 @@ const browseByActor = async (payload: { actor: string }) => {
   )
 }
 
-const browseByStudio = async (payload: { studio: string }) => {
-  const studio = payload.studio.trim()
+const browseBySeriesOrStudio = async (kind: "series" | "studio", value: string) => {
   const id = movieId.value ?? detailMovie.value?.id
-  if (!studio || !id) {
+  if (!value.trim() || !id) {
     return
   }
   const sourceMode = getBrowseSourceMode(route.query)
@@ -275,8 +274,8 @@ const browseByStudio = async (payload: { studio: string }) => {
     movieId: id,
     currentQuery: route.query,
     sourceMode,
-    kind: "studio",
-    value: studio,
+    kind,
+    value,
   }))
 }
 
@@ -495,7 +494,8 @@ useEventListener("keydown", (event: KeyboardEvent) => {
         @update-user-tags="updateUserTags"
         @browse-by-tag="browseByTag"
         @browse-by-actor="browseByActor"
-        @browse-by-studio="browseByStudio"
+        @browse-by-studio="browseBySeriesOrStudio('studio', $event.studio)"
+        @browse-by-series="browseBySeriesOrStudio('series', $event)"
         @update-metadata-tags="updateMetadataTags"
         @delete-movie="handleDeleteMovie"
         @restore-movie="handleRestoreMovie"

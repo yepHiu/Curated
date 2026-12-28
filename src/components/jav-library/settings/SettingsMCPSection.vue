@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { useI18n } from "vue-i18n"
-import { Check, ChevronRight, Copy, KeyRound, Plug, RefreshCw, ShieldAlert, Trash2 } from "lucide-vue-next"
+import { Check, ChevronRight, Copy, History, KeyRound, Plug, RefreshCw, ShieldAlert, Trash2 } from "lucide-vue-next"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,6 +14,7 @@ import SettingsHint from "./SettingsHint.vue"
 import SettingsMCPSnapshotsPanel from "./SettingsMCPSnapshotsPanel.vue"
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
 import { resolveApiBaseUrl } from "@/api/http-client"
+import { showRecentSelections } from "@/composables/use-agent-selection"
 import { AI_TOOL_I18N_KEYS } from "@/lib/ai-tool-labels"
 import { copyTextToClipboard } from "@/lib/clipboard"
 import { useMCPService } from "@/services/mcp-service"
@@ -22,6 +23,7 @@ import { clampMCPWriteLimit, defaultMCPSettings, MCP_WRITE_LIMIT_MAX, type MCPPr
 const props = defineProps<{ connectionOnly?: boolean }>()
 const { t, locale } = useI18n()
 const service = useMCPService()
+const useWebApi = import.meta.env.VITE_USE_WEB_API === "true"
 
 const cfg = ref<MCPSettings>(defaultMCPSettings())
 const ready = ref(false)
@@ -129,7 +131,8 @@ const availablePacks = computed(() => cfg.value.availablePacks ?? [])
 const enabledPackSet = computed(() => new Set(cfg.value.enabledPacks ?? []))
 
 function packLabel(pack: string) {
-  return t(`aiSettings.mcp.packs.${pack}`)
+  // Pack IDs contain dots but each ID is a single translation key.
+  return t(`aiSettings.mcp.packs["${pack}"]`)
 }
 
 function togglePack(pack: string, enabled: boolean) {
@@ -210,6 +213,18 @@ onBeforeUnmount(() => {
           {{ cfg.writeEnabled ? t('aiSettings.mcp.writeSnapshotBadge') : t('aiSettings.mcp.readOnlyBadge') }}
         </Badge>
       </CardTitle>
+      <Button
+        v-if="useWebApi"
+        type="button"
+        variant="outline"
+        size="sm"
+        class="h-11 justify-self-start @max-[36rem]/card-header:col-span-2 @min-[36rem]/card-header:col-start-3 @min-[36rem]/card-header:row-start-1 lg:h-8"
+        data-recent-references
+        @click="showRecentSelections"
+      >
+        <History aria-hidden="true" />
+        {{ t('references.recent') }}
+      </Button>
     </CardHeader>
     <CardContent class="flex min-w-0 flex-col gap-3 pt-0">
       <p class="text-xs text-muted-foreground">{{ t('aiSettings.mcp.description') }}</p>

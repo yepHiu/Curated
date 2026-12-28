@@ -945,6 +945,7 @@ func (s *SQLiteStore) MCPSnapshotSetBookComment(
 
 // MCPActorDataPatch describes one snapshot-guarded update to an actor's user tags and/or external links.
 type MCPActorDataPatch struct {
+	ActorID     string
 	Name        string
 	SetTags     *[]string
 	AddTags     []string
@@ -966,7 +967,15 @@ func (s *SQLiteStore) MCPSnapshotUpdateActorData(
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if patch.ActorID != "" && strings.TrimSpace(patch.Name) == "" {
+		if err = tx.QueryRowContext(ctx, "SELECT name FROM actors WHERE id=?", patch.ActorID).Scan(&patch.Name); err != nil {
+			return MCPSnapshotWriteReceipt{}, err
+		}
+	}
 	before, actorID, err := readActorDataSnapshotTx(ctx, tx, patch.Name)
+	if err == nil && patch.ActorID != "" && fmt.Sprint(actorID) != patch.ActorID {
+		return MCPSnapshotWriteReceipt{}, contracts.ErrActorNotFound
+	}
 	if err != nil {
 		return MCPSnapshotWriteReceipt{}, err
 	}

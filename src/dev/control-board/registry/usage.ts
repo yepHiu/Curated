@@ -8,15 +8,18 @@ export const usages: Record<string, string[]> = {
     "src/components/jav-library/books/BookLibraryToolbar.vue"
   ],
   "LibraryBatchToggle": [
+    "src/components/jav-library/ActorsPage.vue",
     "src/components/jav-library/CuratedFrameLibraryToolbar.vue",
     "src/components/jav-library/LibraryPage.vue",
     "src/components/jav-library/books/BookLibraryToolbar.vue",
-    "src/views/HistoryView.vue"
+    "src/views/HistoryView.vue",
+    "src/views/WishlistView.vue"
   ],
   "ActorLibraryCard": [
     "src/components/jav-library/ActorsPage.vue"
   ],
   "MovieCard": [
+    "src/components/jav-library/AgentSelectionDialog.vue",
     "src/components/jav-library/HomeRecommendationCard.vue",
     "src/components/jav-library/HomeSectionRow.vue",
     "src/components/jav-library/MovieGrid.vue",

@@ -391,6 +391,10 @@ GET    /api/ai/audit                       # Metadata-only tool activity, filter
 POST   /api/ai/cleanup                     # Expired metadata and standalone action receipts only
 POST   /api/ai/provider/models              # Local-only draft catalog via GET /models, 15s timeout, explicit key only
 POST   /api/ai/provider/test                # Bounded probe: 1024 output tokens / 30s; 200 + ok=false on failure
+GET    /api/agent-selections               # Database scope and available types
+POST   /api/agent-selections               # Ordered 24-hour group for selections_resolve
+GET    /api/agent-selections/{code}        # Numbered preview
+DELETE /api/agent-selections/{code}        # Creator revocation with X-Selection-Revoke
 POST   /api/mcp                            # External MCP Streamable HTTP
 DELETE /api/mcp                            # End an MCP session
 GET    /api/ai/mcp/settings                # Exposed tools and permissions

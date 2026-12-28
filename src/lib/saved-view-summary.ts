@@ -35,6 +35,10 @@ export function summarizeSavedViewFilters(
   if (studios.length > 0) {
     entries.push(t("library.savedViewSummaryStudio", { value: studios.join(" · ") }))
   }
+  const series = parseLibraryTagFilterText(filters.series)
+  if (series.length > 0) {
+    entries.push(t("library.savedViewSummarySeries", { value: series.join(" · ") }))
+  }
   if (filters.playState && filters.playState !== "all") {
     entries.push(t(`library.savedViewPlay.${filters.playState}`))
   }

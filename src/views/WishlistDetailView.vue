@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { copyForAgent } from "@/composables/use-agent-selection"
+import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
 import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { useI18n } from "vue-i18n"
@@ -109,8 +111,10 @@ onBeforeUnmount(() => {
       @browse-by-tag="browseByTag"
       @browse-by-actor="browseByActor"
       @browse-by-studio="browseByStudio"
+      @browse-by-series="router.push({ name: 'library', query: { series: $event } })"
     >
       <template #after-detail-panel>
+        <AgentSelectionButton v-if="item" class="rounded-full" @click="copyForAgent('wishlist', [item.id])" />
         <WishlistPlaybackCard :key="`${item!.id}:${item!.code}`" :item-id="item!.id" />
       </template>
     </DetailPage>

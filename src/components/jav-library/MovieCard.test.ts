@@ -248,3 +248,16 @@ it("shows the LTX system tag first and counts it once within the tag limit", asy
   expect(wrapper.find("[data-movie-ltx]").exists()).toBe(false)
   expect(row.text()).toBe("LTX")
 })
+
+it("keeps compact cards identifiable after a poster fails, without edit controls", async () => {
+  const wrapper = mount(MovieCard, { props: { compact: true, showFavorite: false, movie: makeMovie() } })
+  expect(wrapper.find("[data-movie-tag-row]").exists()).toBe(false)
+  expect(wrapper.find("[data-movie-favorite-toggle]").exists()).toBe(false)
+  await wrapper.get("img").trigger("error")
+  expect(wrapper.find("img").exists()).toBe(false)
+  expect(wrapper.text()).toContain("MOV-001")
+  expect(wrapper.text()).toContain("Actor")
+  await wrapper.setProps({ movie: makeMovie({ thumbUrl: "/api/new-poster" }) })
+  expect(wrapper.get("img").attributes("src")).toContain("/api/new-poster")
+  wrapper.unmount()
+})

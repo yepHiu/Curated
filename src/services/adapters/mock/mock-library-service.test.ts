@@ -63,6 +63,7 @@ describe("mockLibraryService", () => {
       schemaVersion: 1,
       mode: "library",
       resolution: "2160p",
+      series: "sone,START,SONE",
       tab: "all",
       playState: "all",
     })
@@ -86,6 +87,7 @@ describe("mockLibraryService", () => {
     await mockLibraryService.reorderSavedViews([second.id, first.id])
     await mockLibraryService.updateSavedView(first.id, { name: "Not watched" })
     await mockLibraryService.refreshSavedViews()
+    expect(mockLibraryService.savedViews.value[0]?.filters.series).toBe("SONE,START")
     expect(mockLibraryService.savedViews.value.map((item) => item.name)).toEqual([
       "4K",
       "Not watched",

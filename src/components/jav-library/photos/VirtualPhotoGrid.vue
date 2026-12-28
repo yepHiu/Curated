@@ -105,7 +105,7 @@ function getChunk(value: unknown): BookVirtualChunk<PhotoBook> {
                 class="w-full min-w-0"
                 :style="cardFrameStyle"
               >
-                <BookCardContextMenu :title="photo.title" :disabled="props.batchMode" :can-organize="props.canOrganize" @organize="emit('organize', photo)" @open-details="emit('openDetails', photo.id)">
+                <BookCardContextMenu kind="photo" :book-id="photo.id" :title="photo.title" :disabled="props.batchMode" :can-organize="props.canOrganize" @organize="emit('organize', photo)" @open-details="emit('openDetails', photo.id)">
                   <PhotoCard
                     :photo="photo"
                     :batch-mode="props.batchMode"

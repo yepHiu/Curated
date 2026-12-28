@@ -164,6 +164,20 @@ describe("DetailPanel", () => {
     { id: "part-2", partIndex: 2, fileName: "CODE-1-2.mp4", location: "D:/Library/CODE-1-2.mp4" },
   ]
 
+  it("shows a clickable code series between studio and release date for series movies", async () => {
+    const wrapper = mount(DetailPanel, { props: { movie: makeMovie({ code: "sone-123" }) } })
+    const field = wrapper.get("[data-movie-series]")
+    expect(field.element.previousElementSibling?.textContent?.trim()).toBe("Studio")
+    expect(field.element.nextElementSibling?.hasAttribute("data-release-date")).toBe(true)
+    expect(field.get("button").text()).toBe("SONE")
+    await field.get("button").trigger("click")
+    expect(wrapper.emitted("browseBySeries")).toEqual([["SONE"]])
+    for (const code of ["123-456", "FC2-PPV-123"]) {
+      await wrapper.setProps({ movie: makeMovie({ code }) })
+      expect(wrapper.find("[data-movie-series]").exists()).toBe(false)
+    }
+  })
+
   it("offers per-playback engine choices on capable Desktop and preserves the selected part", async () => {
     vi.stubEnv("VITE_USE_WEB_API", "true")
     window.javLibrary = { playback: { capabilities: async () => ({ protocol: 1, available: true }) } as unknown as NonNullable<Window["javLibrary"]>["playback"] }

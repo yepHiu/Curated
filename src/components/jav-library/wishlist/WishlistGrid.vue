@@ -8,8 +8,8 @@ import { useLibraryScrollPreserve } from "@/composables/use-library-scroll-prese
 import { buildMovieGridChunkStyle } from "@/lib/movie-grid-template"
 import WishlistCard from "./WishlistCard.vue"
 
-const props = defineProps<{ items: WishlistItem[]; scrollPreserveKey: string }>()
-defineEmits<{ open: [id: string] }>()
+const props = defineProps<{ items: WishlistItem[]; scrollPreserveKey: string; batch?: boolean; selected?: ReadonlySet<string> }>()
+defineEmits<{ open: [id: string]; toggle: [id: string, shift: boolean] }>()
 const service = useLibraryService().wishlist
 const probe = ref<HTMLElement | null>(null)
 const scroller = ref<InstanceType<typeof DynamicScroller> | null>(null)
@@ -52,6 +52,9 @@ useLibraryScrollPreserve({ scrollElRef: scrollEl, preserveKey: computed(() => pr
             <WishlistCard
               class="w-full max-w-[var(--movie-card-max-width)]"
               :item="item"
+              :batch="batch"
+              :selected="selected?.has(item.id)"
+              @toggle="(id, shift) => $emit('toggle', id, shift)"
               :image="item.assets[0] ? service.assetUrl(item.assets[0].thumbnailUrl) : undefined"
               @open="$emit('open', $event)"
             />

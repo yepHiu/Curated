@@ -47,6 +47,16 @@ describe("filterMoviesBySavedView", () => {
     getProgress: (id: string) => progress.get(id),
   }
 
+  it("combines exact series with OR, respecting the other filters in the series picker", () => {
+    const result = createLibraryFilterResult([
+      movie("SONE-001"), movie("sone002"), movie("START-123"), movie("SONEX-001", { title: "SONE" }),
+      movie("SONE-003", { studio: "Other" }),
+    ], { schemaVersion: 1, studio: "Studio", series: "sone,START" }, runtime)
+    expect(result.movies.map(item => item.id)).toEqual(["SONE-001", "sone002", "START-123"])
+    expect(result.seriesMovies().map(item => item.id)).toEqual(["SONE-001", "sone002", "START-123", "SONEX-001"])
+    expect(result.studioMovies()).toHaveLength(4)
+  })
+
   it("offers only single-select values that match the remaining conditions", () => {
     const result = createLibraryFilterResult(movies, {
       schemaVersion: 1, playState: "in-progress", resolution: "1080p",

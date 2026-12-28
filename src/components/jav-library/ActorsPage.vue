@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import { useReferenceSelection } from "@/composables/use-reference-selection"
+import { pushAppToast } from "@/composables/use-app-toast"
+import LibraryBatchToggle from "@/components/jav-library/LibraryBatchToggle.vue"
+import LibraryBatchActions from "@/components/jav-library/LibraryBatchActions.vue"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
+import ReferenceBatchActionBar from "@/components/jav-library/ReferenceBatchActionBar.vue"
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { ArrowUpDown, Check, LayoutGrid, List } from "lucide-vue-next"
+import { ArrowUpDown, Check, LayoutGrid, List, ListChecks, X, CheckSquare } from "lucide-vue-next"
 import { useRoute, useRouter } from "vue-router"
 import type { ActorListItemDTO } from "@/api/types"
 import { Button } from "@/components/ui/button"
@@ -31,6 +37,10 @@ const { isMobileHeader } = useMobileHeaderOverflow()
 const PAGE_SIZE = 48
 
 const actors = shallowRef<ActorListItemDTO[]>([])
+const visibleIds = computed(() => actors.value.flatMap(a => a.actorId ? [a.actorId] : []))
+const { batch, selected, toggle, selectVisible, clear, exit, copy } = useReferenceSelection("actor", visibleIds, () => {
+  pushAppToast(t("references.max", { max: 100 }), { variant: "warning" })
+})
 const total = ref(0)
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -54,13 +64,19 @@ function updateOptions(patch: { actorView?: "compact" | undefined; actorSort?: "
 
 useMobileHeaderOverflowItems("actors", () => {
   if (!isMobileHeader.value) return []
-  return layouts.map((option) => ({
+  const actions = batch.value ? [
+    { id: "actors-all", label: t("library.batchSelectVisible"), icon: CheckSquare, onSelect: selectVisible },
+    { id: "actors-exit", label: t("library.batchExitToolbar"), icon: X, onSelect: exit },
+  ] : visibleIds.value.length ? [
+    { id: "actors-batch", label: t("library.batchManage"), icon: ListChecks, onSelect: () => { batch.value = true } },
+  ] : []
+  return [...actions, ...layouts.map((option) => ({
     id: `actors-layout-${option.value}`,
     label: t(option.label),
     icon: option.icon,
     active: layout.value === option.value,
     onSelect: () => updateOptions({ actorView: option.value === "compact" ? "compact" : undefined }),
-  }))
+  }))]
 })
 
 useLibraryScrollPreserve({
@@ -99,6 +115,7 @@ async function fetchPage(offset: number) {
 
 watch([search, sort], () => {
   revision++
+  clear()
   actors.value = []
   total.value = 0
   loadingMore.value = false
@@ -167,6 +184,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <BatchActionLayout>
   <div
     ref="scrollRoot"
     data-actors-page
@@ -176,6 +194,10 @@ onBeforeUnmount(() => {
     <h1 class="sr-only">{{ t("actors.title") }}</h1>
     <Teleport defer to="[data-shell-actor-actions]">
       <div data-actor-actions class="flex shrink-0 items-center gap-[inherit]">
+        <template v-if="!isMobileHeader">
+          <LibraryBatchActions v-if="batch" @select-visible="selectVisible" @exit="exit" />
+          <LibraryBatchToggle v-else-if="visibleIds.length" @click="batch = true" />
+        </template>
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <Button
@@ -270,6 +292,9 @@ onBeforeUnmount(() => {
             v-for="a in actors"
             :key="a.name"
             :actor="a"
+            :batch="batch"
+            :selected="!!a.actorId && selected.has(a.actorId)"
+            @toggle="toggle"
             :compact="layout === 'compact'"
           />
         </div>
@@ -284,4 +309,8 @@ onBeforeUnmount(() => {
       </template>
     </div>
   </div>
+    <template v-if="batch" #toolbar>
+      <ReferenceBatchActionBar :count="selected.size" @clear="clear" @copy="copy()" />
+    </template>
+  </BatchActionLayout>
 </template>

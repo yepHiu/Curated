@@ -117,7 +117,8 @@ export function listLibraryQueueMovies(input: {
   }
 
   if (mode !== "trash") {
-    const queryLower = getLibrarySearchQuery(input.query).trim().toLowerCase()
+    const filters = buildSavedViewFiltersV1(mode, input.query)
+    const queryLower = filters.q?.toLowerCase()
     const actorViaQ = resolveActorNameFromSearch(raw, input.query)
     if (queryLower && !actorViaQ) {
       list = list.filter(movieSearchPredicate(queryLower))
@@ -126,7 +127,6 @@ export function listLibraryQueueMovies(input: {
       list = list.filter((movie) => movie.actors.includes(actorViaQ))
     }
 
-    const filters = buildSavedViewFiltersV1(mode, input.query)
     list = filterMoviesBySavedView(list, filters, {
       hasPlayedMovie: input.hasPlayedMovie,
       getProgress: input.getProgress,

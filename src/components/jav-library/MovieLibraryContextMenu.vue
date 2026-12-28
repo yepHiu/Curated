@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { copyForAgent } from "@/composables/use-agent-selection"
+import { Send } from "lucide-vue-next"
 import CardActionMenu from "./CardActionMenu.vue"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
@@ -101,6 +103,9 @@ function onPermanent() {
     >
       <Copy aria-hidden="true" />
       {{ t("library.copyCode") }}
+    </button>
+    <button type="button" role="menuitem" :class="itemClass" data-copy-for-agent @click="copyForAgent('movie', [movie.id]); close()">
+      <Send aria-hidden="true" />{{ t('references.copy') }}
     </button>
     <template v-if="!isTrashed">
       <template v-if="touch">

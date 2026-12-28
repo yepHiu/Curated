@@ -51,6 +51,8 @@ func (s *SQLiteStore) PortablePaths(ctx context.Context) ([]PortablePath, error)
 func (s *SQLiteStore) PreparePortableSnapshot(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `PRAGMA secure_delete=ON;
  DELETE FROM auth_sessions; DELETE FROM app_security_settings; DELETE FROM wishlist_tokens;
+ DELETE FROM agent_selection_items; DELETE FROM agent_selections;
+ UPDATE agent_selection_scope SET id=lower(hex(randomblob(16)));
  DELETE FROM ai_apply_receipts; DELETE FROM movie_import_upload_sessions; DELETE FROM movie_import_receipts;
  DELETE FROM library_path_storage_bindings; DELETE FROM app_update_status;
  DELETE FROM comic_cache_entries; DELETE FROM photo_cache_entries; DELETE FROM media_probe_cache;

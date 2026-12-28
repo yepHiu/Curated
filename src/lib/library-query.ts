@@ -7,6 +7,7 @@ import type {
   SavedViewSort,
 } from "@/api/types"
 import type { LocationQuery, RouteLocationNormalizedLoaded, RouteRecordName } from "vue-router"
+import { seriesFromSearch } from "@/lib/movie-search"
 import { librarySortKeyFromTab, librarySortKeys } from "@/lib/movie-sort"
 
 const libraryModes = ["library", "fc2", "favorites", "recent", "tags", "trash"] as const
@@ -78,7 +79,7 @@ export const getBrowseSourceMode = (query: LocationQuery): LibraryMode => {
   return isLibraryMode(query.from) ? canonicalLibraryRouteMode(query.from) : "library"
 }
 
-export type DetailBrowseTargetKind = "ltxOnly" | "tag" | "actor" | "studio"
+export type DetailBrowseTargetKind = "ltxOnly" | "tag" | "actor" | "studio" | "series"
 
 export const getDetailBrowseTargetMode = (
   sourceMode: LibraryMode,
@@ -155,6 +156,10 @@ export const getLibraryActorExactQuery = (query: LocationQuery): string =>
 /** One or more exact studio filters. OR semantics. */
 export const getLibraryStudioExactFilters = (query: LocationQuery): string[] =>
   parseDelimitedExactValues(query.studio)
+
+/** Series are case-insensitive code prefixes. Multiple selections match any one. */
+export const getLibrarySeriesFilters = (query: LocationQuery): string[] =>
+  parseDelimitedExactValues(query.series).map(value => value.toUpperCase())
 
 /** First active studio; prefer getLibraryStudioExactFilters for multi-select. */
 export const getLibraryStudioExactQuery = (query: LocationQuery): string =>
@@ -293,15 +298,20 @@ export const buildSavedViewFiltersV1 = (
   query: LocationQuery,
 ): SavedViewFiltersV1 => {
   const sort = getLibrarySortQuery(query)
+  const search = getLibrarySearchQuery(query).trim()
+  // Spotlight links use q=series:ABC. Make that selection editable in the same picker.
+  const series = serializeLibraryTagFilters(getLibrarySeriesFilters(query))
+  const searchSeries = !series && mode !== "fc2" ? seriesFromSearch(search) : ""
   return {
     schemaVersion: 1,
     ltxOnly: query.ltxOnly === "1" || undefined,
     favoriteOnly: query.favorite === "1" || undefined,
     mode: canonicalLibraryRouteMode(mode),
-    q: getLibrarySearchQuery(query).trim() || undefined,
+    q: searchSeries ? undefined : search || undefined,
     tag: serializeLibraryTagFilters(getLibraryTagExactFilters(query)),
     actor: serializeLibraryTagFilters(getLibraryActorExactFilters(query)),
     studio: serializeLibraryTagFilters(getLibraryStudioExactFilters(query)),
+    series: series || searchSeries || undefined,
     tab: getLibraryTabQuery(query),
     sort: sort === "added" ? undefined : sort,
     playState: getLibraryPlayStateQuery(query),
@@ -330,6 +340,7 @@ export const buildSavedViewRouteTarget = (filters: SavedViewFiltersV1) => {
       tag: filters.tag,
       actor: filters.actor,
       studio: filters.studio,
+      series: filters.series,
       tab: filters.tab,
       sort: sortForRoute,
       playState: filters.playState,
@@ -364,6 +375,7 @@ export const getBrowseContextQuery = (query: LocationQuery) => ({
   tag: serializeLibraryTagFilters(getLibraryTagExactFilters(query)),
   actor: serializeLibraryTagFilters(getLibraryActorExactFilters(query)),
   studio: serializeLibraryTagFilters(getLibraryStudioExactFilters(query)),
+  series: serializeLibraryTagFilters(getLibrarySeriesFilters(query)),
   tab: getLibraryTabQuery(query) === "all" ? undefined : getLibraryTabQuery(query),
   sort: getLibrarySortQueryForRoute(query),
   playState:
@@ -394,6 +406,7 @@ type LibraryQueryPatchKey =
   | "tag"
   | "actor"
   | "studio"
+  | "series"
   | "sort"
   | "playState"
   | "userRating"
@@ -463,6 +476,10 @@ export const mergeLibraryQuery = (
     applyValue("studio", serializeLibraryTagFilters(parseLibraryTagFilterText(patch.studio)))
   }
 
+  if (hasOwnKey(patch, "series")) {
+    applyValue("series", serializeLibraryTagFilters(parseLibraryTagFilterText(patch.series))?.toUpperCase())
+  }
+
   if (hasOwnKey(patch, "playState")) {
     applyValue("playState", patch.playState && patch.playState !== "all" ? patch.playState : undefined)
   }
@@ -505,6 +522,7 @@ export const buildBrowseRouteTarget = (page: LibraryMode, currentQuery: Location
     tag: serializeLibraryTagFilters(getLibraryTagExactFilters(currentQuery)),
     actor: serializeLibraryTagFilters(getLibraryActorExactFilters(currentQuery)),
     studio: serializeLibraryTagFilters(getLibraryStudioExactFilters(currentQuery)),
+    series: serializeLibraryTagFilters(getLibrarySeriesFilters(currentQuery)),
     tab: getLibraryTabQuery(currentQuery),
     sort: getLibrarySortQueryForRoute(currentQuery),
     playState: getLibraryPlayStateQuery(currentQuery),
@@ -538,6 +556,7 @@ export const buildMovieRouteQuery = (
       tag: serializeLibraryTagFilters(getLibraryTagExactFilters(currentQuery)),
       actor: serializeLibraryTagFilters(getLibraryActorExactFilters(currentQuery)),
       studio: serializeLibraryTagFilters(getLibraryStudioExactFilters(currentQuery)),
+      series: serializeLibraryTagFilters(getLibrarySeriesFilters(currentQuery)),
       tab: getLibraryTabQuery(currentQuery),
       sort: getLibrarySortQueryForRoute(currentQuery),
       selected: selectedMovieId,

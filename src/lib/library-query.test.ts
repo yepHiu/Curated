@@ -236,6 +236,16 @@ describe("library query helpers", () => {
     })
   })
 
+  it("keeps normalized series across bookmarks and movie routes without replacing a text search", () => {
+    const query = { series: [" sone ", "START,SONE"], q: "title" }
+    const filters = buildSavedViewFiltersV1("library", query)
+    expect(filters.series).toBe("SONE,START")
+    const target = buildSavedViewRouteTarget(filters)
+    expect(target.query).toEqual({ q: "title", series: "SONE,START" })
+    expect(buildMovieRouteQuery(query, "library", "1")).toMatchObject({ series: "SONE,START" })
+    expect(mergeLibraryQuery(target.query, { series: undefined })).toEqual({ q: "title" })
+  })
+
   it("reads exact studio filter and merges studio patch", () => {
     expect(getLibraryStudioExactQuery({ studio: "Foo" })).toBe("Foo")
     expect(getLibraryStudioExactQuery({})).toBe("")

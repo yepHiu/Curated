@@ -178,6 +178,7 @@ function isSelected(name: string): boolean {
                       tag: row.name,
                       actor: row.name,
                       studio: row.name,
+                      series: row.name,
                       count: row.count,
                     })
                   : row.name
