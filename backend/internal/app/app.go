@@ -123,6 +123,7 @@ type App struct {
 	metadataMovieProviderChain []string // ordered list of providers to try in sequence
 	librarySettingsPath        string   // JSON file under config/ (organizeLibrary, future keys)
 
+	selectionCancel  context.CancelFunc
 	wishlistCancel   context.CancelFunc
 	wishlistDone     chan struct{}
 	appCtx           context.Context
@@ -257,6 +258,22 @@ func New(ctx context.Context, cfg config.Config, logger *zap.Logger, store *stor
 
 	app.startSubtitles()
 	app.startWishlistWorker()
+	cleanupCtx, cancel := context.WithCancel(ctx)
+	app.selectionCancel = cancel
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			if err := store.CleanSelections(cleanupCtx, time.Now()); err != nil && cleanupCtx.Err() == nil {
+				logger.Warn("agent selections cleanup failed", zap.Error(err))
+			}
+			select {
+			case <-cleanupCtx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
 	app.restoreImportScans()
 	// 无待恢复任务时不创建常驻整理 goroutine；首次显式请求再启动。
 	if jobs, err := store.ListTagOrganizations(ctx, true); err == nil && len(jobs) > 0 {
@@ -288,6 +305,9 @@ func (a *App) Close() {
 	if a.tagRT.cancel != nil {
 		a.tagRT.cancel()
 		<-a.tagRT.done
+	}
+	if a.selectionCancel != nil {
+		a.selectionCancel()
 	}
 	if a.wishlistCancel != nil {
 		a.wishlistCancel()

@@ -16,6 +16,7 @@ import (
 // MCPExtendedCapabilities is the unified backend surface for MCP v2 packs.
 // Implemented by app.App.
 type MCPExtendedCapabilities interface {
+	ResolveSelection(context.Context, string, int, int) (contracts.SelectionPage, error)
 	ListMovies(ctx context.Context, req contracts.ListMoviesRequest) (contracts.MoviesPageDTO, error)
 	MCPGetLibraryFacets(ctx context.Context, req contracts.ListMoviesRequest, topLimit int) (storage.LibraryFacets, error)
 	MCPGetRelatedMovies(ctx context.Context, movieID string, limit int) ([]storage.RelatedMovie, error)
@@ -87,6 +88,9 @@ type MCPSubtitleSearchHitDTO struct {
 func RegisterMCPv2Tools(reg *core.Registry, ext MCPExtendedCapabilities) error {
 	if ext == nil {
 		return nil
+	}
+	if err := registerSelectionTool(reg, ext); err != nil {
+		return err
 	}
 	if err := registerCatalogV2Tools(reg, ext); err != nil {
 		return err

@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { useReferenceSelection } from "@/composables/use-reference-selection"
+import { pushAppToast } from "@/composables/use-app-toast"
+import LibraryBatchToggle from "@/components/jav-library/LibraryBatchToggle.vue"
+import LibraryBatchActions from "@/components/jav-library/LibraryBatchActions.vue"
+import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
+import ReferenceBatchActionBar from "@/components/jav-library/ReferenceBatchActionBar.vue"
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { usePageToolbar } from "@/composables/use-page-toolbar"
@@ -18,6 +24,23 @@ const { t } = useI18n()
 const route = useRoute(), router = useRouter(), service = useLibraryService().wishlist
 const page = ref<WishlistPage>({ items: [], total: 0, pendingCount: 0 })
 const loading = ref(true), error = ref(false)
+const visibleIds = computed(() => page.value.items.map(item => item.id))
+const { batch, selected, toggle, selectVisible, clear, exit, copy } = useReferenceSelection("wishlist", visibleIds, () => {
+  pushAppToast(t("references.max", { max: 100 }), { variant: "warning" })
+})
+// Match the server cursor (created_at DESC, id DESC) without keeping other pages in memory.
+const positions = new Map<string, string>()
+watch(selected, ids => {
+  for (const id of positions.keys()) if (!ids.has(id)) positions.delete(id)
+  for (const item of page.value.items) if (ids.has(item.id)) positions.set(item.id, item.createdAt)
+}, { flush: "sync" })
+function copyWishlist() {
+  copy([...positions.keys()].sort((a, b) => {
+    const left = positions.get(a)!, right = positions.get(b)!
+    if (left === right) return a === b ? 0 : a < b ? 1 : -1
+    return left < right ? 1 : -1
+  }))
+}
 const gridStyle = buildMovieGridChunkStyle({ minTrackWidth: "var(--movie-grid-min-track)", gap: "var(--movie-grid-gap)" })
 const status = computed(() => { /* 从 URL 保留用户筛选。 */ return String(route.query.status ?? "pending") })
 const hasOtherItems = ref(false)
@@ -58,16 +81,20 @@ function open(id: string) { void router.push({ name: "wishlist-detail", params: 
 function nextPage() { void router.push({ query: { ...route.query, cursor: page.value.nextCursor } }) }
 /** 页面恢复前台时重新同步入库状态。 */
 function visible() { if (!document.hidden) void load(true) }
+watch([status, () => route.query.q], clear)
 watch(() => route.fullPath, () => { /* 路由筛选控制唯一加载入口。 */ void load() }, { immediate: true })
 onMounted(() => { /* 注册前台刷新和轮询。 */ timer = setTimeout(poll, 6000); document.addEventListener("visibilitychange", visible) })
 onBeforeUnmount(() => { /* 卸载后禁止迟到写入或重新排队。 */ alive = false; generation++; clearTimeout(timer); document.removeEventListener("visibilitychange", visible) })
 </script>
 <template>
+  <BatchActionLayout>
   <section data-page-overlay="wishlist" class="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3">
     <h1 class="sr-only">{{ t('wishlist.title') }}</h1>
     <div ref="toolbar" data-page-toolbar class="flex min-w-0 flex-wrap items-center justify-between gap-3">
       <WishlistPluginStatus />
       <div class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5">
+        <LibraryBatchActions v-if="batch" :select-visible-disabled="loading || error" @select-visible="selectVisible" @exit="exit" />
+        <LibraryBatchToggle v-else-if="page.items.length" @click="batch = true" />
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <Button variant="outline" class="min-h-11 shrink-0 rounded-full px-3 lg:min-h-8" :aria-label="t('wishlist.filter')">
@@ -98,12 +125,16 @@ onBeforeUnmount(() => { /* 卸载后禁止迟到写入或重新排队。 */ aliv
       </template>
     </MediaEmptyState>
     <div v-else data-page-results class="min-h-0 flex-1" :style="toolbarStyle">
-      <WishlistGrid :key="route.fullPath" :items="page.items" :scroll-preserve-key="route.fullPath" @open="open" />
+      <WishlistGrid :key="route.fullPath" :items="page.items" :scroll-preserve-key="route.fullPath" :batch="batch" :selected="selected" @toggle="toggle" @open="open" />
     </div>
-    <div class="mt-auto flex flex-wrap items-center justify-end gap-2">
+    <div class="mt-auto mb-[var(--batch-inset,0px)] flex flex-wrap items-center justify-end gap-2">
       <span class="text-xs text-muted-foreground">{{ t('wishlist.total', { count: page.total }) }}</span>
       <Button v-if="route.query.cursor" variant="outline" class="min-h-11 rounded-full lg:min-h-8" @click="router.replace({ query: { ...route.query, cursor: undefined } })">{{ t('wishlist.firstPage') }}</Button>
       <Button v-if="page.nextCursor" variant="outline" class="min-h-11 rounded-full lg:min-h-8" @click="nextPage">{{ t('wishlist.next') }}</Button>
     </div>
   </section>
+    <template v-if="batch" #toolbar>
+      <ReferenceBatchActionBar :count="selected.size" :busy="loading || error" @clear="clear" @copy="copyWishlist" />
+    </template>
+  </BatchActionLayout>
 </template>

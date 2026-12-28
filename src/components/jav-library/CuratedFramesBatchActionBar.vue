@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
 import { computed } from "vue"
 import { useI18n } from "vue-i18n"
 import { Copy, Download, Sparkles, Trash2 } from "lucide-vue-next"
@@ -14,6 +15,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  copyAgent: []
   clearSelection: []
   copyIds: []
   deleteSelected: []
@@ -35,6 +37,7 @@ const disabled = computed(() => props.selectedCount === 0 || props.exportBusy ||
     :disabled="disabled"
     @clear-selection="emit('clearSelection')"
   >
+    <AgentSelectionButton :disabled="disabled" @click="emit('copyAgent')" />
     <Button
       type="button"
       variant="ghost"

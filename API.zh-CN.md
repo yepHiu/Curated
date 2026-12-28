@@ -2564,6 +2564,30 @@ usage 返回 `{summary,items,total,limit,offset}`。summary 包含 runs/failed/p
 
 audit 返回 `{items,total,limit,offset}`，条目为 id/createdAt/channel/sessionId/tool/permission/result/errorCode/durationMs，不返回 args_summary 或原始文本。新的审计不再保存原始参数摘要。治理查询和新请求完成会自动清理到期统计、审计及未关联聊天会话的 Action 回执；旧聊天和关联回执仅在明确执行离线清理时移除。清理不撤销业务修改；未用确认票据继续遵循原 TTL。
 
+#### 复制给 Agent（REQ-0092）
+
+Web 和 Desktop 使用以下 Server 接口。同库短码固定一组对象及顺序，有效期 24 小时。MCP 客户端仍须独立令牌。服务端不提供列举所有引用的接口。
+
+| 方法 | 路径 | 行为 |
+| --- | --- | --- |
+| GET | `/api/agent-selections` | 返回库标识 `scope`、MCP 开关 `enabled`、可用类型 `kinds`。 |
+| POST | `/api/agent-selections` | 发送 `{kind, ids, requestId, revokeKey}`。`ids` 是有序且唯一的字符串数组。后两项分别使用独立的随机 UUID。相同请求重试复用有效组。返回 `{code, kind, count, createdAt, expiresAt}`，时间为 UTC。 |
+| GET | `/api/agent-selections/{code}` | 返回组信息和 `items`，每项有从 1 开始的 `index`、`status`、`target` 及可选预览 `label`、`caption`、`thumbnail`。 |
+| DELETE | `/api/agent-selections/{code}` | 通过 `X-Selection-Revoke` 传创建端持有的撤销凭据。返回 `{"revoked":true}`。服务端仅存凭据哈希。 |
+
+`core.catalog` 只读工具 `selections_resolve` 接收 `{code, offset?, limit?}`。从 0 开始，按 `nextOffset` 继续直到 null，默认 20 项，最多 50 项。仅愿望单保留番号与状态摘要。`available` 提供对应工具可用的目标，`missing`、`trashed`、`merged` 保留原编号，目标为 null。愿望单入库后仍引用原条目。引用不授予写权限。演员列表和详情带字符串 `actorId`。`actors_get` 与 `actors_update` 可传 ID 或姓名，同时传入时须匹配。
+
+| 类型 | 前缀 | 目标 | 上限 | 所需能力包 |
+| --- | --- | --- | --- | --- |
+| movie | MV | movieId | 100 | core.catalog |
+| frame | FR | frameId | 20 | media.visual |
+| comic | CM | comicId | 100 | books.library 且漫画库开启 |
+| photo | PH | photoId | 100 | books.library 且写真库开启 |
+| actor | AC | actorId | 100 | core.catalog |
+| wishlist | WL | itemId | 100 | discovery.wishlist |
+
+每组至少 1 项。参数无效或创建时成员不存在返回 400，功能关闭返回 403，引用失效或撤销凭据错误返回 404，超过每库每分钟 60 个新组的限额返回 429。撤销后停止解析。已读取的 ID 与已完成的修改仍然保留。
+
 #### MCP v2 服务与治理管理（2026-12-21 更新）
 
 向本机及已启用局域网中的直连 MCP 客户端提供 Streamable HTTP（JSON-RPC 2.0）接口，采用 `<domain>_<verb>` 正交命名、7 大 Capability Packs 动态裁剪（`core.catalog` / `core.curation` / `discovery.wishlist` / `media.subtitles` / `media.visual` / `books.library` Beta 动态门控 / `ops.control`）与 Execution Tiers（`tier0_read`、`tier1_snapshot_write`、`tier2_action` 显式开关默认关闭）；独立于专项 AI 开关和 LLM Provider。

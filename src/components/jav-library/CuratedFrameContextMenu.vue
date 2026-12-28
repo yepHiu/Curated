@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { copyForAgent } from "@/composables/use-agent-selection"
+import { Send } from "lucide-vue-next"
 import CardActionMenu from "./CardActionMenu.vue"
 import { Download, Sparkles, Trash2 } from "lucide-vue-next"
 import { computed } from "vue"
@@ -84,6 +86,9 @@ function onExportWatermarked() {
     >
       <Sparkles class="size-4 shrink-0" aria-hidden="true" />
       {{ t("curated.exportWatermarked") }}
+    </button>
+    <button type="button" role="menuitem" :class="itemClass" data-copy-for-agent @click="copyForAgent('frame', [frame.id]); close()">
+      <Send aria-hidden="true" />{{ t('references.copy') }}
     </button>
     <button
       type="button"

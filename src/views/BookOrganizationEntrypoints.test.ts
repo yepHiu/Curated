@@ -27,7 +27,7 @@ it.each(["comic", "photo"] as const)("%s only submits selected books in batch mo
   library.vm.$emit("enterBatchMode"); await flushPromises()
   const action = wrapper.get(`[data-${kind}-batch-organize]`)
   expect(action.attributes("disabled")).toBeDefined()
-  library.vm.$emit("toggleBatchSelect", "b"); await flushPromises()
+  library.vm.$emit("toggleBatchSelect", { id: "b", shiftKey: false }); await flushPromises()
   await action.trigger("click")
   const confirm = () => wrapper.findAll("button").find(b => b.text() === "确认并开始")!
   await confirm().trigger("click"); await flushPromises()

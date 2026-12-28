@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
 import { useFocusWithin } from "@vueuse/core"
 import { computed, nextTick, ref, useId, watch } from "vue"
 import { useI18n } from "vue-i18n"
@@ -37,6 +38,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  copyAgent: []
   clearSelection: []
   copyCodes: []
   addFavorite: []
@@ -139,6 +141,7 @@ const { highlightIndex, onTagSuggestKeydown } = useUserTagSuggestKeyboard({
     :disabled="disabled"
     @clear-selection="emit('clearSelection')"
   >
+    <AgentSelectionButton :disabled="disabled" @click="emit('copyAgent')" />
     <Button
       type="button"
       variant="ghost"

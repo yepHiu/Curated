@@ -112,7 +112,7 @@ function getChunk(value: unknown): BookVirtualChunk<ComicBook> {
                 class="w-full min-w-0"
                 :style="cardFrameStyle"
               >
-                <BookCardContextMenu :title="comic.title" :disabled="props.batchMode" :can-organize="props.canOrganize" @organize="emit('organize', comic)" @open-details="emit('openDetails', comic.id)">
+                <BookCardContextMenu kind="comic" :book-id="comic.id" :title="comic.title" :disabled="props.batchMode" :can-organize="props.canOrganize" @organize="emit('organize', comic)" @open-details="emit('openDetails', comic.id)">
                   <ComicCard
                     :comic="comic"
                     :selected="comic.id === props.selectedComicId"

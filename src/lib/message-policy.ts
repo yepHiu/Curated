@@ -73,6 +73,7 @@ export const MESSAGE_POLICIES = {
   "MSG-0050": { id: "MSG-0050", level: "notify", toast: false, center: "recent", badge: "none" },
   "MSG-0051": { id: "MSG-0051", level: "needs-you", toast: false, center: "needs-you", badge: "needs-you" },
   "MSG-0052": { id: "MSG-0052", level: "silent", toast: true, center: "none", badge: "none" },
+  "MSG-0053": { id: "MSG-0053", level: "silent", toast: true, center: "none", badge: "none" },
 } as const satisfies Record<string, MessagePolicy>
 
 export type MessagePolicyId = keyof typeof MESSAGE_POLICIES

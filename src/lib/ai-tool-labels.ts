@@ -1,5 +1,6 @@
 export const AI_TOOL_I18N_KEYS: Record<string, string> = {
   // v2 orthogonal <domain>_<verb> tool labels
+  selections_resolve: "aiTools.resolveSelection",
   library_overview: "aiTools.libraryOverview",
   library_facets: "aiTools.libraryFacets",
   entities_resolve: "aiTools.resolveEntities",

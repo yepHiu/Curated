@@ -175,7 +175,7 @@ describe("HistoryView", () => {
     await enterBatch()
     await selectAll()
     expect(wrapper.findAll("[data-history-card]").every(/* 两类记录均已选中。 */ (card) => card.attributes("data-selected") === "true")).toBe(true)
-    await wrapper.get("[data-batch-actions] button").trigger("click")
+    await wrapper.get("[data-history-batch-remove]").trigger("click")
     expect(removeProgressMock).not.toHaveBeenCalled()
     await wrapper.get('[role="dialog"] [data-variant="destructive"]').trigger("click")
     await flushPromises()
@@ -210,7 +210,7 @@ describe("HistoryView", () => {
 
     expect(wrapper.get("[data-history-card]").attributes("data-selected")).toBe("true")
 
-    await wrapper.get("[data-batch-actions] button").trigger("click")
+    await wrapper.get("[data-history-batch-remove]").trigger("click")
     await wrapper.get('[role="dialog"] [data-variant="destructive"]').trigger("click")
     await flushPromises()
 

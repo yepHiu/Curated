@@ -171,7 +171,7 @@ test("history switches batch controls in the shell and hides them after the last
   await toggle.click()
   await actions.first().click()
   await expect(page.getByRole("checkbox")).toBeChecked()
-  await page.getByRole("toolbar").locator("[data-batch-actions] button").click()
+  await page.getByRole("toolbar").locator("[data-history-batch-remove]").click()
   await page.getByRole("dialog").locator('[data-variant="destructive"]').click()
   await expect(day).toHaveCount(0)
   await expect(header.locator("[data-shell-movie-actions] *, [data-library-batch-actions]")).toHaveCount(0)
