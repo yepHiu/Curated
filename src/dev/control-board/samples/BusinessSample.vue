@@ -1,4 +1,20 @@
 <script setup lang="ts">
+import LibraryBatchActions from "@/components/jav-library/LibraryBatchActions.vue"
+import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
+import ExpandableText from "@/components/jav-library/ExpandableText.vue"
+import ImportTargetPath from "@/components/jav-library/ImportTargetPath.vue"
+import CardAddTagHint from "@/components/jav-library/CardAddTagHint.vue"
+import CuratedFrameCard from "@/components/jav-library/CuratedFrameCard.vue"
+import CuratedFrameGroupToggle from "@/components/jav-library/CuratedFrameGroupToggle.vue"
+import ComicCard from "@/components/jav-library/comics/ComicCard.vue"
+import PhotoCard from "@/components/jav-library/photos/PhotoCard.vue"
+import BookDetailFacts from "@/components/jav-library/books/BookDetailFacts.vue"
+import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
+import PlayerProgressHoverIndicator from "@/components/jav-library/PlayerProgressHoverIndicator.vue"
+import PlayerProgressFrameMarkers from "@/components/jav-library/PlayerProgressFrameMarkers.vue"
+import PlayerGlassHeader from "@/components/jav-library/PlayerGlassHeader.vue"
+import "@/components/jav-library/task-center.css"
+import { Slider } from "@/components/ui/slider"
 import { provide, ref } from "vue"
 import { createMemoryHistory, createRouter, routerKey } from "vue-router"
 import type { Movie } from "@/domain/movie/types"
@@ -40,6 +56,15 @@ const movie = ref<Movie>({
   rating: 4.5, summary: "", isFavorite: false, addedAt: "2026-01-01", location: "",
   resolution: "4K", year: 2026, tone: "", coverClass: "bg-muted",
 })
+const book = {
+  id: "demo-book", title: "蓝色海岸", tags: ["自然", "海岛"], rating: 4, isFavorite: false,
+  pageCount: 60, currentPageIndex: 14, addedAt: "2026-01-01", updatedAt: "2026-01-02",
+  readStatus: "reading", sourceFileName: "demo.zip", location: "",
+}
+const frame = { id: "demo-frame", movieId: movie.value.id, code: movie.value.code, positionSec: 20,
+  actors: movie.value.actors, tags: movie.value.tags, title: movie.value.title, capturedAt: "2026-01-02" }
+const position = ref([30])
+const hover = ref(0.7)
 const wish: WishlistItem = {
   id: "board-wish", code: "DEMO-02", metadata: { title: "午夜列车", actors: ["Lin"], summary: "", tags: [],
     studio: "", releaseDate: "2026-01-01", runtimeMinutes: 90, provider: "", homepage: "" },
@@ -60,8 +85,30 @@ const saved = ref(true)
     <LibraryBatchToggle v-else-if="kind === 'batch'" :disabled="state === 'disabled'" />
     <MovieCard v-else-if="kind === 'movie'" :movie="movie" :batch-mode="state === 'selected'" :batch-checked="checked" show-card-actions show-favorite
       @toggle-favorite="movie.isFavorite = $event.nextValue" @toggle-batch-select="checked = !checked" />
-    <ActorLibraryCard v-else-if="kind === 'actor'" :actor="{ name: 'Lin Song', movieCount: 24 }" compact />
-    <WishlistCard v-else-if="kind === 'wish'" :item="wish" />
+    <ActorLibraryCard v-else-if="kind === 'actor'" :actor="{ name: 'Lin Song', movieCount: 24, actorId: 'demo-actor' }" compact :batch="state === 'selected'" :selected="checked" @toggle="checked = !checked" />
+    <WishlistCard v-else-if="kind === 'wish'" :item="wish" :batch="state === 'selected'" :selected="checked" @toggle="checked = !checked" />
+    <LibraryBatchActions v-else-if="kind === 'actions'" :select-visible-disabled="state === 'disabled' || checked" @select-visible="checked = true" @exit="checked = false" />
+    <AgentSelectionButton v-else-if="kind === 'copy'" :disabled="state === 'disabled'" />
+    <ImportTargetPath v-else-if="kind === 'target'" :path="state === 'empty' ? undefined : '示例资料库/电影'" />
+    <ExpandableText v-else-if="kind === 'expand'" :text="'列车穿过海岸，车窗外的灯光渐渐亮起。'.repeat(12)" :collapsed-lines="2" />
+    <CardAddTagHint v-else-if="kind === 'hint'" />
+    <CuratedFrameCard v-else-if="kind === 'frame'" :row="frame" image-url="/Curated-icon.png" position-label="00:20" :batch-mode="state === 'selected'" :selected="checked" :near-duplicate="false" @toggle-selection="checked = !checked" />
+    <div v-else-if="kind === 'group'" class="size-10">
+      <CuratedFrameGroupToggle :items="[{ row: frame, url: '' }]" :selected-ids="checked ? [frame.id] : []" :max="20" label="选择分组" @toggle="checked = $event" />
+    </div>
+    <ComicCard v-else-if="kind === 'comic'" :comic="book" :batch-mode="state === 'selected'" :batch-checked="checked" @toggle-batch-select="checked = !checked" />
+    <PhotoCard v-else-if="kind === 'photo'" :photo="book" :batch-mode="state === 'selected'" :batch-checked="checked" @toggle-batch-select="checked = !checked" />
+    <BookDetailFacts v-else-if="kind === 'facts'" kind="comics" :page-count="book.pageCount" :added-at="book.addedAt" />
+    <MediaEmptyState v-else-if="kind === 'empty'" filtered />
+    <div v-else-if="kind === 'hover' || kind === 'markers'" class="relative py-3" data-board-no-pan
+      @pointermove="hover = ($event.clientX - ($event.currentTarget as HTMLElement).getBoundingClientRect().left) / ($event.currentTarget as HTMLElement).getBoundingClientRect().width">
+      <Slider v-model="position" :max="100" />
+      <PlayerProgressHoverIndicator v-if="kind === 'hover'" :ratio="hover" />
+      <PlayerProgressFrameMarkers v-else :markers="[{ id: 'one', positionSec: 35 }, { id: 'two', positionSec: 66 }]" :duration-sec="100" @seek="position = [$event]" />
+    </div>
+    <div v-else-if="kind === 'heading'" class="relative h-28">
+      <PlayerGlassHeader visible :title="movie.title" :code="movie.code" />
+    </div>
     <MovieReleaseBadge v-else-if="kind === 'release'" :release-date="state === 'empty' ? undefined : '2025-01-01'" />
     <MovieRatingStars v-else-if="kind === 'rating'" :model-value="rating ?? 0" :disabled="state === 'disabled'" @commit="rating = $event" />
     <CuratedFrameEmptyState v-else-if="kind === 'frames'" :variant="checked ? 'filtered' : 'library'" :show-clear-filter="checked" @clear-filter="checked = false" />

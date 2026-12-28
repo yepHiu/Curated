@@ -114,6 +114,89 @@ export const usages: Record<string, string[]> = {
     "src/components/jav-library/TaskDetailContent.vue",
     "src/views/TaskCenterView.vue"
   ],
+  "LibraryBatchActions": [
+    "src/components/jav-library/ActorsPage.vue",
+    "src/components/jav-library/CuratedFrameLibraryToolbar.vue",
+    "src/components/jav-library/LibraryPage.vue",
+    "src/components/jav-library/books/BookLibraryToolbar.vue",
+    "src/views/HistoryView.vue",
+    "src/views/WishlistView.vue"
+  ],
+  "AgentSelectionButton": [
+    "src/components/jav-library/ActorProfileCard.vue",
+    "src/components/jav-library/CuratedFramesBatchActionBar.vue",
+    "src/components/jav-library/LibraryBatchActionBar.vue",
+    "src/components/jav-library/MediaBatchActionBar.vue",
+    "src/components/jav-library/ReferenceBatchActionBar.vue",
+    "src/views/HistoryView.vue",
+    "src/views/WishlistDetailView.vue"
+  ],
+  "ReferenceBatchActionBar": [
+    "src/components/jav-library/ActorsPage.vue",
+    "src/views/WishlistView.vue"
+  ],
+  "ExpandableText": [
+    "src/components/jav-library/DetailPanel.vue"
+  ],
+  "ImportTargetPath": [
+    "src/components/jav-library/MediaImportPanel.vue"
+  ],
+  "CardAddTagHint": [
+    "src/components/jav-library/MovieCard.vue",
+    "src/components/jav-library/books/BookCardTagRow.vue"
+  ],
+  "CuratedFrameCard": [
+    "src/components/jav-library/CuratedFrameGrid.vue",
+    "src/components/jav-library/CuratedFramesSection.vue"
+  ],
+  "CuratedFrameGroupToggle": [
+    "src/components/jav-library/CuratedFrameActorsTab.vue",
+    "src/components/jav-library/CuratedFrameMoviesTab.vue"
+  ],
+  "ComicCard": [
+    "src/components/jav-library/comics/VirtualComicGrid.vue"
+  ],
+  "PhotoCard": [
+    "src/components/jav-library/photos/VirtualPhotoGrid.vue"
+  ],
+  "BookDetailFacts": [
+    "src/components/jav-library/comics/ComicDetailPanel.vue",
+    "src/components/jav-library/photos/PhotoDetailPanel.vue"
+  ],
+  "MediaEmptyState": [
+    "src/components/jav-library/ActorsPage.vue",
+    "src/components/jav-library/CuratedFrameEmptyState.vue",
+    "src/components/jav-library/HomepageEmptyState.vue",
+    "src/components/jav-library/TaskDetailContent.vue",
+    "src/components/jav-library/VirtualMovieMasonry.vue",
+    "src/components/jav-library/comics/ComicLibraryPage.vue",
+    "src/components/jav-library/photos/PhotoLibraryPage.vue",
+    "src/views/HistoryView.vue",
+    "src/views/TaskCenterView.vue",
+    "src/views/WishlistView.vue"
+  ],
+  "CuratedFrameDeleteConfirmDialog": [
+    "src/components/jav-library/CuratedFrameDetailDialog.vue",
+    "src/components/jav-library/CuratedFramesLibrary.vue"
+  ],
+  "MovieMetadataRefreshConfirmDialog": [
+    "src/components/jav-library/DetailPanel.vue"
+  ],
+  "PlayerProgressHoverIndicator": [
+    "src/components/jav-library/PlayerPage.vue",
+    "src/desktop-player/DesktopPlayer.vue"
+  ],
+  "PlayerProgressFrameMarkers": [
+    "src/components/jav-library/PlayerPage.vue",
+    "src/desktop-player/DesktopPlayer.vue"
+  ],
+  "PlayerGlassHeader": [
+    "src/components/jav-library/PlayerPage.vue",
+    "src/desktop-player/DesktopPlayer.vue"
+  ],
+  "SettingsWatchTimeHeatmap": [
+    "src/components/jav-library/settings/SettingsOverviewSection.vue"
+  ],
   "ConnectionRow": [
     "src/desktop-connection/ConnectionPage.vue"
   ],
