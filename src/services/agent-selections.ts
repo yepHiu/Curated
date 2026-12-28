@@ -1,4 +1,7 @@
 import { httpClient, resolveApiBaseUrl } from "@/api/http-client"
+import type { MovieListItemDTO } from "@/api/types"
+import type { Movie } from "@/domain/movie/types"
+import { mapMovieListItem } from "@/services/adapters/web/mappers"
 import { randomUuid } from "@/lib/random-uuid"
 
 export const kinds = ["movie", "frame", "comic", "photo", "actor", "wishlist"] as const
@@ -17,6 +20,7 @@ export interface SelectionItem {
   label?: string
   caption?: string
   thumbnail?: string
+  movie?: Movie
   target: Record<string, string> | null
 }
 export interface SelectionPage extends SelectionHead { items: SelectionItem[] }
@@ -30,6 +34,33 @@ const path = "/agent-selections"
 const base = resolveApiBaseUrl(import.meta.env)
 const validHead = (h: SelectionHead) => h && kinds.includes(h.kind) && /^[A-Z]{2}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(h.code)
   && Number.isInteger(h.count) && h.count > 0 && h.count <= 100 && Number.isFinite(Date.parse(h.expiresAt))
+
+type MovieSummary = Omit<MovieListItemDTO, "tags" | "addedAt" | "location">
+const localAsset = (url?: string) => url?.startsWith("/api/") ? base + url.slice(4) : undefined
+
+// Join by ID so missing movies and out-of-order responses never shift group indices.
+async function populateMovieCards(items: SelectionItem[]) {
+  const ids = items.flatMap(item => item.status === "available" && item.target?.movieId ? [item.target.movieId] : [])
+  const batches: Promise<MovieSummary[]>[] = []
+  for (let i = 0; i < ids.length; i += 50) {
+    batches.push(httpClient.post<{ items: MovieSummary[] }>("/library/movies/summaries", { movieIds: ids.slice(i, i + 50) })
+      .then(result => Array.isArray(result.items) ? result.items : [])
+      .catch(() => [])) // Keep copying and revocation available if a summary request fails.
+  }
+  const summaries = new Map((await Promise.all(batches)).flat().map(movie => [movie.id, movie]))
+  for (const item of items) {
+    const id = item.target?.movieId
+    if (item.status !== "available" || !id) continue
+    const summary = summaries.get(id)
+    item.movie = mapMovieListItem({
+      id, code: item.label ?? "", title: item.caption || item.label || "", actors: [], studio: "",
+      runtimeMinutes: 0, rating: 0, isFavorite: false, resolution: "", year: 0,
+      ...summary, tags: [], location: "", addedAt: "",
+      thumbUrl: localAsset(summary?.thumbUrl),
+      coverUrl: localAsset(summary?.coverUrl) ?? (summary && !summary.coverUrl && !summary.thumbUrl ? undefined : item.thumbnail),
+    })
+  }
+}
 
 export const selectionService = {
   async capabilities() {
@@ -49,8 +80,10 @@ export const selectionService = {
       throw new Error("Invalid selection details")
     }
     for (const item of detail.items) {
-      if (item.thumbnail) item.thumbnail = item.thumbnail.startsWith("/api/") ? base + item.thumbnail.slice(4) : undefined
+      item.movie = undefined
+      item.thumbnail = localAsset(item.thumbnail)
     }
+    if (detail.kind === "movie") await populateMovieCards(detail.items)
     return detail
   },
   revoke(ref: LocalReference) {

@@ -37,3 +37,24 @@ it("rejects old servers and reordered or incomplete previews", async () => {
     await expect(selectionService.resolve(ref)).rejects.toThrow()
   }
 })
+
+it("maps summaries to the original movie numbers and keeps a preview when a batch fails", async () => {
+  const head = { ...ref, code: "MV-K7M4-P2Q8", kind: "movie" as const, count: 52 }
+  const items = Array.from({ length: head.count }, (_, i) => ({
+    index: i + 1, status: i === 1 ? "trashed" : "available", target: i === 1 ? null : { movieId: String(i) },
+    label: "FILM-" + i, caption: "Title " + i, thumbnail: "/api/posters/" + i,
+  }))
+  vi.spyOn(httpClient, "get").mockResolvedValue({ ...head, items })
+  const post = vi.spyOn(httpClient, "post").mockResolvedValueOnce({ items: [
+    { id: "2", title: "Edited title", actors: ["Ada"], thumbUrl: "/api/local-thumb" },
+    { id: "0", title: "First", actors: ["Bea"] },
+  ] }).mockRejectedValueOnce(new Error("unavailable"))
+  const page = await selectionService.resolve(head)
+  expect(post).toHaveBeenCalledTimes(2)
+  expect(post.mock.calls[0]?.[1]).toEqual({ movieIds: items.slice(0, 51).flatMap(i => i.target ? [i.target.movieId] : []) })
+  expect(post.mock.calls[1]?.[1]).toEqual({ movieIds: ["51"] })
+  expect(page.items[0]?.movie?.title).toBe("First")
+  expect(page.items[1]?.movie).toBeUndefined()
+  expect(page.items[2]?.movie).toMatchObject({ id: "2", title: "Edited title", actors: ["Ada"], thumbUrl: expect.stringContaining("/api/local-thumb") })
+  expect(page.items[51]?.movie).toMatchObject({ code: "FILM-51", title: "Title 51", coverUrl: expect.stringContaining("/api/posters/51") })
+})

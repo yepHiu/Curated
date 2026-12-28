@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from "vue"
+import { useRouter } from "vue-router"
 import { useI18n } from "vue-i18n"
-import { ArrowLeft, Ban, BookOpen, Camera, ChevronRight, Clapperboard, Clock3, Copy, Heart, Images, Send, UserRound } from "lucide-vue-next"
+import { ArrowLeft, Ban, BookOpen, Camera, ChevronRight, Clapperboard, Clock3, Copy, Heart, Images, Send, UserRound, X } from "lucide-vue-next"
 import { useIntervalFn, useEventListener } from "@vueuse/core"
+import MovieCard from "@/components/jav-library/MovieCard.vue"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { pushAppToast } from "@/composables/use-app-toast"
 import { creatingSelection, selectionRequest } from "@/composables/use-agent-selection"
 import { copyTextToClipboard } from "@/lib/clipboard"
@@ -25,10 +27,41 @@ const problem = ref("")
 const scope = ref("")
 const loading = ref(false)
 let revision = 0
-const title = computed(() => t(`references.${mode.value}`))
+const title = computed(() => {
+  if (mode.value === "closed") return ""
+  if (mode.value === "detail") return current.value ? t("references.kind." + current.value.kind) : t("references.recent")
+  return t(`references.${mode.value}`)
+})
 const label = (r: LocalReference) => t(`references.count.${r.kind}`, { n: r.count })
 const reference = (r: LocalReference) => t("references.text", { group: t(`references.kind.${r.kind}`), code: r.code, count: label(r) })
 const time = (v: string) => new Date(v).toLocaleString(locale.value, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+const router = useRouter()
+function openMovie(id: string, play = false) {
+  close()
+  void router.push({ name: play ? "player" : "detail", params: { id }, query: play ? { autoplay: "1" } : {} })
+}
+const listLayout = computed(() => current.value?.kind === "actor" || current.value?.kind === "wishlist")
+const columns = computed(() => {
+  const count = current.value?.count ?? 0
+  if (listLayout.value) return count === 1 ? 1 : 2
+  if (count <= 2) return count
+  return count === 4 || count >= 7 ? 4 : 3
+})
+const gridColumns = computed(() => {
+  if (columns.value === 1) return "grid-cols-1"
+  if (listLayout.value) return "grid-cols-1 @min-[28rem]:grid-cols-2"
+  if (columns.value === 2) return "grid-cols-2"
+  return ["grid-cols-2 @min-[34rem]:grid-cols-3", columns.value === 4 && "@min-[46rem]:grid-cols-4"]
+})
+const dialogWidth = computed(() => {
+  if (mode.value === "recent") return "sm:max-w-2xl"
+  if (mode.value !== "detail" || !current.value) return "sm:max-w-md"
+  if (columns.value === 1) return current.value.kind === "movie" ? "w-80 sm:max-w-xs" : "w-96 sm:max-w-sm"
+  if (listLayout.value) return "w-[36rem] sm:max-w-xl"
+  if (columns.value === 2) return "w-[30rem] sm:max-w-[30rem]"
+  if (columns.value === 3) return "w-[42rem] sm:max-w-[calc(100%-2rem)]"
+  return "w-[54rem] sm:max-w-[calc(100%-2rem)]"
+})
 function close() {
   revision++
   mode.value = "closed"
@@ -173,18 +206,36 @@ useEventListener(window, "focus", () => {
 
 <template>
   <Dialog :open="mode !== 'closed'" @update:open="!$event && close()">
-    <DialogContent data-agent-reference class="[&_button]:max-lg:min-h-11 flex max-h-[86dvh] flex-col gap-0 overflow-hidden rounded-3xl p-0" :class="mode === 'detail' || mode === 'recent' ? 'sm:max-w-2xl' : 'sm:max-w-md'">
-      <header class="flex items-center gap-3 px-5 pt-5 pb-4 pr-12">
-        <Button v-if="mode === 'detail'" variant="ghost" size="icon" class="rounded-full" :aria-label="t('references.recent')" @click="showRecent"><ArrowLeft /></Button>
-        <div v-else class="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"><Send class="size-5" /></div>
+    <DialogContent data-agent-reference :show-close-button="mode !== 'detail'" class="@container flex max-h-[86dvh] flex-col gap-0 overflow-hidden rounded-3xl p-0 [&_button]:max-lg:min-h-11" :class="dialogWidth">
+      <div v-if="mode === 'detail'" class="grid shrink-0 grid-cols-[auto_1fr_auto] items-center gap-x-1 gap-y-0.5 p-2.5 @min-[28rem]:p-3">
+        <Button variant="ghost" size="icon" class="max-lg:size-11 @min-[28rem]:row-span-2" :aria-label="t('references.recent')" :title="t('references.recent')" @click="showRecent"><ArrowLeft /></Button>
+        <DialogTitle class="flex flex-wrap items-baseline gap-x-2 text-base leading-tight">
+          {{ title }}
+          <span v-if="current" class="text-xs font-normal text-muted-foreground">{{ label(current) }}</span>
+        </DialogTitle>
+        <div class="flex items-center gap-0.5 @min-[28rem]:row-span-2">
+          <template v-if="current && detail">
+            <Button size="sm" class="max-lg:min-w-11 @max-[28rem]:w-9 @max-[28rem]:px-0" :aria-label="t('references.again')" :title="t('references.again')" @click="copy(current)">
+              <Copy /><span class="@max-[28rem]:hidden">{{ t('references.again') }}</span>
+            </Button>
+            <Button variant="ghost" size="icon" class="text-muted-foreground hover:text-destructive max-lg:size-11" :aria-label="t('references.revoke')" :title="t('references.revoke')" @click="mode = 'revoke'"><Ban /></Button>
+          </template>
+          <DialogClose as-child><Button variant="ghost" size="icon" class="max-lg:size-11" :aria-label="t('common.close')"><X /></Button></DialogClose>
+        </div>
+        <DialogDescription class="col-span-3 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 text-xs @min-[28rem]:col-span-1 @min-[28rem]:px-0">
+          <template v-if="current">
+            <span class="select-all font-mono text-foreground">{{ current.code }}</span>
+            <span>{{ t('references.until', { time: time(current.expiresAt) }) }}</span>
+          </template>
+        </DialogDescription>
+      </div>
+      <header v-else class="flex items-center gap-3 px-5 pt-5 pb-4 pr-12">
+        <div class="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"><Send class="size-5" /></div>
         <div class="min-w-0">
-          <DialogTitle class="flex flex-wrap items-center gap-2">{{ mode === 'detail' && current ? t('references.kind.' + current.kind) : title }}
-            <span v-if="mode === 'detail' && current" class="rounded-lg bg-muted px-2 py-1 font-mono text-xs tracking-wide">{{ current.code }}</span>
-          </DialogTitle>
+          <DialogTitle>{{ title }}</DialogTitle>
           <DialogDescription class="mt-1 text-xs">
-            <template v-if="current && mode === 'detail'">{{ label(current) }} · {{ t('references.until', { time: time(current.expiresAt) }) }}</template>
-            <template v-else-if="mode === 'confirm'">{{ t('references.hidden', { total: pending?.ids.length, hidden }) }}</template>
-            <template v-else-if="mode !== 'retry' && mode !== 'detail' && mode !== 'closed'">{{ t('references.hint.' + mode) }}</template>
+            <template v-if="mode === 'confirm'">{{ t('references.hidden', { total: pending?.ids.length, hidden }) }}</template>
+            <template v-else-if="mode !== 'retry' && mode !== 'closed'">{{ t('references.hint.' + mode) }}</template>
             <template v-else>{{ problem }}</template>
           </DialogDescription>
         </div>
@@ -205,24 +256,40 @@ useEventListener(window, "focus", () => {
           </button>
         </div>
       </template>
-      <div v-else-if="mode === 'detail' && detail" class="grid grid-cols-2 gap-3 overflow-y-auto border-y bg-muted/30 p-4 sm:grid-cols-3">
-        <div v-for="item in detail.items" :key="item.index" data-reference-item class="overflow-hidden rounded-2xl border bg-card shadow-sm">
-          <div class="relative grid aspect-[8/5] place-items-center overflow-hidden bg-muted">
-            <component :is="icons[detail.kind]" class="size-7 text-muted-foreground/60" />
-            <img v-if="item.thumbnail" loading="lazy" :src="item.thumbnail" alt="" class="absolute inset-0 size-full bg-muted object-contain" @error="($event.target as HTMLImageElement).hidden = true">
-            <span class="glass-panel absolute top-2 left-2 rounded-lg px-2 py-1 text-xs font-semibold tabular-nums">{{ String(item.index).padStart(2, '0') }}</span>
+      <ol v-else-if="mode === 'detail' && detail" :data-group-kind="detail.kind" class="grid min-h-0 gap-2 overflow-y-auto overscroll-contain px-3 pb-3 @min-[28rem]:gap-3 @min-[28rem]:px-4 @min-[28rem]:pb-4"
+        :class="gridColumns">
+        <li v-for="item in detail.items" :key="item.index" data-reference-item class="relative min-w-0" :class="{ 'flex items-center gap-2 rounded-2xl bg-card/80 p-2': listLayout }">
+          <span class="pointer-events-none grid h-6 min-w-6 place-items-center rounded-lg px-1 text-xs font-semibold tabular-nums"
+            :class="listLayout ? 'text-muted-foreground' : ['glass-panel absolute z-[4]', detail.kind === 'movie' ? 'top-4 right-4' : 'top-2 left-2']">{{ String(item.index).padStart(2, '0') }}</span>
+          <MovieCard v-if="item.movie" compact :movie="item.movie" :show-favorite="false" poster-loading="lazy"
+            @open-details="openMovie" @open-player="openMovie($event, true)" />
+          <div v-else :class="listLayout ? 'flex min-w-0 items-center gap-3' : 'overflow-hidden rounded-2xl bg-card/80'">
+            <div :data-movie-poster="detail.kind === 'movie' ? '' : undefined" class="relative grid shrink-0 place-items-center overflow-hidden bg-muted"
+              :class="listLayout ? 'size-12 rounded-xl' : detail.kind === 'movie' ? 'aspect-[2/3]' : 'aspect-video'">
+              <component :is="icons[detail.kind]" class="size-7 text-muted-foreground/60" />
+              <img v-if="item.thumbnail" loading="lazy" :src="item.thumbnail" alt="" class="absolute inset-0 size-full bg-muted object-contain" @error="($event.target as HTMLImageElement).hidden = true">
+            </div>
+            <div class="min-w-0" :class="listLayout ? 'space-y-0.5 text-sm' : 'flex flex-wrap items-baseline justify-between gap-x-1 px-2.5 py-2 text-xs'">
+              <p class="truncate font-semibold" :title="item.label">{{ item.status === 'available' ? item.label : t('references.' + item.status) }}</p>
+              <p v-if="item.caption" class="truncate text-xs text-muted-foreground tabular-nums">{{ detail.kind === 'wishlist' ? t('wishlist.filters.' + item.caption) : item.caption }}</p>
+            </div>
           </div>
-          <div class="p-3 text-sm"><p class="truncate font-semibold" :title="item.label">{{ item.status === 'available' ? item.label : t('references.' + item.status) }}</p>
-            <p v-if="item.caption" class="mt-0.5 truncate text-xs text-muted-foreground">{{ detail.kind === 'wishlist' ? t('wishlist.filters.' + item.caption) : item.caption }}</p></div>
-        </div>
-      </div>
-      <footer v-if="mode !== 'recent'" class="flex flex-wrap items-center justify-end gap-2 p-4">
-        <Button v-if="mode === 'detail' && current && detail" variant="ghost" class="mr-auto rounded-full text-destructive" :disabled="loading" @click="mode = 'revoke'"><Ban />{{ t('references.revoke') }}</Button>
+        </li>
+      </ol>
+      <footer v-if="mode !== 'recent' && mode !== 'detail'" class="flex flex-wrap items-center justify-end gap-2 p-4">
         <Button v-if="mode === 'confirm' || mode === 'retry' || mode === 'revoke'" variant="ghost" class="rounded-full" @click="close">{{ t('common.cancel') }}</Button>
         <Button v-if="mode === 'confirm' || mode === 'retry'" class="rounded-full" @click="create">{{ mode === 'retry' ? t('references.retryAction') : t('references.include', { n: pending?.ids.length }) }}</Button>
         <Button v-if="mode === 'revoke' && current" variant="destructive" class="rounded-full" :disabled="loading" @click="revoke(current)">{{ t('references.revoke') }}</Button>
-        <Button v-if="current && (mode === 'manual' || (mode === 'detail' && detail))" class="rounded-full" @click="copy(current)"><Copy />{{ t('references.again') }}</Button>
+        <Button v-if="current && mode === 'manual'" class="rounded-full" @click="copy(current)"><Copy />{{ t('references.again') }}</Button>
       </footer>
     </DialogContent>
   </Dialog>
 </template>
+
+<style scoped>
+/* Keep the titles aligned in mixed groups. Only shorten the posters when none have artwork. */
+[data-group-kind="movie"]:not(:has(img)) :deep([data-movie-poster]) {
+  aspect-ratio: 4 / 3;
+  max-height: 10rem;
+}
+</style>
