@@ -26,6 +26,7 @@ const viewportRef = ref<InstanceType<typeof BoardViewport> | null>(null)
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const scale = ref(1)
+const showOverview = ref(true)
 const panX = ref(32)
 const panY = ref(24)
 const searchQuery = ref("")
@@ -148,6 +149,7 @@ async function copySpecimenRef(specimen: ControlSpecimen) {
 }
 
 function locateSpecimen(specimen: ControlSpecimen) {
+  showOverview.value = false
   if (specimen.id !== trySpecimenId.value) trySpecimenId.value = null
   selectedId.value = specimen.id
   highlightedId.value = specimen.id
@@ -161,7 +163,16 @@ function locateSpecimen(specimen: ControlSpecimen) {
   }, 2400)
 }
 
+function overview() {
+  selectedId.value = null
+  trySpecimenId.value = null
+  searchQuery.value = ""
+  showOverview.value = true
+  void nextTick(() => viewportRef.value?.fitOverview())
+}
+
 function jumpToSection(sectionId: ControlSectionId) {
+  showOverview.value = false
   trySpecimenId.value = null
   selectedId.value = null
   searchQuery.value = ""
@@ -255,9 +266,18 @@ watch(
   { immediate: true },
 )
 
-onMounted(() => window.addEventListener("keydown", handleKeydown, true))
+function handleResize() {
+  if (showOverview.value) viewportRef.value?.fitOverview()
+  else if (selectedId.value) viewportRef.value?.focusElement('[data-specimen-frame="' + selectedId.value + '"]')
+}
+
+onMounted(() => {
+  window.addEventListener("keydown", handleKeydown, true)
+  window.addEventListener("resize", handleResize)
+})
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleKeydown, true)
+  window.removeEventListener("resize", handleResize)
   window.clearTimeout(highlightTimer)
 })
 </script>
@@ -341,9 +361,9 @@ onBeforeUnmount(() => {
           >
             <Minus class="size-3.5" />
           </Button>
-          <span class="min-w-[3rem] text-center font-mono text-xs tabular-nums">
+          <button class="min-w-[3rem] text-center font-mono text-xs tabular-nums" title="恢复 100%" @click="viewportRef?.resetTo100()">
             {{ Math.round(scale * 100) }}%
-          </span>
+          </button>
           <Button
             size="icon-sm"
             variant="outline"
@@ -365,7 +385,7 @@ onBeforeUnmount(() => {
             size="sm"
             variant="outline"
             class="h-7 px-2 text-xs"
-            @click="viewportRef?.fitOverview()"
+            @click="overview"
           >
             <Maximize2 class="size-3" />
             全貌
@@ -414,12 +434,14 @@ onBeforeUnmount(() => {
 
       <div class="relative flex min-h-0 flex-1 overflow-hidden max-md:flex-col">
         <BoardViewport
+          @wheel="showOverview = false"
+          @pointerdown="showOverview = false"
           ref="viewportRef"
           v-model:scale="scale"
           v-model:pan-x="panX"
           v-model:pan-y="panY"
         >
-          <div class="board-layout" :style="{ '--label-scale': Math.min(4, Math.max(1, 1 / scale)) }">
+          <div class="board-layout" :style="{ '--label-scale': Math.min(4, Math.max(1, 0.86 / scale)) }">
             <section
               v-for="(entry, index) in groupedSections"
               :key="entry.section.id"
@@ -542,7 +564,7 @@ onBeforeUnmount(() => {
 }
 .board-layout {
   display: grid;
-  grid-template-columns: 1060px 1540px 1360px 1190px;
+  grid-template-columns: 1060px 1540px 1360px 2540px;
   grid-template-rows: auto 1fr;
   align-items: start;
   gap: 60px;
@@ -552,7 +574,15 @@ onBeforeUnmount(() => {
 [data-board-section="surfaces"] { grid-row: 2; grid-column: 1; }
 [data-board-section="primitives"] { grid-row: 1 / 3; grid-column: 2; }
 [data-board-section="overlays"] { grid-row: 1 / 3; grid-column: 3; }
-[data-board-section="business"] { grid-row: 1 / 3; grid-column: 4; }
+[data-board-section="business"] {
+  grid-row: 1 / 3;
+  grid-column: 4;
+  display: block;
+  columns: 2;
+  column-gap: 44px;
+}
+[data-board-section="business"] > button { column-span: all; display: flex; margin-bottom: 28px; }
+[data-board-section="business"] > div { break-inside: avoid; padding-bottom: 28px; }
 .section-heading {
   font-size: 22px;
   transform: scale(var(--label-scale));

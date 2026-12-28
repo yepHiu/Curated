@@ -90,13 +90,11 @@ const swatches = [
   >
     <Button
       variant="outline"
-      class="ring-[3px] ring-ring/50 border-ring"
     >
-      键盘焦点环（模拟 focus-visible）
+      按 Tab 查看焦点环
     </Button>
     <Button
       variant="destructive"
-      class="ring-[3px] ring-destructive/30"
     >
       危险焦点环
     </Button>

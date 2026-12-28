@@ -205,8 +205,6 @@ function zoomBy(factor: number) {
 function resetTo100() {
   const viewport = viewportRef.value
   applyZoomAtPoint(1, (viewport?.clientWidth ?? 0) / 2, (viewport?.clientHeight ?? 0) / 2)
-  panX.value = Math.round(panX.value)
-  panY.value = Math.round(panY.value)
 }
 
 function fitOverview() {

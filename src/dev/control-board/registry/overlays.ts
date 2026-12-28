@@ -64,7 +64,7 @@ export const OVERLAY_SPECIMENS: ControlSpecimen[] = [
     symbolName: "MovieDeleteConfirmDialog",
     variantLabel: "variant=trash",
     reuseScope: "local-exception",
-    reuseNote: "真实业务弹窗实例，静态态与永久删除同屏互不遮挡",
+    reuseNote: "影片详情与资料库的回收确认",
     implementationKind: "component",
     sourceFile: "src/components/jav-library/MovieDeleteConfirmDialog.vue",
     usedIn: ["src/components/jav-library/MovieDeleteConfirmDialog.vue"],
