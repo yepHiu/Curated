@@ -153,6 +153,7 @@ pnpm dev
 | 类型检查 | `pnpm typecheck` |
 | ESLint | `pnpm lint` |
 | 单元测试（Vitest） | `pnpm test` |
+| 前后端 API 契约测试 | `pnpm test:contract`（调用真实 Go HTTP 输出并直连 `src/api/guards.ts` 校验） |
 | Electron 单元测试 | `pnpm test:electron` |
 | 轻量运行时 e2e（Chromium） | `pnpm test:e2e` |
 | 生产构建 | `pnpm build`（内部含 `typecheck` + `vite build`） |

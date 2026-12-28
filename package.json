@@ -12,6 +12,7 @@
     "typecheck": "vue-tsc -b",
     "lint": "eslint .",
     "test": "vitest run --configLoader native --pool threads",
+    "test:contract": "vitest run --config vitest.contract.config.ts --configLoader native --pool threads",
     "test:electron": "vitest run --config electron/vitest.config.ts --configLoader native --pool threads",
     "test:e2e": "playwright test --config tests/playwright.e2e.config.ts",
     "test:display": "playwright test tests/display-scaling/display-scaling.spec.ts",
