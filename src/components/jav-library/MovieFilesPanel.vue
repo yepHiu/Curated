@@ -58,14 +58,26 @@ function hasLtx(file: MovieFile) {
 }
 
 /** 使用已知属性，不在打开弹窗时探测磁盘。 */
+function formatFileSize(size: number): string {
+  if (size >= 1024 ** 3) {
+    return `${(size / 1024 ** 3).toLocaleString(locale.value, { maximumFractionDigits: 2 })} GB`
+  }
+  if (size >= 1024 ** 2) {
+    return `${(size / 1024 ** 2).toLocaleString(locale.value, { maximumFractionDigits: 2 })} MB`
+  }
+  if (size >= 1024) {
+    return `${(size / 1024).toLocaleString(locale.value, { maximumFractionDigits: 1 })} KB`
+  }
+  return `${size} B`
+}
+
 function metadata(file: MovieFile) {
   const size = file.fileSize ?? 0
-  const unit = size >= 1024 ** 3 ? "GB" : "MB"
-  const amount = (size / (unit === "GB" ? 1024 ** 3 : 1024 ** 2)).toLocaleString(locale.value, { maximumFractionDigits: 2 })
-  const seconds = Math.floor(file.durationSec ?? 0)
+  const rawSec = file.durationSec ?? 0
+  const seconds = rawSec > 0 ? Math.max(1, Math.floor(rawSec)) : 0
   const duration = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(/* 补齐时分秒。 */ n => String(n).padStart(2, "0")).join(":")
-  return [file.resolution || t("movieFiles.resolution"), size ? amount + " " + unit : t("movieFiles.size"), seconds ? duration : t("movieFiles.time")].join(" · ")
+  return [file.resolution || t("movieFiles.resolution"), size > 0 ? formatFileSize(size) : t("movieFiles.size"), seconds ? duration : t("movieFiles.time")].join(" · ")
 }
 
 /** 回收站独立分页，变更后从首页重新读取以免跳过项目。 */
