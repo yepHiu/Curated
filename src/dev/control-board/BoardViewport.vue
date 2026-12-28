@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, onBeforeUnmount, onMounted, ref } from "vue"
+
+interface WebKitGestureEvent extends UIEvent {
+  scale: number
+  clientX?: number
+  clientY?: number
+}
 
 const props = withDefaults(
   defineProps<{
@@ -7,8 +13,8 @@ const props = withDefaults(
     maxScale?: number
   }>(),
   {
-    minScale: 0.2,
-    maxScale: 2.5,
+    minScale: 0.15,
+    maxScale: 3,
   },
 )
 
@@ -19,27 +25,84 @@ const panY = defineModel<number>("panY", { default: 28 })
 const viewportRef = ref<HTMLElement | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
 const dragging = ref(false)
+const spacePressed = ref(false)
+
 let dragStartX = 0
 let dragStartY = 0
 let panStartX = 0
 let panStartY = 0
 
+let gestureStartScale = 1
+let gestureAnchorX = 0
+let gestureAnchorY = 0
+let gestureWorldX = 0
+let gestureWorldY = 0
+
 function clampScale(next: number): number {
-  return Math.min(props.maxScale, Math.max(props.minScale, Math.round(next * 100) / 100))
+  return Math.min(props.maxScale, Math.max(props.minScale, next))
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  return Boolean(target.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']"))
 }
 
 function isInteractiveElement(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   return Boolean(
     target.closest(
-      "button, a, input, textarea, select, [role='slider'], [role='switch'], [role='checkbox'], [role='menuitem'], [role='option'], [data-board-no-pan]",
+      "button, a, input, textarea, select, [role='slider'], [role='switch'], [role='checkbox'], [role='tab'], [role='menuitem'], [role='option'], [data-board-no-pan]",
     ),
   )
 }
 
+function canScrollInner(target: EventTarget | null, dx: number, dy: number): boolean {
+  if (!(target instanceof Element)) return false
+  const scroller = target.closest("[data-board-scroll-inner]")
+  if (!(scroller instanceof HTMLElement)) return false
+  const scrollTarget = scroller.querySelector("[data-reka-scroll-area-viewport]") ?? scroller
+  if (!(scrollTarget instanceof HTMLElement)) return false
+
+  if (Math.abs(dy) >= Math.abs(dx)) {
+    const atTop = scrollTarget.scrollTop <= 0
+    const atBottom = scrollTarget.scrollTop + scrollTarget.clientHeight >= scrollTarget.scrollHeight - 1
+    return (dy < 0 && !atTop) || (dy > 0 && !atBottom)
+  }
+  const atLeft = scrollTarget.scrollLeft <= 0
+  const atRight = scrollTarget.scrollLeft + scrollTarget.clientWidth >= scrollTarget.scrollWidth - 1
+  return (dx < 0 && !atLeft) || (dx > 0 && !atRight)
+}
+
+function normalizeWheelDelta(event: WheelEvent, viewport: HTMLElement): { dx: number; dy: number } {
+  let factor = 1
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) factor = 16
+  else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) factor = viewport.clientHeight || 800
+  let dx = event.deltaX * factor
+  let dy = event.deltaY * factor
+  // 鼠标 Shift + 滚轮横向平移兜底
+  if (event.shiftKey && dx === 0 && dy !== 0 && !event.ctrlKey && !event.metaKey) {
+    dx = dy
+    dy = 0
+  }
+  return { dx, dy }
+}
+
+function applyZoomAtPoint(nextRawScale: number, anchorX: number, anchorY: number) {
+  const prevScale = scale.value
+  const nextScale = clampScale(nextRawScale)
+  if (nextScale === prevScale) return
+  const worldX = (anchorX - panX.value) / prevScale
+  const worldY = (anchorY - panY.value) / prevScale
+  scale.value = nextScale
+  panX.value = anchorX - worldX * nextScale
+  panY.value = anchorY - worldY * nextScale
+}
+
 function onPointerDown(event: PointerEvent) {
   if (event.button !== 0 && event.button !== 1) return
-  if (event.button === 0 && isInteractiveElement(event.target)) return
+  const forcePan = event.button === 1 || spacePressed.value
+  if (!forcePan && isInteractiveElement(event.target)) return
+  if (forcePan && event.button === 0) event.preventDefault()
   dragging.value = true
   dragStartX = event.clientX
   dragStartY = event.clientY
@@ -50,8 +113,8 @@ function onPointerDown(event: PointerEvent) {
 
 function onPointerMove(event: PointerEvent) {
   if (!dragging.value) return
-  panX.value = Math.round(panStartX + (event.clientX - dragStartX))
-  panY.value = Math.round(panStartY + (event.clientY - dragStartY))
+  panX.value = panStartX + (event.clientX - dragStartX)
+  panY.value = panStartY + (event.clientY - dragStartY)
 }
 
 function onPointerUp(event: PointerEvent) {
@@ -64,49 +127,79 @@ function onWheel(event: WheelEvent) {
   const viewport = viewportRef.value
   if (!viewport) return
 
+  const { dx, dy } = normalizeWheelDelta(event, viewport)
+
+  // macOS 触控板捏合（Chrome / Edge / Electron / Firefox 派发 ctrlKey=true wheel）及 Ctrl/⌘+滚轮缩放
   if (event.ctrlKey || event.metaKey) {
     event.preventDefault()
     const rect = viewport.getBoundingClientRect()
     const cursorX = event.clientX - rect.left
     const cursorY = event.clientY - rect.top
-    const prevScale = scale.value
-    const factor = Math.exp(-event.deltaY * 0.0025)
-    const nextScale = clampScale(prevScale * factor)
-    if (nextScale === prevScale) return
-    const worldX = (cursorX - panX.value) / prevScale
-    const worldY = (cursorY - panY.value) / prevScale
-    scale.value = nextScale
-    panX.value = Math.round(cursorX - worldX * nextScale)
-    panY.value = Math.round(cursorY - worldY * nextScale)
+    const sensitivity = event.ctrlKey ? 0.01 : 0.004
+    const factor = Math.exp(-dy * sensitivity)
+    applyZoomAtPoint(scale.value * factor, cursorX, cursorY)
     return
   }
 
-  // 允许触控板双指自由平移画板；若内部有独立可滚动区域且未到边界则让其自行滚动
-  if (event.target instanceof Element && event.target.closest("[data-board-scroll-inner]")) {
-    return
-  }
+  // 允许内嵌 ScrollArea 在还有余量时自行滚动；到边界或普通区域则平滑平移画板
+  if (canScrollInner(event.target, dx, dy)) return
+
   event.preventDefault()
-  panX.value = Math.round(panX.value - event.deltaX)
-  panY.value = Math.round(panY.value - event.deltaY)
+  panX.value -= dx
+  panY.value -= dy
+}
+
+function onGestureStart(rawEvent: Event) {
+  const viewport = viewportRef.value
+  if (!viewport) return
+  const event = rawEvent as WebKitGestureEvent
+  event.preventDefault()
+  const rect = viewport.getBoundingClientRect()
+  gestureStartScale = scale.value
+  gestureAnchorX = typeof event.clientX === "number" ? event.clientX - rect.left : rect.width / 2
+  gestureAnchorY = typeof event.clientY === "number" ? event.clientY - rect.top : rect.height / 2
+  gestureWorldX = (gestureAnchorX - panX.value) / gestureStartScale
+  gestureWorldY = (gestureAnchorY - panY.value) / gestureStartScale
+}
+
+function onGestureChange(rawEvent: Event) {
+  const event = rawEvent as WebKitGestureEvent
+  event.preventDefault()
+  const nextScale = clampScale(gestureStartScale * (event.scale || 1))
+  scale.value = nextScale
+  panX.value = gestureAnchorX - gestureWorldX * nextScale
+  panY.value = gestureAnchorY - gestureWorldY * nextScale
+}
+
+function onGestureEnd(rawEvent: Event) {
+  rawEvent.preventDefault()
+}
+
+function onKeyDown(event: KeyboardEvent) {
+  if (event.code !== "Space" || event.repeat || isEditableTarget(event.target)) return
+  // 不劫持按钮焦点时的空格激活
+  if (event.target instanceof Element && event.target.closest("button, a, [role='checkbox'], [role='switch']")) return
+  event.preventDefault()
+  spacePressed.value = true
+}
+
+function onKeyUp(event: KeyboardEvent) {
+  if (event.code === "Space") spacePressed.value = false
+}
+
+function onWindowBlur() {
+  spacePressed.value = false
+  dragging.value = false
 }
 
 function zoomBy(factor: number) {
   const viewport = viewportRef.value
-  const prevScale = scale.value
-  const nextScale = clampScale(prevScale * factor)
-  if (nextScale === prevScale) return
   if (!viewport) {
-    scale.value = nextScale
+    scale.value = clampScale(scale.value * factor)
     return
   }
   const rect = viewport.getBoundingClientRect()
-  const cx = rect.width / 2
-  const cy = rect.height / 2
-  const worldX = (cx - panX.value) / prevScale
-  const worldY = (cy - panY.value) / prevScale
-  scale.value = nextScale
-  panX.value = Math.round(cx - worldX * nextScale)
-  panY.value = Math.round(cy - worldY * nextScale)
+  applyZoomAtPoint(scale.value * factor, rect.width / 2, rect.height / 2)
 }
 
 function resetTo100() {
@@ -126,7 +219,7 @@ function fitOverview() {
   if (vw <= 0 || vh <= 0 || cw <= 0 || ch <= 0) return
   const nextScale = clampScale(Math.min(vw / cw, vh / ch, 1))
   scale.value = nextScale
-  panX.value = Math.round((viewport.clientWidth - cw * nextScale) / 2)
+  panX.value = (viewport.clientWidth - cw * nextScale) / 2
   panY.value = 24
 }
 
@@ -145,24 +238,48 @@ function focusElement(selector: string, targetScale?: number) {
   const localW = targetRect.width / currentScale
   const localH = targetRect.height / currentScale
   scale.value = nextScale
-  panX.value = Math.round(viewport.clientWidth / 2 - (localX + localW / 2) * nextScale)
-  panY.value = Math.round(viewport.clientHeight / 2 - (localY + localH / 2) * nextScale)
+  panX.value = viewport.clientWidth / 2 - (localX + localW / 2) * nextScale
+  panY.value = viewport.clientHeight / 2 - (localY + localH / 2) * nextScale
 }
 
 const transformStyle = computed(() => {
-  const x = Math.round(panX.value)
-  const y = Math.round(panY.value)
-  // 100% 时不叠加 scale()，保证实际 CSS px 尺寸与业务页面完全一致并可被测量控件精确读取
-  if (scale.value === 1) {
+  // 100% 时仅做整数像素平移且不叠加 scale()，保证实际 CSS px 尺寸与业务页面完全一致并可精确测量
+  if (Math.abs(scale.value - 1) < 1e-4) {
     return {
-      transform: `translate3d(${x}px, ${y}px, 0)`,
+      transform: `translate3d(${Math.round(panX.value)}px, ${Math.round(panY.value)}px, 0)`,
       transformOrigin: "0 0",
     }
   }
   return {
-    transform: `translate3d(${x}px, ${y}px, 0) scale(${scale.value})`,
+    transform: `translate3d(${panX.value}px, ${panY.value}px, 0) scale(${scale.value})`,
     transformOrigin: "0 0",
   }
+})
+
+onMounted(() => {
+  const viewport = viewportRef.value
+  if (viewport) {
+    viewport.addEventListener("wheel", onWheel, { passive: false })
+    viewport.addEventListener("gesturestart", onGestureStart, { passive: false })
+    viewport.addEventListener("gesturechange", onGestureChange, { passive: false })
+    viewport.addEventListener("gestureend", onGestureEnd, { passive: false })
+  }
+  window.addEventListener("keydown", onKeyDown)
+  window.addEventListener("keyup", onKeyUp)
+  window.addEventListener("blur", onWindowBlur)
+})
+
+onBeforeUnmount(() => {
+  const viewport = viewportRef.value
+  if (viewport) {
+    viewport.removeEventListener("wheel", onWheel)
+    viewport.removeEventListener("gesturestart", onGestureStart)
+    viewport.removeEventListener("gesturechange", onGestureChange)
+    viewport.removeEventListener("gestureend", onGestureEnd)
+  }
+  window.removeEventListener("keydown", onKeyDown)
+  window.removeEventListener("keyup", onKeyUp)
+  window.removeEventListener("blur", onWindowBlur)
 })
 
 defineExpose({
@@ -177,18 +294,19 @@ defineExpose({
   <div
     ref="viewportRef"
     data-board-viewport
-    class="board-grid-bg relative min-h-0 flex-1 overflow-hidden select-none touch-none"
+    :data-space-pan="spacePressed ? 'true' : undefined"
+    class="board-grid-bg relative min-h-0 flex-1 overflow-hidden overscroll-none select-none touch-none"
     :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="onPointerUp"
-    @wheel="onWheel"
   >
     <div
       ref="contentRef"
       data-board-canvas
       class="w-max will-change-transform select-text"
+      :class="spacePressed ? 'pointer-events-none' : ''"
       :style="transformStyle"
     >
       <slot />

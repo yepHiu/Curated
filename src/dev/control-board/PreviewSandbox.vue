@@ -99,7 +99,6 @@ const containerStyle = computed(() => {
       isOverlay && !interactive ? 'board-overlay-stage overflow-hidden p-4' : 'p-4',
     ]"
     :style="containerStyle"
-    @pointerdown.stop
   >
     <slot :portal-target="portalTo" />
   </div>

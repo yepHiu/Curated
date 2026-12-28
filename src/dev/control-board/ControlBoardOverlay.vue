@@ -157,7 +157,25 @@ function closeBoard() {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (!open.value || event.key !== "Escape") return
+  if (!open.value) return
+  if (event.metaKey || event.ctrlKey) {
+    if (event.key === "0") {
+      event.preventDefault()
+      viewportRef.value?.resetTo100()
+      return
+    }
+    if (event.key === "=" || event.key === "+") {
+      event.preventDefault()
+      viewportRef.value?.zoomBy(1.25)
+      return
+    }
+    if (event.key === "-") {
+      event.preventDefault()
+      viewportRef.value?.zoomBy(0.8)
+      return
+    }
+  }
+  if (event.key !== "Escape") return
   // 优先关闭最内层试用宿主；若未处于试用态，再关闭整张画板
   if (trySpecimenId.value) {
     event.preventDefault()
@@ -210,7 +228,7 @@ onBeforeUnmount(() => {
       role="dialog"
       aria-modal="false"
       aria-label="Curated UI 控件画板"
-      class="fixed inset-0 z-[95] flex flex-col bg-background text-foreground"
+      class="fixed inset-0 z-[95] flex flex-col overscroll-none bg-background text-foreground"
     >
       <header class="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2">
         <div class="flex items-center gap-2 shrink-0">
