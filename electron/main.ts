@@ -19,8 +19,20 @@ import { DesktopPreferencesStore, desktopProxyStatus, proxyConfiguration, valida
 import path from "node:path"
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import type { DesktopInfo, DesktopUpdateResult } from "./desktop-contract.js"
-import { checkDesktopUpdate, desktopInfoChannel, desktopUpdateChannel, isTrustedDesktopSender, isVersion } from "./desktop-updates.js"
+import type { DesktopInfo, DesktopUpdateInstallState, DesktopUpdateResult } from "./desktop-contract.js"
+import {
+  checkDesktopUpdate,
+  desktopInfoChannel,
+  desktopUpdateChannel,
+  desktopUpdateDownloadChannel,
+  desktopUpdateInstallChannel,
+  desktopUpdateProgressChannel,
+  downloadDesktopUpdate,
+  isTrustedDesktopSender,
+  isVersion,
+  launchDesktopInstaller,
+  type VerifiedDesktopArtifact,
+} from "./desktop-updates.js"
 
 import { normalizeServerUrl, probeServer, serverSessionPartition, ServerConnectionStore, type SavedServer } from "./server-connections.js"
 
@@ -62,6 +74,10 @@ const desktopInfo: DesktopInfo = {
   arch: process.arch,
 }
 let pendingDesktopCheck: Promise<DesktopUpdateResult> | undefined
+let pendingDesktopDownload: Promise<DesktopUpdateInstallState> | undefined
+let lastVerifiedDesktopArtifact: VerifiedDesktopArtifact | undefined
+let downloadedDesktopInstaller: { filePath: string; version: string } | undefined
+let desktopUpdateInstallState: DesktopUpdateInstallState = { phase: "idle" }
 
 let mainWindow: BrowserWindow | undefined
 let connectionWindow: BrowserWindow | undefined
@@ -439,12 +455,97 @@ function registerDesktopIpc(): void {
     assertSender(event)
     return { ...desktopInfo, serverOrigin: loadingConnection?.window.webContents.id === event.sender.id ? loadingConnection.server : currentServerUrl }
   })
+  const emitDesktopUpdateProgress = (state: DesktopUpdateInstallState) => {
+    desktopUpdateInstallState = state
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(desktopUpdateProgressChannel, state)
+    }
+  }
   ipcMain.handle(desktopUpdateChannel, (event) => {
     assertSender(event)
-    pendingDesktopCheck ??= checkDesktopUpdate(desktopInfo, desktopRelease.updateFeed, desktopFetch).finally(() => {
+    pendingDesktopCheck ??= checkDesktopUpdate(desktopInfo, desktopRelease.updateFeed, desktopFetch).then((result) => {
+      if (result.status === "update-available" && result.latestVersion && result.downloadUrl && result.sha256) {
+        lastVerifiedDesktopArtifact = {
+          version: result.latestVersion,
+          downloadUrl: result.downloadUrl,
+          sha256: result.sha256,
+          platform: desktopInfo.platform,
+        }
+        if (downloadedDesktopInstaller && downloadedDesktopInstaller.version !== result.latestVersion) {
+          downloadedDesktopInstaller = undefined
+          emitDesktopUpdateProgress({ phase: "idle" })
+        }
+      } else {
+        lastVerifiedDesktopArtifact = undefined
+      }
+      return result
+    }).finally(() => {
       pendingDesktopCheck = undefined
     })
     return pendingDesktopCheck
+  })
+  ipcMain.handle(desktopUpdateDownloadChannel, async (event) => {
+    assertSender(event)
+    if (pendingDesktopDownload) return pendingDesktopDownload
+    if (!lastVerifiedDesktopArtifact) {
+      const checked = await checkDesktopUpdate(desktopInfo, desktopRelease.updateFeed, desktopFetch)
+      if (checked.status === "update-available" && checked.latestVersion && checked.downloadUrl && checked.sha256) {
+        lastVerifiedDesktopArtifact = {
+          version: checked.latestVersion,
+          downloadUrl: checked.downloadUrl,
+          sha256: checked.sha256,
+          platform: desktopInfo.platform,
+        }
+      }
+    }
+    const artifact = lastVerifiedDesktopArtifact
+    if (!artifact) {
+      const failed: DesktopUpdateInstallState = { phase: "error", error: "No verified Desktop update available" }
+      emitDesktopUpdateProgress(failed)
+      return failed
+    }
+    const updatesDir = path.join(app.getPath("userData"), "updates")
+    pendingDesktopDownload = downloadDesktopUpdate(artifact, updatesDir, desktopFetch, emitDesktopUpdateProgress)
+      .then((ready) => {
+        downloadedDesktopInstaller = ready
+        return desktopUpdateInstallState
+      })
+      .catch((error) => {
+        const failed: DesktopUpdateInstallState = {
+          phase: "error",
+          version: artifact.version,
+          error: error instanceof Error ? error.message : "Download failed",
+        }
+        emitDesktopUpdateProgress(failed)
+        return failed
+      })
+      .finally(() => {
+        pendingDesktopDownload = undefined
+      })
+    return pendingDesktopDownload
+  })
+  ipcMain.handle(desktopUpdateInstallChannel, async (event) => {
+    assertSender(event)
+    if (!downloadedDesktopInstaller) {
+      const failed: DesktopUpdateInstallState = { phase: "error", error: "Installer has not been downloaded yet" }
+      emitDesktopUpdateProgress(failed)
+      return failed
+    }
+    try {
+      emitDesktopUpdateProgress({ phase: "launching", version: downloadedDesktopInstaller.version, percent: 100 })
+      await launchDesktopInstaller(downloadedDesktopInstaller.filePath, process.platform, {
+        openPath: (target) => shell.openPath(target),
+      })
+      return desktopUpdateInstallState
+    } catch (error) {
+      const failed: DesktopUpdateInstallState = {
+        phase: "error",
+        version: downloadedDesktopInstaller.version,
+        error: error instanceof Error ? error.message : "Failed to launch installer",
+      }
+      emitDesktopUpdateProgress(failed)
+      return failed
+    }
   })
   ipcMain.handle("curated:add-server", (event, input: unknown) => {
     assertSender(event)

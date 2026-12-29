@@ -26,6 +26,18 @@ export interface DesktopUpdateResult {
   status: DesktopUpdateStatus
   latestVersion?: string
   downloadUrl?: string
+  sha256?: string
+}
+
+export type DesktopUpdateInstallPhase = "idle" | "downloading" | "verifying" | "ready" | "launching" | "error"
+
+export interface DesktopUpdateInstallState {
+  phase: DesktopUpdateInstallPhase
+  version?: string
+  receivedBytes?: number
+  totalBytes?: number
+  percent?: number
+  error?: string
 }
 
 /** Read-only connection summary exposed to the selected Server UI. */

@@ -46,18 +46,25 @@ describe("Electron preload bridge", () => {
 
     expect(Object.keys(exposed)).toEqual(["javLibrary"])
 
-    const api = exposed.javLibrary as { forgetServer: (id: string) => Promise<void>; onServersChanged: (callback: () => void) => () => void; onDesktopProxyChanged: (callback: () => void) => () => void; getDesktopProxyStatus: () => Promise<unknown>; saveDesktopProxy: (input: unknown) => Promise<unknown>; playback: DesktopPlaybackBridge; addServer: (input: { name: string; url: string }) => Promise<unknown>; windowChrome: string; getServerConnections: () => Promise<unknown>; openServerConnections: (serverId?: string) => Promise<unknown>; pickDirectory: () => Promise<unknown>; getDesktopInfo: () => Promise<unknown>; checkDesktopUpdate: () => Promise<unknown> }
+    const api = exposed.javLibrary as { forgetServer: (id: string) => Promise<void>; onServersChanged: (callback: () => void) => () => void; onDesktopProxyChanged: (callback: () => void) => () => void; onDesktopUpdateProgress: (callback: (state: unknown) => void) => () => void; getDesktopProxyStatus: () => Promise<unknown>; saveDesktopProxy: (input: unknown) => Promise<unknown>; playback: DesktopPlaybackBridge; addServer: (input: { name: string; url: string }) => Promise<unknown>; windowChrome: string; getServerConnections: () => Promise<unknown>; openServerConnections: (serverId?: string) => Promise<unknown>; pickDirectory: () => Promise<unknown>; getDesktopInfo: () => Promise<unknown>; checkDesktopUpdate: () => Promise<unknown>; downloadDesktopUpdate: () => Promise<unknown>; installDesktopUpdate: () => Promise<unknown> }
     const supported = platform !== "linux"
-    expect(Object.keys(api).sort()).toEqual(["addServer", "checkDesktopUpdate", ...(supported ? ["desktopLaunchAtLogin"] : []), "forgetServer", "getDesktopInfo", "getDesktopProxyStatus", "getServerConnections", "onDesktopProxyChanged", "onServersChanged", "openServerConnections", "pickDirectory", "playback", "saveDesktopProxy", "windowChrome"])
+    expect(Object.keys(api).sort()).toEqual(["addServer", "checkDesktopUpdate", ...(supported ? ["desktopLaunchAtLogin"] : []), "downloadDesktopUpdate", "forgetServer", "getDesktopInfo", "getDesktopProxyStatus", "getServerConnections", "installDesktopUpdate", "onDesktopProxyChanged", "onDesktopUpdateProgress", "onServersChanged", "openServerConnections", "pickDirectory", "playback", "saveDesktopProxy", "windowChrome"])
     expect(api.windowChrome).toBe(platform === "darwin" ? "macos" : "native")
     await expect(api.pickDirectory()).resolves.toEqual({ path: "D:/Media" })
     await api.getDesktopInfo()
     await api.checkDesktopUpdate()
+    await api.downloadDesktopUpdate()
+    await api.installDesktopUpdate()
     await api.addServer({ name: "NAS", url: "http://nas.local:8081" })
     await api.getServerConnections()
     await api.openServerConnections("saved-server-id")
     expect(invokedArgs.at(-1)).toEqual(["saved-server-id"])
-    expect(invokedChannels).toEqual([pickDirectoryChannel, "curated:desktop-info", "curated:desktop-check-update", "curated:add-server", "curated:server-connections", "curated:open-servers"])
+    expect(invokedChannels).toEqual([pickDirectoryChannel, "curated:desktop-info", "curated:desktop-check-update", "curated:desktop-download-update", "curated:desktop-install-update", "curated:add-server", "curated:server-connections", "curated:open-servers"])
+    const updateStates: unknown[] = []
+    const stopUpdate = api.onDesktopUpdateProgress((state) => updateStates.push(state))
+    listeners.get("curated:desktop-update-progress")?.({ sensitiveIpcEvent: true }, { phase: "downloading", percent: 42 })
+    expect(updateStates).toEqual([{ phase: "downloading", percent: 42 }])
+    stopUpdate()
     await api.forgetServer("saved-id")
     expect(invokedChannels.at(-1)).toBe("curated:forget-server")
     expect(invokedArgs.at(-1)).toEqual(["saved-id"])

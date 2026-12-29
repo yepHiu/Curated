@@ -1,6 +1,10 @@
+import { createHash } from "node:crypto"
+import { promises as fs } from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { checkDesktopUpdate, isTrustedDesktopSender, selectDesktopUpdate } from "./desktop-updates"
-import type { DesktopInfo } from "./desktop-contract"
+import { checkDesktopUpdate, downloadDesktopUpdate, isTrustedDesktopSender, launchDesktopInstaller, selectDesktopUpdate } from "./desktop-updates"
+import type { DesktopInfo, DesktopUpdateInstallState } from "./desktop-contract"
 
 const info: DesktopInfo = { version: "0.1.0", buildStamp: "20260926.123433", development: false, distribution: "desktop", platform: "macos", arch: "arm64" }
 const asset = { component: "desktop", variant: "standalone", channel: "stable", version: "0.2.0", platform: "macos", arch: "arm64", format: "dmg", url: "https://downloads.example.com/desktop.dmg", sha256: "a".repeat(64) }
@@ -13,7 +17,7 @@ describe("Desktop updates", () => {
     const desktopFeed = "https://raw.githubusercontent.com/yepHiu/Curated/release-channels/desktop.json"
     const fetcher = vi.fn().mockImplementation(async () => new Response(JSON.stringify(manifest)))
     expect(await checkDesktopUpdate({ ...info, version: "0.2.2" }, desktopFeed, fetcher)).toEqual({
-      status: "update-available", latestVersion: "0.2.3", downloadUrl: url,
+      status: "update-available", latestVersion: "0.2.3", downloadUrl: url, sha256: asset.sha256,
     })
     expect(await checkDesktopUpdate({ ...info, version: "0.2.3" }, desktopFeed, fetcher)).toEqual({ status: "up-to-date" })
     expect(fetcher.mock.calls.every(([requested]) => requested === desktopFeed)).toBe(true)
@@ -24,7 +28,7 @@ describe("Desktop updates", () => {
       { component: "full" }, { component: "server" }, { variant: "bundle" }, { channel: "dev" },
       { platform: "windows", format: "exe" }, { arch: "x64" }, { format: "zip" },
     ].map((change) => ({ ...asset, version: "9.0.0", ...change }))]
-    expect(selectDesktopUpdate({ schema: 1, artifacts }, info)).toEqual({ status: "update-available", latestVersion: "0.10.0", downloadUrl: asset.url })
+    expect(selectDesktopUpdate({ schema: 1, artifacts }, info)).toEqual({ status: "update-available", latestVersion: "0.10.0", downloadUrl: asset.url, sha256: asset.sha256 })
   })
 
   it("does not claim current when no compatible artifact exists or offer a downgrade", () => {
@@ -61,5 +65,43 @@ describe("Desktop updates", () => {
     expect(isTrustedDesktopSender(2, 1, origin, true, origin)).toBe(false)
     expect(isTrustedDesktopSender(1, 1, "https://example.com", true, origin)).toBe(false)
     expect(isTrustedDesktopSender(1, undefined, origin, true, origin)).toBe(false)
+  })
+
+  it("downloads, verifies SHA-256, reuses verified cache, rejects bad checksums, and launches Windows/macOS installers", async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "curated-desktop-update-test-"))
+    try {
+      const payload = Buffer.from("MZ-fake-windows-installer-binary")
+      const sha256 = createHash("sha256").update(payload).digest("hex")
+      const artifact = {
+        version: "0.2.4",
+        downloadUrl: "https://github.com/yepHiu/Curated/releases/download/release-20261229/Curated-Desktop-0.2.4-windows-x64.exe",
+        sha256,
+        platform: "windows",
+      }
+      const events: DesktopUpdateInstallState[] = []
+      const fetcher = vi.fn().mockImplementation(async () => new Response(payload, { headers: { "content-length": String(payload.byteLength) } }))
+      const first = await downloadDesktopUpdate(artifact, tmp, fetcher, (s) => events.push(s))
+      expect(first.version).toBe("0.2.4")
+      expect(path.basename(first.filePath)).toBe("Curated-Desktop-0.2.4-windows-x64.exe")
+      expect(events.at(-1)?.phase).toBe("ready")
+      expect(fetcher).toHaveBeenCalledTimes(1)
+
+      const second = await downloadDesktopUpdate(artifact, tmp, fetcher)
+      expect(second.filePath).toBe(first.filePath)
+      expect(fetcher).toHaveBeenCalledTimes(1)
+
+      const unref = vi.fn()
+      const spawnProcess = vi.fn().mockReturnValue({ unref })
+      await launchDesktopInstaller(first.filePath, "win32", { spawnProcess: spawnProcess as never })
+      expect(spawnProcess).toHaveBeenCalledWith(first.filePath, [], { detached: true, stdio: "ignore" })
+      expect(unref).toHaveBeenCalledOnce()
+
+      const badFetcher = vi.fn().mockResolvedValue(new Response(Buffer.from("corrupted")))
+      await expect(downloadDesktopUpdate({ ...artifact, version: "0.2.5", downloadUrl: "https://example.com/bad.exe" }, tmp, badFetcher)).rejects.toThrow(/checksum/i)
+      const files = await fs.readdir(tmp)
+      expect(files.some((f) => f.endsWith(".part") || f === "bad.exe")).toBe(false)
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true })
+    }
   })
 })

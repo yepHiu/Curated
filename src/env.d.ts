@@ -22,6 +22,9 @@ interface Window {
     readonly windowChrome?: "macos" | "native"
     getDesktopInfo?: () => Promise<import("../electron/desktop-contract").DesktopInfo>
     checkDesktopUpdate?: () => Promise<import("../electron/desktop-contract").DesktopUpdateResult>
+    downloadDesktopUpdate?: () => Promise<import("../electron/desktop-contract").DesktopUpdateInstallState>
+    installDesktopUpdate?: () => Promise<import("../electron/desktop-contract").DesktopUpdateInstallState>
+    onDesktopUpdateProgress?: (callback: (state: import("../electron/desktop-contract").DesktopUpdateInstallState) => void) => () => void
     pickDirectory?: () => Promise<{ path: string } | null | undefined>
   }
   /** File System Access API（Chromium）；类型定义可能未随 lib 一并更新 */

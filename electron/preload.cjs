@@ -53,5 +53,12 @@ contextBridge.exposeInMainWorld("javLibrary", {
   windowChrome: process.platform === "darwin" ? "macos" : "native",
   getDesktopInfo: () => ipcRenderer.invoke("curated:desktop-info"),
   checkDesktopUpdate: () => ipcRenderer.invoke("curated:desktop-check-update"),
+  downloadDesktopUpdate: () => ipcRenderer.invoke("curated:desktop-download-update"),
+  installDesktopUpdate: () => ipcRenderer.invoke("curated:desktop-install-update"),
+  onDesktopUpdateProgress: callback => {
+    const listener = (_event, state) => callback(state)
+    ipcRenderer.on("curated:desktop-update-progress", listener)
+    return () => ipcRenderer.removeListener("curated:desktop-update-progress", listener)
+  },
   pickDirectory: () => ipcRenderer.invoke("curated:pick-directory"),
 })

@@ -47,12 +47,16 @@ const {
 } = useAppUpdate()
 const {
   available: desktopAvailable,
+  canInAppInstall: desktopCanInAppInstall,
   info: desktopInfo,
   infoError: desktopInfoError,
   result: desktopResult,
+  installState: desktopInstallState,
   loading: desktopLoading,
   load: loadDesktopInfo,
   check: checkDesktopUpdate,
+  downloadUpdate: downloadDesktopUpdate,
+  installUpdate: installDesktopUpdate,
 } = useDesktopUpdate()
 const checkingAll = ref(false)
 const checkingUpdates = computed(() => checkingAll.value || loading.value || desktopLoading.value)
@@ -349,6 +353,10 @@ async function handleInstallUpdate() {
           :info-error="desktopInfoError"
           :result="desktopResult"
           :desktop-only="desktopOnly"
+          :can-in-app-install="desktopCanInAppInstall"
+          :install-state="desktopInstallState"
+          @download="downloadDesktopUpdate"
+          @install="installDesktopUpdate"
         />
 
         <dl
