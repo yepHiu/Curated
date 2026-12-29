@@ -4,4 +4,5 @@ package main
 
 import "fmt"
 
-func main() { fmt.Println("Curated Full migration runs on Windows only.") }
+// main identifies the supported installer platform on other systems.
+func main() { fmt.Println("The Curated installer helper runs on Windows only.") }
