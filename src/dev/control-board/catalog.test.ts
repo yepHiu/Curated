@@ -23,12 +23,26 @@ describe("control board inventory", () => {
     for (const path of paths) expect(sources, path).toContain(path)
   })
 
-  it("references product implementations in every sample wrapper", () => {
+  it("uses product components or the shared typography styles in each wrapper", () => {
     const wrappers = import.meta.glob<string>("./samples/*.vue", { eager: true, query: "?raw", import: "default" })
     for (const [path, source] of Object.entries(wrappers)) {
-      expect(source, path).toMatch(/from "(?:@\/(?:components|desktop-connection)\/|lucide-vue-next)/)
+      if (path.endsWith("/TypographySample.vue")) {
+        expect(source).toContain("font-sans")
+        expect(source).toContain("font-curated")
+        expect(source).not.toMatch(/font-family|@font-face|lucide-vue-next/)
+      } else {
+        expect(source, path).toMatch(/from "(?:@\/(?:components|desktop-connection)\/|lucide-vue-next)/)
+      }
       expect(source, path).not.toMatch(/from "@\/(?:services|api)\/|localStorage\.|window\.javLibrary/)
     }
+  })
+
+  it("keeps the original icon set and all individual icons separate from typography and colors", () => {
+    const inSection = (section: string) => BOARD_SPECIMENS.filter(item => item.section === section).map(item => item.id)
+    const iconIds = BOARD_SPECIMENS.map(item => item.id).filter(id => id.startsWith("icon.") || id === "typo.icons.lucide-set")
+    expect(inSection("icons")).toEqual(iconIds)
+    expect(inSection("typography")).toEqual(["typo.scale.hierarchy", "typo.brand.curated", "typo.sample.mixed-cjk", "typo.sample.numeric-kbd", "typo.sample.truncation"])
+    expect(inSection("surfaces")).toContain("token.color.primary")
   })
 
   it("assigns a stable reference to every product CVA combination", () => {

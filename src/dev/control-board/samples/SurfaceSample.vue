@@ -24,7 +24,7 @@ const swatches = [
 <template>
   <div
     v-if="kind === 'palette'"
-    class="grid grid-cols-3 gap-2 sm:grid-cols-4"
+    class="grid grid-cols-[repeat(auto-fit,minmax(100px,1fr))] gap-2"
   >
     <div
       v-for="swatch in swatches"
@@ -37,7 +37,7 @@ const swatches = [
       >
         Aa
       </div>
-      <span class="font-mono text-[10px] text-muted-foreground">{{ swatch.name }}</span>
+      <span class="break-words font-mono text-[10px] text-muted-foreground">{{ swatch.name }}</span>
     </div>
   </div>
 

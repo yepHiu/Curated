@@ -3,6 +3,7 @@ import type { Component } from "vue"
 export type ControlSectionId =
   | "typography"
   | "surfaces"
+  | "icons"
   | "primitives"
   | "overlays"
   | "business"
@@ -157,13 +158,18 @@ export interface CatalogValidationIssue {
 export const BOARD_SECTIONS: ControlSectionMeta[] = [
   {
     id: "typography",
-    title: "文字、字符与图标",
-    subtitle: "字级、字重、行高、中英日混排、数值标点与图标",
+    title: "字体",
+    subtitle: "字级、字重、行高、中英日混排、数值与标点",
   },
   {
     id: "surfaces",
-    title: "颜色与表面",
+    title: "颜色体系",
     subtitle: "语义色、边框、圆角、阴影、Liquid Glass 与焦点样式",
+  },
+  {
+    id: "icons",
+    title: "图标",
+    subtitle: "常用图标对照、侧栏自绘图标与 Lucide 图标",
   },
   {
     id: "primitives",

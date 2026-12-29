@@ -10,9 +10,9 @@ import type { ControlSpecimen } from "../types"
 
 export const BOARD_SPECIMENS: ControlSpecimen[] = [
   ...TYPOGRAPHY_SPECIMENS,
-  ...ICON_SPECIMENS,
-  ...SURFACE_SPECIMENS,
   ...COLOR_SPECIMENS,
+  ...SURFACE_SPECIMENS,
+  ...ICON_SPECIMENS,
   ...PRIMITIVE_SPECIMENS,
   ...OVERLAY_SPECIMENS,
   ...VARIANT_SPECIMENS,

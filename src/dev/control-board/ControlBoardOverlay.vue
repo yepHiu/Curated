@@ -105,6 +105,11 @@ function widthOf(specimen: ControlSpecimen): BoardWidthPreset {
   return perSpecimenWidth[specimen.id] ?? specimen.defaultWidth ?? "auto"
 }
 
+function usesFullWidth(specimen: ControlSpecimen) {
+  return specimen.section === "business" || specimen.symbolName === "Field"
+    || specimen.id === "typo.icons.lucide-set" || specimen.id === "token.color.semantic-palette"
+}
+
 function stageWidth(specimen: ControlSpecimen) {
   if (specimen.stageMinWidth) return specimen.stageMinWidth
   return ["typography", "surfaces"].includes(specimen.section) ? 460 : 340
@@ -469,6 +474,7 @@ onBeforeUnmount(() => {
               v-for="(entry, index) in groupedSections"
               :key="entry.section.id"
               :data-board-section="entry.section.id"
+              :style="{ gridArea: entry.section.id }"
               class="board-section flex flex-col gap-7 rounded-3xl border border-border bg-surface p-7 shadow-card"
             >
               <button
@@ -521,7 +527,7 @@ onBeforeUnmount(() => {
                         :locale="localeOf(specimen)"
                         :container-width="widthOf(specimen)"
                         :connection="specimen.id === 'desktop.connection.row'"
-                        :full-width="specimen.section === 'business' || specimen.symbolName === 'Field'"
+                        :full-width="usesFullWidth(specimen)"
                         :stage-min-width="stageWidth(specimen)"
                         :stage-min-height="specimen.stageMinHeight"
                       >
@@ -596,7 +602,11 @@ onBeforeUnmount(() => {
 }
 .board-layout {
   display: grid;
-  grid-template-columns: 1750px 1150px 1540px 1360px 2540px;
+  grid-template-columns: 1090px 1600px 1540px 1360px 2540px;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "typography icons primitives overlays business"
+    "surfaces   icons primitives overlays business";
   align-items: start;
   gap: 60px;
   padding: 12px;
@@ -607,12 +617,13 @@ onBeforeUnmount(() => {
   columns: 2;
   column-gap: 44px;
 }
-[data-board-section="business"] > button { column-span: all; display: flex; margin-bottom: 84px; }
+[data-board-section="business"] > button { column-span: all; display: flex; margin-bottom: 58px; }
 [data-board-section="business"] > div { break-inside: avoid; padding-bottom: 28px; }
 .section-heading {
   font-size: 22px;
   transform: scale(var(--label-scale));
   transform-origin: left center;
-  margin-block: calc(16px * (var(--label-scale) - 1));
+  line-height: 1.2;
+  margin-block: 30px;
 }
 </style>

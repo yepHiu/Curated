@@ -40,7 +40,19 @@ test("expanded previews isolate modal focus, keyboard and demo actions", async (
 test("fits every section, locates exact IDs and preserves the selected example at 100%", async ({ page }) => {
   await page.goto("http://127.0.0.1:4173/")
   await page.locator("[data-control-board-trigger]").click()
-  await expect(page.locator("[data-board-section]")).toHaveCount(5)
+  await expect(page.locator("[data-board-section]")).toHaveCount(6)
+  const nav = page.getByRole("navigation", { name: "分区导航" })
+  for (const [title, section, id] of [
+    ["字体", "typography", "typo.scale.hierarchy"],
+    ["颜色体系", "surfaces", "token.color.primary"],
+    ["图标", "icons", "typo.icons.lucide-set"],
+  ] as const) {
+    await nav.getByText(title).click()
+    const area = page.locator('[data-board-section="' + section + '"]')
+    await expect(area.locator(".section-heading")).toBeInViewport()
+    await expect(area.locator('[data-specimen-frame="' + id + '"]')).toBeInViewport()
+  }
+  await page.getByRole("button", { name: "全貌", exact: true }).click()
   for (const section of await page.locator("[data-board-section]").all()) await expect(section).toBeInViewport({ ratio: 0.99 })
   const search = page.locator("[data-board-search]")
   await search.fill("按钮")

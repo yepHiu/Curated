@@ -1,47 +1,15 @@
 <script setup lang="ts">
-import {
-  Bell,
-  Bookmark,
-  Check,
-  ChevronRight,
-  Download,
-  Film,
-  FolderOpen,
-  Heart,
-  Menu,
-  Search,
-  Settings,
-  SlidersHorizontal,
-  Sparkles,
-  Trash2,
-} from "lucide-vue-next"
+import type { BoardLocale } from "../types"
 
 defineProps<{
+  locale: BoardLocale
   kind:
     | "scale"
     | "brand"
     | "mixed-cjk"
     | "numeric-kbd"
     | "truncation"
-    | "icons"
 }>()
-
-const iconItems = [
-  { name: "Search", component: Search },
-  { name: "Film", component: Film },
-  { name: "Heart", component: Heart },
-  { name: "Bookmark", component: Bookmark },
-  { name: "Settings", component: Settings },
-  { name: "SlidersHorizontal", component: SlidersHorizontal },
-  { name: "FolderOpen", component: FolderOpen },
-  { name: "Download", component: Download },
-  { name: "Bell", component: Bell },
-  { name: "Sparkles", component: Sparkles },
-  { name: "Trash2", component: Trash2 },
-  { name: "Check", component: Check },
-  { name: "Menu", component: Menu },
-  { name: "ChevronRight", component: ChevronRight },
-]
 </script>
 
 <template>
@@ -49,7 +17,10 @@ const iconItems = [
     v-if="kind === 'scale'"
     class="space-y-3 font-sans"
   >
-    <div class="space-y-0.5">
+    <p class="text-xs text-muted-foreground">
+      {{ locale === "zh-CN" ? "HarmonyOS Sans SC" : "Noto Sans JP" }} · Noto Sans
+    </p>
+    <div class="space-y-1">
       <div class="text-2xl font-bold tracking-tight">
         页面主标题 · text-2xl / 700
       </div>
@@ -60,10 +31,10 @@ const iconItems = [
         控件与按钮文字 · text-sm / 500
       </div>
       <div class="text-sm text-foreground">
-        正文内容 · text-sm / 400 · 使用全局 --app-font-stack
+        正文内容 · text-sm / 400
       </div>
       <div class="text-xs text-muted-foreground">
-        辅助说明与元数据 · text-xs / 400 · text-muted-foreground
+        辅助说明与元数据 · text-xs / 400
       </div>
     </div>
   </div>
@@ -115,7 +86,7 @@ const iconItems = [
   </div>
 
   <div
-    v-else-if="kind === 'truncation'"
+    v-else
     class="max-w-xs space-y-2 text-sm"
   >
     <div class="truncate font-medium">
@@ -123,25 +94,6 @@ const iconItems = [
     </div>
     <div class="line-clamp-2 text-xs text-muted-foreground">
       超长双行截断示例：支持中英日混排与连续英文编号 ABC-12345-DIRECTOR-CUT-EXTENDED-VERSION 的自然换行与溢出裁切检查，确保容器缩放时不撑破卡片。
-    </div>
-  </div>
-
-  <div
-    v-else
-    class="grid grid-cols-7 gap-2.5 text-center"
-  >
-    <div
-      v-for="item in iconItems"
-      :key="item.name"
-      class="flex flex-col items-center gap-1 rounded-lg border border-border/60 bg-card/60 p-2"
-    >
-      <component
-        :is="item.component"
-        class="size-4 text-foreground"
-      />
-      <span class="w-full truncate font-mono text-[10px] text-muted-foreground">
-        {{ item.name }}
-      </span>
     </div>
   </div>
 </template>

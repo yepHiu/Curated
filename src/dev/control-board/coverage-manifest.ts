@@ -4,8 +4,8 @@ import type { ControlSectionId, CoverageEntry } from "./types"
 // Independent expected IDs. Removing a registry entry must leave a detectable gap.
 const required: [ControlSectionId, string, string[]][] = [
   ["typography", "src/style.css", ["typo.scale.hierarchy", "typo.brand.curated", "typo.sample.mixed-cjk", "typo.sample.numeric-kbd", "typo.sample.truncation"]],
-  ["typography", "package.json", ["typo.icons.lucide-set", ...icons.map(icon => "icon.lucide." + icon.name.toLowerCase())]],
-  ["typography", "src/components/jav-library/sidebar-library-icons.ts", ["icon.sidebar.comicbook", "icon.sidebar.unicorn"]],
+  ["icons", "package.json", ["typo.icons.lucide-set", ...icons.map(icon => "icon.lucide." + icon.name.toLowerCase())]],
+  ["icons", "src/components/jav-library/sidebar-library-icons.ts", ["icon.sidebar.comicbook", "icon.sidebar.unicorn"]],
   ["surfaces", "src/style.css", colors.map(color => "token.color." + color.slice(2))],
   ["surfaces", "src/style.css", ["token.color.semantic-palette", "token.surface.radii-shadow", "surface.glass.materials"]],
   ["surfaces", "src/components/ui/button/index.ts", ["surface.focus.ring"]],
