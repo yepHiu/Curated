@@ -454,7 +454,9 @@ function registerDesktopIpc(): void {
     }
   }
   const updater = new DesktopUpdater(desktopInfo, desktopRelease.updateFeed, path.join(app.getPath("userData"), "updates"),
-    desktopFetch, emitDesktopUpdateProgress, shell.openPath)
+    desktopFetch, emitDesktopUpdateProgress,
+    // 仅在用户确认打开已复核的 DMG 时调用系统外壳。
+    target => shell.openPath(target))
   ipcMain.handle(desktopUpdateChannel, (event) => {
     // 仅主窗口的检查可切换当前下载目标。
     assertSender(event)
