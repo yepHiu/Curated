@@ -49,6 +49,7 @@ const themeClass = computed(() =>
 const containerStyle = computed(() => {
   const style: Record<string, string> = {
     containerType: "inline-size",
+    colorScheme: props.theme,
   }
   if (props.containerWidth !== "auto") {
     style.width = `${props.containerWidth}px`
@@ -66,10 +67,10 @@ const containerStyle = computed(() => {
     :data-board-locale="locale"
     :lang="locale"
     :class="themeClass"
-    class="relative flex items-center justify-center overflow-auto rounded-xl bg-background p-4 font-sans text-foreground ring-1 ring-border"
+    class="relative flex items-center justify-center overflow-auto px-4 py-3 font-sans text-foreground"
     :style="containerStyle"
     data-board-scroll-inner
   >
-    <div class="min-w-0 max-w-full" :class="{ 'w-full': fullWidth }"><slot /></div>
+    <div data-board-content class="min-w-0 max-w-full" :class="{ 'w-full': fullWidth }"><slot /></div>
   </div>
 </template>

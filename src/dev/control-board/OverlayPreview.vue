@@ -22,12 +22,13 @@ function frameStyle() {
   return {
     width: (props.width === "auto" ? props.specimen.stageMinWidth : props.width) + "px",
     height: props.specimen.stageMinHeight + "px",
+    colorScheme: props.theme,
   }
 }
 </script>
 
 <template>
-  <div class="relative rounded-xl bg-muted ring-1 ring-border" :style="frameStyle()">
+  <div data-board-content :data-board-theme="theme" :class="{ dark: theme === 'dark' }" class="relative" :style="frameStyle()">
     <span v-if="!ready" class="absolute inset-4 text-xs text-muted-foreground">正在加载…</span>
     <iframe
       data-board-preview
@@ -36,7 +37,7 @@ function frameStyle() {
       :inert="!interactive"
       :tabindex="interactive ? 0 : -1"
       :class="[!interactive && 'pointer-events-none', !ready && 'invisible']"
-      class="block size-full rounded-xl border-0"
+      class="block size-full border-0"
       @preview-ready="ready = true; emit('loading', false)"
       @preview-failed="failed = true"
       @preview-exit="emit('exit')"

@@ -61,7 +61,7 @@ export const PRIMITIVE_SPECIMENS: ControlSpecimen[] = [
       section: "primitives",
       group: entry.withIcon ? "图文组合" : "按钮",
       stageMinWidth: 216,
-      stageMinHeight: 84,
+      stageMinHeight: 64,
       title: entry.title,
       subtitle: entry.subtitle,
       symbolName: "Button",

@@ -41,7 +41,7 @@ const iconItems = [
     <div
       v-for="item in iconItems"
       :key="item.name"
-      class="flex flex-col items-center gap-1 rounded-lg border border-border/60 bg-card/60 p-2"
+      class="flex flex-col items-center gap-2 p-2"
     >
       <component
         :is="item.component"

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import type { ControlSpecimen } from "./types"
 
-defineProps<{
+const props = defineProps<{
   specimen: ControlSpecimen
   selected: boolean
   highlighted: boolean
   failed: boolean
 }>()
+const isIcon = props.specimen.id.startsWith("icon.")
+const isSwatch = props.specimen.id.startsWith("token.color.") && props.specimen.title.startsWith("--")
+const centered = isIcon || isSwatch || props.specimen.section === "primitives"
 const emit = defineEmits<{ select: [specimen: ControlSpecimen] }>()
 </script>
 
@@ -14,14 +17,23 @@ const emit = defineEmits<{ select: [specimen: ControlSpecimen] }>()
   <article
     :data-specimen-frame="specimen.id"
     :data-selected="selected ? 'true' : undefined"
-    class="group flex w-max flex-col gap-2 rounded-2xl p-2 transition-shadow hover:ring-1 hover:ring-border-strong"
-    :class="{ 'ring-2 ring-primary bg-primary/5': selected || highlighted }"
+    :data-highlighted="highlighted || undefined"
+    class="group relative flex w-max gap-1 p-2"
+    :class="isIcon ? 'flex-col-reverse' : 'flex-col'"
   >
     <button
       type="button"
-      :class="{ 'asset-label': specimen.id.startsWith('icon.') || specimen.id.startsWith('token.color.') && specimen.title.startsWith('--') }"
+      :class="{
+        'asset-label': isIcon || isSwatch,
+        'justify-center text-center': centered,
+        'text-left': !centered,
+        'px-4': !centered && !specimen.isOverlay,
+        'text-muted-foreground': !selected && !highlighted,
+        'asset-target': (isIcon || isSwatch) && !failed,
+        'text-primary': selected || highlighted,
+      }"
       :title="specimen.subtitle + ' · ' + specimen.id"
-      class="flex items-center gap-2 rounded-md text-left text-sm font-medium text-foreground group-hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+      class="flex cursor-pointer items-center gap-2 text-[13px] font-medium group-hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
       @click="emit('select', specimen)"
     >
       {{ specimen.title }}
@@ -33,10 +45,23 @@ const emit = defineEmits<{ select: [specimen: ControlSpecimen] }>()
 </template>
 
 <style scoped>
+/* A selection never changes the specimen's geometry, colors or hit area. */
+article:is([data-selected], [data-highlighted]) :deep([data-board-content]) {
+  outline: 1.5px solid var(--primary);
+  outline-offset: 6px;
+}
+.asset-target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
 .asset-label {
+  align-self: center;
   width: 140px;
   min-height: 32px;
   font: 12px/16px var(--font-mono);
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 </style>

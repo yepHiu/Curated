@@ -30,7 +30,6 @@ const panY = ref(24)
 const searchQuery = ref("")
 const coverageOpen = ref(false)
 const selectedId = ref<string | null>(null)
-const highlightedId = ref<string | null>(null)
 const trySpecimenId = ref<string | null>(null)
 
 /** 全局默认预览参数（不污染主应用主题、语言或 localStorage） */
@@ -47,7 +46,6 @@ const loadingIds = reactive(new Set<string>())
 const failedMessages = reactive<Record<string, string>>({})
 
 let previousFocus: Element | null = null
-let highlightTimer: number | undefined
 
 const failedIdSet = computed(() => new Set(Object.keys(failedMessages)))
 
@@ -106,7 +104,7 @@ function widthOf(specimen: ControlSpecimen): BoardWidthPreset {
 }
 
 function usesFullWidth(specimen: ControlSpecimen) {
-  return specimen.section === "business" || specimen.symbolName === "Field"
+  return specimen.section === "business" || specimen.section === "typography" || specimen.symbolName === "Field"
     || specimen.id === "typo.icons.lucide-set" || specimen.id === "token.color.semantic-palette"
 }
 
@@ -170,15 +168,10 @@ function locateSpecimen(specimen: ControlSpecimen) {
   if (specimen.id !== trySpecimenId.value) trySpecimenId.value = null
   selectedId.value = specimen.id
   coverageOpen.value = false
-  highlightedId.value = specimen.id
   searchQuery.value = ""
   void nextTick(() => {
     viewportRef.value?.focusElement(`[data-specimen-frame="${specimen.id}"]`, Math.max(scale.value, 1))
   })
-  window.clearTimeout(highlightTimer)
-  highlightTimer = window.setTimeout(() => {
-    if (highlightedId.value === specimen.id) highlightedId.value = null
-  }, 2400)
 }
 
 function overview() {
@@ -304,7 +297,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleKeydown, true)
   window.removeEventListener("resize", handleResize)
-  window.clearTimeout(highlightTimer)
 })
 </script>
 
@@ -474,8 +466,10 @@ onBeforeUnmount(() => {
               v-for="(entry, index) in groupedSections"
               :key="entry.section.id"
               :data-board-section="entry.section.id"
-              :style="{ gridArea: entry.section.id }"
-              class="board-section flex flex-col gap-7 rounded-3xl border border-border bg-surface p-7 shadow-card"
+              :data-board-theme="globalPreviewTheme"
+              :class="{ dark: globalPreviewTheme === 'dark' }"
+              :style="{ gridArea: entry.section.id, colorScheme: globalPreviewTheme }"
+              class="board-section flex flex-col gap-8 bg-background p-7 text-foreground"
             >
               <button
                 class="section-heading flex w-fit items-center gap-4 font-semibold hover:text-primary"
@@ -490,7 +484,7 @@ onBeforeUnmount(() => {
                 :key="group.name"
                 class="flex flex-col gap-3"
               >
-                <h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                <h3 class="text-sm font-semibold tracking-wide text-foreground">
                   {{ group.name }}
                 </h3>
                 <div class="flex flex-wrap items-start gap-3">
@@ -499,7 +493,7 @@ onBeforeUnmount(() => {
                     :key="specimen.id"
                     :specimen="specimen"
                     :selected="selectedId === specimen.id"
-                    :highlighted="(previewId ?? highlightedId) === specimen.id"
+                    :highlighted="previewId === specimen.id"
                     :failed="Boolean(failedMessages[specimen.id])"
                     @select="locateSpecimen(specimen)"
                   >
@@ -516,6 +510,7 @@ onBeforeUnmount(() => {
                         :specimen="specimen"
                         :width="widthOf(specimen)"
                         :theme="themeOf(specimen)"
+                        :class="{ 'bg-background': themeOf(specimen) !== globalPreviewTheme }"
                         :locale="localeOf(specimen)"
                         :interactive="trySpecimenId === specimen.id"
                         @loading="$event ? loadingIds.add(specimen.id) : loadingIds.delete(specimen.id)"
@@ -524,6 +519,7 @@ onBeforeUnmount(() => {
                       <PreviewSandbox
                         v-else
                         :theme="themeOf(specimen)"
+                        :class="{ 'bg-background': themeOf(specimen) !== globalPreviewTheme }"
                         :locale="localeOf(specimen)"
                         :container-width="widthOf(specimen)"
                         :connection="specimen.id === 'desktop.connection.row'"
@@ -603,7 +599,7 @@ onBeforeUnmount(() => {
 .board-layout {
   display: grid;
   grid-template-columns: 1090px 1600px 1540px 1360px 2540px;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: min-content 1fr;
   grid-template-areas:
     "typography icons primitives overlays business"
     "surfaces   icons primitives overlays business";
@@ -624,6 +620,6 @@ onBeforeUnmount(() => {
   transform: scale(var(--label-scale));
   transform-origin: left center;
   line-height: 1.2;
-  margin-block: 30px;
+  margin-block: 26px;
 }
 </style>

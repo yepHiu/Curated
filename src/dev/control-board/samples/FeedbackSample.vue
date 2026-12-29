@@ -71,7 +71,7 @@ function fireToast(level: "success" | "info" | "error") {
 
   <div
     v-else-if="kind === 'skeleton'"
-    class="flex w-72 items-center gap-3 rounded-xl border border-border bg-card p-3"
+    class="flex w-72 items-center gap-3 p-3"
   >
     <Skeleton class="size-12 rounded-xl" />
     <div class="flex-1 space-y-2">
@@ -82,7 +82,7 @@ function fireToast(level: "success" | "info" | "error") {
 
   <Empty
     v-else-if="kind === 'empty'"
-    class="w-72 rounded-xl border border-dashed border-border py-5"
+    class="w-72 py-5"
   >
     <EmptyHeader>
       <EmptyMedia :variant="variant ?? 'icon'">
