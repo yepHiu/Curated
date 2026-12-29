@@ -33,6 +33,7 @@ def main() -> None:
 
     mac_parser = subparsers.add_parser("package-macos-desktop", help="Build standalone Apple Silicon Desktop DMG and ZIP")
     mac_parser.add_argument("--output-dir", type=Path, default=Path("release/macos-desktop"))
+    mac_parser.add_argument("--release-tag", default=None, help="Release tag for separate macOS native source archive")
 
     plan_parser = subparsers.add_parser("plan-component", help="Inspect split release names without building or allocating versions")
     plan_parser.add_argument("--component", choices=COMPONENTS, required=True)
@@ -99,7 +100,7 @@ def main() -> None:
         parser.error('Legacy all-in-one packaging is retired. Use pnpm release:prepare and the batch CD workflow.')
 
     if args.command == "package-macos-desktop":
-        print(package_macos_desktop(REPO_ROOT, args.output_dir))
+        print(package_macos_desktop(REPO_ROOT, args.output_dir, release_tag=args.release_tag))
         return
 
     if args.command == "plan-component":

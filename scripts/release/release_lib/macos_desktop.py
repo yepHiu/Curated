@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import plistlib
 import shutil
@@ -15,7 +16,36 @@ from .payloads import stage_electron
 from .components import artifact_name
 from .git_utils import resolve_commit
 from .versioning import format_version, read_version_state
-from .macos_native import LOCK, stage as stage_native, validate_bundle
+from .macos_native import (
+    LOCK,
+    mac_source_asset_name,
+    stage as stage_native,
+    stage_sources as stage_native_sources,
+    validate_bundle,
+)
+
+ALLOWED_MAC_LPROJ = frozenset({
+    'base.lproj',
+    'en.lproj',
+    'en_gb.lproj',
+    'zh_cn.lproj',
+    'zh_tw.lproj',
+    'ja.lproj',
+})
+
+
+def _prune_electron_locales(app: Path) -> None:
+    """Keep only UI languages supported by Curated to reduce macOS Desktop bundle size."""
+    resource_dirs = (
+        app / 'Contents/Resources',
+        app / 'Contents/Frameworks/Electron Framework.framework/Versions/A/Resources',
+    )
+    for directory in resource_dirs:
+        if not directory.is_dir():
+            continue
+        for entry in directory.iterdir():
+            if entry.is_dir() and entry.name.lower().endswith('.lproj') and entry.name.lower() not in ALLOWED_MAC_LPROJ:
+                shutil.rmtree(entry)
 
 
 def desktop_version(root: Path) -> str:
@@ -26,7 +56,7 @@ def mac_artifact_names(version: str) -> list[str]:
     return [artifact_name('desktop', version, 'macos', 'arm64', fmt) for fmt in ('dmg', 'zip')]
 
 
-def stage_app(root: Path, app: Path, version: str, stamp: str) -> None:
+def stage_app(root: Path, app: Path, version: str, stamp: str, *, source_asset: dict | None = None) -> None:
     runtime = root / 'node_modules/electron/dist/Electron.app'
     if not runtime.is_dir():
         raise FileNotFoundError('Install the macOS arm64 Electron runtime before packaging')
@@ -34,12 +64,14 @@ def stage_app(root: Path, app: Path, version: str, stamp: str) -> None:
         raise FileExistsError(app)
     # Preserve framework symlinks and executable modes.
     shutil.copytree(runtime, app, symlinks=True)
+    _prune_electron_locales(app)
     contents = app / 'Contents'
     resources = contents / 'Resources'
     payload = resources / 'app'
     payload.mkdir()
     stage_electron(root / 'electron-dist', payload / 'electron-dist', 'macos')
-    native = stage_native(payload, root / LOCK)
+    native = (stage_native(payload, root / LOCK, source_asset=source_asset)
+              if source_asset is not None else stage_native(payload, root / LOCK))
     metadata = {'schema': 1, 'version': version, 'buildStamp': stamp,
                 'distribution': 'desktop', 'updateFeed': 'https://raw.githubusercontent.com/yepHiu/Curated/release-channels/desktop.json'}
     (payload / 'electron-dist/desktop-release.json').write_text(json.dumps(metadata, indent=2) + '\n')
@@ -100,7 +132,9 @@ def compile_app_icon(root: Path, app: Path, work: Path) -> None:
 def dmg_settings(root: Path, app: Path) -> dict:
     """Use real Finder items; all decoration lives in a hidden Retina background."""
     return {
-        'format': 'UDZO', 'filesystem': 'HFS+',
+        # ULMO (LZMA) is natively supported since macOS 10.15 (minimumMacOS is 15.0)
+        # and compresses Electron/dylib binaries much better than UDZO (zlib).
+        'format': 'ULMO', 'filesystem': 'HFS+',
         'files': [str(app)], 'symlinks': {'Applications': '/Applications'},
         'icon': str(app / 'Contents/Resources/curated.icns'),
         'background': str(root / 'scripts/release/macos/background.png'),
@@ -163,15 +197,19 @@ def verify_styled_dmg(root: Path, destination: Path) -> None:
             _run(['hdiutil', 'detach', str(mount)], cwd=root)
 
 
-def package_macos_desktop(root: Path, output: Path) -> Path:
+def package_macos_desktop(root: Path, output: Path, *, release_tag: str | None = None) -> Path:
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         raise RuntimeError('macOS Desktop packaging requires an Apple Silicon macOS host')
     version = desktop_version(root)
     names = mac_artifact_names(version)
+    tag = release_tag or os.environ.get('RELEASE_TAG', '').strip() or None
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     # Never overwrite existing production packages, even on a same-version rebuild.
-    for name in [*names, 'desktop-macos.json']:
+    reserved = [*names, 'desktop-macos.json']
+    if tag:
+        reserved.append(mac_source_asset_name(version))
+    for name in reserved:
         if (output / name).exists():
             raise FileExistsError(f'Release artifact already exists: {output / name}')
     try:
@@ -181,12 +219,19 @@ def package_macos_desktop(root: Path, output: Path) -> Path:
                            'python -m pip install -r scripts/release/macos/requirements.txt') from error
     _run(['pnpm', 'build:desktop:release'], cwd=root)
     stamp = utc_build_stamp()
+    native_sources = None
+    if tag:
+        configured_bundle = Path(os.environ.get('CURATED_NATIVE_MAC_BUNDLE', ''))
+        if not configured_bundle.is_absolute():
+            raise ValueError('Mac Desktop requires an absolute prepared CURATED_NATIVE_MAC_BUNDLE')
+        native_sources = stage_native_sources(configured_bundle, output, version, tag, root / LOCK)
+        native_sources['sourceCommit'] = resolve_commit(root, 'HEAD')
     with tempfile.TemporaryDirectory(prefix='curated-desktop-macos-') as temporary:
         work = Path(temporary)
         volume = work / 'volume'
         volume.mkdir()
         app = volume / 'Curated Desktop.app'
-        stage_app(root, app, version, stamp)
+        stage_app(root, app, version, stamp, source_asset=native_sources)
         binary = app / 'Contents/MacOS/Curated Desktop'
         arch = subprocess.check_output(['lipo', '-archs', str(binary)], text=True).strip()
         if arch != 'arm64':
@@ -218,6 +263,7 @@ def package_macos_desktop(root: Path, output: Path) -> Path:
     manifest = {'schema': 1, 'component': 'desktop', 'version': version, 'buildStamp': stamp,
                 'platform': 'macos', 'arch': 'arm64', 'distribution': 'desktop',
                 'signing': 'ad-hoc', 'notarized': False,
-                'sourceCommit': resolve_commit(root, 'HEAD'), 'artifacts': artifacts}
+                'sourceCommit': resolve_commit(root, 'HEAD'), 'artifacts': artifacts,
+                **({'nativeSources': native_sources} if native_sources else {})}
     (output / 'desktop-macos.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output

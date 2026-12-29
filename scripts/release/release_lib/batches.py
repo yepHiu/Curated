@@ -134,6 +134,8 @@ def load_batch(root: Path, tag: str, current: dict | None = None) -> dict | None
         raise ValueError('No deliverable changes: do not create a release')
     if 'desktopNativeSources' in batch and (batch['desktopNativeSources'] is not True or 'desktop' not in selected):
         raise ValueError('Separate native sources require an updated Desktop module')
+    if 'desktopMacNativeSources' in batch and (batch['desktopMacNativeSources'] is not True or 'desktop' not in selected):
+        raise ValueError('Separate Mac native sources require an updated Desktop module')
     expected_tag = f"server-v{batch['modules']['server']['after']}" if bridge else f"release-{batch['id']}"
     if tag != expected_tag or (bridge and 'server' not in selected):
         raise ValueError('Invalid batch tag or Server bridge')

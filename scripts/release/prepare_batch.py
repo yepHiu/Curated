@@ -12,6 +12,7 @@ from scripts.release.release_lib import batches
 from scripts.release.release_lib.component_channels import read_channel, read_channel_file
 from scripts.release.release_lib.components import artifact_name
 from scripts.release.release_lib.native_player import source_asset_name
+from scripts.release.release_lib.macos_native import mac_source_asset_name
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -51,7 +52,9 @@ def plan(root: Path, date: str | None = None, bumps: dict | None = None) -> dict
         raise ValueError(f'{tag} already exists; never move an immutable tag')
     return {'schema': 1, 'id': identifier, 'tag': tag, 'serverBridge': bridge, 'modules': modules,
             **({'desktopNativeSources': True} if modules['desktop']['changed'] and
-               (root / 'scripts/release/native-player/windows-x64-production.json').exists() else {})}
+               (root / 'scripts/release/native-player/windows-x64-production.json').exists() else {}),
+            **({'desktopMacNativeSources': True} if modules['desktop']['changed'] and
+               (root / 'scripts/release/native-player/macos-arm64-production.json').exists() else {})}
 
 
 def notes(root: Path, batch: dict) -> str:
@@ -84,13 +87,19 @@ def notes(root: Path, batch: dict) -> str:
                 name = artifact_name(component, m['after'], platform, arch, fmt)
                 entries.append({'fileName': name, 'url': f"https://github.com/yepHiu/Curated/releases/download/{batch['tag']}/{name}"})
         lines.extend(f"- [{a['fileName']}]({a['url']})" for a in entries)
-    if batch.get('desktopNativeSources'):
-        source_name = source_asset_name(batch['modules']['desktop']['after'])
+    if batch.get('desktopNativeSources') or batch.get('desktopMacNativeSources'):
+        source_links = []
+        if batch.get('desktopNativeSources'):
+            win_source = source_asset_name(batch['modules']['desktop']['after'])
+            source_links.append(f"- [{win_source}](https://github.com/yepHiu/Curated/releases/download/{batch['tag']}/{win_source})")
+        if batch.get('desktopMacNativeSources'):
+            mac_source = mac_source_asset_name(batch['modules']['desktop']['after'])
+            source_links.append(f"- [{mac_source}](https://github.com/yepHiu/Curated/releases/download/{batch['tag']}/{mac_source})")
         lines += ['', '### Native engine corresponding sources', '',
                   'The Desktop installer includes playback binaries and licenses. Complete corresponding '
                   'sources and build materials are available separately, at no charge, from this same Release. '
                   'They are not needed for playback or downloaded by the Desktop updater.', '',
-                  f"- [{source_name}](https://github.com/yepHiu/Curated/releases/download/{batch['tag']}/{source_name})"]
+                  *source_links]
     lines += ['', '### Full Changelog', '']
     for component, m in batch['modules'].items():
         if m['changed']:

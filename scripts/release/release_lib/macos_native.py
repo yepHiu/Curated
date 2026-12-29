@@ -3,6 +3,7 @@
 Homebrew is a build-time input provider only. Installed applications never probe it.
 """
 from __future__ import annotations
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,10 +14,32 @@ import tarfile
 import tempfile
 import time
 import urllib.request
-from .native_materials import digest, lock_digest
+from zipfile import ZipFile, ZIP_STORED
+from .native_materials import digest, lock_digest, matches_lock_digest
 
 SYSTEM_PREFIXES = ('/System/Library/', '/usr/lib/')
 LOCK = 'scripts/release/native-player/macos-arm64-production.json'
+
+
+def mac_source_asset_name(version: str) -> str:
+    """按 Desktop 版本命名 macOS 独立对应源码包，不加入应用更新下载列表。"""
+    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+        raise ValueError('Invalid Mac native source version')
+    return f'Curated-Desktop-Native-Sources-{version}-macos-arm64.zip'
+
+
+def validate_source_reference(value: dict) -> None:
+    """运行包只引用同一正式 Release 中的准确 macOS 源码资产与校验值。"""
+    name = value.get('fileName', '')
+    tag = value.get('tag', '')
+    if not re.fullmatch(r'Curated-Desktop-Native-Sources-\d+\.\d+\.\d+-macos-arm64\.zip', name):
+        raise ValueError('Invalid Mac native source asset name')
+    if not re.fullmatch(r'(release-\d{8}(?:-(?:[2-9]|[1-9]\d+))?|server-v\d+\.\d+\.\d+)', tag):
+        raise ValueError('Invalid Mac native source release tag')
+    if value.get('url') != f'https://github.com/yepHiu/Curated/releases/download/{tag}/{name}':
+        raise ValueError('Mac native sources must be available beside the binary release')
+    if not re.fullmatch(r'[a-f0-9]{64}', value.get('sha256', '')):
+        raise ValueError('Mac native source asset requires SHA256')
 
 
 def run(*args: str) -> str:
@@ -85,11 +108,12 @@ def fetch(entry: dict, cache: Path) -> Path:
     raise AssertionError('unreachable')
 
 
-def validate_bundle(directory: Path, lock: Path | None = None, *, inspect_macho: bool = True) -> dict:
+def validate_bundle(directory: Path, lock: Path | None = None, *, inspect_macho: bool = True,
+                    prepared: bool = False) -> dict:
     manifest = json.loads((directory / 'engine-manifest.json').read_text())
     if (manifest.get('schema'), manifest.get('engine'), manifest.get('arch'), manifest.get('platform')) != (1, 'libmpv', 'arm64', 'macos'):
         raise ValueError('Unsupported Mac native bundle')
-    if lock and manifest.get('lockSha256') != lock_digest(lock):
+    if lock and not matches_lock_digest(lock, manifest.get('lockSha256')):
         raise ValueError('Mac native bundle differs from release lock')
     runtime = manifest.get('runtime', [])
     names = {item['file'] for item in runtime}
@@ -98,6 +122,14 @@ def validate_bundle(directory: Path, lock: Path | None = None, *, inspect_macho:
     materials = manifest.get('materials', [])
     if not materials or not any(i['file'].startswith('sources/') for i in materials) or not any(i['file'].startswith('licenses/') for i in materials):
         raise ValueError('Mac native source/license materials missing')
+    separate = manifest.get('distribution') == 'runtime-with-separate-sources'
+    if separate:
+        if prepared:
+            raise ValueError('Prepared Mac native bundle requires local corresponding sources')
+        validate_source_reference(manifest.get('sourceAsset', {}))
+        check_file(directory, manifest.get('sourceNotice', {}))
+        if (directory / 'sources').exists():
+            raise ValueError('Mac runtime package must not include source archives')
     inputs = json.loads(check_file(directory, manifest['buildInputs']).read_text())
     if lock and inputs['lock'] != json.loads(lock.read_text()):
         raise ValueError('Mac native build records differ from release lock')
@@ -106,18 +138,25 @@ def validate_bundle(directory: Path, lock: Path | None = None, *, inspect_macho:
         raise ValueError('Mac native library set differs from lock')
     if manifest.get('minimumMacOS') != inputs['lock']['minimumMacOS']:
         raise ValueError('Mac native minimum OS differs from lock')
+    listed = {item['file']: item['sha256'] for item in materials}
     for package, info in inputs['lock']['packages'].items():
         recipe = directory / f'metadata/{package}/recipe.rb'
         if not recipe.is_file() or digest(recipe) != info['recipeSha256']:
             raise ValueError('Mac native recipe differs from pinned bottle')
         required = [f'metadata/{package}/recipe.rb', f'metadata/{package}/sbom.spdx.json']
         required += [f"sources/{source['sha256']}" for source in info['sources']]
-        listed = {item['file']: item['sha256'] for item in materials}
         if not all(name in listed for name in required):
             raise ValueError('Mac native corresponding materials incomplete')
         if any(listed[f"sources/{s['sha256']}"] != s['sha256'] for s in info['sources']):
             raise ValueError('Mac native source hash differs from lock')
     for item in [*runtime, *materials]:
+        if separate and item in materials and item['file'].startswith('sources/'):
+            file = safe_file(directory, item['file'])
+            if file.exists():
+                raise ValueError('Mac runtime package must not include source archives')
+            if not re.fullmatch(r'[a-f0-9]{64}', item.get('sha256', '')):
+                raise ValueError(f"Mac native checksum mismatch: {item['file']}")
+            continue
         file = check_file(directory, item)
         if item in runtime and inspect_macho:
             if run('/usr/bin/lipo', '-archs', str(file)) != 'arm64':
@@ -237,17 +276,115 @@ def prepare(lock: Path, output: Path, cache: Path) -> None:
         bundle.rename(output)
 
 
-def stage(destination: Path, lock: Path, bundle: Path | None = None) -> dict:
+def stage(destination: Path, lock: Path, bundle: Path | None = None, *,
+          source_asset: dict | None = None, inspect_macho: bool = True) -> dict:
     configured = bundle or Path(os.environ.get('CURATED_NATIVE_MAC_BUNDLE', ''))
     if not configured.is_absolute():
         raise ValueError('Mac Desktop requires an absolute prepared CURATED_NATIVE_MAC_BUNDLE')
-    manifest = validate_bundle(configured, lock)
+    manifest = validate_bundle(configured, lock, inspect_macho=inspect_macho, prepared=True)
+    if source_asset is not None:
+        validate_source_reference(source_asset)
     target = destination / 'native-player-macos'
     target.mkdir(parents=True, exist_ok=False)
-    for item in [*manifest['runtime'], *manifest['materials'], manifest['buildInputs']]:
+    selected_materials = [
+        item for item in manifest['materials']
+        if source_asset is None or not item['file'].startswith('sources/')
+    ]
+    for item in [*manifest['runtime'], *selected_materials, manifest['buildInputs']]:
         file = check_file(configured, item)
         output = safe_file(target, item['file'])
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(file, output)
-    shutil.copy2(configured / 'engine-manifest.json', target / 'engine-manifest.json')
+    if source_asset is not None:
+        third_party = target / 'licenses/THIRD-PARTY-NOTICES.txt'
+        if third_party.is_file():
+            text = third_party.read_text(encoding='utf-8')
+            text = text.replace(
+                'Exact upstream sources and patches are included under sources/ (SHA256 filenames).',
+                'Exact upstream sources and patches are provided in the separate Native Sources ZIP\n'
+                'alongside the Desktop download. See SOURCE-DOWNLOAD.txt for its exact URL and SHA256.',
+            )
+            third_party.write_text(text, encoding='utf-8')
+            manifest = {**manifest, 'materials': [
+                {**item, 'sha256': digest(third_party)} if item['file'] == 'licenses/THIRD-PARTY-NOTICES.txt' else item
+                for item in manifest['materials']
+            ]}
+        notice = target / 'licenses/SOURCE-DOWNLOAD.txt'
+        notice.parent.mkdir(parents=True, exist_ok=True)
+        notice.write_text(
+            'Complete corresponding sources for this bundled libmpv engine are available, at no charge,\n'
+            'alongside this Desktop binary in the same GitHub Release. No source download is\n'
+            'needed for playback. Download and extract the following ZIP for the exact source\n'
+            'archives, recipes, SBOMs, licenses and restoration instructions.\n\n'
+            + source_asset['url'] + '\nSHA256: ' + source_asset['sha256'] + '\n',
+            encoding='utf-8',
+        )
+        manifest = {
+            **manifest,
+            'distribution': 'runtime-with-separate-sources',
+            'sourceAsset': source_asset,
+            'sourceNotice': {'file': notice.relative_to(target).as_posix(), 'sha256': digest(notice)},
+        }
+    (target / 'engine-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+    validate_bundle(target, lock, inspect_macho=inspect_macho)
+    return manifest
+
+
+def stage_sources(bundle: Path, output: Path, version: str, tag: str, lock: Path | None = None) -> dict:
+    """完整 macOS 源码作为同一 Release 的独立 ZIP 提供；已压缩源码采用存储避免重复压缩。"""
+    manifest = validate_bundle(bundle, lock, inspect_macho=False, prepared=True)
+    name = mac_source_asset_name(version)
+    destination = output / name
+    if destination.exists():
+        raise FileExistsError(destination)
+    output.mkdir(parents=True, exist_ok=True)
+    with ZipFile(destination, 'w', ZIP_STORED) as archive:
+        archive.write(bundle / 'engine-manifest.json', 'engine-manifest.json')
+        for item in [manifest['buildInputs'], *manifest['materials']]:
+            archive.write(check_file(bundle, item), item['file'])
+    result = {'fileName': name, 'tag': tag, 'sha256': digest(destination),
+              'url': f'https://github.com/yepHiu/Curated/releases/download/{tag}/{name}'}
+    validate_source_reference(result)
+    validate_source_archive(destination, lock)
+    return result
+
+
+def validate_source_archive(file: Path, lock: Path | None = None) -> dict:
+    """核对 macOS 独立源码包的完整材料及成员 SHA；禁止未知文件、重复成员或缺失源码。"""
+    with ZipFile(file) as archive:
+        manifest = json.loads(archive.read('engine-manifest.json'))
+        if manifest.get('distribution') or (
+            manifest.get('schema'), manifest.get('engine'), manifest.get('arch'), manifest.get('platform')
+        ) != (1, 'libmpv', 'arm64', 'macos'):
+            raise ValueError('Mac source asset requires the complete prepared engine manifest')
+        if lock and not matches_lock_digest(lock, manifest.get('lockSha256')):
+            raise ValueError('Mac native source asset does not match the frozen release engine lock')
+        materials = manifest.get('materials', [])
+        if not materials or not any(i['file'].startswith('sources/') for i in materials) or not any(i['file'].startswith('licenses/') for i in materials):
+            raise ValueError('Mac native source asset is missing source or license materials')
+        entries = [manifest['buildInputs'], *materials]
+        for entry in entries:
+            name = entry.get('file', '')
+            if not name or '\\' in name or ':' in name or Path(name).is_absolute() or '..' in Path(name).parts:
+                raise ValueError('Mac native source archive path escapes bundle')
+        names = ['engine-manifest.json', *[item['file'] for item in entries]]
+        if sorted(archive.namelist()) != sorted(names) or len(set(names)) != len(names):
+            raise ValueError('Mac native source asset contains missing or unexpected materials')
+        for entry in entries:
+            with archive.open(entry['file']) as stream:
+                if hashlib.file_digest(stream, 'sha256').hexdigest() != entry['sha256']:
+                    raise ValueError('Mac native source asset material checksum mismatch')
+        inputs = json.loads(archive.read(manifest['buildInputs']['file']))
+        if lock and inputs.get('lock') != json.loads(lock.read_text(encoding='utf-8')):
+            raise ValueError('Mac native source build records differ from the frozen engine lock')
+        listed = {item['file']: item['sha256'] for item in materials}
+        for package, info in inputs['lock']['packages'].items():
+            recipe_name = f'metadata/{package}/recipe.rb'
+            sbom_name = f'metadata/{package}/sbom.spdx.json'
+            if listed.get(recipe_name) != info['recipeSha256'] or sbom_name not in listed:
+                raise ValueError('Mac native source asset metadata incomplete')
+            for source in info['sources']:
+                src_name = f"sources/{source['sha256']}"
+                if listed.get(src_name) != source['sha256']:
+                    raise ValueError('Mac native source archive hash differs from lock')
     return manifest

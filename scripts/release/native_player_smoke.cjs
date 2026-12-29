@@ -12,20 +12,21 @@ const { _electron } = createRequire(require.resolve('@playwright/test/package.js
   assert.ok(['win32', 'darwin'].includes(process.platform))
   const mac = process.platform === 'darwin'
   const executable = path.resolve(process.argv[2])
-  // Windows uses a same-Release source asset; Mac currently carries sources in-app.
+  // Both Windows and Mac use same-Release separate native source assets.
   const engineDirectory = mac
     ? path.resolve(path.dirname(executable), '../Resources/app/native-player-macos')
     : path.join(path.dirname(executable), 'resources', 'app', 'native-player')
   const engineManifest = JSON.parse(readFileSync(path.join(engineDirectory, 'engine-manifest.json'), 'utf8'))
+  assert.equal(engineManifest.distribution, 'runtime-with-separate-sources')
+  assert.ok(engineManifest.sourceAsset.url.startsWith('https://github.com/yepHiu/Curated/releases/download/'))
+  assert.ok(readFileSync(path.join(engineDirectory, 'licenses', 'SOURCE-DOWNLOAD.txt'), 'utf8').includes(engineManifest.sourceAsset.url))
   if (mac) {
     assert.equal(engineManifest.engine, 'libmpv')
     assert.ok(existsSync(path.join(engineDirectory, 'libmpv.dylib')))
+    assert.equal(existsSync(path.join(engineDirectory, 'sources')), false)
     assert.ok(engineManifest.materials.some(item => item.file.startsWith('sources/')))
   } else {
-    assert.equal(engineManifest.distribution, 'runtime-with-separate-sources')
     assert.equal(existsSync(path.join(engineDirectory, engineManifest.correspondingSource.file)), false)
-    assert.ok(engineManifest.sourceAsset.url.startsWith('https://github.com/yepHiu/Curated/releases/download/'))
-    assert.ok(readFileSync(path.join(engineDirectory, 'licenses', 'SOURCE-DOWNLOAD.txt'), 'utf8').includes(engineManifest.sourceAsset.url))
   }
   const temporary = mkdtempSync(path.join(tmpdir(), 'curated-native-package-'))
   const video = path.join(temporary, 'synthetic.mp4')

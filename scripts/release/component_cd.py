@@ -19,6 +19,12 @@ from scripts.release.release_lib.latest_release import reconcile_latest
 from scripts.release.release_lib.batches import load_batch, selected_components, verify_changes
 from scripts.release.release_lib.component_channels import read_channel_file
 from scripts.release.release_lib.native_player import source_asset_name, validate_source_reference, validate_source_archive
+from scripts.release.release_lib.macos_native import (
+    LOCK as MAC_NATIVE_LOCK,
+    mac_source_asset_name,
+    validate_source_archive as validate_mac_source_archive,
+    validate_source_reference as validate_mac_source_reference,
+)
 from scripts.release.release_lib.native_materials import matches_lock_digest
 
 PATTERN = re.compile(r'(full|server|desktop)-v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))')
@@ -194,17 +200,38 @@ def validate_native_sources(root: Path, meta: dict, entry: dict | None, director
             raise ValueError('Native source build records differ from the frozen engine lock')
 
 
+def validate_macos_native_sources(root: Path, meta: dict, entry: dict | None, directories: list[Path]) -> None:
+    """新 macOS Desktop 必须与完整源码同批发布；该资产不进入应用更新下载列表。"""
+    required = meta.get('batch', {}).get('desktopMacNativeSources', False)
+    if not required:
+        if entry is not None:
+            raise ValueError('Unexpected Mac native source asset')
+        return
+    if not entry:
+        raise ValueError('Mac Desktop release requires a separate complete native source asset')
+    validate_mac_source_reference(entry)
+    if (entry['tag'], entry['fileName'], entry.get('sourceCommit')) != (
+            meta['tag'], mac_source_asset_name(meta['versions']['desktop']), meta['commit']):
+        raise ValueError('Mac native source asset belongs to another Desktop release')
+    paths = [directory / entry['fileName'] for directory in directories if (directory / entry['fileName']).is_file()]
+    if len(paths) != 1 or legacy.sha256(paths[0]) != entry['sha256']:
+        raise ValueError('Mac native source asset missing or checksum mismatch')
+    validate_mac_source_archive(paths[0], root / MAC_NATIVE_LOCK)
+
+
 def stage(root: Path, meta: dict, windows: Path, macos: Path, output: Path) -> None:
     """组装并校验同批所有资产，将独立源码与应用更新清单分开。"""
     manifest = json.loads((windows / 'windows-components.json').read_text())
     if manifest['sourceCommit'] != meta['commit']:
         raise ValueError('Windows packages were built from another commit')
     entries = manifest['artifacts']
+    mac_native_sources = None
     if meta['component'] != 'server':
         mac = json.loads((macos / 'desktop-macos.json').read_text())
         if any(mac.get(k) != v for k, v in {'sourceCommit': meta['commit'], 'component': 'desktop',
             'version': meta['versions']['desktop'], 'platform': 'macos', 'arch': 'arm64', 'distribution': 'desktop'}.items()):
             raise ValueError('Mac packages do not match the source/version/architecture')
+        mac_native_sources = mac.get('nativeSources')
         for entry in mac['artifacts']:
             entries.append({**entry, 'component': 'desktop', 'variant': 'standalone', 'channel': 'stable',
                 'version': mac['version'], 'platform': 'macos', 'arch': 'arm64',
@@ -213,6 +240,7 @@ def stage(root: Path, meta: dict, windows: Path, macos: Path, output: Path) -> N
     validate_entries(meta, entries, [windows, macos])
     native_sources = manifest.get('nativeSources')
     validate_native_sources(root, meta, native_sources, [windows])
+    validate_macos_native_sources(root, meta, mac_native_sources, [macos])
     assets = output / 'assets'
     assets.mkdir(parents=True, exist_ok=False)
     for entry in entries:
@@ -223,12 +251,15 @@ def stage(root: Path, meta: dict, windows: Path, macos: Path, output: Path) -> N
         entry.setdefault('url', f"https://github.com/yepHiu/Curated/releases/download/{meta['tag']}/{name}")
     if native_sources:
         shutil.copy2(windows / native_sources['fileName'], assets / native_sources['fileName'])
+    if mac_native_sources:
+        shutil.copy2(macos / mac_native_sources['fileName'], assets / mac_native_sources['fileName'])
     for component in sorted({e['component'] for e in entries}):
         document = {'schema': 1, 'component': component, 'version': meta['versions'][component],
                     'sourceCommit': meta['commit'], 'artifacts': [e for e in entries if e['component'] == component]}
         (assets / f'{component}.json').write_text(json.dumps(document, indent=2) + '\n')
     (assets / 'release.json').write_text(json.dumps({**meta, 'schema': 1, 'artifacts': entries,
-        **({'nativeSources': native_sources} if native_sources else {})}, indent=2) + '\n')
+        **({'nativeSources': native_sources} if native_sources else {}),
+        **({'macosNativeSources': mac_native_sources} if mac_native_sources else {})}, indent=2) + '\n')
     (assets / 'SHA256SUMS.txt').write_text(''.join(f'{legacy.sha256(p)}  {p.name}\n' for p in sorted(assets.iterdir())))
 
 
@@ -239,11 +270,16 @@ def verify_distribution(meta: dict, assets: Path, root: Path | None = None) -> d
         raise ValueError('Staged source mismatch')
     validate_entries(meta, manifest['artifacts'], [assets])
     native_sources = manifest.get('nativeSources')
-    validate_native_sources(root or Path(__file__).resolve().parents[2], meta, native_sources, [assets])
+    mac_native_sources = manifest.get('macosNativeSources')
+    repo_root = root or Path(__file__).resolve().parents[2]
+    validate_native_sources(repo_root, meta, native_sources, [assets])
+    validate_macos_native_sources(repo_root, meta, mac_native_sources, [assets])
     components = {e['component'] for e in manifest['artifacts']}
     names = set(expected_assets(meta)) | {f'{c}.json' for c in components} | {'release.json', 'SHA256SUMS.txt'}
     if native_sources:
         names.add(native_sources['fileName'])
+    if mac_native_sources:
+        names.add(mac_native_sources['fileName'])
     if {p.name for p in assets.iterdir()} != names:
         raise ValueError('Unexpected staged assets')
     checksums = ''.join(f'{legacy.sha256(assets / name)}  {name}\n' for name in sorted(names - {'SHA256SUMS.txt'}))
@@ -404,7 +440,8 @@ def main() -> None:
         args.macos.mkdir(parents=True, exist_ok=True)
         entries = reuse_assets('desktop', meta['versions']['desktop'], 'macos', 'arm64', args.macos)
         if not entries:
-            package_macos_desktop(root, args.macos)
+            separate_mac_sources = meta.get('batch', {}).get('desktopMacNativeSources', False)
+            package_macos_desktop(root, args.macos, release_tag=meta['tag'] if separate_mac_sources else None)
         else:
             (args.macos / 'desktop-macos.json').write_text(json.dumps({'schema': 1, 'component': 'desktop',
                 'version': meta['versions']['desktop'], 'platform': 'macos', 'arch': 'arm64',

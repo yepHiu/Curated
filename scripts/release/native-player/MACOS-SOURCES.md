@@ -6,6 +6,12 @@ The arm64 runtime targets macOS 15+. It includes GPL/LGPL and other components;
 their own license and copyright notices apply. See THIRD-PARTY-NOTICES.txt and
 component license directories. Source archives also carry upstream notices.
 
+In official GitHub Releases, the complete `sources/` archives are distributed in
+the separate `Curated-Desktop-Native-Sources-<version>-macos-arm64.zip` asset
+alongside the Desktop DMG/ZIP (see `licenses/SOURCE-DOWNLOAD.txt` in the app
+bundle for its exact URL and SHA256). End users do not need to download the
+source archive for playback.
+
 `build-inputs.json` maps each package and recipe resource to its original HTTPS
 URL, version or Git revision, and SHA256. `sources/<sha256>` contains the actual
 archive or patch, without its original filename; identify its format with `file`,

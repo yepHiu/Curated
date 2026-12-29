@@ -345,3 +345,75 @@ class ComponentReleaseTests(unittest.TestCase):
         (output / 'assets' / source['fileName']).write_bytes(b'corrupt')
         with self.assertRaisesRegex(ValueError, 'checksum'):
             cd.verify_distribution(self.meta, output / 'assets', self.root)
+
+    def test_separate_macos_sources_are_required_verified_and_excluded_from_update_feeds(self):
+        """新批次启用 desktopMacNativeSources 时必须校验并随 Release 上传 macOS 独立源码包。"""
+        import hashlib
+        from scripts.release.release_lib.macos_native import stage_sources as stage_mac_sources
+        from scripts.release.release_lib.native_materials import digest, lock_digest
+        self.meta.update(component='desktop', tag='release-20261230',
+                         batch={'desktopMacNativeSources': True, 'modules': {
+                             'server': {'changed': False}, 'desktop': {'changed': True}}})
+        windows, macos = self.root / 'windows', self.root / 'macos'
+        windows.mkdir(); macos.mkdir()
+        entries = []
+        for name, identity in cd.expected_assets(self.meta).items():
+            folder = windows if identity['platform'] == 'windows' else macos
+            (folder / name).write_bytes(name.encode())
+            entries.append({**identity, 'sourceCommit': 'abc', 'sha256': cd.legacy.sha256(folder / name)})
+        bundle = self.root / 'mac-engine'
+        bundle.mkdir()
+        def write_material(rel, value):
+            p = bundle / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(value)
+            return {'file': rel, 'sha256': digest(p)}
+        src = write_material('sources/tmp', 'source bytes')
+        (bundle / 'sources/tmp').rename(bundle / 'sources' / src['sha256'])
+        src['file'] = 'sources/' + src['sha256']
+        lock_doc = {
+            'runtime': [{'file': 'libmpv.dylib'}],
+            'packages': {'mpv': {'sources': [{'sha256': src['sha256']}], 'recipeSha256': hashlib.sha256(b'recipe').hexdigest()}},
+            'minimumMacOS': '15.0',
+        }
+        lock = self.root / 'scripts/release/native-player/macos-arm64-production.json'
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_text(json.dumps(lock_doc))
+        manifest = {
+            'schema': 1, 'engine': 'libmpv', 'arch': 'arm64', 'platform': 'macos', 'minimumMacOS': '15.0',
+            'lockSha256': lock_digest(lock),
+            'runtime': [write_material('libmpv.dylib', 'binary')],
+            'buildInputs': write_material('build-inputs.json', json.dumps({'lock': lock_doc})),
+            'materials': [
+                src,
+                write_material('licenses/mpv/Copyright', 'copyright'),
+                write_material('metadata/mpv/recipe.rb', 'recipe'),
+                write_material('metadata/mpv/sbom.spdx.json', '{}'),
+            ],
+        }
+        (bundle / 'engine-manifest.json').write_text(json.dumps(manifest))
+        mac_source = stage_mac_sources(bundle, macos, '0.1.0', self.meta['tag'], lock)
+        mac_source['sourceCommit'] = 'abc'
+
+        with self.assertRaisesRegex(ValueError, 'requires a separate'):
+            cd.validate_macos_native_sources(self.root, self.meta, None, [macos])
+        cd.validate_macos_native_sources(self.root, self.meta, mac_source, [macos])
+
+        (windows / 'windows-components.json').write_text(json.dumps({
+            'sourceCommit': 'abc',
+            'artifacts': [e for e in entries if e['platform'] == 'windows'],
+        }))
+        (macos / 'desktop-macos.json').write_text(json.dumps({
+            'schema': 1, 'component': 'desktop', 'version': '0.1.0',
+            'platform': 'macos', 'arch': 'arm64', 'distribution': 'desktop',
+            'sourceCommit': 'abc',
+            'artifacts': [e for e in entries if e['platform'] == 'macos'],
+            'nativeSources': mac_source,
+        }))
+        output = self.root / 'output-mac-sources'
+        cd.stage(self.root, self.meta, windows, macos, output)
+        verified = cd.verify_distribution(self.meta, output / 'assets', self.root)
+        self.assertEqual(verified['macosNativeSources'], mac_source)
+        feed = json.loads((output / 'assets/desktop.json').read_text())
+        self.assertNotIn(mac_source['fileName'], {e['fileName'] for e in feed['artifacts']})
+        self.assertIn(mac_source['fileName'], (output / 'assets/SHA256SUMS.txt').read_text())

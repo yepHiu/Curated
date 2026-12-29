@@ -30,6 +30,11 @@ class MacDesktopTests(unittest.TestCase):
         binary.chmod(0o755)
         self.write(runtime + 'Electron.app/Contents/Info.plist', plistlib.dumps({'CFBundleIdentifier': 'com.github.Electron'}))
         self.write(runtime + 'Electron.app/Contents/Resources/default_app.asar')
+        self.write(runtime + 'Electron.app/Contents/Resources/en.lproj/locale.pak')
+        self.write(runtime + 'Electron.app/Contents/Resources/zh_CN.lproj/locale.pak')
+        self.write(runtime + 'Electron.app/Contents/Resources/fr.lproj/locale.pak')
+        self.write(runtime + 'Electron.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/ja.lproj/locale.pak')
+        self.write(runtime + 'Electron.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/de.lproj/locale.pak')
         self.write(runtime + 'LICENSE')
         self.write(runtime + 'LICENSES.chromium.html')
         for name in ('assets/shared.js', 'launcher/index.html', 'launcher-preload.cjs', 'main.js', 'preload.cjs', 'connections.html', 'connections-preload.cjs', 'connections-ui.js', 'connections.css', 'connections-tokens.css',
@@ -63,6 +68,11 @@ class MacDesktopTests(unittest.TestCase):
         self.assertTrue((payload / 'electron-dist/player/index.html').is_file())
         native.assert_called_once_with(payload, self.root / 'scripts/release/native-player/macos-arm64-production.json')
         self.assertFalse((app / 'Contents/Resources/default_app.asar').exists())
+        self.assertTrue((app / 'Contents/Resources/en.lproj').is_dir())
+        self.assertTrue((app / 'Contents/Resources/zh_CN.lproj').is_dir())
+        self.assertFalse((app / 'Contents/Resources/fr.lproj').exists())
+        self.assertTrue((app / 'Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/ja.lproj').is_dir())
+        self.assertFalse((app / 'Contents/Frameworks/Electron Framework.framework/Versions/A/Resources/de.lproj').exists())
         # Windows does not preserve POSIX executable bits in this fixture.
         if os.name != 'nt':
             self.assertEqual((app / 'Contents/MacOS/Curated Desktop').stat().st_mode & 0o777, 0o755)
@@ -164,6 +174,7 @@ class DMGLayoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         app = root / '.workspace/fixture/Curated Desktop.app'
         settings = dmg_settings(root, app)
+        self.assertEqual(settings['format'], 'ULMO')
         self.assertEqual(settings['files'], [str(app)])
         self.assertEqual(settings['symlinks'], {'Applications': '/Applications'})
         self.assertEqual(settings['default_view'], 'icon-view')

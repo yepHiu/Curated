@@ -4,7 +4,15 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from scripts.release.release_lib.macos_native import validate_bundle, stage, safe_file, system_library
+from scripts.release.release_lib.macos_native import (
+    mac_source_asset_name,
+    safe_file,
+    stage,
+    stage_sources,
+    system_library,
+    validate_bundle,
+    validate_source_archive,
+)
 from scripts.release.release_lib.native_materials import digest, lock_digest
 
 
@@ -92,3 +100,41 @@ class MacNativeTests(unittest.TestCase):
                  patch('scripts.release.release_lib.macos_native.dependencies', return_value=['@loader_path/libmpv.dylib']), \
                  self.assertRaisesRegex(ValueError, error):
                 validate_bundle(self.bundle, self.lock)
+
+    def test_separate_sources_archive_and_slim_runtime_stage(self):
+        notices = self.bundle / 'licenses/THIRD-PARTY-NOTICES.txt'
+        notices.write_text(
+            'Curated bundles libmpv and its dependencies.\n'
+            'Exact upstream sources and patches are included under sources/ (SHA256 filenames).\n',
+            encoding='utf-8',
+        )
+        self.manifest['materials'].append({'file': 'licenses/THIRD-PARTY-NOTICES.txt', 'sha256': digest(notices)})
+        self.save()
+
+        out = self.root / 'out'
+        source_asset = stage_sources(self.bundle, out, '1.2.3', 'release-20261230', self.lock)
+        self.assertEqual(source_asset['fileName'], mac_source_asset_name('1.2.3'))
+        self.assertTrue((out / source_asset['fileName']).is_file())
+        validate_source_archive(out / source_asset['fileName'], self.lock)
+
+        app_dir = self.root / 'app'
+        app_dir.mkdir()
+        staged_manifest = stage(app_dir, self.lock, self.bundle, source_asset=source_asset, inspect_macho=False)
+        target = app_dir / 'native-player-macos'
+        self.assertEqual(staged_manifest['distribution'], 'runtime-with-separate-sources')
+        self.assertEqual(staged_manifest['sourceAsset'], source_asset)
+        self.assertFalse((target / 'sources').exists())
+        self.assertTrue((target / 'libmpv.dylib').is_file())
+        self.assertTrue((target / 'licenses/SOURCE-DOWNLOAD.txt').is_file())
+        self.assertIn(source_asset['url'], (target / 'licenses/SOURCE-DOWNLOAD.txt').read_text(encoding='utf-8'))
+        self.assertIn('separate Native Sources ZIP', (target / 'licenses/THIRD-PARTY-NOTICES.txt').read_text(encoding='utf-8'))
+        validate_bundle(target, self.lock, inspect_macho=False)
+
+        with self.assertRaisesRegex(ValueError, 'requires local corresponding sources'):
+            validate_bundle(target, self.lock, inspect_macho=False, prepared=True)
+
+        # Stray source archive in runtime directory must be rejected.
+        (target / 'sources').mkdir()
+        (target / self.manifest['materials'][0]['file']).write_text('should not be here')
+        with self.assertRaisesRegex(ValueError, 'must not include source archives'):
+            validate_bundle(target, self.lock, inspect_macho=False)
