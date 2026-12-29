@@ -1,6 +1,6 @@
 import type { SavedViewFiltersV1 } from "@/api/types"
 import { seriesFromSearch } from "@/lib/movie-search"
-import { parseLibraryTagFilterText } from "@/lib/library-query"
+import { getDefaultSavedViewSort, parseLibraryTagFilterText } from "@/lib/library-query"
 
 export type SavedViewSummaryTranslate = (
   key: string,
@@ -63,7 +63,7 @@ export function summarizeSavedViewFilters(
   if (filters.catalog) {
     entries.push(t(`library.savedViewCatalogValue.${filters.catalog}`))
   }
-  if (filters.sort && filters.sort !== "added") {
+  if (filters.sort && filters.sort !== getDefaultSavedViewSort(filters)) {
     entries.push(t(`library.savedViewSortValue.${filters.sort}`))
   }
   return entries.join(" · ") || t("library.savedViewAllLibrary")

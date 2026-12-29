@@ -72,6 +72,7 @@ import { summarizeMovieQuery, summarizeSavedViewFilters } from "@/lib/saved-view
 import {
   buildSavedViewFiltersV1,
   buildSavedViewRouteTarget,
+  getDefaultLibrarySort,
   getLibraryActorExactFilters,
   getLibraryAddedWithinDaysQuery,
   getLibraryCatalogQuery,
@@ -85,6 +86,7 @@ import {
   getLibraryUnratedQuery,
   getLibraryUserRatingQuery,
   getLibraryYearQuery,
+  isSeriesOnlyLibraryQuery,
   mergeLibraryQuery,
   normalizeLibrarySortFilter,
   parseLibraryTagFilterText,
@@ -178,7 +180,8 @@ const advancedFilterCount = computed(
     Number(studioFilters.value.length > 0) +
     Number(seriesFilters.value.length > 0),
 )
-const sortActive = computed(() => sort.value !== "added")
+const defaultSort = computed(() => getDefaultLibrarySort(route.query))
+const sortActive = computed(() => sort.value !== defaultSort.value)
 const sortButtonLabel = computed(() =>
   sortActive.value
     ? t(`library.savedViewSortValue.${sort.value}`)
@@ -401,7 +404,7 @@ function onSortChange(value: unknown) {
   const next = normalizeLibrarySortFilter(selectString(value) ?? "")
   if (!next) return
   const tab = libraryTabFromSortKey(next)
-  if (tab === "none") {
+  if (tab === "none" || (tab === "all" && isSeriesOnlyLibraryQuery(route.query))) {
     void updateAdvancedFilters({ sort: next, tab: undefined })
     return
   }

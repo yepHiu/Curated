@@ -268,25 +268,107 @@ export const normalizeLibrarySortFilter = (value: string): SavedViewSort | "" =>
   return librarySortKeys.includes(normalized as SavedViewSort) ? (normalized as SavedViewSort) : ""
 }
 
-/** Explicit `sort=` wins; otherwise derive from the legacy tab pills. */
+const hasTopicIdQuery = (query: LocationQuery): boolean => {
+  const raw = query.topicId
+  if (typeof raw === "string") {
+    return raw.trim() !== ""
+  }
+  if (Array.isArray(raw)) {
+    return raw.some((item) => typeof item === "string" && item.trim() !== "")
+  }
+  return false
+}
+
+/**
+ * Whether the query filters exclusively by series (via `series=` or Spotlight `q=series:PREFIX`)
+ * with no other content constraints active.
+ */
+export const isSeriesOnlyLibraryQuery = (query: LocationQuery): boolean => {
+  const search = getLibrarySearchQuery(query).trim()
+  const searchSeries = seriesFromSearch(search)
+  const hasSeries = getLibrarySeriesFilters(query).length > 0 || Boolean(searchSeries)
+  if (!hasSeries) {
+    return false
+  }
+  if (search && !searchSeries) {
+    return false
+  }
+  return !(
+    query.ltxOnly === "1" ||
+    query.favorite === "1" ||
+    hasTopicIdQuery(query) ||
+    getLibraryTagExactFilters(query).length > 0 ||
+    getLibraryActorExactFilters(query).length > 0 ||
+    getLibraryStudioExactFilters(query).length > 0 ||
+    getLibraryPlayStateQuery(query) !== "all" ||
+    getLibraryUserRatingQuery(query) !== undefined ||
+    getLibraryUnratedQuery(query) ||
+    getLibraryResolutionQuery(query) !== "" ||
+    getLibraryAddedWithinDaysQuery(query) !== undefined ||
+    getLibraryYearQuery(query) !== "" ||
+    getLibraryRuntimeQuery(query) !== "" ||
+    getLibraryCatalogQuery(query) !== ""
+  )
+}
+
+export const isSeriesOnlySavedViewFilters = (filters: SavedViewFiltersV1): boolean => {
+  if (parseLibraryTagFilterText(filters.series).length === 0) {
+    return false
+  }
+  return !(
+    filters.ltxOnly ||
+    filters.favoriteOnly ||
+    Boolean(filters.q?.trim()) ||
+    parseLibraryTagFilterText(filters.tag).length > 0 ||
+    parseLibraryTagFilterText(filters.actor).length > 0 ||
+    parseLibraryTagFilterText(filters.studio).length > 0 ||
+    (filters.playState && filters.playState !== "all") ||
+    filters.userRating !== undefined ||
+    filters.unrated ||
+    Boolean(normalizeLibraryResolutionFilter(filters.resolution ?? "")) ||
+    filters.addedWithinDays !== undefined ||
+    Boolean(normalizeLibraryYearFilter(filters.year ?? "")) ||
+    Boolean(normalizeLibraryRuntimeFilter(filters.runtime ?? "")) ||
+    Boolean(normalizeLibraryCatalogFilter(filters.catalog ?? ""))
+  )
+}
+
+export const getDefaultLibrarySort = (query: LocationQuery): SavedViewSort => {
+  const tab = getLibraryTabQuery(query)
+  if (tab !== "all") {
+    return librarySortKeyFromTab(tab)
+  }
+  return isSeriesOnlyLibraryQuery(query) ? "code" : "added"
+}
+
+export const getDefaultSavedViewSort = (filters: SavedViewFiltersV1): SavedViewSort => {
+  const tab =
+    filters.tab === "new" || filters.tab === "top-rated" ? filters.tab : ("all" as const)
+  if (tab !== "all") {
+    return librarySortKeyFromTab(tab)
+  }
+  return isSeriesOnlySavedViewFilters(filters) ? "code" : "added"
+}
+
+/** Explicit `sort=` wins; otherwise derive from the legacy tab pills or series-only default (`code`). */
 export const getLibrarySortQuery = (query: LocationQuery): SavedViewSort => {
   const explicit = normalizeLibrarySortFilter(typeof query.sort === "string" ? query.sort : "")
   if (explicit) {
     return explicit
   }
-  return librarySortKeyFromTab(getLibraryTabQuery(query))
+  return getDefaultLibrarySort(query)
 }
 
 /**
- * URL / browse helpers only keep `sort` when it is not already expressed by `tab`
- * (added / release / rating). Custom sorts (code / actor / studio / year) stay explicit.
+ * URL / browse helpers only keep `sort` when it differs from the view's default sort
+ * (tab mapping, or `code` for series-only views, otherwise `added`).
  */
 export const getLibrarySortQueryForRoute = (query: LocationQuery): SavedViewSort | undefined => {
   const explicit = normalizeLibrarySortFilter(typeof query.sort === "string" ? query.sort : "")
-  if (!explicit || explicit === "added") {
+  if (!explicit) {
     return undefined
   }
-  if (explicit === librarySortKeyFromTab(getLibraryTabQuery(query))) {
+  if (explicit === getDefaultLibrarySort(query)) {
     return undefined
   }
   return explicit
@@ -298,11 +380,12 @@ export const buildSavedViewFiltersV1 = (
   query: LocationQuery,
 ): SavedViewFiltersV1 => {
   const sort = getLibrarySortQuery(query)
+  const tab = getLibraryTabQuery(query)
   const search = getLibrarySearchQuery(query).trim()
   // Spotlight links use q=series:ABC. Make that selection editable in the same picker.
   const series = serializeLibraryTagFilters(getLibrarySeriesFilters(query))
   const searchSeries = !series && mode !== "fc2" ? seriesFromSearch(search) : ""
-  return {
+  const baseFilters: SavedViewFiltersV1 = {
     schemaVersion: 1,
     ltxOnly: query.ltxOnly === "1" || undefined,
     favoriteOnly: query.favorite === "1" || undefined,
@@ -312,8 +395,7 @@ export const buildSavedViewFiltersV1 = (
     actor: serializeLibraryTagFilters(getLibraryActorExactFilters(query)),
     studio: serializeLibraryTagFilters(getLibraryStudioExactFilters(query)),
     series: series || searchSeries || undefined,
-    tab: getLibraryTabQuery(query),
-    sort: sort === "added" ? undefined : sort,
+    tab,
     playState: getLibraryPlayStateQuery(query),
     userRating: getLibraryUnratedQuery(query) ? undefined : getLibraryUserRatingQuery(query),
     unrated: getLibraryUnratedQuery(query) || undefined,
@@ -323,14 +405,18 @@ export const buildSavedViewFiltersV1 = (
     runtime: getLibraryRuntimeQuery(query) || undefined,
     catalog: getLibraryCatalogQuery(query) || undefined,
   }
+  const omitSort =
+    sort === (tab === "all" && isSeriesOnlySavedViewFilters(baseFilters) ? "code" : "added")
+  return {
+    ...baseFilters,
+    sort: omitSort ? undefined : sort,
+  }
 }
 
 /** 保留可恢复的浏览条件，并移除播放临时参数。 */
 export const buildSavedViewRouteTarget = (filters: SavedViewFiltersV1) => {
-  const tab =
-    filters.tab === "new" || filters.tab === "top-rated" ? filters.tab : ("all" as const)
-  const sort = filters.sort && filters.sort !== "added" ? filters.sort : undefined
-  const sortForRoute = sort && sort !== librarySortKeyFromTab(tab) ? sort : undefined
+  const defaultSort = getDefaultSavedViewSort(filters)
+  const sortForRoute = filters.sort && filters.sort !== defaultSort ? filters.sort : undefined
   return {
     name: canonicalLibraryRouteMode(filters.mode ?? "library"),
     query: mergeLibraryQuery({}, {
@@ -453,7 +539,7 @@ export const mergeLibraryQuery = (
 
   if (hasOwnKey(patch, "sort")) {
     const sort = normalizeLibrarySortFilter(patch.sort ?? "")
-    applyValue("sort", sort && sort !== "added" ? sort : undefined)
+    applyValue("sort", sort || undefined)
   }
 
   if (hasOwnKey(patch, "selected")) {
@@ -510,6 +596,13 @@ export const mergeLibraryQuery = (
 
   if (hasOwnKey(patch, "catalog")) {
     applyValue("catalog", normalizeLibraryCatalogFilter(patch.catalog ?? "") || undefined)
+  }
+
+  const currentSort = normalizeLibrarySortFilter(
+    typeof nextQuery.sort === "string" ? nextQuery.sort : "",
+  )
+  if (currentSort && currentSort === getDefaultLibrarySort(nextQuery)) {
+    delete nextQuery.sort
   }
 
   return nextQuery

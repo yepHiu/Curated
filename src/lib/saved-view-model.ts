@@ -6,6 +6,8 @@ import type {
   SavedViewTab,
 } from "@/api/types"
 import {
+  getDefaultSavedViewSort,
+  isSeriesOnlySavedViewFilters,
   normalizeLibraryCatalogFilter,
   normalizeLibraryResolutionFilter,
   normalizeLibraryRuntimeFilter,
@@ -14,7 +16,6 @@ import {
   serializeLibraryTagFilters,
   parseLibraryTagFilterText,
 } from "@/lib/library-query"
-import { librarySortKeyFromTab } from "@/lib/movie-sort"
 
 const modes = new Set<SavedViewMode>(["library", "favorites", "recent", "tags", "trash"])
 const tabs = new Set<SavedViewTab>(["all", "new", "top-rated"])
@@ -88,11 +89,7 @@ export function normalizeSavedViewFiltersV1(input: SavedViewFiltersV1): SavedVie
     return { schemaVersion: 1, mode: "trash", tab: "all", playState: "all" }
   }
   const unrated = input.unrated === true
-  const resolvedSort = (sort || librarySortKeyFromTab(tab)) as SavedViewSort
-  if (!sorts.has(resolvedSort)) {
-    throw new Error("invalid saved view sort")
-  }
-  return {
+  const normalizedBase: SavedViewFiltersV1 = {
     schemaVersion: 1,
     mode,
     q: normalizeText(input.q),
@@ -101,16 +98,27 @@ export function normalizeSavedViewFiltersV1(input: SavedViewFiltersV1): SavedVie
     studio: normalizeText(serializeLibraryTagFilters(parseLibraryTagFilterText(input.studio))),
     series: normalizeText(serializeLibraryTagFilters(parseLibraryTagFilterText(input.series))?.toUpperCase()),
     tab,
-    sort: resolvedSort === "added" ? undefined : resolvedSort,
     playState,
     userRating: unrated ? undefined : input.userRating,
     ltxOnly: input.ltxOnly || undefined,
+    favoriteOnly: input.favoriteOnly || undefined,
     unrated: unrated || undefined,
     resolution: normalizeLibraryResolutionFilter(input.resolution ?? "") || undefined,
     addedWithinDays: input.addedWithinDays,
     year: year || undefined,
     runtime: runtime || undefined,
     catalog: catalog || undefined,
+  }
+  const defaultSort = getDefaultSavedViewSort(normalizedBase)
+  const resolvedSort = (sort || defaultSort) as SavedViewSort
+  if (!sorts.has(resolvedSort)) {
+    throw new Error("invalid saved view sort")
+  }
+  const omitSort =
+    resolvedSort === (tab === "all" && isSeriesOnlySavedViewFilters(normalizedBase) ? "code" : "added")
+  return {
+    ...normalizedBase,
+    sort: omitSort ? undefined : resolvedSort,
   }
 }
 

@@ -72,7 +72,7 @@ describe("listPlayerPlaylistMovies", () => {
 
   it.each([
     ["q", "series:SONE"], ["series", "SONE"],
-  ])("limits the %s series queue to matching codes even when titles overlap", (key, value) => {
+  ])("limits the %s series queue to matching codes and defaults to code order", (key, value) => {
     const queue = listPlayerPlaylistMovies({
       source: "browse",
       movies: [movie("1", { code: "SONE-123" }), movie("2", { code: "sone456" }),
@@ -81,7 +81,7 @@ describe("listPlayerPlaylistMovies", () => {
       query: { browse: "library", [key]: value },
       hasPlayedMovie: () => false,
     })
-    expect(queue.map(item => item.id)).toEqual(["2", "1"])
+    expect(queue.map(item => item.id)).toEqual(["1", "2"])
   })
 
   it("builds the actor page queue in cache order", () => {

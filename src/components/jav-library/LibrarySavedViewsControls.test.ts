@@ -386,6 +386,34 @@ describe("LibrarySavedViewsControls", () => {
     expect(active.find("[data-library-filter-chip=sort]").exists()).toBe(false)
   })
 
+  it("defaults sort to code in series-only view and allows explicit added override", async () => {
+    routeMock.query = { series: "SONE" }
+    const seriesDefault = mountControls()
+    const toggle = seriesDefault.get("[data-library-sort-toggle]")
+    expect(toggle.attributes("title")).toBe("library.savedViewSort")
+    expect(toggle.attributes("aria-pressed")).toBe("false")
+
+    await seriesDefault.get('[data-library-sort-option="added"]').trigger("click")
+    await flushPromises()
+    expect(routerMock.replace).toHaveBeenLastCalledWith({
+      name: "library",
+      query: { series: "SONE", sort: "added" },
+    })
+
+    routeMock.query = { series: "SONE", sort: "added" }
+    const overridden = mountControls()
+    const overriddenToggle = overridden.get("[data-library-sort-toggle]")
+    expect(overriddenToggle.attributes("title")).toBe("library.savedViewSortValue.added")
+    expect(overriddenToggle.attributes("aria-pressed")).toBe("true")
+
+    await overridden.get('[data-library-sort-option="code"]').trigger("click")
+    await flushPromises()
+    expect(routerMock.replace).toHaveBeenLastCalledWith({
+      name: "library",
+      query: { series: "SONE" },
+    })
+  })
+
   it("keeps the icon actions together outside the scrollable filter chips", () => {
     const wrapper = mountControls({
       default: '<button data-trailing-action type="button">batch</button>',

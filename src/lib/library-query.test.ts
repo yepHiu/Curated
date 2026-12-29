@@ -12,8 +12,10 @@ import {
   getLibraryAddedWithinDaysQuery,
   getLibraryPlayStateQuery,
   getLibraryResolutionQuery,
+  getDefaultLibrarySort,
   getLibrarySortQuery,
   getLibrarySortQueryForRoute,
+  isSeriesOnlyLibraryQuery,
   getLibraryUserRatingQuery,
   getLibraryUnratedQuery,
   getLibraryYearQuery,
@@ -359,13 +361,47 @@ describe("library query helpers", () => {
     })
   })
 
-  it("reads explicit library sort and falls back to tab mapping", () => {
+  it("reads explicit library sort and falls back to tab mapping or series-only code default", () => {
     expect(getLibrarySortQuery({ sort: "code" })).toBe("code")
     expect(getLibrarySortQuery({ tab: "new" })).toBe("release")
     expect(getLibrarySortQuery({ tab: "top-rated" })).toBe("rating")
     expect(getLibrarySortQuery({})).toBe("added")
     expect(getLibrarySortQueryForRoute({ tab: "new" })).toBeUndefined()
     expect(getLibrarySortQueryForRoute({ sort: "code" })).toBe("code")
+
+    expect(isSeriesOnlyLibraryQuery({ series: "SONE" })).toBe(true)
+    expect(isSeriesOnlyLibraryQuery({ q: "series:SONE" })).toBe(true)
+    expect(isSeriesOnlyLibraryQuery({ series: "SONE,START", browse: "library", selected: "1" })).toBe(true)
+    expect(isSeriesOnlyLibraryQuery({ series: "SONE", actor: "Mina" })).toBe(false)
+    expect(isSeriesOnlyLibraryQuery({ series: "SONE", q: "title" })).toBe(false)
+    expect(isSeriesOnlyLibraryQuery({ series: "SONE", ltxOnly: "1" })).toBe(false)
+
+    expect(getDefaultLibrarySort({ series: "SONE" })).toBe("code")
+    expect(getLibrarySortQuery({ series: "SONE" })).toBe("code")
+    expect(getLibrarySortQuery({ q: "series:SONE" })).toBe("code")
+    expect(getLibrarySortQuery({ series: "SONE", actor: "Mina" })).toBe("added")
+    expect(getLibrarySortQuery({ series: "SONE", tab: "new" })).toBe("release")
+    expect(getLibrarySortQuery({ series: "SONE", sort: "added" })).toBe("added")
+    expect(getLibrarySortQueryForRoute({ series: "SONE", sort: "code" })).toBeUndefined()
+    expect(getLibrarySortQueryForRoute({ series: "SONE", sort: "added" })).toBe("added")
+
+    expect(mergeLibraryQuery({ series: "SONE" }, { sort: "added" })).toEqual({ series: "SONE", sort: "added" })
+    expect(mergeLibraryQuery({ series: "SONE", sort: "added" }, { sort: "code" })).toEqual({ series: "SONE" })
+    expect(mergeLibraryQuery({ series: "SONE", sort: "added" }, { actor: "Mina" })).toEqual({
+      series: "SONE",
+      actor: "Mina",
+    })
+
+    const seriesDefault = buildSavedViewFiltersV1("library", { series: "SONE" })
+    expect(seriesDefault.sort).toBeUndefined()
+    expect(buildSavedViewRouteTarget(seriesDefault)).toEqual({ name: "library", query: { series: "SONE" } })
+
+    const seriesAdded = buildSavedViewFiltersV1("library", { series: "SONE", sort: "added" })
+    expect(seriesAdded.sort).toBe("added")
+    expect(buildSavedViewRouteTarget(seriesAdded)).toEqual({
+      name: "library",
+      query: { series: "SONE", sort: "added" },
+    })
   })
 
   it("reads and merges curated frame tag filter separately from curated search", () => {

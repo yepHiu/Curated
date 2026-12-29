@@ -90,6 +90,10 @@ func savedViewOrder(f contracts.SavedViewFiltersV1) string {
 			sort = "release"
 		case "top-rated":
 			sort = "rating"
+		default:
+			if isSeriesOnlySavedViewFilters(f) {
+				sort = "code"
+			}
 		}
 	}
 	const added = "julianday(m.added_at) DESC,m.added_at DESC,m.created_at DESC,m.id"

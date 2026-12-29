@@ -79,12 +79,24 @@ func TestSavedViewSeries(t *testing.T) {
 	if err != nil || page.Total != 2 || len(page.Items) != 1 {
 		t.Fatalf("series page: %+v, %v", page, err)
 	}
-	f := contracts.SavedViewFiltersV1{SchemaVersion: 1, Series: "sone,START", Sort: "code"}
+	f := contracts.SavedViewFiltersV1{SchemaVersion: 1, Series: "sone,START"}
 	if _, err := s.CreateSavedView(ctx, "series", "Series", f, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	page, err = s.RunSavedView(ctx, "series", 1, 2)
 	if err != nil || page.Total != 3 || len(page.Items) != 1 || page.Items[0].Code != "START-003" {
-		t.Fatalf("saved series: %+v, %v", page, err)
+		t.Fatalf("saved series default code sort: %+v, %v", page, err)
+	}
+
+	if _, err := s.db.Exec(`UPDATE movies SET added_at=CASE code WHEN 'START-003' THEN '2026-01-03' WHEN 'sone_002' THEN '2026-01-02' ELSE '2026-01-01' END`); err != nil {
+		t.Fatal(err)
+	}
+	fAdded := contracts.SavedViewFiltersV1{SchemaVersion: 1, Series: "sone,START", Sort: "added"}
+	if _, err := s.CreateSavedView(ctx, "series-added", "Series Added", fAdded, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	page, err = s.RunSavedView(ctx, "series-added", 1, 0)
+	if err != nil || page.Total != 3 || len(page.Items) != 1 || page.Items[0].Code != "START-003" {
+		t.Fatalf("saved series explicit added sort: %+v, %v", page, err)
 	}
 }

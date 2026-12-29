@@ -98,9 +98,6 @@ func NormalizeSavedViewFilters(input contracts.SavedViewFiltersV1) (contracts.Sa
 	if out.Sort != "" && !savedViewOneOf(out.Sort, "added", "release", "rating", "code", "actor", "studio", "year") {
 		return contracts.SavedViewFiltersV1{}, errors.New("invalid saved view sort")
 	}
-	if out.Sort == "added" {
-		out.Sort = ""
-	}
 	if input.AddedWithinDays < 0 || input.AddedWithinDays > 3650 {
 		return contracts.SavedViewFiltersV1{}, errors.New("saved view addedWithinDays must be between 1 and 3650")
 	}
@@ -114,7 +111,34 @@ func NormalizeSavedViewFilters(input contracts.SavedViewFiltersV1) (contracts.Sa
 			PlayState:     "all",
 		}, nil
 	}
+	defaultSort := "added"
+	if out.Tab == "all" && isSeriesOnlySavedViewFilters(out) {
+		defaultSort = "code"
+	}
+	if out.Sort == defaultSort {
+		out.Sort = ""
+	}
 	return out, nil
+}
+
+func isSeriesOnlySavedViewFilters(f contracts.SavedViewFiltersV1) bool {
+	if strings.TrimSpace(f.Series) == "" {
+		return false
+	}
+	return !f.LtxOnly &&
+		!f.FavoriteOnly &&
+		strings.TrimSpace(f.Query) == "" &&
+		strings.TrimSpace(f.Tag) == "" &&
+		strings.TrimSpace(f.Actor) == "" &&
+		strings.TrimSpace(f.Studio) == "" &&
+		(f.PlayState == "" || f.PlayState == "all") &&
+		f.UserRating == nil &&
+		!f.Unrated &&
+		strings.TrimSpace(f.Resolution) == "" &&
+		f.AddedWithinDays == 0 &&
+		strings.TrimSpace(f.Year) == "" &&
+		strings.TrimSpace(f.Runtime) == "" &&
+		strings.TrimSpace(f.Catalog) == ""
 }
 
 func normalizeSavedViewYearValue(value string) string {
