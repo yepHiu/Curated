@@ -130,11 +130,19 @@
 ### 8.1 实际入口与实现
 
 - [路由](../../src/router/index.ts) 仅在开发环境或 `desktop-test` 注册 `#/control-board`。页面与 [AppShell](../../src/layouts/AppShell.vue) 平级，按需加载。[入口](../../src/components/dev/DevEnvironmentBadge.vue) 与「测量控件」并列。返回时使用浏览器历史恢复原地址和筛选参数，焦点回到入口。滚动位置沿用各业务页的恢复机制。
-- [画板页面](../../src/dev/control-board/ControlBoardPage.vue) 独占窗口内容区。刷新后回到画板全貌，当前选择和缩放只在页面内保留。六个分区共享一张画布。字体与颜色体系在左侧上下排列，图标独立成列。点击分区标题查看同组控件。拖空白处或用方向键平移，触控板和工具栏均可缩放。100% 只做整数平移。为保证全貌可比，打开后同时挂载样例，关闭后释放。
+- [画板页面](../../src/dev/control-board/ControlBoardPage.vue) 独占窗口内容区。刷新后回到画板全貌，当前选择和缩放只在页面内保留。六个分区共享一张画布。字体与颜色体系在左侧上下排列，图标独立成列。点击分区标题查看同组控件。拖空白处或用方向键平移，触控板和工具栏均可缩放。100% 只做整数平移。打开时先排好分区，按帧加载样例，关闭时释放预览并取消排队任务。
 - 在搜索框输入控件名、组件名、页面路径、稳定 ID 或粘贴整段引用。方向键和指针在画布上预览命中项，回车定位，Esc 取消搜索并恢复视角。引用包含当前状态、主题、语言、容器宽和来源。粘贴时按 ID 查找，其他参数可在详情中手动复现。
-- [PreviewSandbox](../../src/dev/control-board/PreviewSandbox.vue) 使用独立语言实例和局部容器。测试专用 [Vite 插件](../../scripts/build/vite.control-board.ts) 将产品主题、暗色变体和字体规则应用到预览范围。词典复用产品翻译，固定测试文案仍有中文。浅深色和宽度不会更改应用偏好。
+- [PreviewSandbox](../../src/dev/control-board/PreviewSandbox.vue) 为有文案的样例提供独立语言实例和局部容器。单个图标和纯色块只需容器的主题和语言样式。测试专用 [Vite 插件](../../scripts/build/vite.control-board.ts) 将产品主题、暗色变体和字体规则应用到预览范围。词典复用产品翻译，固定测试文案仍有中文。浅深色和宽度不会更改应用偏好。
 - [OverlayPreview](../../src/dev/control-board/OverlayPreview.vue) 在独立同源文档内运行[真实浮层](../../src/dev/control-board/preview.ts)。每个文档独立管理 Portal、焦点、滚动锁和遮罩。静态展开时禁止交互，试用时从真实触发器开始。页面隔离限于显示和交互，数据安全依赖内存演示数据和不调用真实业务服务。单项异常及超时保留名称、引用和重试操作。
 - 影片删除确认与取消按钮样例共用 [movieDeleteDialogCancelButtonProps](../../src/components/jav-library/MovieDeleteConfirmDialog.vue)。扫描进度的业务容器负责跟踪任务，画板与业务共用 [ScanProgressDockView](../../src/components/jav-library/ScanProgressDockView.vue)。
+
+#### 画板打开和连续缩放性能
+
+- 参考 Figma 的[视口更新优化](https://www.figma.com/blog/improving-scrolling-comments-in-figma/)和[增量加载](https://www.figma.com/blog/incremental-frame-loading/)。[视口](../../src/dev/control-board/BoardViewport.vue) 本地累加平移与缩放输入，每帧最多合并绘制一次连续手势。只改画布变换、六个标题和缩放读数。搜索、分区跳转和恢复全貌直接定位，手动操作后后台加载不重置视角。
+- 六个分区标题和导航先显示，首帧排好左侧上下两区，其他分区逐帧填充。固定尺寸的样例预留位置，[加载队列](../../src/dev/control-board/preview-queue.ts) 按可见性调度，每帧最多挂载 32 个普通排队样例，后台最多同时启动 2 个独立文档。搜索命中、选择与试用可优先启动。已经挂载的控件保留交互状态。全貌下所有分区都可见，最终仍加载全部样例。
+- 「覆盖」展开时补齐屏外预览。排队中和正在加载的样例均不计入已覆盖。独立文档实际开始加载后才计时，成功、失败和卸载均释放并发名额。
+- 在本地 Mock 开发服务运行时，从仓库根目录执行 `node scripts/dev/benchmark-control-board.mjs`，可追加本地服务 URL 参数。使用 Chromium 1440 × 900，从首页点击入口，记录首次及随后三次打开。每轮观察约 4.8 秒，再分别连续平移和缩放 1.6 秒。帧数按 `requestAnimationFrame` 回调间隔计，无法代表每台设备的实际显示帧率。单元测试和浏览器用例检查调度、定位和交互，不设置依赖机器负载的时间硬门槛。
+- 336 个样例、19 个独立预览的同机前后对比，以下取三次重复打开的中位数。首次检测到画板视口从 104 ms 降至 13 ms，打开阶段最大帧间隔从 115 ms 降至 36 ms，连续缩放的第 95 百分位帧间隔从 30 ms 降至 18 ms。19 个预览全部就绪从 1.02 s 变为 1.15 s。视口出现不代表所有样例已经完成渲染。此次测试范围为 Web 开发 Mock，桌面测试版完成前端构建，未采集 Electron 真机帧率。
 
 ### 8.2 本次覆盖
 
