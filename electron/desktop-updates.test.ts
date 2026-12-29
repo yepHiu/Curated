@@ -4,7 +4,7 @@ import { promises as fs } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { checkDesktopUpdate, downloadDesktopUpdate, isTrustedDesktopSender, launchDesktopInstaller, selectDesktopUpdate } from "./desktop-updates"
+import { DesktopUpdater, checkDesktopUpdate, downloadDesktopUpdate, isTrustedDesktopSender, launchDesktopInstaller, selectDesktopUpdate } from "./desktop-updates"
 import type { DesktopInfo, DesktopUpdateInstallState } from "./desktop-contract"
 
 const info: DesktopInfo = { version: "0.1.0", buildStamp: "20260926.123433", development: false, distribution: "desktop", platform: "macos", arch: "arm64" }
@@ -169,4 +169,53 @@ describe("Desktop updates", () => {
       await fs.rm(tmp, { recursive: true, force: true })
     }
   })
+})
+
+it("invalidates stale downloads and coalesces launches until the OS responds", async () => {
+  // 首次下载忽略取消信号并迟到，第二次检查变更版本，第三次只变更摘要。
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "curated-update-race-"))
+  try {
+    const entry = { ...asset, sha256: createHash("sha256").update("body").digest("hex") }
+    const started = Promise.withResolvers<void>()
+    const first = Promise.withResolvers<Response>()
+    const launch = Promise.withResolvers<string>()
+    const openPath = vi.fn().mockReturnValue(launch.promise)
+    const states: DesktopUpdateInstallState[] = []
+    const fetcher = vi.fn(async url => {
+      // 隔离清单与二进制请求，让测试主动控制异步顺序。
+      if (url === feed) return Response.json({ schema: 1, artifacts: [entry] })
+      if (entry.version === asset.version) {
+        started.resolve()
+        return first.promise
+      }
+      return new Response("body")
+    })
+    const updater = new DesktopUpdater(info, feed, tmp, fetcher, state => {
+      // 记录实际对外发布的状态。
+      states.push(state)
+    }, openPath)
+    await updater.check()
+    const stale = updater.download()
+    await started.promise
+    entry.version = "0.2.1"
+    await updater.check()
+    first.resolve(new Response("body"))
+    expect((await stale).phase).toBe("idle")
+    expect((await updater.install()).phase).toBe("idle")
+    expect(openPath).not.toHaveBeenCalled()
+    expect(await updater.download()).toMatchObject({ phase: "ready", version: entry.version })
+    await updater.check()
+    const launches = [updater.install(), updater.install()]
+    expect(states.at(-1)?.phase).toBe("launching")
+    launch.resolve("")
+    await Promise.all(launches)
+    expect(openPath).toHaveBeenCalledOnce()
+    expect(states.at(-1)?.phase).toBe("ready")
+    entry.sha256 = "b".repeat(64)
+    await updater.check()
+    expect((await updater.install()).phase).toBe("idle")
+    expect(openPath).toHaveBeenCalledOnce()
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true })
+  }
 })

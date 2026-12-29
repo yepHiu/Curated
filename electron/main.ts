@@ -19,7 +19,7 @@ import { DesktopPreferencesStore, desktopProxyStatus, proxyConfiguration, valida
 import path from "node:path"
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import type { DesktopInfo, DesktopUpdateInstallState, DesktopUpdateResult } from "./desktop-contract.js"
+import type { DesktopInfo, DesktopUpdateInstallState } from "./desktop-contract.js"
 import {
   checkDesktopUpdate,
   desktopInfoChannel,
@@ -27,12 +27,9 @@ import {
   desktopUpdateDownloadChannel,
   desktopUpdateInstallChannel,
   desktopUpdateProgressChannel,
-  downloadDesktopUpdate,
+  DesktopUpdater,
   isTrustedDesktopSender,
   isVersion,
-  launchDesktopInstaller,
-  type DownloadedDesktopInstaller,
-  type VerifiedDesktopArtifact,
 } from "./desktop-updates.js"
 
 import { normalizeServerUrl, probeServer, serverSessionPartition, ServerConnectionStore, type SavedServer } from "./server-connections.js"
@@ -74,12 +71,6 @@ const desktopInfo: DesktopInfo = {
   platform: process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : process.platform,
   arch: process.arch,
 }
-let pendingDesktopCheck: Promise<DesktopUpdateResult> | undefined
-let pendingDesktopDownload: Promise<DesktopUpdateInstallState> | undefined
-let lastVerifiedDesktopArtifact: VerifiedDesktopArtifact | undefined
-let downloadedDesktopInstaller: DownloadedDesktopInstaller | undefined
-let desktopUpdateInstallState: DesktopUpdateInstallState = { phase: "idle" }
-
 let mainWindow: BrowserWindow | undefined
 let connectionWindow: BrowserWindow | undefined
 let loadingConnection: { window: BrowserWindow; renderer: string; server: string } | undefined
@@ -457,96 +448,27 @@ function registerDesktopIpc(): void {
     return { ...desktopInfo, serverOrigin: loadingConnection?.window.webContents.id === event.sender.id ? loadingConnection.server : currentServerUrl }
   })
   const emitDesktopUpdateProgress = (state: DesktopUpdateInstallState) => {
-    desktopUpdateInstallState = state
+    // 只转发状态，安装包路径留在主进程。
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(desktopUpdateProgressChannel, state)
     }
   }
+  const updater = new DesktopUpdater(desktopInfo, desktopRelease.updateFeed, path.join(app.getPath("userData"), "updates"),
+    desktopFetch, emitDesktopUpdateProgress, shell.openPath)
   ipcMain.handle(desktopUpdateChannel, (event) => {
+    // 仅主窗口的检查可切换当前下载目标。
     assertSender(event)
-    pendingDesktopCheck ??= checkDesktopUpdate(desktopInfo, desktopRelease.updateFeed, desktopFetch).then((result) => {
-      if (result.status === "update-available" && result.latestVersion && result.downloadUrl && result.sha256) {
-        lastVerifiedDesktopArtifact = {
-          version: result.latestVersion,
-          downloadUrl: result.downloadUrl,
-          sha256: result.sha256,
-          platform: desktopInfo.platform,
-        }
-        if (downloadedDesktopInstaller && downloadedDesktopInstaller.version !== result.latestVersion) {
-          downloadedDesktopInstaller = undefined
-          emitDesktopUpdateProgress({ phase: "idle" })
-        }
-      } else {
-        lastVerifiedDesktopArtifact = undefined
-      }
-      return result
-    }).finally(() => {
-      pendingDesktopCheck = undefined
-    })
-    return pendingDesktopCheck
+    return updater.check()
   })
-  ipcMain.handle(desktopUpdateDownloadChannel, async (event) => {
+  ipcMain.handle(desktopUpdateDownloadChannel, (event) => {
+    // 下载地址与摘要始终来自主进程清单。
     assertSender(event)
-    if (pendingDesktopDownload) return pendingDesktopDownload
-    if (!lastVerifiedDesktopArtifact) {
-      const checked = await checkDesktopUpdate(desktopInfo, desktopRelease.updateFeed, desktopFetch)
-      if (checked.status === "update-available" && checked.latestVersion && checked.downloadUrl && checked.sha256) {
-        lastVerifiedDesktopArtifact = {
-          version: checked.latestVersion,
-          downloadUrl: checked.downloadUrl,
-          sha256: checked.sha256,
-          platform: desktopInfo.platform,
-        }
-      }
-    }
-    const artifact = lastVerifiedDesktopArtifact
-    if (!artifact) {
-      const failed: DesktopUpdateInstallState = { phase: "error", error: "No verified Desktop update available" }
-      emitDesktopUpdateProgress(failed)
-      return failed
-    }
-    const updatesDir = path.join(app.getPath("userData"), "updates")
-    pendingDesktopDownload = downloadDesktopUpdate(artifact, updatesDir, desktopFetch, emitDesktopUpdateProgress)
-      .then((ready) => {
-        downloadedDesktopInstaller = ready
-        return desktopUpdateInstallState
-      })
-      .catch((error) => {
-        const failed: DesktopUpdateInstallState = {
-          phase: "error",
-          version: artifact.version,
-          error: error instanceof Error ? error.message : "Download failed",
-        }
-        emitDesktopUpdateProgress(failed)
-        return failed
-      })
-      .finally(() => {
-        pendingDesktopDownload = undefined
-      })
-    return pendingDesktopDownload
+    return updater.download()
   })
-  ipcMain.handle(desktopUpdateInstallChannel, async (event) => {
+  ipcMain.handle(desktopUpdateInstallChannel, (event) => {
+    // 禁止渲染进程指定本机文件路径。
     assertSender(event)
-    if (!downloadedDesktopInstaller) {
-      const failed: DesktopUpdateInstallState = { phase: "error", error: "Installer has not been downloaded yet" }
-      emitDesktopUpdateProgress(failed)
-      return failed
-    }
-    try {
-      emitDesktopUpdateProgress({ phase: "launching", version: downloadedDesktopInstaller.version, percent: 100 })
-      await launchDesktopInstaller(downloadedDesktopInstaller, process.platform, {
-        openPath: (target) => shell.openPath(target),
-      })
-      return desktopUpdateInstallState
-    } catch (error) {
-      const failed: DesktopUpdateInstallState = {
-        phase: "error",
-        version: downloadedDesktopInstaller.version,
-        error: error instanceof Error ? error.message : "Failed to launch installer",
-      }
-      emitDesktopUpdateProgress(failed)
-      return failed
-    }
+    return updater.install()
   })
   ipcMain.handle("curated:add-server", (event, input: unknown) => {
     assertSender(event)
@@ -782,8 +704,8 @@ function registerDesktopIpc(): void {
           suggestedUrl: localServerSuggestion(), desktopVersion: desktopInfo.version, development: desktopInfo.development, error: connectionError }
       }
       if (action === "check-update") {
-        pendingDesktopCheck ??= checkDesktopUpdate(desktopInfo, desktopRelease.updateFeed, desktopFetch).finally(() => { pendingDesktopCheck = undefined })
-        return { ok: true, update: await pendingDesktopCheck }
+        // 连接管理器仅提供外部下载，不覆盖设置页正在使用的清单。
+        return { ok: true, update: await checkDesktopUpdate(desktopInfo, desktopRelease.updateFeed, desktopFetch) }
       }
       if (action === "download-update") {
         const update = await checkDesktopUpdate(desktopInfo, desktopRelease.updateFeed, desktopFetch)

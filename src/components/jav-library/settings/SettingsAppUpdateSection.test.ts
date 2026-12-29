@@ -125,6 +125,40 @@ vi.mock("@/components/ui/badge", () => ({
 describe("SettingsAppUpdateSection", () => {
   afterEach(() => { delete window.javLibrary })
 
+  it("blocks duplicate launches and restores the installer action after handoff", async () => {
+    // 模拟用户取消向导后返回设置页，再次启动不需要重新下载。
+    const ready = { phase: "ready" as const, version: "1.2.0" }
+    let finish!: (state: typeof ready) => void
+    const pending = new Promise<typeof ready>(resolve => {
+      // 控制系统启动完成时机。
+      finish = resolve
+    })
+    const install = vi.fn().mockReturnValue(pending)
+    window.javLibrary = {
+      getDesktopInfo: vi.fn().mockResolvedValue({ version: "1.1.0", distribution: "desktop", development: false }),
+      checkDesktopUpdate: vi.fn().mockResolvedValue({ status: "update-available", latestVersion: ready.version, downloadUrl: "https://example.com/update.dmg" }),
+      downloadDesktopUpdate: vi.fn().mockResolvedValue(ready),
+      installDesktopUpdate: install,
+    }
+    const wrapper = mount(SettingsAppUpdateSection)
+    await flushPromises()
+    await wrapper.get("[data-app-update-check]").trigger("click")
+    await flushPromises()
+    await wrapper.get("[data-desktop-inapp-download]").trigger("click")
+    await flushPromises()
+    const button = wrapper.get("[data-desktop-install-now]")
+    await button.trigger("click")
+    expect(button.attributes("disabled")).toBeDefined()
+    await button.trigger("click")
+    expect(install).toHaveBeenCalledOnce()
+    finish(ready)
+    await flushPromises()
+    expect(button.attributes("disabled")).toBeUndefined()
+    await button.trigger("click")
+    expect(install).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
   it("checks both targets with one button and stays busy until both finish", async () => {
     let finishDesktop!: () => void
     const desktopCheck = vi.fn(() => new Promise<{ status: "up-to-date" }>((resolve) => {

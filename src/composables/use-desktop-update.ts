@@ -1,6 +1,7 @@
 import { onScopeDispose, ref } from "vue"
 import type { DesktopInfo, DesktopUpdateInstallState, DesktopUpdateResult } from "../../electron/desktop-contract"
 
+/** 管理设置页当前清单与主进程进度，卸载页面后取消订阅。 */
 export function useDesktopUpdate() {
   const bridge = window.javLibrary
   const available = !!bridge?.getDesktopInfo
@@ -12,12 +13,16 @@ export function useDesktopUpdate() {
   const infoError = ref(false)
 
   const unsubscribeProgress = bridge?.onDesktopUpdateProgress?.((state) => {
+    // 新清单检查期间允许接收主进程同步的状态。
+    if (!loading.value && state.version && state.version !== result.value?.latestVersion) return
     installState.value = state
   })
   onScopeDispose(() => {
+    // 防止重复打开设置页后累积监听器。
     unsubscribeProgress?.()
   })
 
+  /** 获取本机版本和发行类型。 */
   async function load() {
     if (!bridge?.getDesktopInfo) return
     infoError.value = false
@@ -29,6 +34,7 @@ export function useDesktopUpdate() {
     }
   }
 
+  /** 等待主进程决定旧安装包能否复用。 */
   async function check() {
     if (loading.value || !bridge?.checkDesktopUpdate) return
     loading.value = true
@@ -36,37 +42,30 @@ export function useDesktopUpdate() {
       if (!info.value) await load()
       result.value = await bridge.checkDesktopUpdate()
     } catch {
+      installState.value = { phase: "idle" }
       result.value = { status: "error" }
     } finally {
       loading.value = false
     }
   }
 
-  async function downloadUpdate() {
-    if (!bridge?.downloadDesktopUpdate) return
-    if (installState.value.phase === "downloading" || installState.value.phase === "verifying") return
-    installState.value = { phase: "downloading", version: result.value?.latestVersion, percent: 0 }
+  /** 下载和启动共用清单检查，忽略旧请求迟到的回包。 */
+  async function runUpdate(action: "download" | "install") {
+    const target = result.value
+    const command = action === "download" ? bridge?.downloadDesktopUpdate : bridge?.installDesktopUpdate
+    if (!command || loading.value || target?.status !== "update-available") return
+    const phase = installState.value.phase
+    if (action === "install" ? phase !== "ready" : phase !== "idle" && phase !== "error") return
+    installState.value = { phase: action === "install" ? "launching" : "downloading", version: target.latestVersion }
     try {
-      installState.value = await bridge.downloadDesktopUpdate()
+      const state = await command()
+      if (target === result.value && (!state.version || state.version === target.latestVersion)) installState.value = state
     } catch (error) {
+      if (target !== result.value) return
       installState.value = {
         phase: "error",
-        version: result.value?.latestVersion,
-        error: error instanceof Error ? error.message : "Download failed",
-      }
-    }
-  }
-
-  async function installUpdate() {
-    if (!bridge?.installDesktopUpdate) return
-    if (installState.value.phase !== "ready" && installState.value.phase !== "launching") return
-    try {
-      installState.value = await bridge.installDesktopUpdate()
-    } catch (error) {
-      installState.value = {
-        phase: "error",
-        version: result.value?.latestVersion,
-        error: error instanceof Error ? error.message : "Install failed",
+        version: target.latestVersion,
+        error: error instanceof Error ? error.message : "Update failed",
       }
     }
   }
@@ -81,7 +80,9 @@ export function useDesktopUpdate() {
     loading,
     load,
     check,
-    downloadUpdate,
-    installUpdate,
+    // 仅下载当前清单中的 Desktop 组件。
+    downloadUpdate: () => runUpdate("download"),
+    // 启动时主进程会再次校验缓存。
+    installUpdate: () => runUpdate("install"),
   }
 }

@@ -125,6 +125,7 @@ export async function downloadDesktopUpdate(
   cacheDir: string,
   fetcher: (url: string, init?: RequestInit) => Promise<Response>,
   onProgress?: (state: DesktopUpdateInstallState) => void,
+  signal?: AbortSignal,
 ): Promise<DownloadedDesktopInstaller> {
   if (!isVersion(artifact.version) || !httpsUrl(artifact.downloadUrl) || !sha256Pattern.test(artifact.sha256)) {
     throw new Error("Invalid Desktop update artifact")
@@ -154,7 +155,8 @@ export async function downloadDesktopUpdate(
   const partPath = `${targetPath}.${process.pid}.${Date.now()}.part`
   onProgress?.({ phase: "downloading", version: artifact.version, receivedBytes: 0, totalBytes: 0, percent: 0 })
 
-  const response = await fetcher(artifact.downloadUrl, { signal: AbortSignal.timeout(10 * 60_000), cache: "no-store" })
+  const timeout = AbortSignal.timeout(10 * 60_000)
+  const response = await fetcher(artifact.downloadUrl, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, cache: "no-store" })
   if (!response.ok || !response.body) {
     await response.body?.cancel()
     throw new Error(`Download failed (HTTP ${response.status})`)
@@ -195,6 +197,7 @@ export async function downloadDesktopUpdate(
     }
     onProgress?.({ phase: "verifying", version: artifact.version, receivedBytes, totalBytes: totalBytes || receivedBytes, percent: 100 })
     if (!receivedBytes || hash.digest("hex") !== expectedSha) throw new Error("Installer checksum mismatch")
+    signal?.throwIfAborted()
     await fs.rename(partPath, targetPath)
   } catch (error) {
     // 清理失败不覆盖原始写入错误。
@@ -253,5 +256,109 @@ export function isTrustedDesktopSender(senderId: number, mainWindowId: number | 
     return new URL(frameUrl).origin === new URL(baseUrl).origin
   } catch {
     return false
+  }
+}
+
+/** 同一份清单可以复用下载。版本、地址或摘要变化时废弃旧任务及其回调。 */
+export class DesktopUpdater {
+  private target?: VerifiedDesktopArtifact
+  private installer?: DownloadedDesktopInstaller
+  private pendingCheck?: Promise<DesktopUpdateResult>
+  private pendingDownload?: Promise<DesktopUpdateInstallState>
+  private controller?: AbortController
+  private pendingLaunch?: Promise<DesktopUpdateInstallState>
+  private state: DesktopUpdateInstallState = { phase: "idle" }
+
+  /** 由主进程注入固定更新源、独立缓存目录及系统打开方式。 */
+  constructor(
+    private readonly info: DesktopInfo,
+    private readonly feed: string | null,
+    private readonly cacheDir: string,
+    private readonly fetcher: typeof fetch,
+    private readonly progress: (state: DesktopUpdateInstallState) => void,
+    private readonly openPath: (path: string) => Promise<string>,
+  ) {}
+
+  /** 保持 IPC 返回值与进度事件一致。 */
+  private emit(state: DesktopUpdateInstallState) {
+    this.state = state
+    this.progress(state)
+    return state
+  }
+
+  /** 同时只检查一次，启动过程中不切换清单。 */
+  async check(): Promise<DesktopUpdateResult> {
+    if (this.pendingLaunch) await this.pendingLaunch
+    this.pendingCheck ??= checkDesktopUpdate(this.info, this.feed, this.fetcher).then(result => {
+      // 同版本重新发布也需要按 URL 和摘要判定是否可复用。
+      const { latestVersion, downloadUrl, sha256 } = result
+      if (result.status === "update-available" && latestVersion && downloadUrl && sha256 &&
+          this.target?.version === latestVersion && this.target.downloadUrl === downloadUrl && this.target.sha256 === sha256) {
+        this.progress(this.state)
+        return result
+      }
+      this.controller?.abort()
+      this.installer = undefined
+      this.target = result.status === "update-available" && latestVersion && downloadUrl && sha256
+        ? { version: latestVersion, downloadUrl, sha256, platform: this.info.platform } : undefined
+      this.emit({ phase: "idle" })
+      return result
+    }).finally(() => {
+      // 允许下一次显式检查。
+      this.pendingCheck = undefined
+    })
+    return this.pendingCheck
+  }
+
+  /** 先等待旧文件关闭，再下载新目标，防止同名安装包并发写入。 */
+  async download(): Promise<DesktopUpdateInstallState> {
+    const target = this.target
+    if (this.pendingCheck) await this.pendingCheck
+    if (this.controller?.signal.aborted) await this.pendingDownload
+    if (!target || target !== this.target || this.pendingLaunch) return this.state
+    if (this.pendingDownload) return this.pendingDownload
+    this.installer = undefined
+    this.controller = new AbortController()
+    this.pendingDownload = downloadDesktopUpdate(target, this.cacheDir, this.fetcher, state => {
+      // 先保存文件身份再发布 ready，过期下载不再更新 UI。
+      if (target === this.target && state.phase !== "ready") this.emit(state)
+    }, this.controller.signal).then(installer => {
+      // 即使网络层忽略了取消，也只接受当前任务。
+      if (target !== this.target) return this.state
+      this.installer = installer
+      return this.emit({ phase: "ready", version: target.version, percent: 100 })
+    }).catch(error => {
+      // 取消旧版本不属于新版本的下载错误。
+      if (target !== this.target) return this.state
+      return this.emit({ phase: "error", version: target.version, error: error instanceof Error ? error.message : "Download failed" })
+    }).finally(() => {
+      // 等待清理完成后释放单个写入任务。
+      this.pendingDownload = undefined
+      this.controller = undefined
+    })
+    return this.pendingDownload
+  }
+
+  /** 只允许启动当前清单已就绪的安装包，系统接受后允许用户取消并重试。 */
+  async install(): Promise<DesktopUpdateInstallState> {
+    const target = this.target
+    if (this.pendingCheck) await this.pendingCheck
+    if (this.pendingLaunch) return this.pendingLaunch
+    const installer = this.installer
+    if (!target || target !== this.target || !installer || this.state.phase !== "ready" ||
+        installer.version !== target.version || installer.sha256 !== target.sha256) return this.state
+    this.emit({ phase: "launching", version: target.version, percent: 100 })
+    this.pendingLaunch = launchDesktopInstaller(installer, this.info.platform, { openPath: this.openPath }).then(() => {
+      // 打开向导或 DMG 并不代表已完成升级。
+      return this.emit({ phase: "ready", version: target.version, percent: 100 })
+    }).catch(error => {
+      // 重新下载会复核缓存，必要时替换损坏的文件。
+      this.installer = undefined
+      return this.emit({ phase: "error", version: target.version, error: error instanceof Error ? error.message : "Launch failed" })
+    }).finally(() => {
+      // 在系统响应前合并重复点击。
+      this.pendingLaunch = undefined
+    })
+    return this.pendingLaunch
   }
 }

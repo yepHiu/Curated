@@ -73,6 +73,7 @@ defineEmits<{
           v-else-if="installState.phase === 'ready' || installState.phase === 'launching'"
           variant="default"
           class="rounded-2xl"
+          :disabled="installState.phase === 'launching'"
           data-desktop-install-now
           @click="$emit('install')"
         >
