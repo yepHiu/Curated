@@ -6,6 +6,14 @@ AppId=__APP_ID__
 AppName=Curated __COMPONENT__
 AppVersion=__VERSION__
 AppPublisher=Curated
+AppPublisherURL=https://github.com/yepHiu/Curated
+AppSupportURL=https://github.com/yepHiu/Curated/issues
+AppUpdatesURL=https://github.com/yepHiu/Curated/releases
+VersionInfoVersion=__VERSION__
+VersionInfoCompany=Curated
+VersionInfoProductName=Curated __COMPONENT__
+VersionInfoDescription=Curated __COMPONENT__ Setup
+VersionInfoCopyright=Copyright (C) Curated
 DefaultDirName={localappdata}\Programs\Curated\__COMPONENT__
 DefaultGroupName=Curated
 PrivilegesRequired=lowest
@@ -22,6 +30,9 @@ OutputBaseFilename=__BASENAME__
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=__WINDOWS_SUPPORT__\assets\wizard-large.bmp
+WizardSmallImageFile=__WINDOWS_SUPPORT__\assets\wizard-small.bmp
+WizardImageStretch=yes
 ShowLanguageDialog=yes
 LanguageDetectionMethod=uilanguage
 SetupIconFile=__SOURCE__\curated.ico
@@ -30,6 +41,10 @@ UninstallDisplayIcon={app}\curated.ico
 CloseApplications=no
 RestartApplications=no
 CloseApplicationsFilter=__EXE__
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+__EXTRA_TASKS__
 
 [Files]
 Source: "__MIGRATION_HELPER__"; DestName: "curated-migrate.exe"; Flags: dontcopy
@@ -40,6 +55,10 @@ Type: filesandordirs; Name: "{app}\__MANAGED_DELETE__"
 
 [Icons]
 Name: "{autoprograms}\Curated __COMPONENT__"; Filename: "{app}\__EXE__"; Parameters: "__PARAMS__"; IconFilename: "{app}\curated.ico"
+Name: "{autodesktop}\Curated __COMPONENT__"; Filename: "{app}\__EXE__"; Parameters: "__PARAMS__"; IconFilename: "{app}\curated.ico"; Tasks: desktopicon
+
+[Registry]
+__EXTRA_REGISTRY__
 
 [Run]
 Filename: "{app}\__EXE__"; Parameters: "{code:LaunchParameters}"; Description: "{cm:LaunchApp,Curated __COMPONENT__}"; Flags: __RUN_FLAGS__; Check: ShouldLaunch
@@ -350,14 +369,87 @@ begin
   Result := True;
 end;
 
-{ Remove only the Server startup command owned by this installation. }
+const
+  GENERIC_WRITE_ACCESS = $40000000;
+  OPEN_EXISTING_FILE = 3;
+  FILE_ATTRIBUTE_NORMAL_FLAG = $80;
+  INVALID_HANDLE_VAL = $FFFFFFFF;
+  ERROR_SHARING_VIOLATION_CODE = 32;
+
+function CreateFileWUninstall(
+  lpFileName: string;
+  dwDesiredAccess: Cardinal;
+  dwShareMode: Cardinal;
+  lpSecurityAttributes: Longint;
+  dwCreationDisposition: Cardinal;
+  dwFlagsAndAttributes: Cardinal;
+  hTemplateFile: THandle
+): THandle;
+  external 'CreateFileW@kernel32.dll stdcall uninstallonly';
+
+function CloseHandleUninstall(hObject: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall uninstallonly';
+
+{ Check whether the exact installed executable is currently locked by a running process. }
+function IsInstalledExeLocked: Boolean;
+var
+  ExePath: String;
+  Handle: THandle;
+begin
+  Result := False;
+  ExePath := ExpandConstant('{app}\__EXE__');
+  if not FileExists(ExePath) then exit;
+  Handle := CreateFileWUninstall(ExePath, GENERIC_WRITE_ACCESS, 0, 0, OPEN_EXISTING_FILE, FILE_ATTRIBUTE_NORMAL_FLAG, 0);
+  if Handle = INVALID_HANDLE_VAL then begin
+    Result := DLLGetLastError = ERROR_SHARING_VIOLATION_CODE;
+  end else begin
+    CloseHandleUninstall(Handle);
+  end;
+end;
+
+{ Block uninstall while this exact installation is running instead of leaving broken files. }
+function InitializeUninstall: Boolean;
+var
+  Choice: Integer;
+begin
+  Result := True;
+  while IsInstalledExeLocked do begin
+    if UninstallSilent then begin
+      Log('Refusing silent uninstall while ' + ExpandConstant('{app}\__EXE__') + ' is running.');
+      Result := False;
+      exit;
+    end;
+    Choice := MsgBox(FmtMessage(CustomMessage('UninstallRunning'), ['Curated __COMPONENT__']), mbError, MB_RETRYCANCEL);
+    if Choice <> IDRETRY then begin
+      Result := False;
+      exit;
+    end;
+  end;
+end;
+
+{ Remove only startup commands owned by this exact installation. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Command: String;
+  Command, ExePath, LowerExe, LowerCmd: String;
+  Names: TArrayOfString;
+  I: Integer;
 begin
-  if (CurUninstallStep = usPostUninstall) and __LEGACY_CHECK__ then begin
+  if CurUninstallStep <> usPostUninstall then exit;
+  if __LEGACY_CHECK__ then begin
     if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Curated', Command) then
       if Command = '"' + ExpandConstant('{app}\curated.exe') + '" -mode tray -autostart' then
         RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Curated');
+  end else begin
+    ExePath := NormalPath(ExpandConstant('{app}\__EXE__'));
+    LowerExe := LowerCase(ExePath);
+    if RegGetValueNames(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', Names) then begin
+      for I := 0 to GetArrayLength(Names) - 1 do begin
+        if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', Names[I], Command) then begin
+          LowerCmd := LowerCase(Command);
+          if Pos(LowerExe, LowerCmd) > 0 then
+            RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', Names[I]);
+        end;
+      end;
+    end;
   end;
 end;

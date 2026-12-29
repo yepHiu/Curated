@@ -20,6 +20,67 @@ from .native_player import stage_native_player, validate_native_bundle, stage_na
 
 FEED_ROOT = 'https://raw.githubusercontent.com/yepHiu/Curated/release-channels'
 IDENTITIES = {'server': 'Curated.Server', 'desktop': 'Curated.Desktop'}
+ALLOWED_ELECTRON_LOCALES = frozenset({'en-us.pak', 'zh-cn.pak', 'zh-tw.pak', 'ja.pak'})
+SERVER_AUTOSTART_TASK = 'Name: "autostart"; Description: "{cm:AutoStartServer}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked'
+SERVER_AUTOSTART_REGISTRY = (
+    'Root: HKCU; Subkey: "Software\\Microsoft\\Windows\\CurrentVersion\\Run"; '
+    'ValueType: string; ValueName: "Curated"; '
+    'ValueData: """{app}\\curated.exe"" -mode tray -autostart"; '
+    'Flags: uninsdeletevalue; Tasks: autostart'
+)
+
+
+def _prune_electron_locales(destination: Path) -> None:
+    """Keep only UI languages supported by Curated to reduce Desktop installer size."""
+    locales_dir = destination / 'locales'
+    if not locales_dir.is_dir():
+        return
+    for entry in locales_dir.iterdir():
+        if entry.is_file() and entry.name.lower() not in ALLOWED_ELECTRON_LOCALES:
+            entry.unlink()
+
+
+def _find_rcedit() -> Path | None:
+    configured = os.environ.get('CURATED_RCEDIT_PATH', '').strip()
+    if configured:
+        candidate = Path(configured)
+        if candidate.is_file():
+            return candidate
+    for name in ('rcedit-x64.exe', 'rcedit.exe', 'rcedit'):
+        found = shutil.which(name)
+        if found:
+            return Path(found)
+    return None
+
+
+def _patch_windows_exe_metadata(
+    exe_path: Path,
+    icon_path: Path,
+    version: str,
+    product_name: str,
+    description: str,
+) -> bool:
+    """Embed application icon and PE version strings into a Windows executable via rcedit."""
+    rcedit = _find_rcedit()
+    if rcedit is None:
+        if os.environ.get('CURATED_REQUIRE_RCEDIT') == '1':
+            raise FileNotFoundError('rcedit is required when CURATED_REQUIRE_RCEDIT=1')
+        return False
+    pe_version = '.'.join((version.split('-')[0].split('.') + ['0', '0', '0', '0'])[:4])
+    _run([
+        str(rcedit),
+        str(exe_path),
+        '--set-icon', str(icon_path),
+        '--set-file-version', pe_version,
+        '--set-product-version', version,
+        '--set-version-string', 'CompanyName', 'Curated',
+        '--set-version-string', 'ProductName', product_name,
+        '--set-version-string', 'FileDescription', description,
+        '--set-version-string', 'LegalCopyright', 'Copyright (C) Curated',
+        '--set-version-string', 'OriginalFilename', exe_path.name,
+        '--set-version-string', 'InternalName', exe_path.stem,
+    ], cwd=exe_path.parent)
+    return True
 
 
 def versions(root: Path) -> dict[str, str]:
@@ -60,7 +121,9 @@ def validate_payload(directory: Path, component: str) -> None:
 def stage_desktop(root: Path, destination: Path, version: str, stamp: str, *, source_asset: dict) -> None:
     """组装独立客户端，只带必需运行资料并附同一发布的源码下载引用。"""
     shutil.copytree(root / 'node_modules/electron/dist', destination)
-    (destination / 'electron.exe').rename(destination / 'Curated Desktop.exe')
+    _prune_electron_locales(destination)
+    desktop_exe = destination / 'Curated Desktop.exe'
+    (destination / 'electron.exe').rename(desktop_exe)
     (destination / 'resources/default_app.asar').unlink(missing_ok=True)
     payload = destination / 'resources/app'
     stage_electron(root / 'electron-dist', payload / 'electron-dist', 'windows')
@@ -75,6 +138,14 @@ def stage_desktop(root: Path, destination: Path, version: str, stamp: str, *, so
     shutil.copy2(root / 'icon/curated-desktop.ico', destination / 'curated.ico')
     shutil.copy2(root / 'icon/curated-desktop.ico', payload / 'curated-desktop.ico')
     shutil.copy2(root / 'LICENSE', destination / 'LICENSE-Curated.txt')
+    if platform.system() == 'Windows':
+        _patch_windows_exe_metadata(
+            desktop_exe,
+            destination / 'curated.ico',
+            version,
+            'Curated Desktop',
+            'Curated Desktop Client',
+        )
     validate_payload(destination, 'desktop')
 
 
@@ -87,7 +158,9 @@ def compile_installer(root: Path, work: Path, output: Path, component: str, vers
     template = 'Full.iss.tpl' if component == 'full' else 'Component.iss.tpl'
     script = (root / 'scripts/release/windows' / template).read_text(encoding='utf-8')
     values = {'VERSION': version, 'COMPONENT': component.title(), 'OUTPUT': str(output),
-              'BASENAME': name[:-4], 'WINDOWS_SUPPORT': str(root / 'scripts/release/windows'), **values}
+              'BASENAME': name[:-4], 'WINDOWS_SUPPORT': str(root / 'scripts/release/windows'),
+              'EXTRA_TASKS': '', 'EXTRA_REGISTRY': '',
+              'SETUP_ICON': str(root / 'backend/internal/assets/curated.ico'), **values}
     for key, value in values.items():
         script = script.replace(f'__{key}__', value)
     import re
@@ -146,6 +219,13 @@ def package_windows(root: Path, output: Path, component: str = 'full', *, releas
                 shutil.copy2(root / 'backend/internal/assets/curated.ico', payload / 'curated.ico')
                 shutil.copy2(root / 'LICENSE', payload / 'LICENSE-Curated.txt')
                 (payload / 'Start Server.cmd').write_text('@echo off\r\nstart "Curated Server" "%~dp0curated.exe" -mode tray\r\n')
+                _patch_windows_exe_metadata(
+                    payload / 'curated.exe',
+                    payload / 'curated.ico',
+                    current[c],
+                    'Curated Server',
+                    'Curated Media Library Server',
+                )
                 validate_payload(payload, c)
             else:
                 build_electron_main()
@@ -161,6 +241,8 @@ def package_windows(root: Path, output: Path, component: str = 'full', *, releas
                 'LEGACY_CHECK': 'True' if c == 'server' else 'False',
                 'RUN_FLAGS': 'nowait postinstall skipifsilent',
                 'MIGRATION_HELPER': str(helper),
+                'EXTRA_TASKS': SERVER_AUTOSTART_TASK if c == 'server' else '',
+                'EXTRA_REGISTRY': SERVER_AUTOSTART_REGISTRY if c == 'server' else '',
             })
             with ZipFile(output / artifact_name(c, current[c], 'windows', 'x64', 'zip'), 'w', ZIP_DEFLATED) as archive:
                 for file in sorted(payload.rglob('*')):
@@ -171,15 +253,14 @@ def package_windows(root: Path, output: Path, component: str = 'full', *, releas
             compile_installer(root, work, output, 'full', current['full'], {
                 'SERVER_INSTALLER': str(installers['server']), 'DESKTOP_INSTALLER': str(installers['desktop']),
                 'MIGRATION_HELPER': str(helper),
+                'SETUP_ICON': str(root / 'backend/internal/assets/curated.ico'),
                 'SERVER_VERSION': current['server'], 'DESKTOP_VERSION': current['desktop'],
             })
-            # Full ZIP is the offline installer kit, not a second coupled runtime.
+            # Full ZIP bundles the two standalone installers without duplicating full-setup.exe.
             with ZipFile(output / artifact_name('full', current['full'], 'windows', 'x64', 'zip'), 'w', ZIP_DEFLATED) as archive:
                 for installer in installers.values():
                     archive.write(installer, installer.name)
-                bootstrap = output / artifact_name('full', current['full'], 'windows', 'x64', 'exe')
-                archive.write(bootstrap, bootstrap.name)
-                archive.writestr('README.txt', 'Run Curated-Full-Setup to install both independent components.\nServer owns your data. Exiting Desktop does not stop Server.\n')
+                archive.writestr('README.txt', 'Run Server and Desktop Setup installers to install both independent components.\nServer owns your data. Exiting Desktop does not stop Server.\n')
     from hashlib import file_digest
     artifacts = []
     for c in selected + (['full'] if component == 'full' else []):

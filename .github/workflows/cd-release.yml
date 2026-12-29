@@ -161,6 +161,14 @@ jobs:
           if (!(Test-Path 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe') -and !(Test-Path 'C:/Program Files/Inno Setup 6/ISCC.exe') -and !(Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
             throw 'Inno Setup compiler not found'
           }
+          $rcedit = Join-Path $env:RUNNER_TEMP 'rcedit-x64.exe'
+          Invoke-WebRequest -Uri 'https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe' -OutFile $rcedit
+          $rceditHash = (Get-FileHash -Path $rcedit -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($rceditHash -ne '3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a') {
+            throw "Unexpected rcedit-x64.exe SHA-256: $rceditHash"
+          }
+          "CURATED_RCEDIT_PATH=$rcedit" >> $env:GITHUB_ENV
+          'CURATED_REQUIRE_RCEDIT=1' >> $env:GITHUB_ENV
       - name: Test Windows installer confirmation and directory flow
         run: python -m unittest scripts.release.tests.test_installer_flow scripts.release.tests.test_windows_migration
       - name: Install the Windows native host compiler
