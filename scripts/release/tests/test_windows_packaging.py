@@ -53,15 +53,12 @@ class WindowsPackagingTests(unittest.TestCase):
                     'PARAMS': '-mode tray', 'MANAGED_DELETE': 'frontend-dist',
                     'LEGACY_CHECK': 'True', 'RUN_FLAGS': 'nowait postinstall skipifsilent',
                     'MIGRATION_HELPER': 'C:\\helper.exe',
-                    'EXTRA_TASKS': wc.SERVER_AUTOSTART_TASK,
-                    'EXTRA_REGISTRY': wc.SERVER_AUTOSTART_REGISTRY,
                 }),
                 ('desktop', {
                     'APP_ID': 'Curated.Desktop', 'SOURCE': 'C:\\src', 'EXE': 'Curated Desktop.exe',
                     'PARAMS': '', 'MANAGED_DELETE': 'resources\\app',
                     'LEGACY_CHECK': 'False', 'RUN_FLAGS': 'nowait postinstall skipifsilent',
                     'MIGRATION_HELPER': 'C:\\helper.exe',
-                    'EXTRA_TASKS': '', 'EXTRA_REGISTRY': '',
                 }),
                 ('full', {
                     'SERVER_INSTALLER': 'C:\\s.exe', 'DESKTOP_INSTALLER': 'C:\\d.exe',
@@ -92,7 +89,14 @@ class WindowsPackagingTests(unittest.TestCase):
                 else:
                     self.assertIn('Name: "desktopicon"', rendered)
                     self.assertIn('function InitializeUninstall: Boolean;', rendered)
+                    self.assertNotIn('uninsdeletevalue', rendered.lower())
+                    self.assertNotIn('RegGetValueNames', rendered)
+                    self.assertIn("ValueName := 'com.curated.desktop'", rendered)
+                    self.assertIn('CompareText(Command, Expected) = 0', rendered)
                     if component == 'server':
+                        self.assertIn('Check: CanOfferAutoStart', rendered)
+                        self.assertIn("Result := True and (InstalledVersion = '')", rendered)
+                        self.assertIn("RunHelper('enable-login')", rendered)
                         self.assertIn('Name: "autostart"', rendered)
                     else:
                         self.assertNotIn('Name: "autostart"', rendered)

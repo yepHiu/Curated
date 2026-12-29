@@ -42,7 +42,7 @@ def build_fixture(base: Path) -> dict:
             values = {'APP_ID': identity + '.' + component, 'SOURCE': str(payload), 'EXE': exe,
                       'PARAMS': '', 'MANAGED_DELETE': managed.replace('/', chr(92)),
                       'LEGACY_CHECK': 'False', 'RUN_FLAGS': 'nowait postinstall skipifsilent',
-                      'MIGRATION_HELPER': str(helper), 'EXTRA_TASKS': '', 'EXTRA_REGISTRY': ''}
+                      'MIGRATION_HELPER': str(helper), 'EXTRA_TASKS': ''}
             def compile_quietly(command, cwd):
                 """Compile the copied template and surface diagnostics only on failure."""
                 result = subprocess.run(command[:1] + ['/Q'] + command[1:], cwd=cwd, capture_output=True)

@@ -16,6 +16,10 @@ english.AutoStartServer=Start Curated Server automatically at Windows sign-in (q
 chinesesimp.AutoStartServer=登录 Windows 时自动静默启动 Curated Server（托盘模式）
 japanese.AutoStartServer=Windows サインイン時に Curated Server を自動起動する（トレイ常駐）
 
+english.AutoStartFailed=Server was installed, but automatic startup could not be enabled. Check General settings in Curated Server.
+chinesesimp.AutoStartFailed=Server 已安装，但未能启用开机自启。请在 Curated Server 通用设置中检查。
+japanese.AutoStartFailed=Server はインストールされましたが、自動起動を有効にできませんでした。Curated Server の一般設定を確認してください。
+
 english.UninstallRunning=%1 is currently running. Please exit it (including from the system tray) and select Retry to continue uninstalling, or Cancel to abort.
 chinesesimp.UninstallRunning=%1 正在运行。请先退出程序（包括系统托盘中的驻留实例），然后点击“重试”继续卸载，或点击“取消”中止。
 japanese.UninstallRunning=%1 は現在実行中です。システムトレイを含めてアプリを終了してから「再試行」を押すか、「キャンセル」でアンインストールを中止してください。

@@ -16,7 +16,7 @@ import (
 
 // main dispatches private installer helper actions and writes actionable failure details.
 func main() {
-	action := flag.String("action", "prepare", "prepare, complete, validate-directory, probe or stop")
+	action := flag.String("action", "prepare", "prepare, complete, validate-directory, enable-login, probe or stop")
 	data := flag.String("data-root", "", "original absolute data directory")
 	config := flag.String("config", "", "original absolute runtime config")
 	errorFile := flag.String("error-file", "", "UTF-8 installer error output")
@@ -35,6 +35,8 @@ func main() {
 	switch *action {
 	case "validate-directory":
 		err = installmigration.ValidateProgramDirectory(*programDir, *installedDir)
+	case "enable-login":
+		err = installmigration.EnableServerLogin(*programDir)
 	case "probe":
 		var running bool
 		running, err = installmigration.InstallationRunning(*programDir)

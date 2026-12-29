@@ -26,6 +26,15 @@ def installed(component):
         return None
 
 
+def server_login_command():
+    """Read the Server login value on the disposable runner without creating a key."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run') as key:
+            return winreg.QueryValueEx(key, 'Curated')[0]
+    except FileNotFoundError:
+        return None
+
+
 def run(file, *args, success=True):
     log = Path(tempfile.gettempdir()) / f'curated-smoke-{time.time_ns()}.log'
     result = subprocess.run([str(file), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOLAUNCH=1', '/LOG=' + str(log), *args])
@@ -45,6 +54,9 @@ def main():
     for component in selected:
         if installed(component):
             raise RuntimeError('Smoke checks require a clean runner, refusing to alter an existing installation')
+    check_login = 'server' in selected and args.component != 'full'
+    if check_login and server_login_command() is not None:
+        raise RuntimeError('Smoke checks require a clean Server login entry')
     packages = ROOT / 'release/windows-components'
     setup = lambda c: packages / artifact_name(c, current[c], 'windows', 'x64', 'exe')
     with tempfile.TemporaryDirectory(prefix='curated-installer-smoke-') as temporary:
@@ -136,7 +148,14 @@ def main():
                 run(setup('full'))  # retry composes the same Server identity
             else:
                 for target in selected:
-                    run(setup(target), '/DIR=' + str(base / target))
+                    tasks = ['/TASKS=autostart'] if target == 'server' else []
+                    run(setup(target), '/DIR=' + str(base / target), *tasks)
+                if check_login:
+                    server_exe = installed('server')[1] / 'curated.exe'
+                    login = f'"{server_exe}" -mode tray -autostart'
+                    assert server_login_command() == login
+                    settings = data / 'config/library-config.cfg'
+                    assert json.loads(settings.read_text(encoding='utf-8'))['launchAtLogin'] is True
             before = {c: installed(c) for c in selected}
             for c, info in before.items():
                 assert info and info[0] == current[c], (c, info)
@@ -186,6 +205,8 @@ def main():
                 # Standalone upgrade/reinstall preserves the exact Full install location.
                 run(setup(c))
                 assert installed(c) == before[c]
+                if check_login and c == 'server':
+                    assert server_login_command() == login
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY.format(c.title()), 0, winreg.KEY_SET_VALUE) as key:
                     winreg.SetValueEx(key, 'DisplayVersion', 0, winreg.REG_SZ, '99.0.0')
                 run(setup(c), success=False)
@@ -198,6 +219,8 @@ def main():
                 location = installed(c)[1]
                 run(location / 'unins000.exe')
                 assert installed(c) is None
+                if check_login and c == 'server':
+                    assert server_login_command() is None
                 assert marker.read_text() == 'existing library'
                 for remaining in selected[selected.index(c)+1:]:
                     assert installed(remaining) is not None

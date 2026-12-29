@@ -57,9 +57,6 @@ Type: filesandordirs; Name: "{app}\__MANAGED_DELETE__"
 Name: "{autoprograms}\Curated __COMPONENT__"; Filename: "{app}\__EXE__"; Parameters: "__PARAMS__"; IconFilename: "{app}\curated.ico"
 Name: "{autodesktop}\Curated __COMPONENT__"; Filename: "{app}\__EXE__"; Parameters: "__PARAMS__"; IconFilename: "{app}\curated.ico"; Tasks: desktopicon
 
-[Registry]
-__EXTRA_REGISTRY__
-
 [Run]
 Filename: "{app}\__EXE__"; Parameters: "{code:LaunchParameters}"; Description: "{cm:LaunchApp,Curated __COMPONENT__}"; Flags: __RUN_FLAGS__; Check: ShouldLaunch
 
@@ -71,7 +68,13 @@ var
   RecheckButton: TNewButton;
   StopProgress: TOutputProgressWizardPage;
   RunningState: Integer;
-  WasRunning, StopRequested: Boolean;
+  WasRunning, StopRequested, AutoStartFailed: Boolean;
+
+{ Upgrades and reinstalls must not replay the installer's saved task selection. }
+function CanOfferAutoStart: Boolean;
+begin
+  Result := __LEGACY_CHECK__ and (InstalledVersion = '');
+end;
 
 { Normalize directory spelling for registry and wizard comparisons. }
 function NormalPath(Path: String): String;
@@ -316,6 +319,24 @@ begin
   if (Code <> 0) and (Result = '') then Result := CustomMessage('ProbeFailed') + #13#10 + HelperError;
 end;
 
+{ Only an explicit fresh Server opt-in updates the registered command and active settings. }
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep <> ssPostInstall) or not CanOfferAutoStart then exit;
+  if not WizardIsTaskSelected('autostart') then exit;
+  if RunHelper('enable-login') <> 0 then begin
+    AutoStartFailed := True;
+    Log('Could not enable login startup: ' + HelperError);
+    SuppressibleMsgBox(CustomMessage('AutoStartFailed') + #13#10 + HelperError, mbError, MB_OK, IDOK);
+  end;
+end;
+
+{ Report a failed optional task to unattended installation callers too. }
+function GetCustomSetupExitCode: Integer;
+begin
+  if AutoStartFailed then Result := 1 else Result := 0;
+end;
+
 { Use management launch for a fresh Server and quiet startup for upgrades. }
 function LaunchParameters(Param: String): String;
 begin
@@ -430,26 +451,20 @@ end;
 { Remove only startup commands owned by this exact installation. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Command, ExePath, LowerExe, LowerCmd: String;
-  Names: TArrayOfString;
-  I: Integer;
+  Command, ExePath, ValueName, Expected: String;
 begin
   if CurUninstallStep <> usPostUninstall then exit;
+  ExePath := ExpandConstant('{app}\__EXE__');
+  Expected := '"' + ExePath + '"';
   if __LEGACY_CHECK__ then begin
-    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Curated', Command) then
-      if Command = '"' + ExpandConstant('{app}\curated.exe') + '" -mode tray -autostart' then
-        RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Curated');
+    ValueName := 'Curated';
+    Expected := Expected + ' -mode tray -autostart';
   end else begin
-    ExePath := NormalPath(ExpandConstant('{app}\__EXE__'));
-    LowerExe := LowerCase(ExePath);
-    if RegGetValueNames(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', Names) then begin
-      for I := 0 to GetArrayLength(Names) - 1 do begin
-        if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', Names[I], Command) then begin
-          LowerCmd := LowerCase(Command);
-          if Pos(LowerExe, LowerCmd) > 0 then
-            RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', Names[I]);
-        end;
-      end;
-    end;
+    { Electron uses the AppUserModelID as the default login value name. }
+    ValueName := 'com.curated.desktop';
   end;
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', ValueName, Command) then
+    if (CompareText(Command, Expected) = 0) or
+       ((not __LEGACY_CHECK__) and (CompareText(Command, ExePath) = 0)) then
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', ValueName);
 end;

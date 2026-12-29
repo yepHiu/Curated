@@ -21,13 +21,7 @@ from .native_player import stage_native_player, validate_native_bundle, stage_na
 FEED_ROOT = 'https://raw.githubusercontent.com/yepHiu/Curated/release-channels'
 IDENTITIES = {'server': 'Curated.Server', 'desktop': 'Curated.Desktop'}
 ALLOWED_ELECTRON_LOCALES = frozenset({'en-us.pak', 'zh-cn.pak', 'zh-tw.pak', 'ja.pak'})
-SERVER_AUTOSTART_TASK = 'Name: "autostart"; Description: "{cm:AutoStartServer}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked'
-SERVER_AUTOSTART_REGISTRY = (
-    'Root: HKCU; Subkey: "Software\\Microsoft\\Windows\\CurrentVersion\\Run"; '
-    'ValueType: string; ValueName: "Curated"; '
-    'ValueData: """{app}\\curated.exe"" -mode tray -autostart"; '
-    'Flags: uninsdeletevalue; Tasks: autostart'
-)
+SERVER_AUTOSTART_TASK = 'Name: "autostart"; Description: "{cm:AutoStartServer}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked; Check: CanOfferAutoStart'
 
 
 def _prune_electron_locales(destination: Path) -> None:
@@ -159,7 +153,7 @@ def compile_installer(root: Path, work: Path, output: Path, component: str, vers
     script = (root / 'scripts/release/windows' / template).read_text(encoding='utf-8')
     values = {'VERSION': version, 'COMPONENT': component.title(), 'OUTPUT': str(output),
               'BASENAME': name[:-4], 'WINDOWS_SUPPORT': str(root / 'scripts/release/windows'),
-              'EXTRA_TASKS': '', 'EXTRA_REGISTRY': '',
+              'EXTRA_TASKS': SERVER_AUTOSTART_TASK if component == 'server' else '',
               'SETUP_ICON': str(root / 'backend/internal/assets/curated.ico'), **values}
     for key, value in values.items():
         script = script.replace(f'__{key}__', value)
@@ -241,8 +235,6 @@ def package_windows(root: Path, output: Path, component: str = 'full', *, releas
                 'LEGACY_CHECK': 'True' if c == 'server' else 'False',
                 'RUN_FLAGS': 'nowait postinstall skipifsilent',
                 'MIGRATION_HELPER': str(helper),
-                'EXTRA_TASKS': SERVER_AUTOSTART_TASK if c == 'server' else '',
-                'EXTRA_REGISTRY': SERVER_AUTOSTART_REGISTRY if c == 'server' else '',
             })
             with ZipFile(output / artifact_name(c, current[c], 'windows', 'x64', 'zip'), 'w', ZIP_DEFLATED) as archive:
                 for file in sorted(payload.rglob('*')):
