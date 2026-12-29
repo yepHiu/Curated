@@ -1196,7 +1196,7 @@ If a page such as Wishlist or Curated frames stops opening after a Server upgrad
 
 ## Development debug tools
 
-Web 开发环境和 Desktop 热更新、预编译测试版可从主界面右下角「测量控件」旁打开「控件画板」。点击分区标题浏览，拖动空白处平移，点击 `100%` 检查实际尺寸。`Ctrl + K` 或 `⌘ K` 聚焦搜索框，输入 `movie.delete-dialog.cancel` 或粘贴整段引用。用上下键预览，回车定位，点击「对照」查看通用轮廓按钮及删除确认弹窗。点「复制引用」可获得含状态、语言、主题、宽度和源码位置的文本。
+Web 开发环境和 Desktop 热更新、预编译测试版可从主界面右下角「测量控件」旁打开「控件画板」。画板有独立地址 `#/control-board`，可直接访问、刷新或在浏览器新标签页打开。点击「关闭」返回上一页，直接打开且没有应用内上一页时返回首页。点击分区标题浏览，拖动空白处平移，点击 `100%` 检查实际尺寸。`Ctrl + K` 或 `⌘ K` 聚焦搜索框，输入 `movie.delete-dialog.cancel` 或粘贴整段引用。用上下键预览，回车定位，点击「对照」查看通用轮廓按钮及删除确认弹窗。点「复制引用」可获得含状态、语言、主题、宽度和源码位置的文本。
 
 「试用」在独立区域操作弹窗，Esc 从内向外退出。样例使用脱敏演示数据。「覆盖」可查看加载失败、缺失、待实测样例和待盘点文件。正式版本不提供画板。维护清单运行 `pnpm audit:control-board`，覆盖范围和实测记录见 [REQ-0094](plan/2026-12-28-ui-control-board-requirements.md)。
 
