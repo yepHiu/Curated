@@ -67,6 +67,11 @@ async function guardOptionalMediaRouteIfNeeded(name: unknown) {
 const router = createRouter({
   history: createWebHashHistory(import.meta.env.BASE_URL),
   routes: [
+    ...(import.meta.env.DEV || import.meta.env.MODE === "desktop-test" ? [{
+      path: "/control-board",
+      name: "control-board",
+      component: () => import("@/dev/control-board/ControlBoardPage.vue"),
+    }] : []),
     {
       path: "/lock",
       redirect: "/",

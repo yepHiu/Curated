@@ -1,8 +1,8 @@
-import { mount } from "@vue/test-utils"
-import { nextTick } from "vue"
+import { flushPromises, mount } from "@vue/test-utils"
+import { createMemoryHistory, createRouter, RouterView } from "vue-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { i18n as globalI18n } from "@/i18n"
-import ControlBoardOverlay from "./ControlBoardOverlay.vue"
+import ControlBoardPage from "./ControlBoardPage.vue"
 
 beforeEach(() => {
   Object.defineProperty(window, "matchMedia", {
@@ -40,30 +40,21 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("ControlBoardOverlay", () => {
-  it("opens as a full-screen overlay, closes on Escape, and restores focus to the trigger", async () => {
-    const trigger = document.body.appendChild(document.createElement("button"))
-    trigger.textContent = "Open"
-    trigger.focus()
-
-    const wrapper = mount(ControlBoardOverlay, {
-      props: {
-        open: false,
-        "onUpdate:open": (value: boolean) => {
-          void wrapper.setProps({ open: value })
-        },
-      },
-      global: {
-        plugins: [globalI18n],
-      },
+describe("ControlBoardPage", () => {
+  it("renders a standalone page and returns to home on Escape after direct entry", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/", name: "home", component: { render: () => null } },
+        { path: "/control-board", name: "control-board", component: ControlBoardPage },
+      ],
+    })
+    await router.push("/control-board")
+    const wrapper = mount(RouterView, {
+      global: { plugins: [globalI18n, router] },
       attachTo: document.body,
     })
-
-    expect(document.querySelector("[data-control-board-overlay]")).toBeNull()
-
-    await wrapper.setProps({ open: true })
-    await nextTick()
-    expect(document.querySelector("[data-control-board-overlay]")).not.toBeNull()
+    expect(wrapper.find("main[data-control-board-page]").exists()).toBe(true)
     const sections = Array.from(document.querySelectorAll<HTMLElement>("[data-board-section]"))
     expect(sections.map(section => section.dataset.boardSection)).toEqual([
       "typography", "surfaces", "icons", "primitives", "overlays", "business",
@@ -71,11 +62,9 @@ describe("ControlBoardOverlay", () => {
     expect(document.querySelector("[data-specimen-render-error]")).toBeNull()
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
-    await nextTick()
-    await nextTick()
-    expect(document.querySelector("[data-control-board-overlay]")).toBeNull()
-    expect(document.activeElement).toBe(trigger)
-
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe("home")
+    expect(wrapper.find("[data-control-board-page]").exists()).toBe(false)
     wrapper.unmount()
   })
 })

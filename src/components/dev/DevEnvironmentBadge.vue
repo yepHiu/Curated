@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onMounted, ref } from "vue"
+import { RouterLink, useRouter } from "vue-router"
 import { useI18n } from "vue-i18n"
 import { devRemoteSimulation } from "@/lib/dev-remote-simulation"
 
@@ -9,13 +11,21 @@ const isTest = import.meta.env.MODE === "desktop-test"
 const emit = defineEmits<{
   showDebugTools: []
   inspect: []
-  openControlBoard: []
 }>()
+
+const router = useRouter()
+const badge = ref<HTMLElement>()
+onMounted(() => {
+  if (router.options.history.state.forward === "/control-board") {
+    badge.value?.querySelector<HTMLElement>("[data-control-board-trigger]")?.focus({ preventScroll: true })
+  }
+})
 </script>
 
 <template>
   <div
     v-if="isDev || isTest"
+    ref="badge"
     :data-desktop-test-tools="isTest ? '' : undefined"
     class="pointer-events-none fixed right-3 bottom-3 z-40 flex items-center gap-1.5 lg:bottom-1"
     aria-label="Development environment"
@@ -49,13 +59,12 @@ const emit = defineEmits<{
     >
       {{ $t("inspector.measure") }}
     </button>
-    <button
-      type="button"
+    <RouterLink
+      to="/control-board"
       :class="triggerClass"
       data-control-board-trigger
-      @click="emit('openControlBoard')"
     >
       {{ locale === "en" ? "Control board" : locale === "ja" ? "コントロールボード" : "控件画板" }}
-    </button>
+    </RouterLink>
   </div>
 </template>

@@ -3,7 +3,10 @@ import { expect, test } from "@playwright/test"
 test("expanded previews isolate modal focus, keyboard and demo actions", async ({ page }) => {
   await page.goto("http://127.0.0.1:4173/")
   const trigger = page.locator("[data-control-board-trigger]")
+  await expect(trigger).toHaveAttribute("href", /#\/control-board$/)
   await trigger.click()
+  await expect(page).toHaveURL(/#\/control-board$/)
+  await expect(page.locator("[data-shell-layout]")).toHaveCount(0)
   const preview = (id: string) => page.frameLocator('[data-specimen-frame="' + id + '"] iframe')
   const trash = preview("movie.delete-dialog.trash")
   const permanent = preview("movie.delete-dialog.permanent")
@@ -73,7 +76,7 @@ test("fits every section, locates exact IDs and preserves the selected example a
   await expect(selected).toBeInViewport()
   const details = page.locator("[data-board-inspector]")
   const chineseStack = /HarmonyOS Sans SC.*Noto Sans JP/
-  await expect(page.locator("[data-control-board-overlay]")).toHaveAttribute("lang", "zh-CN")
+  await expect(page.locator("[data-control-board-page]")).toHaveAttribute("lang", "zh-CN")
   await expect(search).toHaveCSS("font-family", chineseStack)
   await expect(details.locator("pre")).toHaveCSS("font-family", chineseStack)
   await details.getByText("日本語", { exact: true }).click()
@@ -153,7 +156,7 @@ test("isolates a failed preview, preserves manual references and retries the rea
 test("shows controls without preview frames and draws an outline only while selected", async ({ page }) => {
   await page.goto("http://127.0.0.1:4173/")
   await page.locator("[data-control-board-trigger]").click()
-  const board = page.locator("[data-control-board-overlay]")
+  const board = page.locator("[data-control-board-page]")
   const frame = (id: string) => board.locator('[data-specimen-frame="' + id + '"]')
   const clear = "rgba(0, 0, 0, 0)"
   const sample = frame("ui.button.outline.default")
@@ -191,4 +194,34 @@ test("shows controls without preview frames and draws an outline only while sele
   if (!box) throw new Error("Missing icon")
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
   await expect(icon).toHaveAttribute("data-selected", "true")
+})
+
+test("opens directly and survives reload without mounting the application shell", async ({ page }) => {
+  await page.goto("http://127.0.0.1:4173/#/control-board")
+  const board = page.getByRole("main", { name: "Curated UI 控件画板" })
+  await expect(board).toBeVisible()
+  await expect(page).toHaveTitle("控件画板 · Curated")
+  await page.reload()
+  await expect(board.locator("[data-board-section]")).toHaveCount(6)
+  await expect(page.locator("[data-shell-layout], [data-control-board-trigger]")).toHaveCount(0)
+  await board.locator("[data-board-close]").click()
+  await expect(page).toHaveURL(/#\/$/)
+  await expect(page.locator("[data-control-board-trigger]")).toBeVisible()
+})
+
+test("uses browser history and closes to the original filtered route", async ({ page }) => {
+  const origin = "http://127.0.0.1:4173/#/library?q=test"
+  await page.goto(origin)
+  const trigger = page.locator("[data-control-board-trigger]")
+  await trigger.click()
+  const board = page.locator("[data-control-board-page]")
+  await expect(board).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(origin)
+  await expect(trigger).toBeFocused()
+  await page.goForward()
+  await expect(board).toBeVisible()
+  await board.locator("[data-board-close]").click()
+  await expect(page).toHaveURL(origin)
+  await expect(trigger).toBeFocused()
 })

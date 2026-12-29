@@ -1,10 +1,15 @@
 import { mount } from "@vue/test-utils"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { createMemoryHistory, createRouter } from "vue-router"
 import { i18n } from "@/i18n"
 import DevEnvironmentBadge from "./DevEnvironmentBadge.vue"
 
 function renderBadge() {
-  return mount(DevEnvironmentBadge, { global: { plugins: [i18n] } })
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: "/", component: {} },
+    { path: "/control-board", component: {} },
+  ] })
+  return mount(DevEnvironmentBadge, { global: { plugins: [i18n, router] } })
 }
 
 afterEach(() => vi.unstubAllEnvs())
@@ -12,7 +17,7 @@ afterEach(() => vi.unstubAllEnvs())
 describe("DevEnvironmentBadge", () => {
   it("does not show developer entries in production", () => {
     vi.stubEnv("DEV", false)
-    expect(renderBadge().find("button").exists()).toBe(false)
+    expect(renderBadge().find("button, a").exists()).toBe(false)
   })
 
   it("opens debug tools", async () => {
@@ -28,10 +33,9 @@ describe("DevEnvironmentBadge", () => {
     expect(wrapper.emitted("showDebugTools")).toBeUndefined()
   })
 
-  it("opens the control board beside measure control", async () => {
+  it("links to the control board beside measure control", () => {
     const wrapper = renderBadge()
-    await wrapper.get("[data-control-board-trigger]").trigger("click")
-    expect(wrapper.emitted("openControlBoard")).toHaveLength(1)
+    expect(wrapper.get("[data-control-board-trigger]").attributes("href")).toBe("/control-board")
     expect(wrapper.emitted("inspect")).toBeUndefined()
     expect(wrapper.emitted("showDebugTools")).toBeUndefined()
   })
