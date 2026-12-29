@@ -44,6 +44,7 @@ Source: "__DESKTOP_INSTALLER__"; DestName: "desktop-setup.exe"; Flags: dontcopy 
 [Code]
 var
   Failure, LegacyDirectory: String;
+  CloseApproved: Boolean;
   DataPage: TInputDirWizardPage;
   ConfigPage: TInputFileWizardPage;
   InstallProgress: TOutputProgressWizardPage;
@@ -73,6 +74,25 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := (LegacyDirectory = '') and ((PageID = DataPage.ID) or (PageID = ConfigPage.ID));
+end;
+
+{ Confirm before any migration or silent child setup can close an application. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  CloseApproved := False;
+  if WizardSilent then begin
+    CloseApproved := ExpandConstant('{param:CLOSECURATED|0}') = '1';
+    { Unlike the component installers, the legacy helper performs shutdown itself. }
+    if (LegacyDirectory <> '') and not CloseApproved then
+      Result := CustomMessage('RunningAgain');
+    exit;
+  end;
+  if (LegacyDirectory = '') and
+     not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Curated.Server_is1') and
+     not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Curated.Desktop_is1') then exit;
+  CloseApproved := MsgBox(CustomMessage('FullCloseQuestion'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  if not CloseApproved then Result := CustomMessage('FullCloseDeclined');
 end;
 
 function RunMigration(Action: String): Boolean;
@@ -118,7 +138,7 @@ begin
   end;
   ExtractTemporaryFile(Installer);
   Params := '/VERYSILENT /SUPPRESSMSGBOXES /SP- /NORESTART /NOLAUNCH=1 /LANG=' + ActiveLanguage + ' /LOG="' + ExpandConstant('{tmp}\Curated-') + Name + '-install.log"';
-  if (not WizardSilent) or (ExpandConstant('{param:CLOSECURATED|0}') = '1') then
+  if CloseApproved then
     Params := Params + ' /CLOSECURATED=1';
   if not Exec(ExpandConstant('{tmp}\') + Installer, Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Failure := FmtMessage(CustomMessage('InstallerStartFailed'), [Name])

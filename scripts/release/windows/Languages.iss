@@ -32,6 +32,14 @@ english.FullProgressSubtitle=Please wait while Curated components are installed.
 chinesesimp.FullProgressSubtitle=正在安装 Curated 组件，请稍候。
 japanese.FullProgressSubtitle=Curated コンポーネントをインストールしています。しばらくお待ちください。
 
+english.FullCloseQuestion=Allow Setup to close the Curated components it needs to update? Playback and background tasks may stop and clients may disconnect. Save your work before continuing.
+chinesesimp.FullCloseQuestion=允许安装程序关闭需要更新的 Curated 组件吗？播放和后台任务可能中断，客户端可能断开连接。请先保存工作。
+japanese.FullCloseQuestion=更新に必要な Curated コンポーネントの終了を許可しますか？再生やバックグラウンド処理が中断され、接続が切れる場合があります。先に作業を保存してください。
+
+english.FullCloseDeclined=Setup did not close any applications. Retry to confirm or cancel Setup.
+chinesesimp.FullCloseDeclined=安装程序未关闭任何应用。请重试以确认，或取消安装。
+japanese.FullCloseDeclined=アプリは終了していません。再試行して確認するか、セットアップをキャンセルしてください。
+
 english.FullPreparing=Preparing installation and checking migration state...
 chinesesimp.FullPreparing=正在准备安装并检查迁移状态...
 japanese.FullPreparing=インストールの準備と移行状態の確認中...

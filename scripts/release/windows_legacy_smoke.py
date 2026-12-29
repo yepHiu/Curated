@@ -100,7 +100,7 @@ def main():
                 winreg.SetValueEx(key, 'Curated', 0, winreg.REG_SZ,
                                  f'"{old / "resources/app/curated.exe"}" -mode tray -autostart -config "{config}"')
             # A missing custom data directory must not silently create an empty library.
-            run(setup, '/LEGACYDATADIR=' + str(base / 'missing'), success=False)
+            run(setup, '/CLOSECURATED=1', '/LEGACYDATADIR=' + str(base / 'missing'), success=False)
             assert legacy_location() and not installed('server')
             assert database.is_file()
             # Leave the old tray running: Full must close it before backup/removal.
@@ -108,7 +108,10 @@ def main():
                                      cwd=old / 'resources/app', env=environment)
             try:
                 wait_health(prior, baseline['version'])
-                run(setup, '/LANG=chinesesimp', '/LEGACYDATADIR=' + str(data), '/LEGACYCONFIG=' + str(config))
+                migration_args = ('/LANG=chinesesimp', '/LEGACYDATADIR=' + str(data), '/LEGACYCONFIG=' + str(config))
+                run(setup, *migration_args, success=False)
+                assert prior.poll() is None and legacy_location(), 'Missing consent must preserve the old process'
+                run(setup, '/CLOSECURATED=1', *migration_args)
                 prior.wait(timeout=30)
                 assert prior.returncode == 0, 'Old Server did not exit gracefully'
             finally:

@@ -85,7 +85,12 @@ class WindowsPackagingTests(unittest.TestCase):
                     self.assertIn('Flags: dontcopy nocompression', rendered)
                     self.assertIn('SetupMutex=Curated.Setup.Curated.Full', rendered)
                     self.assertIn('SetupIconFile=', rendered)
-                    self.assertIn('/CLOSECURATED=1', rendered)
+                    self.assertIn('function PrepareToInstall', rendered)
+                    self.assertIn("CloseApproved := MsgBox(CustomMessage('FullCloseQuestion')", rendered)
+                    self.assertIn('MB_YESNO or MB_DEFBUTTON2', rendered)
+                    self.assertIn("CloseApproved := ExpandConstant('{param:CLOSECURATED|0}') = '1'", rendered)
+                    self.assertIn('if CloseApproved then', rendered)
+                    self.assertEqual(rendered.count('/CLOSECURATED=1'), 1)
                 else:
                     self.assertIn('Name: "desktopicon"', rendered)
                     self.assertIn('function InitializeUninstall: Boolean;', rendered)
