@@ -66,7 +66,7 @@ const hasError = computed(() => errorMessage.value !== null)
         </div>
       </div>
     </div>
-    <p class="rounded-md bg-background/80 px-2 py-1.5 font-mono text-[11px] text-amber-900 dark:text-amber-200 break-words">
+    <p class="rounded-md bg-background/80 px-2 py-1.5 font-sans text-[11px] text-amber-900 dark:text-amber-200 break-words">
       {{ errorMessage }}
     </p>
     <div class="font-mono text-[11px] text-muted-foreground break-all">

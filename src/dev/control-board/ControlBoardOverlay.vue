@@ -309,6 +309,7 @@ onBeforeUnmount(() => {
       ref="dialog"
       v-if="open"
       data-control-board-overlay
+      lang="zh-CN"
       role="dialog"
       @cancel.prevent
       aria-label="Curated UI 控件画板"
@@ -587,6 +588,11 @@ onBeforeUnmount(() => {
 <style scoped>
 :global(html[data-window-chrome="macos"] [data-control-board-overlay] > header) {
   padding-left: 96px;
+}
+/* Board labels are Chinese even when the surrounding application is not. */
+[data-control-board-overlay] {
+  --app-font-stack: var(--app-font-stack-zh);
+  font-family: var(--app-font-stack);
 }
 .board-layout {
   display: grid;

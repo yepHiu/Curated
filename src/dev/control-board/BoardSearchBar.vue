@@ -170,7 +170,7 @@ function clear() {
           </p>
           <p
             v-if="dep.replacedById"
-            class="mt-0.5 font-mono text-foreground"
+            class="mt-0.5 text-foreground"
           >
             替代项：{{ dep.replacedById }}（不会静默跳转）
           </p>

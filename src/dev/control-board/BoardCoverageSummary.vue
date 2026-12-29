@@ -71,7 +71,7 @@ const issues = computed(() => COVERAGE_MANIFEST.flatMap(entry => {
     </div>
     <details v-if="issues.length" class="mt-2">
       <summary class="cursor-pointer text-muted-foreground">查看 {{ issues.length }} 项待处理记录 · 样例按标识计，待盘点按文件计</summary>
-      <ul class="mt-2 space-y-1 font-mono text-xs">
+      <ul class="mt-2 space-y-1 text-xs">
         <li v-for="issue in issues" :key="issue.entry.path + issue.entry.name" class="break-all">
           {{ issue.reason }} ·
           <button v-if="issue.item" class="text-primary underline" @click="emit('locate', issue.item)">{{ issue.item.title }}</button>

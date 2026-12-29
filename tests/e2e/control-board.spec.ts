@@ -60,6 +60,13 @@ test("fits every section, locates exact IDs and preserves the selected example a
   await page.getByText("100%", { exact: true }).last().click()
   await expect(selected).toBeInViewport()
   const details = page.locator("[data-board-inspector]")
+  const chineseStack = /HarmonyOS Sans SC.*Noto Sans JP/
+  await expect(page.locator("[data-control-board-overlay]")).toHaveAttribute("lang", "zh-CN")
+  await expect(search).toHaveCSS("font-family", chineseStack)
+  await expect(details.locator("pre")).toHaveCSS("font-family", chineseStack)
+  await details.getByText("日本語", { exact: true }).click()
+  await expect(selected.locator('[data-board-locale]')).toHaveCSS("font-family", /Noto Sans JP.*HarmonyOS Sans SC/)
+  await expect(details.locator("h3")).toHaveCSS("font-family", chineseStack)
   await details.getByText("对照 · 影片删除确认 · 取消按钮").click()
   await expect(selected).toHaveAttribute("data-specimen-frame", "movie.delete-dialog.cancel")
   await details.getByText("EN", { exact: true }).click()

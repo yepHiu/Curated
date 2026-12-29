@@ -259,7 +259,7 @@ const specLabel = computed(() => {
         </div>
         <pre
           v-if="!showManualCopy"
-          class="break-all overflow-x-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/60 p-2 font-mono text-[10px] text-foreground leading-relaxed"
+          class="break-all overflow-x-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/60 p-2 font-sans text-[11px] text-foreground leading-relaxed"
         >{{ referenceText }}</pre>
         <div
           v-else
@@ -273,7 +273,7 @@ const specLabel = computed(() => {
             readonly
             :value="referenceText"
             rows="4"
-            class="w-full rounded-lg border border-border bg-background p-2 font-mono text-[10px] text-foreground"
+            class="w-full rounded-lg border border-border bg-background p-2 font-sans text-[11px] text-foreground"
             @focus="($event.target as HTMLTextAreaElement).select()"
           />
         </div>

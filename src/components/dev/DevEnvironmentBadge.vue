@@ -2,7 +2,7 @@
 import { useI18n } from "vue-i18n"
 import { devRemoteSimulation } from "@/lib/dev-remote-simulation"
 
-const triggerClass = "pointer-events-auto select-none rounded-md border border-border bg-background px-2 py-1 font-mono text-[0.65rem] font-bold tracking-widest text-muted-foreground uppercase shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+const triggerClass = "pointer-events-auto select-none rounded-md border border-border bg-background px-2 py-1 text-[0.65rem] font-bold tracking-widest text-muted-foreground uppercase shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 const { locale } = useI18n()
 const isDev = import.meta.env.DEV
 const isTest = import.meta.env.MODE === "desktop-test"
@@ -31,6 +31,7 @@ const emit = defineEmits<{
       v-if="isDev"
       type="button"
       :class="triggerClass"
+      class="font-mono"
       data-dev-debug-trigger
       aria-label="Open debug tools"
       aria-haspopup="dialog"
