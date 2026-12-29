@@ -1,3 +1,4 @@
+import { ChildProcess } from "node:child_process"
 import { createHash } from "node:crypto"
 import { promises as fs } from "node:fs"
 import os from "node:os"
@@ -67,7 +68,8 @@ describe("Desktop updates", () => {
     expect(isTrustedDesktopSender(1, undefined, origin, true, origin)).toBe(false)
   })
 
-  it("downloads, verifies SHA-256, reuses verified cache, rejects bad checksums, and launches Windows/macOS installers", async () => {
+  it("downloads, verifies SHA-256, reuses verified cache, rejects bad checksums, and launches Windows installers", async () => {
+    // 使用可控的进程事件验证异步启动结果。
     const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "curated-desktop-update-test-"))
     try {
       const payload = Buffer.from("MZ-fake-windows-installer-binary")
@@ -90,17 +92,80 @@ describe("Desktop updates", () => {
       expect(second.filePath).toBe(first.filePath)
       expect(fetcher).toHaveBeenCalledTimes(1)
 
-      const unref = vi.fn()
-      const spawnProcess = vi.fn().mockReturnValue({ unref })
-      await launchDesktopInstaller(first.filePath, "win32", { spawnProcess: spawnProcess as never })
+      const child = new ChildProcess()
+      const unref = vi.spyOn(child, "unref").mockImplementation(() => undefined)
+      const spawnProcess = vi.fn(() => {
+        // 模拟 Windows 异步接受启动请求。
+        queueMicrotask(() => child.emit("spawn"))
+        return child
+      })
+      await launchDesktopInstaller(first, "win32", { spawnProcess })
       expect(spawnProcess).toHaveBeenCalledWith(first.filePath, [], { detached: true, stdio: "ignore" })
       expect(unref).toHaveBeenCalledOnce()
+      spawnProcess.mockImplementationOnce(() => {
+        // 异步启动错误必须返回给 IPC，不能作为成功处理。
+        queueMicrotask(() => child.emit("error", new Error("EACCES")))
+        return child
+      })
+      await expect(launchDesktopInstaller(first, "win32", { spawnProcess })).rejects.toThrow("EACCES")
+      expect(unref).toHaveBeenCalledOnce()
+      await fs.writeFile(first.filePath, "changed after download")
+      await expect(launchDesktopInstaller(first, "win32", { spawnProcess })).rejects.toThrow(/checksum/i)
+      expect(spawnProcess).toHaveBeenCalledTimes(2)
 
       const badFetcher = vi.fn().mockResolvedValue(new Response(Buffer.from("corrupted")))
       await expect(downloadDesktopUpdate({ ...artifact, version: "0.2.5", downloadUrl: "https://example.com/bad.exe" }, tmp, badFetcher)).rejects.toThrow(/checksum/i)
       const files = await fs.readdir(tmp)
       expect(files.some((f) => f.endsWith(".part") || f === "bad.exe")).toBe(false)
     } finally {
+      await fs.rm(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it("streams many chunks, rechecks macOS images and propagates opener errors", async () => {
+    // 用多块数据覆盖背压场景，避免真实挂载磁盘镜像。
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "curated-dmg-"))
+    try {
+      const chunk = Buffer.alloc(65536, 42)
+      const sha256 = createHash("sha256").update(Buffer.concat(Array(24).fill(chunk))).digest("hex")
+      const response = new Response(new ReadableStream({
+        // 分块传递超过默认流缓冲区的数据。
+        start(controller) {
+          for (let i = 0; i < 24; i++) controller.enqueue(chunk)
+          controller.close()
+        },
+      }))
+      const installer = await downloadDesktopUpdate({ ...asset, downloadUrl: asset.url, sha256 }, tmp, vi.fn().mockResolvedValue(response))
+      const openPath = vi.fn().mockResolvedValueOnce("").mockResolvedValueOnce("mount failed")
+      await launchDesktopInstaller(installer, "darwin", { openPath })
+      expect(openPath).toHaveBeenCalledWith(installer.filePath)
+      await expect(launchDesktopInstaller(installer, "darwin", { openPath })).rejects.toThrow("mount failed")
+      await fs.writeFile(installer.filePath, "changed")
+      await expect(launchDesktopInstaller(installer, "darwin", { openPath })).rejects.toThrow(/checksum/i)
+      expect(openPath).toHaveBeenCalledTimes(2)
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it("reports open and write failures and cleans partial files", async () => {
+    // 注入跨平台的只读目录与磁盘已满错误。
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "curated-write-"))
+    try {
+      const artifact = { ...asset, downloadUrl: asset.url }
+      const fetcher = vi.fn().mockResolvedValueOnce(new Response("body")).mockResolvedValueOnce(new Response("body"))
+      const realOpen = fs.open
+      vi.spyOn(fs, "open").mockRejectedValueOnce(new Error("EACCES")).mockImplementationOnce(async (...args) => {
+        // 真实创建文件后模拟写入失败，确认先关闭再删除。
+        const file = await realOpen(...args)
+        vi.spyOn(file, "writeFile").mockRejectedValueOnce(new Error("ENOSPC"))
+        return file
+      })
+      await expect(downloadDesktopUpdate(artifact, tmp, fetcher)).rejects.toThrow("EACCES")
+      await expect(downloadDesktopUpdate(artifact, tmp, fetcher)).rejects.toThrow("ENOSPC")
+      expect(await fs.readdir(tmp)).toEqual([])
+    } finally {
+      vi.restoreAllMocks()
       await fs.rm(tmp, { recursive: true, force: true })
     }
   })

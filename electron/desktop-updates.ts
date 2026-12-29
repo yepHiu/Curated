@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
-import { createReadStream, createWriteStream, promises as fs } from "node:fs"
+import { createReadStream, promises as fs } from "node:fs"
 import path from "node:path"
+import { once } from "node:events"
 import { spawn } from "node:child_process"
 import type { DesktopInfo, DesktopUpdateInstallState, DesktopUpdateResult } from "./desktop-contract.js"
 
@@ -97,14 +98,18 @@ export function safeInstallerFileName(downloadUrl: string, version: string, plat
   return `Curated-Desktop-${version}${expectedExt}`
 }
 
+/** 按块读取文件，异步迭代器将读取错误传给调用方。 */
 async function computeFileSha256(filePath: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const hash = createHash("sha256")
-    const stream = createReadStream(filePath)
-    stream.on("data", (chunk) => hash.update(chunk))
-    stream.on("error", reject)
-    stream.on("end", () => resolve(hash.digest("hex")))
-  })
+  const hash = createHash("sha256")
+  for await (const chunk of createReadStream(filePath)) hash.update(chunk)
+  return hash.digest("hex")
+}
+
+/** 保留清单摘要，启动前重新核对磁盘内容。 */
+export interface DownloadedDesktopInstaller {
+  filePath: string
+  version: string
+  sha256: string
 }
 
 export interface VerifiedDesktopArtifact {
@@ -114,12 +119,13 @@ export interface VerifiedDesktopArtifact {
   platform: string
 }
 
+/** 仅发布已校验且已关闭的文件，失败时只清理本次创建的临时文件。 */
 export async function downloadDesktopUpdate(
   artifact: VerifiedDesktopArtifact,
   cacheDir: string,
   fetcher: (url: string, init?: RequestInit) => Promise<Response>,
   onProgress?: (state: DesktopUpdateInstallState) => void,
-): Promise<{ filePath: string; version: string }> {
+): Promise<DownloadedDesktopInstaller> {
   if (!isVersion(artifact.version) || !httpsUrl(artifact.downloadUrl) || !sha256Pattern.test(artifact.sha256)) {
     throw new Error("Invalid Desktop update artifact")
   }
@@ -128,20 +134,21 @@ export async function downloadDesktopUpdate(
   const fileName = safeInstallerFileName(artifact.downloadUrl, artifact.version, artifact.platform)
   const targetPath = path.join(cacheDir, fileName)
 
-  // Reuse an already downloaded and verified installer if present.
-  try {
-    const stat = await fs.stat(targetPath)
-    if (stat.isFile() && stat.size > 0) {
+  const installer = { filePath: targetPath, version: artifact.version, sha256: expectedSha }
+  const stat = await fs.lstat(targetPath).catch((error: NodeJS.ErrnoException) => {
+    // 仅缓存未命中时继续下载，保留权限等实际错误。
+    if (error.code !== "ENOENT") throw error
+  })
+  if (stat) {
+    if (!stat.isFile()) throw new Error("Unexpected installer cache entry")
+    if (stat.size > 0 && stat.size <= maxInstallerBytes) {
       onProgress?.({ phase: "verifying", version: artifact.version, receivedBytes: stat.size, totalBytes: stat.size, percent: 100 })
-      const existingHash = await computeFileSha256(targetPath)
-      if (existingHash === expectedSha) {
+      if (await computeFileSha256(targetPath) === expectedSha) {
         onProgress?.({ phase: "ready", version: artifact.version, receivedBytes: stat.size, totalBytes: stat.size, percent: 100 })
-        return { filePath: targetPath, version: artifact.version }
+        return installer
       }
-      await fs.rm(targetPath, { force: true })
     }
-  } catch {
-    // File does not exist yet.
+    await fs.unlink(targetPath)
   }
 
   const partPath = `${targetPath}.${process.pid}.${Date.now()}.part`
@@ -149,82 +156,80 @@ export async function downloadDesktopUpdate(
 
   const response = await fetcher(artifact.downloadUrl, { signal: AbortSignal.timeout(10 * 60_000), cache: "no-store" })
   if (!response.ok || !response.body) {
+    await response.body?.cancel()
     throw new Error(`Download failed (HTTP ${response.status})`)
   }
   const contentLengthHeader = response.headers.get("content-length")
   const totalBytes = contentLengthHeader && /^\d+$/.test(contentLengthHeader) ? Number(contentLengthHeader) : 0
   if (totalBytes > maxInstallerBytes) {
+    await response.body.cancel()
     throw new Error("Installer exceeds maximum allowed size")
   }
 
   const hash = createHash("sha256")
   const reader = response.body.getReader()
-  const writer = createWriteStream(partPath, { mode: 0o600 })
   let receivedBytes = 0
   let lastReported = 0
-
+  let created = false
   try {
-    while (true) {
-      const chunk = await reader.read()
-      if (chunk.done) break
-      receivedBytes += chunk.value.byteLength
-      if (receivedBytes > maxInstallerBytes) {
-        throw new Error("Installer exceeds maximum allowed size")
+    // 逐块等待完整写入，避免 WriteStream 的异步 error 和 drain 监听器泄漏。
+    const file = await fs.open(partPath, "wx", 0o600)
+    created = true
+    try {
+      while (true) {
+        const chunk = await reader.read()
+        if (chunk.done) break
+        receivedBytes += chunk.value.byteLength
+        if (receivedBytes > maxInstallerBytes) throw new Error("Installer exceeds maximum allowed size")
+        hash.update(chunk.value)
+        await file.writeFile(chunk.value)
+        const now = Date.now()
+        if (now - lastReported >= 120 || receivedBytes === totalBytes) {
+          lastReported = now
+          const percent = totalBytes > 0 ? Math.min(100, Math.round(receivedBytes / totalBytes * 100)) : undefined
+          onProgress?.({ phase: "downloading", version: artifact.version, receivedBytes, totalBytes: totalBytes || undefined, percent })
+        }
       }
-      hash.update(chunk.value)
-      if (!writer.write(chunk.value)) {
-        await new Promise<void>((resolve, reject) => {
-          writer.once("drain", resolve)
-          writer.once("error", reject)
-        })
-      }
-      const now = Date.now()
-      if (now - lastReported >= 120 || (totalBytes > 0 && receivedBytes >= totalBytes)) {
-        lastReported = now
-        const percent = totalBytes > 0 ? Math.min(100, Math.round((receivedBytes / totalBytes) * 100)) : undefined
-        onProgress?.({ phase: "downloading", version: artifact.version, receivedBytes, totalBytes: totalBytes || undefined, percent })
-      }
+    } finally {
+      await file.close()
     }
-    await new Promise<void>((resolve, reject) => {
-      writer.end((err?: Error | null) => (err ? reject(err) : resolve()))
-    })
+    onProgress?.({ phase: "verifying", version: artifact.version, receivedBytes, totalBytes: totalBytes || receivedBytes, percent: 100 })
+    if (!receivedBytes || hash.digest("hex") !== expectedSha) throw new Error("Installer checksum mismatch")
+    await fs.rename(partPath, targetPath)
   } catch (error) {
-    writer.destroy()
-    await reader.cancel().catch(() => undefined)
-    await fs.rm(partPath, { force: true }).catch(() => undefined)
+    // 清理失败不覆盖原始写入错误。
+    void reader.cancel().catch(() => undefined)
+    if (created) await fs.unlink(partPath).catch(() => undefined)
     throw error
+  } finally {
+    reader.releaseLock()
   }
-
-  onProgress?.({ phase: "verifying", version: artifact.version, receivedBytes, totalBytes: totalBytes || receivedBytes, percent: 100 })
-  const actualSha = hash.digest("hex")
-  if (actualSha !== expectedSha) {
-    await fs.rm(partPath, { force: true }).catch(() => undefined)
-    throw new Error("Installer checksum mismatch")
-  }
-
-  await fs.rename(partPath, targetPath)
   onProgress?.({ phase: "ready", version: artifact.version, receivedBytes, totalBytes: totalBytes || receivedBytes, percent: 100 })
-  return { filePath: targetPath, version: artifact.version }
+  return installer
 }
 
+/** 启动前复核缓存摘要，等待操作系统接受启动请求后再返回。 */
 export async function launchDesktopInstaller(
-  filePath: string,
+  installer: DownloadedDesktopInstaller,
   platform: string,
   deps?: {
     spawnProcess?: typeof spawn
     openPath?: (target: string) => Promise<string>
   },
 ): Promise<void> {
-  const stat = await fs.stat(filePath)
-  if (!stat.isFile()) {
+  const { filePath, sha256 } = installer
+  const stat = await fs.lstat(filePath)
+  if (!stat.isFile() || !stat.size || stat.size > maxInstallerBytes) {
     throw new Error("Installer file not found")
   }
+  if (await computeFileSha256(filePath) !== sha256) throw new Error("Installer checksum mismatch")
   if (platform === "win32" || platform === "windows") {
     if (!filePath.toLowerCase().endsWith(".exe")) {
       throw new Error("Unexpected Windows installer extension")
     }
     const spawnFn = deps?.spawnProcess ?? spawn
     const child = spawnFn(filePath, [], { detached: true, stdio: "ignore" })
+    await once(child, "spawn")
     child.unref()
     return
   }

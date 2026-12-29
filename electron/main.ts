@@ -31,6 +31,7 @@ import {
   isTrustedDesktopSender,
   isVersion,
   launchDesktopInstaller,
+  type DownloadedDesktopInstaller,
   type VerifiedDesktopArtifact,
 } from "./desktop-updates.js"
 
@@ -76,7 +77,7 @@ const desktopInfo: DesktopInfo = {
 let pendingDesktopCheck: Promise<DesktopUpdateResult> | undefined
 let pendingDesktopDownload: Promise<DesktopUpdateInstallState> | undefined
 let lastVerifiedDesktopArtifact: VerifiedDesktopArtifact | undefined
-let downloadedDesktopInstaller: { filePath: string; version: string } | undefined
+let downloadedDesktopInstaller: DownloadedDesktopInstaller | undefined
 let desktopUpdateInstallState: DesktopUpdateInstallState = { phase: "idle" }
 
 let mainWindow: BrowserWindow | undefined
@@ -533,7 +534,7 @@ function registerDesktopIpc(): void {
     }
     try {
       emitDesktopUpdateProgress({ phase: "launching", version: downloadedDesktopInstaller.version, percent: 100 })
-      await launchDesktopInstaller(downloadedDesktopInstaller.filePath, process.platform, {
+      await launchDesktopInstaller(downloadedDesktopInstaller, process.platform, {
         openPath: (target) => shell.openPath(target),
       })
       return desktopUpdateInstallState
