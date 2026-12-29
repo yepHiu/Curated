@@ -7,7 +7,6 @@ import type { ControlSectionId, CoverageSummaryRow, ControlSpecimen } from "./ty
 const props = defineProps<{
   failed: ReadonlySet<string>
   rows: readonly CoverageSummaryRow[]
-  open: boolean
 }>()
 
 const emit = defineEmits<{
@@ -26,7 +25,6 @@ const issues = computed(() => COVERAGE_MANIFEST.flatMap(entry => {
 
 <template>
   <div
-    v-if="open"
     data-board-coverage-summary
     class="max-h-[32vh] overflow-y-auto border-b border-border bg-surface/90 px-3 py-2 text-xs"
   >

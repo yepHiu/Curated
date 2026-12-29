@@ -17,7 +17,7 @@ const individualIcons = [...custom, ...icons].map(({ name, component, usedIn }):
   const local = custom.some(item => item.name === name)
   const family = local ? "sidebar" : "lucide"
   return {
-    ...common, id: "icon." + family + "." + name.toLowerCase(), section: "icons",
+    ...common, stageMinHeight: 40, id: "icon." + family + "." + name.toLowerCase(), section: "icons",
     title: name, subtitle: family, symbolName: name, group: local ? "侧栏自绘图标" : "Lucide 图标",
     variantLabel: "size-4", implementationKind: "component", reuseNote: local ? "媒体库导航" : "Lucide 线性图标",
     sourceFile: local ? "src/components/jav-library/sidebar-library-icons.ts" : "package.json",
@@ -61,7 +61,7 @@ function colorGroup(name: string) {
 }
 
 export const COLOR_SPECIMENS = colors.map((name): ControlSpecimen => ({
-  ...common, id: "token.color." + name.slice(2), section: "surfaces", group: colorGroup(name), keywords: ["语义色", "色板"],
+  ...common, stageMinHeight: 52, id: "token.color." + name.slice(2), section: "surfaces", group: colorGroup(name), keywords: ["语义色", "色板"],
   title: name, subtitle: "var(" + name + ")", symbolName: name, variantLabel: "--color-" + name.slice(2),
   implementationKind: "token", reuseNote: "跟随当前预览主题", sourceFile: "src/style.css", usedIn: ["src/style.css"],
   component: defineComponent({

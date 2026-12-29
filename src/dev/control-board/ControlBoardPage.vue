@@ -13,6 +13,7 @@ import SpecimenErrorBoundary from "./SpecimenErrorBoundary.vue"
 import OverlayPreview from "./OverlayPreview.vue"
 import PreviewSandbox from "./PreviewSandbox.vue"
 import SpecimenInspectorPanel from "./SpecimenInspectorPanel.vue"
+import { providePreviewQueue } from "./preview-queue"
 import { buildCoverageSummary } from "./reference-format"
 import { BOARD_SECTIONS, type BoardLocale, type BoardThemeMode, type BoardWidthPreset, type ControlSectionId, type ControlSpecimen, type SpecimenStateId } from "./types"
 import { BOARD_SPECIMENS } from "./registry"
@@ -25,10 +26,12 @@ const { resolvedMode } = useTheme()
 const viewportRef = ref<InstanceType<typeof BoardViewport> | null>(null)
 
 const board = ref<HTMLElement | null>(null)
-const scale = ref(1)
+// Keep high-frequency zoom feedback outside the component tree render loop.
+const zoomLabel = ref<HTMLElement>()
+function updateZoom(percent: number) {
+  if (zoomLabel.value) zoomLabel.value.textContent = percent + "%"
+}
 const showOverview = ref(true)
-const panX = ref(32)
-const panY = ref(24)
 const searchQuery = ref("")
 const coverageOpen = ref(false)
 const selectedId = ref<string | null>(null)
@@ -44,7 +47,9 @@ const perSpecimenLocale = reactive<Record<string, BoardLocale>>({})
 const perSpecimenWidth = reactive<Record<string, BoardWidthPreset>>({})
 const perSpecimenResetKey = reactive<Record<string, number>>({})
 const inspector = ref<InstanceType<typeof SpecimenInspectorPanel> | null>(null)
-const loadingIds = reactive(new Set<string>())
+const queue = providePreviewQueue()
+const loadingIds = reactive(new Set(BOARD_SPECIMENS.map(s => s.id)))
+watch(coverageOpen, open => queue.setInspecting(open))
 const failedMessages = reactive<Record<string, string>>({})
 
 let previousTitle: string
@@ -88,6 +93,33 @@ const groupedSections = computed(() =>
     }
   }),
 )
+
+// All section columns have fixed widths. Keep the stacked left column in place
+// for the first fit and distribute the remaining component trees across frames.
+const renderedSections = reactive(new Set<ControlSectionId>())
+let sectionFrame: number | undefined
+function renderSection(id: ControlSectionId) {
+  if (renderedSections.has(id)) return
+  renderedSections.add(id)
+  for (const item of BOARD_SPECIMENS) {
+    if (item.section === id && !item.stageMinHeight) loadingIds.delete(item.id)
+  }
+}
+renderSection("typography")
+renderSection("surfaces")
+
+function loadNextSection() {
+  const next = BOARD_SECTIONS.find(section => !renderedSections.has(section.id))
+  if (!next) return
+  renderSection(next.id)
+  if (renderedSections.size < BOARD_SECTIONS.length) {
+    sectionFrame = requestAnimationFrame(loadNextSection)
+  } else {
+    void nextTick(() => {
+      if (showOverview.value && !previewId.value) viewportRef.value?.fitOverview()
+    })
+  }
+}
 
 function stateOf(specimen: ControlSpecimen): SpecimenStateId {
   return perSpecimenState[specimen.id] ?? specimen.defaultState ?? specimen.states[0] ?? "default"
@@ -152,19 +184,22 @@ function previewResult(item?: ControlSpecimen) {
   previewId.value = item?.id
   if (!item) {
     if (beforeSearch) {
-      panX.value = beforeSearch.x
-      panY.value = beforeSearch.y
-      scale.value = beforeSearch.scale
+      viewportRef.value?.restore(beforeSearch)
       beforeSearch = undefined
     }
     return
   }
-  beforeSearch ??= { x: panX.value, y: panY.value, scale: scale.value }
-  const bottom = board.value?.querySelector("[data-board-search-results]")?.getBoundingClientRect().bottom
-  viewportRef.value?.focusElement('[data-specimen-frame="' + item.id + '"]', 1, bottom)
+  beforeSearch ??= viewportRef.value?.snapshot()
+  renderSection(item.section)
+  void nextTick(() => {
+    if (previewId.value !== item.id) return
+    const bottom = board.value?.querySelector("[data-board-search-results]")?.getBoundingClientRect().bottom
+    viewportRef.value?.focusElement('[data-specimen-frame="' + item.id + '"]', 1, bottom)
+  })
 }
 
 function locateSpecimen(specimen: ControlSpecimen) {
+  renderSection(specimen.section)
   previewResult()
   showOverview.value = false
   if (specimen.id !== trySpecimenId.value) trySpecimenId.value = null
@@ -172,7 +207,7 @@ function locateSpecimen(specimen: ControlSpecimen) {
   coverageOpen.value = false
   searchQuery.value = ""
   void nextTick(() => {
-    viewportRef.value?.focusElement(`[data-specimen-frame="${specimen.id}"]`, Math.max(scale.value, 1))
+    viewportRef.value?.focusElement(`[data-specimen-frame="${specimen.id}"]`, Math.max(viewportRef.value.snapshot().scale, 1))
   })
 }
 
@@ -187,6 +222,7 @@ function overview() {
 }
 
 function jumpToSection(sectionId: ControlSectionId) {
+  renderSection(sectionId)
   previewResult()
   coverageOpen.value = false
   showOverview.value = false
@@ -278,10 +314,12 @@ onMounted(() => {
   document.title = "控件画板 · Curated"
   board.value?.querySelector<HTMLElement>("[data-board-search]")?.focus({ preventScroll: true })
   viewportRef.value?.fitOverview()
+  sectionFrame = requestAnimationFrame(loadNextSection)
   window.addEventListener("keydown", handleKeydown, true)
   window.addEventListener("resize", handleResize)
 })
 onBeforeUnmount(() => {
+  if (sectionFrame !== undefined) cancelAnimationFrame(sectionFrame)
   document.title = previousTitle
   window.removeEventListener("keydown", handleKeydown, true)
   window.removeEventListener("resize", handleResize)
@@ -366,7 +404,7 @@ onBeforeUnmount(() => {
           <Minus class="size-3.5" />
         </Button>
         <button class="min-w-[3rem] text-center font-mono text-xs tabular-nums" title="恢复 100%" @click="viewportRef?.resetTo100()">
-          {{ Math.round(scale * 100) }}%
+          <span ref="zoomLabel" />
         </button>
         <Button
           size="icon-sm"
@@ -429,33 +467,32 @@ onBeforeUnmount(() => {
       </button>
     </nav>
     <BoardCoverageSummary
+      v-if="coverageOpen"
       :rows="coverageRows"
       :failed="failedIdSet"
       @locate="locateSpecimen"
-      :open="coverageOpen"
       @jump-section="jumpToSection"
     />
 
     <div class="relative flex min-h-0 flex-1 overflow-hidden max-md:flex-col">
       <BoardViewport
-        @wheel="showOverview = false"
-        @pointerdown="showOverview = false"
+        @manual-view="showOverview = false"
         ref="viewportRef"
-        v-model:scale="scale"
-        v-model:pan-x="panX"
-        v-model:pan-y="panY"
+        @zoom="updateZoom"
       >
-        <div class="board-layout" :style="{ '--label-scale': Math.min(5, Math.max(1, 0.78 / scale)) }">
+        <div class="board-layout">
           <section
             v-for="(entry, index) in groupedSections"
             :key="entry.section.id"
             :data-board-section="entry.section.id"
+            :aria-busy="!renderedSections.has(entry.section.id)"
             :data-board-theme="globalPreviewTheme"
             :class="{ dark: globalPreviewTheme === 'dark' }"
             :style="{ gridArea: entry.section.id, colorScheme: globalPreviewTheme }"
             class="board-section flex flex-col gap-8 bg-background p-7 text-foreground"
           >
             <button
+              data-section-heading
               class="section-heading flex w-fit items-center gap-4 font-semibold hover:text-primary"
               @click="jumpToSection(entry.section.id)"
             >
@@ -464,7 +501,7 @@ onBeforeUnmount(() => {
             </button>
 
             <div
-              v-for="group in entry.groups"
+              v-for="group in renderedSections.has(entry.section.id) ? entry.groups : []"
               :key="group.name"
               class="flex flex-col gap-3"
             >
@@ -480,6 +517,7 @@ onBeforeUnmount(() => {
                   :highlighted="previewId === specimen.id"
                   :failed="Boolean(failedMessages[specimen.id])"
                   @select="locateSpecimen(specimen)"
+                  @mounted-preview="loadingIds.delete(specimen.id)"
                 >
                   <SpecimenErrorBoundary
                     :specimen-id="specimen.id"
@@ -492,6 +530,7 @@ onBeforeUnmount(() => {
                       v-if="specimen.isOverlay"
                       :key="[themeOf(specimen), localeOf(specimen), trySpecimenId === specimen.id, resetKeyOf(specimen)].join('-')"
                       :specimen="specimen"
+                      :priority="selectedId === specimen.id || previewId === specimen.id"
                       :width="widthOf(specimen)"
                       :theme="themeOf(specimen)"
                       :class="{ 'bg-background': themeOf(specimen) !== globalPreviewTheme }"
@@ -506,6 +545,7 @@ onBeforeUnmount(() => {
                       :class="{ 'bg-background': themeOf(specimen) !== globalPreviewTheme }"
                       :locale="localeOf(specimen)"
                       :container-width="widthOf(specimen)"
+                      :static-asset="specimen.id.startsWith('icon.') || specimen.title.startsWith('--')"
                       :connection="specimen.id === 'desktop.connection.row'"
                       :full-width="usesFullWidth(specimen)"
                       :stage-min-width="stageWidth(specimen)"
@@ -595,6 +635,7 @@ onBeforeUnmount(() => {
   padding: 12px;
 }
 .board-section { min-width: 0; }
+.board-section[aria-busy="true"] { align-self: stretch; }
 [data-board-section="business"] {
   display: block;
   columns: 2;
@@ -604,7 +645,6 @@ onBeforeUnmount(() => {
 [data-board-section="business"] > div { break-inside: avoid; padding-bottom: 28px; }
 .section-heading {
   font-size: 22px;
-  transform: scale(var(--label-scale));
   transform-origin: left center;
   line-height: 1.2;
   margin-block: 26px;

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { inject, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { previewQueueKey, type PreviewTicket } from "./preview-queue"
 import type { ControlSpecimen } from "./types"
 
 const props = defineProps<{
@@ -10,11 +12,30 @@ const props = defineProps<{
 const isIcon = props.specimen.id.startsWith("icon.")
 const isSwatch = props.specimen.id.startsWith("token.color.") && props.specimen.title.startsWith("--")
 const centered = isIcon || isSwatch || props.specimen.section === "primitives"
-const emit = defineEmits<{ select: [specimen: ControlSpecimen] }>()
+const emit = defineEmits<{ select: [specimen: ControlSpecimen]; mountedPreview: [] }>()
+const queue = inject(previewQueueKey)
+const frame = ref<HTMLElement>()
+const mounted = ref(!queue || props.specimen.isOverlay || !props.specimen.stageMinHeight)
+if (queue && !mounted.value) {
+  let ticket: PreviewTicket | undefined
+  onMounted(() => {
+    ticket = queue.enqueue({
+      element: frame.value!, iframe: false,
+      start() {
+        mounted.value = true
+        emit("mountedPreview")
+      },
+    })
+    if (props.selected || props.highlighted) ticket.prioritize()
+  })
+  watch(() => props.selected || props.highlighted, priority => { if (priority) ticket?.prioritize() })
+  onBeforeUnmount(() => ticket?.finish())
+}
 </script>
 
 <template>
   <article
+    ref="frame"
     :data-specimen-frame="specimen.id"
     :data-selected="selected ? 'true' : undefined"
     :data-highlighted="highlighted || undefined"
@@ -40,7 +61,13 @@ const emit = defineEmits<{ select: [specimen: ControlSpecimen] }>()
       <span v-if="failed" class="text-xs text-destructive">加载失败</span>
       <span v-else-if="specimen.verificationStatus === 'pending-env'" class="text-xs text-muted-foreground">待实测</span>
     </button>
-    <slot />
+    <slot v-if="mounted" />
+    <div
+      v-else
+      data-preview-pending
+      aria-busy="true"
+      :style="{ width: specimen.stageMinWidth + 'px', height: specimen.stageMinHeight + 'px' }"
+    />
   </article>
 </template>
 

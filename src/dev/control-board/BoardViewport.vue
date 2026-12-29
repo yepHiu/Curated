@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue"
+import { onBeforeUnmount, onMounted, ref } from "vue"
 
 interface WebKitGestureEvent extends UIEvent {
   scale: number
@@ -18,9 +18,25 @@ const props = withDefaults(
   },
 )
 
-const scale = defineModel<number>("scale", { default: 1 })
-const panX = defineModel<number>("panX", { default: 32 })
-const panY = defineModel<number>("panY", { default: 28 })
+// Accumulate input locally, including multiple trackpad events in the same frame.
+const emit = defineEmits<{ zoom: [percent: number]; manualView: [] }>()
+let scale = 1
+let panX = 0
+let panY = 0
+let frame: number | undefined
+let lastScale = 0
+let headings: HTMLElement[] = []
+
+function snapshot() {
+  return { x: panX, y: panY, scale }
+}
+
+function restore(view: ReturnType<typeof snapshot>) {
+  panX = view.x
+  panY = view.y
+  scale = view.scale
+  paint()
+}
 
 const viewportRef = ref<HTMLElement | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
@@ -88,14 +104,15 @@ function normalizeWheelDelta(event: WheelEvent, viewport: HTMLElement): { dx: nu
 }
 
 function applyZoomAtPoint(nextRawScale: number, anchorX: number, anchorY: number) {
-  const prevScale = scale.value
+  const prevScale = scale
   const nextScale = clampScale(nextRawScale)
   if (nextScale === prevScale) return
-  const worldX = (anchorX - panX.value) / prevScale
-  const worldY = (anchorY - panY.value) / prevScale
-  scale.value = nextScale
-  panX.value = anchorX - worldX * nextScale
-  panY.value = anchorY - worldY * nextScale
+  const worldX = (anchorX - panX) / prevScale
+  const worldY = (anchorY - panY) / prevScale
+  scale = nextScale
+  panX = anchorX - worldX * nextScale
+  panY = anchorY - worldY * nextScale
+  schedulePaint()
 }
 
 function onPointerDown(event: PointerEvent) {
@@ -106,15 +123,16 @@ function onPointerDown(event: PointerEvent) {
   dragging.value = true
   dragStartX = event.clientX
   dragStartY = event.clientY
-  panStartX = panX.value
-  panStartY = panY.value
+  panStartX = panX
+  panStartY = panY
   viewportRef.value?.setPointerCapture?.(event.pointerId)
 }
 
 function onPointerMove(event: PointerEvent) {
   if (!dragging.value) return
-  panX.value = panStartX + (event.clientX - dragStartX)
-  panY.value = panStartY + (event.clientY - dragStartY)
+  panX = panStartX + (event.clientX - dragStartX)
+  panY = panStartY + (event.clientY - dragStartY)
+  schedulePaint()
 }
 
 function onPointerUp(event: PointerEvent) {
@@ -130,7 +148,7 @@ function revealFocus(event: FocusEvent) {
   const viewport = viewportRef.value?.getBoundingClientRect()
   if (!frame || !viewport) return
   const rect = target.getBoundingClientRect()
-  if (rect.left < viewport.left || rect.right > viewport.right || rect.top < viewport.top || rect.bottom > viewport.bottom || scale.value < 0.5) {
+  if (rect.left < viewport.left || rect.right > viewport.right || rect.top < viewport.top || rect.bottom > viewport.bottom || scale < 0.5) {
     focusElement('[data-specimen-frame="' + frame.dataset.specimenFrame + '"]', 1)
   }
 }
@@ -149,7 +167,7 @@ function onWheel(event: WheelEvent) {
     const cursorY = event.clientY - rect.top
     const sensitivity = event.ctrlKey ? 0.01 : 0.004
     const factor = Math.exp(-dy * sensitivity)
-    applyZoomAtPoint(scale.value * factor, cursorX, cursorY)
+    applyZoomAtPoint(scale * factor, cursorX, cursorY)
     return
   }
 
@@ -157,8 +175,13 @@ function onWheel(event: WheelEvent) {
   if (canScrollInner(event.target, dx, dy)) return
 
   event.preventDefault()
-  panX.value -= dx
-  panY.value -= dy
+  panBy(-dx, -dy)
+}
+
+function panBy(x: number, y: number) {
+  panX += x
+  panY += y
+  schedulePaint()
 }
 
 function onGestureStart(rawEvent: Event) {
@@ -167,20 +190,21 @@ function onGestureStart(rawEvent: Event) {
   const event = rawEvent as WebKitGestureEvent
   event.preventDefault()
   const rect = viewport.getBoundingClientRect()
-  gestureStartScale = scale.value
+  gestureStartScale = scale
   gestureAnchorX = typeof event.clientX === "number" ? event.clientX - rect.left : rect.width / 2
   gestureAnchorY = typeof event.clientY === "number" ? event.clientY - rect.top : rect.height / 2
-  gestureWorldX = (gestureAnchorX - panX.value) / gestureStartScale
-  gestureWorldY = (gestureAnchorY - panY.value) / gestureStartScale
+  gestureWorldX = (gestureAnchorX - panX) / gestureStartScale
+  gestureWorldY = (gestureAnchorY - panY) / gestureStartScale
 }
 
 function onGestureChange(rawEvent: Event) {
   const event = rawEvent as WebKitGestureEvent
   event.preventDefault()
   const nextScale = clampScale(gestureStartScale * (event.scale || 1))
-  scale.value = nextScale
-  panX.value = gestureAnchorX - gestureWorldX * nextScale
-  panY.value = gestureAnchorY - gestureWorldY * nextScale
+  scale = nextScale
+  panX = gestureAnchorX - gestureWorldX * nextScale
+  panY = gestureAnchorY - gestureWorldY * nextScale
+  schedulePaint()
 }
 
 function onGestureEnd(rawEvent: Event) {
@@ -207,11 +231,11 @@ function onWindowBlur() {
 function zoomBy(factor: number) {
   const viewport = viewportRef.value
   if (!viewport) {
-    scale.value = clampScale(scale.value * factor)
+    scale = clampScale(scale * factor)
     return
   }
   const rect = viewport.getBoundingClientRect()
-  applyZoomAtPoint(scale.value * factor, rect.width / 2, rect.height / 2)
+  applyZoomAtPoint(scale * factor, rect.width / 2, rect.height / 2)
 }
 
 function resetTo100() {
@@ -229,9 +253,10 @@ function fitOverview() {
   const ch = content.scrollHeight
   if (vw <= 0 || vh <= 0 || cw <= 0 || ch <= 0) return
   const nextScale = clampScale(Math.min(vw / cw, vh / ch, 1))
-  scale.value = nextScale
-  panX.value = (viewport.clientWidth - cw * nextScale) / 2
-  panY.value = (viewport.clientHeight - ch * nextScale) / 2
+  scale = nextScale
+  panX = (viewport.clientWidth - cw * nextScale) / 2
+  panY = (viewport.clientHeight - ch * nextScale) / 2
+  paint()
 }
 
 function focusElement(selector: string, targetScale?: number, previewBelow?: number) {
@@ -240,19 +265,21 @@ function focusElement(selector: string, targetScale?: number, previewBelow?: num
   if (!viewport || !content) return
   const target = content.querySelector(selector)
   if (!(target instanceof HTMLElement)) return
-  const nextScale = targetScale === undefined ? scale.value : clampScale(targetScale)
+  const nextScale = targetScale === undefined ? scale : clampScale(targetScale)
+  if (frame !== undefined) paint()
   const contentRect = content.getBoundingClientRect()
   const targetRect = target.getBoundingClientRect()
-  const currentScale = scale.value || 1
+  const currentScale = scale
   const localX = (targetRect.left - contentRect.left) / currentScale
   const localY = (targetRect.top - contentRect.top) / currentScale
   const localW = targetRect.width / currentScale
   const localH = targetRect.height / currentScale
   if (target.hasAttribute("data-board-section")) {
     const sectionScale = clampScale(Math.min(1, (viewport.clientWidth - 48) / localW))
-    scale.value = sectionScale
-    panX.value = (viewport.clientWidth - localW * sectionScale) / 2 - localX * sectionScale
-    panY.value = 24 - localY * sectionScale
+    scale = sectionScale
+    panX = (viewport.clientWidth - localW * sectionScale) / 2 - localX * sectionScale
+    panY = 24 - localY * sectionScale
+    paint()
     return
   }
   if (previewBelow !== undefined) {
@@ -260,31 +287,46 @@ function focusElement(selector: string, targetScale?: number, previewBelow?: num
     const height = viewport.clientHeight - top
     if (height < 72) return
     const fit = clampScale(Math.min(1, (viewport.clientWidth - 32) / localW, (height - 16) / localH))
-    scale.value = fit
-    panX.value = viewport.clientWidth / 2 - (localX + localW / 2) * fit
-    panY.value = top + height / 2 - (localY + localH / 2) * fit
+    scale = fit
+    panX = viewport.clientWidth / 2 - (localX + localW / 2) * fit
+    panY = top + height / 2 - (localY + localH / 2) * fit
+    paint()
     return
   }
-  scale.value = nextScale
-  panX.value = viewport.clientWidth / 2 - (localX + localW / 2) * nextScale
-  panY.value = viewport.clientHeight / 2 - (localY + localH / 2) * nextScale
+  scale = nextScale
+  panX = viewport.clientWidth / 2 - (localX + localW / 2) * nextScale
+  panY = viewport.clientHeight / 2 - (localY + localH / 2) * nextScale
+  paint()
 }
 
-const transformStyle = computed(() => {
-  // 100% 时仅做整数像素平移且不叠加 scale()，保证实际 CSS px 尺寸与业务页面完全一致并可精确测量
-  if (Math.abs(scale.value - 1) < 1e-4) {
-    return {
-      transform: `translate3d(${Math.round(panX.value)}px, ${Math.round(panY.value)}px, 0)`,
-      transformOrigin: "0 0",
-    }
-  }
-  return {
-    transform: `translate3d(${panX.value}px, ${panY.value}px, 0) scale(${scale.value})`,
-    transformOrigin: "0 0",
-  }
-})
+function schedulePaint() {
+  if (frame !== undefined) return
+  emit("manualView")
+  frame = requestAnimationFrame(() => {
+    frame = undefined
+    paint()
+  })
+}
+
+function paint() {
+  if (frame !== undefined) cancelAnimationFrame(frame)
+  frame = undefined
+  const content = contentRef.value
+  if (!content) return
+  // Preserve exact CSS pixel measurements at 100%.
+  content.style.transform = Math.abs(scale - 1) < 1e-4
+    ? `translate3d(${Math.round(panX)}px, ${Math.round(panY)}px, 0)`
+    : `translate3d(${panX}px, ${panY}px, 0) scale(${scale})`
+  if (scale === lastScale) return
+  // An inherited scale variable on the canvas invalidates every control's style.
+  const labelScale = Math.min(5, Math.max(1, 0.78 / scale))
+  for (const heading of headings) heading.style.transform = `scale(${labelScale})`
+  lastScale = scale
+  emit("zoom", Math.round(scale * 100))
+}
 
 onMounted(() => {
+  headings = Array.from(contentRef.value!.querySelectorAll<HTMLElement>("[data-section-heading]"))
   const viewport = viewportRef.value
   if (viewport) {
     viewport.addEventListener("wheel", onWheel, { passive: false })
@@ -298,6 +340,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (frame !== undefined) cancelAnimationFrame(frame)
   const viewport = viewportRef.value
   if (viewport) {
     viewport.removeEventListener("wheel", onWheel)
@@ -311,6 +354,8 @@ onBeforeUnmount(() => {
 })
 
 defineExpose({
+  snapshot,
+  restore,
   zoomBy,
   resetTo100,
   fitOverview,
@@ -328,10 +373,10 @@ defineExpose({
     tabindex="0"
     aria-label="控件画板，使用方向键平移"
     @focusin="revealFocus"
-    @keydown.left.self.prevent="panX += 96"
-    @keydown.right.self.prevent="panX -= 96"
-    @keydown.up.self.prevent="panY += 96"
-    @keydown.down.self.prevent="panY -= 96"
+    @keydown.left.self.prevent="panBy(96, 0)"
+    @keydown.right.self.prevent="panBy(-96, 0)"
+    @keydown.up.self.prevent="panBy(0, 96)"
+    @keydown.down.self.prevent="panBy(0, -96)"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
@@ -340,9 +385,8 @@ defineExpose({
     <div
       ref="contentRef"
       data-board-canvas
-      class="w-max will-change-transform select-text"
+      class="w-max origin-top-left will-change-transform select-text"
       :class="spacePressed ? 'pointer-events-none' : ''"
-      :style="transformStyle"
     >
       <slot />
     </div>

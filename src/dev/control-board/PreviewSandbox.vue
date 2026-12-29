@@ -9,6 +9,7 @@ const props = withDefaults(
     theme: BoardThemeMode
     locale: BoardLocale
     containerWidth: BoardWidthPreset
+    staticAsset?: boolean
     connection?: boolean
     fullWidth?: boolean
     stageMinWidth?: number
@@ -20,27 +21,30 @@ const props = withDefaults(
   },
 )
 
-const previewI18n = createPreviewI18n(props.locale, props.connection)
+// Individual icons and color tokens contain no localized text.
+if (!props.staticAsset) {
+  const previewI18n = createPreviewI18n(props.locale, props.connection)
 
-// 向下注入独立 i18n 实例，绝不改变全局 i18n / html.lang / localStorage。
-// vue-i18n v9 在非 CE 模式下通过 app.__VUE_I18N_SYMBOL__ 读取注入实例，因此同时覆盖该 symbol。
-provide(I18nInjectionKey, previewI18n)
-const appI18nSymbol = (
-  getCurrentInstance()?.appContext.app as { __VUE_I18N_SYMBOL__?: symbol } | undefined
-)?.__VUE_I18N_SYMBOL__
-if (appI18nSymbol) {
-  provide(appI18nSymbol, previewI18n)
+  // 向下注入独立 i18n 实例，绝不改变全局 i18n / html.lang / localStorage。
+  // vue-i18n v9 在非 CE 模式下通过 app.__VUE_I18N_SYMBOL__ 读取注入实例，因此同时覆盖该 symbol。
+  provide(I18nInjectionKey, previewI18n)
+  const appI18nSymbol = (
+    getCurrentInstance()?.appContext.app as { __VUE_I18N_SYMBOL__?: symbol } | undefined
+  )?.__VUE_I18N_SYMBOL__
+  if (appI18nSymbol) {
+    provide(appI18nSymbol, previewI18n)
+  }
+
+  watch(
+    () => props.locale,
+    (nextLocale) => {
+      void syncPreviewI18nLocale(previewI18n, nextLocale).catch(() => {
+        // 离线/单测环境无法拉取词典时保持局部 locale 回退，不触发未捕获异常
+      })
+    },
+    { immediate: true },
+  )
 }
-
-watch(
-  () => props.locale,
-  (nextLocale) => {
-    void syncPreviewI18nLocale(previewI18n, nextLocale).catch(() => {
-      // 离线/单测环境无法拉取词典时保持局部 locale 回退，不触发未捕获异常
-    })
-  },
-  { immediate: true },
-)
 
 const themeClass = computed(() =>
   props.theme === "dark" ? "board-theme-dark dark" : "board-theme-light",

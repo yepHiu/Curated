@@ -10,7 +10,6 @@ function mockRect(el: Element, width = 1000, height = 800) {
 describe("BoardViewport macOS trackpad gestures", () => {
   it("supports fine-grained macOS pinch-zoom via ctrl+wheel without rounding away small deltas", async () => {
     const wrapper = mount(BoardViewport, {
-      props: { scale: 1, panX: 0, panY: 0 },
       slots: { default: "<div class='w-40 h-40'>Canvas</div>" },
     })
     const viewport = wrapper.get("[data-board-viewport]").element
@@ -28,15 +27,18 @@ describe("BoardViewport macOS trackpad gestures", () => {
       viewport.dispatchEvent(ev)
       expect(ev.defaultPrevented).toBe(true)
     }
-    await nextTick()
-    const emitted = wrapper.emitted("update:scale") as number[][]
-    expect(emitted.length).toBe(6)
-    expect(emitted.at(-1)![0]).toBeGreaterThan(1.05)
+    expect(wrapper.emitted("zoom")).toBeUndefined()
+    await new Promise(requestAnimationFrame)
+    expect(wrapper.emitted("zoom")).toEqual([[106]])
+    const view = wrapper.vm.snapshot()
+    expect(view.scale).toBeCloseTo(Math.exp(0.06), 5)
+    expect(view.x + 400 * view.scale).toBeCloseTo(400)
+    expect(view.y + 300 * view.scale).toBeCloseTo(300)
+    wrapper.unmount()
   })
 
   it("accumulates sub-pixel two-finger trackpad pan deltas and prevents browser navigation/scroll", async () => {
     const wrapper = mount(BoardViewport, {
-      props: { scale: 1, panX: 0, panY: 0 },
       slots: { default: "<div>Canvas</div>" },
     })
     const viewport = wrapper.get("[data-board-viewport]").element
@@ -53,15 +55,14 @@ describe("BoardViewport macOS trackpad gestures", () => {
       expect(ev.defaultPrevented).toBe(true)
     }
     await nextTick()
-    const emittedX = wrapper.emitted("update:panX") as number[][]
-    const emittedY = wrapper.emitted("update:panY") as number[][]
-    expect(emittedX.at(-1)![0]).toBeCloseTo(-2, 4)
-    expect(emittedY.at(-1)![0]).toBeCloseTo(-2, 4)
+    expect(wrapper.vm.snapshot()).toEqual({ x: -2, y: -2, scale: 1 })
+    await new Promise(requestAnimationFrame)
+    expect(wrapper.get("[data-board-canvas]").attributes("style")).toContain("translate3d(-2px, -2px, 0)")
+    wrapper.unmount()
   })
 
   it("supports Safari/WebKit gesturestart/gesturechange/gestureend pinch zoom", async () => {
     const wrapper = mount(BoardViewport, {
-      props: { scale: 1, panX: 0, panY: 0 },
       slots: { default: "<div>Canvas</div>" },
     })
     const viewport = wrapper.get("[data-board-viewport]").element
@@ -87,17 +88,17 @@ describe("BoardViewport macOS trackpad gestures", () => {
     expect(startEv.defaultPrevented).toBe(true)
     expect(changeEv.defaultPrevented).toBe(true)
     expect(endEv.defaultPrevented).toBe(true)
-    const emitted = wrapper.emitted("update:scale") as number[][]
-    expect(emitted.at(-1)![0]).toBeCloseTo(1.5, 4)
+    expect(wrapper.vm.snapshot()).toEqual({ x: -250, y: -200, scale: 1.5 })
+    wrapper.unmount()
   })
 
   it("blocks ordinary drag on interactive controls but allows Space+drag panning anywhere", async () => {
     const wrapper = mount(BoardViewport, {
-      props: { scale: 1, panX: 10, panY: 20 },
       slots: { default: "<button type='button' data-btn>Click</button>" },
       attachTo: document.body,
     })
     const viewport = wrapper.get("[data-board-viewport]")
+    wrapper.vm.restore({ x: 10, y: 20, scale: 1 })
     const btn = wrapper.get("[data-btn]")
 
     const pointerDown = (target: Element, clientX: number, clientY: number) =>
@@ -111,7 +112,7 @@ describe("BoardViewport macOS trackpad gestures", () => {
     pointerMove(160, 140)
     pointerUp(160, 140)
     await nextTick()
-    expect(wrapper.emitted("update:panX")).toBeUndefined()
+    expect(wrapper.vm.snapshot()).toEqual({ x: 10, y: 20, scale: 1 })
 
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space" }))
     await nextTick()
@@ -121,8 +122,7 @@ describe("BoardViewport macOS trackpad gestures", () => {
     pointerMove(160, 140)
     pointerUp(160, 140)
     await nextTick()
-    expect((wrapper.emitted("update:panX") as number[][]).at(-1)![0]).toBe(70)
-    expect((wrapper.emitted("update:panY") as number[][]).at(-1)![0]).toBe(60)
+    expect(wrapper.vm.snapshot()).toEqual({ x: 70, y: 60, scale: 1 })
 
     window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space" }))
     wrapper.unmount()
