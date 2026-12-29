@@ -73,7 +73,7 @@ Photo library current slice:
 | `autoComicLibraryWatch` | 默认 **`true`**。为 **`true`** 且漫画库已启用、主配置允许目录监听时，漫画存储路径下新增或变更的 `.zip` / `.cbz` 会经独立漫画 watcher 防抖后触发 `scan.comics`（任务元数据常带 `trigger: fsnotify`）。为 **`false`** 时不因监听排队漫画扫描；手动漫画扫描与漫画导入后的扫描不受影响。 |
 | `autoPhotoLibraryWatch` | 默认 **`true`**。为 **`true`** 且写真库已启用、主配置允许目录监听时，独立写真 watcher 会监听写真存储路径下新增或变更的 `.zip` / `.cbz`，并经防抖后触发 `scan.photos`。 |
 | `photoLibraryEnabled` / `defaultPhotoImportLibraryPathId` / `photoViewer` / `photoCache` | 写真库开关、默认导入目标、浏览器默认设置和缓存上限；由设置页「实验性功能 → 写真库 Beta」或 `PATCH /api/settings` 更新。写真路径列表来自独立 SQLite 表 `photo_library_paths`。 |
-| `launchAtLogin` | 默认 **`false`**。由设置页「通用」或 `PATCH /api/settings` 更新；在支持的 Windows 运行时中会同步当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 项，命令行为 `curated(.exe) -mode tray -autostart`。Windows 登录触发的这次启动会**静默进入托盘**，只拉起本地服务与托盘图标，**不会自动打开浏览器页面**。 |
+| `launchAtLogin` | 默认 **`false`**。Windows 独立 Server 首次安装时勾选开机自启，会在当前资料库写入 `true`。升级和重装保留已有设置。后续由设置页「通用」或 `PATCH /api/settings` 更新，在支持的 Windows 运行时中会同步当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 项，命令行为 `curated(.exe) -mode tray -autostart`。Windows 登录触发的这次启动会**静默进入托盘**，只拉起本地服务与托盘图标，**不会自动打开浏览器页面**。 |
 | `lanEnabled` | 默认 **`false`**。由设置页「网络」或 `PATCH /api/settings` 更新。为 **`true`** 时启动会把 loopback/`0.0.0.0` 监听改成 `0.0.0.0:<port>`；关闭时强制绑回 `127.0.0.1:<port>`。不要求应用 PIN。改绑需**完全退出** Curated 后重新打开，只关窗口不够。 |
 | `autoDownloadUpdates` | 默认 **`false`**。由设置页「通用」或 `PATCH /api/settings` 更新；开启后，启动阶段的后台更新检查若发现较新的 installer，会自动下载并完成 SHA256 校验；安装仍须用户在 Settings -> About 显式确认，不会自动静默安装。 |
 | `logDir` | 兼容旧配置的字段，现已忽略自定义值，日志固定使用应用默认目录：release 为 `LOCALAPPDATA\Curated\logs`，dev 为 `backend/runtime/logs`。保存日志策略时移除此键；旧目录文件保留原处。设置页仅在本机 Desktop 提供「打开日志目录」，不再提供路径编辑。 |

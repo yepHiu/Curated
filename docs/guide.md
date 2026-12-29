@@ -859,7 +859,9 @@ Legacy `v*` tag automation is disabled; the retained legacy workflow only report
 
 ### Windows installation flow
 
-The next independent Windows installers (Server 1.7.4 / Desktop 0.2.2 source) use this sequence: **Welcome and versions → Destination → Ready/overwrite confirmation → Close running application, if needed → Install → Finish and launch choice**. Both installers support Simplified Chinese and English.
+The independent Windows installers support Simplified Chinese, English and Japanese. The wizard follows **Welcome and versions → Destination → Optional tasks → Ready/overwrite confirmation → Close running application, if needed → Install → Finish and launch choice**.
+
+Both installers offer an optional desktop shortcut. On a fresh Server installation, choose **Start Curated Server automatically at Windows sign-in** to enable silent tray startup. Unattended fresh installations can opt in with `/TASKS=autostart`. Setup saves `launchAtLogin` in the active library settings and registers the current user's login command. If another installation owns that command, setup preserves it and reports the failure. Check General settings after resolving the conflict. Upgrades and reinstalls leave this preference alone.
 
 - **Fresh installation:** the separate destination page defaults to `%LOCALAPPDATA%\Programs\Curated\Server` or `%LOCALAPPDATA%\Programs\Curated\Desktop`. Browse to a dedicated empty local folder to change it. Library/media directories and client settings are configured separately in the application. The native page shows required disk space; setup checks writability/space before copying.
 - **Upgrade:** welcome and ready pages show the installed and target versions; the directory page still appears and retains the registered location. Confirm overwrite on the ready page. Relocation is not implemented: a changed path is rejected with instructions to restore the original path. Same-version packages offer reinstallation; an older package is rejected before closing anything.
@@ -868,7 +870,7 @@ The next independent Windows installers (Server 1.7.4 / Desktop 0.2.2 source) us
 - **Finish:** launch is optional. Fresh installs and upgrades that encountered a running instance offer a checked launch choice; previously stopped upgrades leave it unchecked. Server first launch opens the management page after its runtime becomes ready; upgrade launch restores it quietly. The installer itself does not report Server health or provide automatic rollback of database migrations.
 - **Unattended use:** `/SILENT` or `/VERYSILENT` requires `/CLOSECURATED=1` to allow graceful shutdown; otherwise a running target blocks installation. Silent setup never launches afterward; `/NOLAUNCH=1` also suppresses the interactive finish launch option. Setup logs are created in the current user's temporary directory; `/LOG="C:\path\setup.log"` chooses a file. The application update API's explicitly requested silent modes supply shutdown consent; its default interactive mode uses the wizard.
 
-The new flow does not change uninstall behavior, data locations, signing, or legacy migration. Old all-in-one installations use the already published Full 1.7.3 migration once, then independent installers. Local tests compile actual Inno installers with disposable identities and run fresh install/upgrade/reinstall/downgrade/directory/consent branches for both modules; Windows CD also runs these tests before production packaging. Full production-package validation and publication remain separate steps.
+Before uninstalling, exit the selected component from the tray. Uninstall removes its login entry only when the value name and complete command match the installed executable. Library data and settings remain in place. Old all-in-one installations use the already published Full 1.7.3 migration once, then independent installers. Local tests compile actual Inno installers with disposable identities and run fresh install/upgrade/reinstall/downgrade/directory/consent branches for both modules; Windows CD also runs these tests before production packaging. Full production-package validation and publication remain separate steps.
 
 ### Migrating an old all-in-one installation
 
@@ -1110,7 +1112,11 @@ Desktop checks run in the main process. Development builds return a development 
 }
 ```
 
-This is a format example, not an active feed. The checker rejects redirects, limits the feed to 1 MiB with a 15-second timeout, and matches component, variant, channel, platform, architecture and installer format before numerical version comparison. No matching artifact, no configured feed, and network errors have distinct statuses. Available updates offer a manual installer link; automatic download, file hash verification, installation and restart are not implemented. Keep split feeds isolated from the legacy GitHub latest endpoint.
+Production standalone Desktop packages use `release-channels/desktop.json`. The example above illustrates its format. The checker rejects manifest redirects, limits the feed to 1 MiB with a 15-second timeout, and matches component, variant, channel, platform, architecture and installer format before numerical version comparison.
+
+In **Settings → About & Updates**, check for updates and choose **Download update in app**. Desktop verifies SHA-256 on download or cache reuse. Choose **Launch installer** to verify the file again and open the interactive Windows wizard or the macOS disk image. On macOS, quit Desktop and drag the application to Applications. If you cancel the wizard or close the image, you can open it again. Desktop does not automatically install or restart. The browser download link remains available on older clients and in the connection manager.
+
+A changed version, URL or digest invalidates the previous download. After a failed check, check again before downloading. Startup cleans interrupted downloads and installers for installed or older versions in the Desktop profile's `updates` directory. Downloading a different version removes obsolete Desktop packages. Files still in use are retried during a later cleanup.
 
 
 ### Update target and remote connections
@@ -1119,7 +1125,7 @@ About & Updates allows the legacy Server installer only for a confirmed direct l
 
 All HTTP app-update responses include a request-specific `localUpdateAllowed` boolean and `Cache-Control: no-store`. Server checks the socket peer, Host, optional Origin and proxy headers; download, install and downloaded-installer deletion reject nonlocal requests with HTTP 403 `APP_UPDATE_REMOTE_DISABLED`. Reverse proxies must preserve the external Host or forwarding headers; a proxy that erases all client evidence cannot be distinguished from a direct local process. Do not expose these mutation routes through such a proxy. No remote Server update feature is added.
 
-Remote Desktop hides Server installer actions, the Server auto-download preference, legacy release links/notes and Server update badges. Client-triggered automatic installer downloads use the same restriction, and each mutation rechecks permission. A matching independent Desktop artifact appears as **Download Desktop installer**, with manual installation instructions; it does not close or update Server. Current legacy distributions explicitly state that independent Desktop updates are unavailable. No Full/legacy installer fallback, production Desktop feed or automatic Desktop installer was added.
+Remote Desktop hides Server installer actions, the Server auto-download preference, legacy release links/notes and Server update badges. Client-triggered automatic installer downloads use the same restriction, and each mutation rechecks permission. Standalone Desktop can download and open its own installer while connected to a remote Server. This keeps Server running. Legacy distributions report that independent Desktop updates are unavailable. Desktop never falls back to a Full or Server installer.
 
 Restart Server and Desktop after updating their code to enable the new capability fields. The frontend treats older versions as unverified and keeps Server update actions unavailable.
 

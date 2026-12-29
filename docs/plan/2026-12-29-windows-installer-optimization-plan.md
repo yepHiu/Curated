@@ -3,7 +3,16 @@
 > 日期：2026-12-29
 > 范围：`scripts/release/windows/*.iss*`、`scripts/release/release_lib/windows_components.py`、`backend/cmd/curated-migrate/`、`electron/desktop-updates.ts`、`.github/workflows/cd-release.yml`
 
-## 1. 现状评估
+## 复核结果
+
+下文第 1 至 4 节记录改造前的判断与原始方案。当前批次只发布独立的 Server 和 Desktop。Full 模板仅用于历史兼容验证，修改模板不会更新已发布的 Full 1.7.3。
+
+- Desktop 下载按块等待写入，失败时关闭并清理临时文件。主进程绑定版本、下载地址和摘要，切换目标时取消旧任务。复用缓存及启动安装器前均复核 SHA-256。系统接受启动请求后恢复可打开状态，用户可在取消安装后重试。
+- Windows 首次安装 Server 时可选择静默登录启动。安装辅助程序持有运行锁，核对安装目录与登录项归属，同步当前资料库配置和 Run 项。升级、重装保留既有选择。卸载按组件的值名及完整命令核对归属。
+- 历史 Full 模板在迁移或更新已有组件前询问是否允许关闭程序，默认拒绝。静默迁移旧一体包需要显式传入 `/CLOSECURATED=1`。
+- 本地已验证更新状态切换、写入失败、安装前复核、模拟 Windows 启动与 macOS 打开镜像、缓存清理、配置回滚、模板渲染及 Windows 辅助程序交叉编译。真实 Windows 安装与卸载、正式包升级和系统界面仍需平台验收。
+
+## 1. 改造前评估
 
 当前 Curated 的 Windows 安装体系基于 **Inno Setup 6** + **自研 Go 辅助程序（`curated-migrate.exe`）** + **Python 发布脚本**，在工程健壮性上已经具备较高水准：
 
@@ -99,6 +108,6 @@
 
 | 阶段 | 包含项 | 状态 | 预期收益 |
 |---|---|---|---|
-| **第一批（P0：快速止血与瘦身）** | 2.1 卸载进程检测与 Desktop 自启清理、2.2 Full 引导包修复（图标/互斥锁/进度页/透传 `/CLOSECURATED=1`）、2.3 取消双重压缩与 Full ZIP 去重、2.4 PE 图标与元数据注入（`rcedit` + Inno `VersionInfo*`） | **已实现**（2026-12-29） | 解决任务管理器/资源管理器显示 Electron 图标、Full 升级卡顿/失败与体积浪费、卸载文件占用 |
-| **第二批（P1：安装体验与更新闭环）** | 3.1 Electron `locales/*.pak` 白名单裁剪、3.2 桌面快捷方式/Server 开机自启/品牌向导图/日语支持、3.3 Desktop 应用内下载校验与拉起安装器闭环 | **已实现**（2026-12-29，其中 `app.asar` 保留为独立评估项） | 安装包瘦身、向导品牌化与三语对齐、Desktop 端一键下载校验并拉起安装器 |
+| **第一批（P0：快速止血与瘦身）** | 2.1 卸载进程检测与 Desktop 自启清理、2.2 Full 引导包修复（图标/互斥锁/进度页/透传 `/CLOSECURATED=1`）、2.3 取消双重压缩与 Full ZIP 去重、2.4 PE 图标与元数据注入（`rcedit` + Inno `VersionInfo*`） | **代码已落地，待 Windows 实装验收** | 解决任务管理器/资源管理器显示 Electron 图标、Full 升级卡顿/失败与体积浪费、卸载文件占用 |
+| **第二批（P1：安装体验与更新闭环）** | 3.1 Electron `locales/*.pak` 白名单裁剪、3.2 桌面快捷方式/Server 开机自启/品牌向导图/日语支持、3.3 Desktop 应用内下载校验与拉起安装器闭环 | **代码已落地，待实装验收**（`app.asar` 保留为独立评估项） | 安装包瘦身、向导品牌化与三语对齐、Desktop 端一键下载校验并拉起安装器 |
 | **第三批（P2：签名与渠道）** | 4.1 代码签名（SignPath / Azure Trusted Signing）、4.2 Winget、4.3 卸载可选数据清理引导 | 待后续排期 | 消除 SmartScreen 拦截，完善分发与重置体验 |

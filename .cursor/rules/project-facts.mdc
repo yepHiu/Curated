@@ -213,7 +213,7 @@ HTTP health 新增请求级 `canManageLibraryPaths`（no-store）。三库设置
 
 关于页远程／未确认同机时仅显示 Desktop 更新操作，不展示 Server 安装动作、一体包链接／说明和更新徽标；后台自动下载与手动下载／安装／清理共用限制，每次写操作前重新核对权限。`getDesktopInfo()` 新增主进程实际 `serverOrigin`；前端要求页面与 API 均为 loopback、Desktop 为 legacy 且 Server origin 与 API 匹配，再结合 HTTP `localUpdateAllowed === true` 放行旧本机安装器。standalone Desktop 始终走自身通道。旧桥接／旧 Server 缺字段均不放行。
 
-既有 app-update HTTP 响应增加请求级 `localUpdateAllowed` 与 no-store；下载、安装、清理三个接口仅允许直接 loopback peer/Host/Origin 且无代理转发头的请求，否则 403 `APP_UPDATE_REMOTE_DISABLED`。LAN 地址与无法确认的代理按远程处理；反向代理必须保留外部 Host 或转发头，不能把剥离全部来源信息的代理视作可检测远端。无新端点、配置或迁移。Desktop 独立包仅提供明确的手动下载入口；当前 legacy 无独立源时显示不可用，不回退 Full，不实现远程 Server 更新或 Desktop 自动安装。详见计划 §13.1 与 guide 的 Update target and remote connections。
+既有 app-update HTTP 响应增加请求级 `localUpdateAllowed` 与 no-store；下载、安装、清理三个接口仅允许直接 loopback peer/Host/Origin 且无代理转发头的请求，否则 403 `APP_UPDATE_REMOTE_DISABLED`。LAN 地址与无法确认的代理按远程处理；反向代理必须保留外部 Host 或转发头，不能把剥离全部来源信息的代理视作可检测远端。无新端点、配置或迁移。Desktop 独立包的关于页支持用户主动下载、校验 SHA-256 和打开 Windows 安装向导或 macOS DMG，保留手动下载入口。主进程在启动前再次校验，版本、地址或摘要变化时废弃旧任务。legacy 无独立源时显示不可用，不回退 Full，不实现远程 Server 更新或 Desktop 自动安装。详见计划 §13.1 与 guide 的 Update target and remote connections。
 
 ## 2026-09-26 Server 产品版本与构建时间戳
 
