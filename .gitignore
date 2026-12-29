@@ -36,6 +36,7 @@ scripts/dev/*
 !scripts/dev/macos-dev-bundle.cjs
 !scripts/dev/start-desktop-test.cjs
 !scripts/dev/index-board-assets.mjs
+!scripts/dev/benchmark-control-board.mjs
 !scripts/dev/start-native-player-prototype.cjs
 !scripts/dev/copy-native-player-preload.cjs
 !scripts/dev/build-native-player-host.cjs
