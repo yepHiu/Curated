@@ -4,7 +4,7 @@ import { promises as fs } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { DesktopUpdater, checkDesktopUpdate, downloadDesktopUpdate, isTrustedDesktopSender, launchDesktopInstaller, selectDesktopUpdate } from "./desktop-updates"
+import { DesktopUpdater, pruneDesktopUpdates, checkDesktopUpdate, downloadDesktopUpdate, isTrustedDesktopSender, launchDesktopInstaller, selectDesktopUpdate } from "./desktop-updates"
 import type { DesktopInfo, DesktopUpdateInstallState } from "./desktop-contract"
 
 const info: DesktopInfo = { version: "0.1.0", buildStamp: "20260926.123433", development: false, distribution: "desktop", platform: "macos", arch: "arm64" }
@@ -215,6 +215,25 @@ it("invalidates stale downloads and coalesces launches until the OS responds", a
     await updater.check()
     expect((await updater.install()).phase).toBe("idle")
     expect(openPath).toHaveBeenCalledOnce()
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true })
+  }
+})
+
+it("cleans only owned temporary and obsolete installers and preserves the pending version", async () => {
+  // 同目录中无关数据、子目录与还未安装的更新必须保留。
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "curated-cache-"))
+  try {
+    const keep = ["unrelated.exe", "file.part", "Curated-Server-Setup-1.0.0-windows-x64.exe", "Curated-Desktop-1.0.3-macos-arm64.dmg"]
+    const old = ["Curated-Desktop-Setup-1.0.1-windows-x64.exe", "Curated-Desktop-1.0.2.dmg", "Curated-Desktop-1.0.4.dmg.12.12345.part"]
+    const next = "Curated-Desktop-1.0.4.dmg"
+    for (const name of [...old, ...keep, next]) await fs.writeFile(path.join(tmp, name), "data")
+    const folder = "Curated-Desktop-1.0.1.dmg"
+    await fs.mkdir(path.join(tmp, folder))
+    await pruneDesktopUpdates(tmp, "1.0.2")
+    expect((await fs.readdir(tmp)).sort()).toEqual([...keep, next, folder].sort())
+    await pruneDesktopUpdates(tmp, "1.0.3", true)
+    expect((await fs.readdir(tmp)).sort()).toEqual([...keep, folder].sort())
   } finally {
     await fs.rm(tmp, { recursive: true, force: true })
   }

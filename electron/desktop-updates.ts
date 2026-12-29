@@ -259,8 +259,29 @@ export function isTrustedDesktopSender(senderId: number, mainWindowId: number | 
   }
 }
 
+/** 只清理独立更新目录中由 Curated 生成的安装包，跳过目录、链接和其他文件。 */
+export async function pruneDesktopUpdates(cacheDir: string, version: string, beforeDownload = false): Promise<void> {
+  const pattern = /^Curated-Desktop(?:-Setup)?-([0-9]+[.][0-9]+[.][0-9]+)(?:-(?:windows|macos)-(?:x64|arm64))?[.](?:exe|dmg)([.][0-9]+[.][0-9]+[.]part)?$/i
+  try {
+    if (!(await fs.lstat(cacheDir)).isDirectory()) return
+    for (const file of await fs.readdir(cacheDir, { withFileTypes: true })) {
+      if (!file.isFile()) continue
+      const match = pattern.exec(file.name)
+      if (!match || !isVersion(match[1])) continue
+      // 启动时保留尚未安装的更新。开始新下载前仅保留目标版本。
+      const comparison = compareVersions(match[1], version)
+      if (!match[2] && (beforeDownload ? comparison === 0 : comparison > 0)) continue
+      // 安装器仍被占用时留到下次启动重试。
+      await fs.unlink(path.join(cacheDir, file.name)).catch(() => undefined)
+    }
+  } catch {
+    // 缓存尚不存在或不可访问时不影响启动，实际下载仍会报告写入错误。
+  }
+}
+
 /** 同一份清单可以复用下载。版本、地址或摘要变化时废弃旧任务及其回调。 */
 export class DesktopUpdater {
+  private readonly startupCleanup: Promise<void>
   private target?: VerifiedDesktopArtifact
   private installer?: DownloadedDesktopInstaller
   private pendingCheck?: Promise<DesktopUpdateResult>
@@ -277,7 +298,10 @@ export class DesktopUpdater {
     private readonly fetcher: typeof fetch,
     private readonly progress: (state: DesktopUpdateInstallState) => void,
     private readonly openPath: (path: string) => Promise<string>,
-  ) {}
+  ) {
+    this.startupCleanup = !info.development && info.distribution === "desktop"
+      ? pruneDesktopUpdates(cacheDir, info.version) : Promise.resolve()
+  }
 
   /** 保持 IPC 返回值与进度事件一致。 */
   private emit(state: DesktopUpdateInstallState) {
@@ -319,10 +343,16 @@ export class DesktopUpdater {
     if (this.pendingDownload) return this.pendingDownload
     this.installer = undefined
     this.controller = new AbortController()
-    this.pendingDownload = downloadDesktopUpdate(target, this.cacheDir, this.fetcher, state => {
-      // 先保存文件身份再发布 ready，过期下载不再更新 UI。
-      if (target === this.target && state.phase !== "ready") this.emit(state)
-    }, this.controller.signal).then(installer => {
+    const { signal } = this.controller
+    this.pendingDownload = this.startupCleanup.then(async () => {
+      // 启动清理、版本切换和写入严格串行，不会清理正在下载的临时文件。
+      await pruneDesktopUpdates(this.cacheDir, target.version, true)
+      signal.throwIfAborted()
+      return downloadDesktopUpdate(target, this.cacheDir, this.fetcher, state => {
+        // 先保存文件身份再发布 ready，过期下载不再更新 UI。
+        if (target === this.target && state.phase !== "ready") this.emit(state)
+      }, signal)
+    }).then(installer => {
       // 即使网络层忽略了取消，也只接受当前任务。
       if (target !== this.target) return this.state
       this.installer = installer
