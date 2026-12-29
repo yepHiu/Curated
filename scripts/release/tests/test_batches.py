@@ -21,7 +21,6 @@ class BatchTests(unittest.TestCase):
         self.git('config', 'user.email', 'release@example.test')
         for c, path in batches.VERSION_FILES.items():
             self.write(path, json.dumps({'schema': 1, 'current': {'major': 1, 'minor': 0, 'patch': 0}}))
-        self.write('scripts/release/versions/full.json', '{"schema":1,"current":{"major":1,"minor":0,"patch":0}}')
         self.write('backend/internal/server/example.go', 'old')
         self.write('electron/main.ts', 'old')
         self.commit()
@@ -133,9 +132,20 @@ class BatchTests(unittest.TestCase):
             changes = cd.batch_channels(meta, cd.validate_channel_advance(output / 'assets'), output / 'assets')
         self.assertEqual(set(changes), {'server-v2.json'})
 
+    def test_historical_batch_preserves_its_original_version_map(self):
+        """An old checkout can verify its archived release.json without adding a Full artifact."""
+        self.write('scripts/release/versions/full.json', '{"schema":1,"current":{"major":1,"minor":7,"patch":3}}')
+        _, meta = self.prepare()
+        self.assertEqual(meta['versions']['full'], '1.7.3')
+        assets = self.stage(meta) / 'assets'
+        manifest = cd.verify_distribution(meta, assets)
+        self.assertEqual({entry['component'] for entry in manifest['artifacts']}, {'server', 'desktop'})
+
     def test_both_components_share_one_release_and_no_full_package(self):
+        """The current batch has exactly two independent version sources."""
         batch, meta = self.prepare()
         self.assertEqual(meta['component'], 'both')
+        self.assertEqual(set(meta['versions']), {'server', 'desktop'})
         batches.verify_changes(self.root, batch)
         output = self.stage(meta)
         manifest = cd.verify_distribution(meta, output / 'assets')

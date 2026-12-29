@@ -41,7 +41,8 @@ class WindowsPackagingTests(unittest.TestCase):
             self.assertEqual(planes, 1)
             self.assertEqual(bpp, 24)
 
-    def test_component_and_full_templates_render_cleanly_with_expected_directives(self):
+    def test_component_templates_render_cleanly_with_expected_directives(self):
+        """Render each standalone installer with its own tasks and embedded helper."""
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / 'work'
             out = Path(tmp) / 'out'
@@ -60,15 +61,11 @@ class WindowsPackagingTests(unittest.TestCase):
                     'LEGACY_CHECK': 'False', 'RUN_FLAGS': 'nowait postinstall skipifsilent',
                     'MIGRATION_HELPER': 'C:\\helper.exe',
                 }),
-                ('full', {
-                    'SERVER_INSTALLER': 'C:\\s.exe', 'DESKTOP_INSTALLER': 'C:\\d.exe',
-                    'MIGRATION_HELPER': 'C:\\helper.exe',
-                    'SERVER_VERSION': '1.7.4', 'DESKTOP_VERSION': '0.2.2',
-                }),
             ):
                 expected_out = out / wc.artifact_name(component, '1.0.0', 'windows', 'x64', 'exe')
 
                 def fake_run(cmd, cwd):
+                    """Simulate ISCC output while retaining the rendered source for assertions."""
                     expected_out.write_bytes(b'MZ')
 
                 with patch.object(wc, '_find_iscc', return_value=Path('ISCC.exe')), \
@@ -80,31 +77,22 @@ class WindowsPackagingTests(unittest.TestCase):
                 self.assertIn('WizardImageFile=', rendered)
                 self.assertIn('WizardSmallImageFile=', rendered)
                 self.assertIn('VersionInfoVersion=1.0.0', rendered)
-                if component == 'full':
-                    self.assertIn('Compression=none', rendered)
-                    self.assertIn('Flags: dontcopy nocompression', rendered)
-                    self.assertIn('SetupMutex=Curated.Setup.Curated.Full', rendered)
-                    self.assertIn('SetupIconFile=', rendered)
-                    self.assertIn('function PrepareToInstall', rendered)
-                    self.assertIn("CloseApproved := MsgBox(CustomMessage('FullCloseQuestion')", rendered)
-                    self.assertIn('MB_YESNO or MB_DEFBUTTON2', rendered)
-                    self.assertIn("CloseApproved := ExpandConstant('{param:CLOSECURATED|0}') = '1'", rendered)
-                    self.assertIn('if CloseApproved then', rendered)
-                    self.assertEqual(rendered.count('/CLOSECURATED=1'), 1)
+                self.assertIn('SetupIconFile=', rendered)
+                self.assertIn('function PrepareToInstall', rendered)
+                self.assertIn(extra['MIGRATION_HELPER'], rendered)
+                self.assertIn('Name: "desktopicon"', rendered)
+                self.assertIn('function InitializeUninstall: Boolean;', rendered)
+                self.assertNotIn('uninsdeletevalue', rendered.lower())
+                self.assertNotIn('RegGetValueNames', rendered)
+                self.assertIn("ValueName := 'com.curated.desktop'", rendered)
+                self.assertIn('CompareText(Command, Expected) = 0', rendered)
+                if component == 'server':
+                    self.assertIn('Check: CanOfferAutoStart', rendered)
+                    self.assertIn("Result := True and (InstalledVersion = '')", rendered)
+                    self.assertIn("RunHelper('enable-login')", rendered)
+                    self.assertIn('Name: "autostart"', rendered)
                 else:
-                    self.assertIn('Name: "desktopicon"', rendered)
-                    self.assertIn('function InitializeUninstall: Boolean;', rendered)
-                    self.assertNotIn('uninsdeletevalue', rendered.lower())
-                    self.assertNotIn('RegGetValueNames', rendered)
-                    self.assertIn("ValueName := 'com.curated.desktop'", rendered)
-                    self.assertIn('CompareText(Command, Expected) = 0', rendered)
-                    if component == 'server':
-                        self.assertIn('Check: CanOfferAutoStart', rendered)
-                        self.assertIn("Result := True and (InstalledVersion = '')", rendered)
-                        self.assertIn("RunHelper('enable-login')", rendered)
-                        self.assertIn('Name: "autostart"', rendered)
-                    else:
-                        self.assertNotIn('Name: "autostart"', rendered)
+                    self.assertNotIn('Name: "autostart"', rendered)
 
     def test_prune_electron_locales_keeps_only_supported_languages(self):
         with tempfile.TemporaryDirectory() as tmp:

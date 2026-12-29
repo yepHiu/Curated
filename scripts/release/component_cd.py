@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.release import cd_release as legacy
 from scripts.release.release_lib.components import artifact_name
+from scripts.release.release_lib.versioning import format_version, read_version_state
 from scripts.release.release_lib.windows_components import versions, package_windows
 from scripts.release.release_lib.macos_desktop import package_macos_desktop
 from scripts.release.release_lib.component_channels import reuse_assets, read_channel
@@ -24,7 +25,12 @@ PATTERN = re.compile(r'(full|server|desktop)-v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(
 
 
 def metadata(root: Path, tag: str) -> dict:
+    """Resolve immutable source versions, including old manifest fields during recovery."""
     current = versions(root)
+    # Historical tag checkouts included this extra field even for standalone batches.
+    historical = root / 'scripts/release/versions/full.json'
+    if historical.is_file():
+        current['full'] = format_version(read_version_state(historical)['current'])
     batch = load_batch(root, tag, current)
     if batch:
         commit = legacy.git(root, 'rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}')
@@ -37,7 +43,7 @@ def metadata(root: Path, tag: str) -> dict:
     if not match:
         raise ValueError('Expected full-v, server-v or desktop-v followed by numeric SemVer')
     component, version = match.groups()
-    if current[component] != version:
+    if current.get(component) != version:
         raise ValueError('Tag disagrees with component version source')
     commit = legacy.git(root, 'rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}')
     if commit != legacy.git(root, 'rev-parse', 'HEAD'):
@@ -119,6 +125,7 @@ def release_body(root: Path, meta: dict) -> str:
 
 
 def expected_assets(meta: dict) -> dict[str, dict]:
+    """Validate new standalone assets and previously published archives during recovery."""
     components = selected_components(meta)
     result = {}
     for component in components:
@@ -127,7 +134,14 @@ def expected_assets(meta: dict) -> dict[str, dict]:
             targets += [('macos', 'arm64', 'dmg'), ('macos', 'arm64', 'zip')]
         for platform, arch, fmt in targets:
             version = meta['versions'][component]
-            name = artifact_name(component, version, platform, arch, fmt)
+            if component == 'full':
+                # Only the original Full tag's channel verification needs these legacy names.
+                if meta['tag'] != f'full-v{version}' or not PATTERN.fullmatch(meta['tag']):
+                    raise ValueError('Invalid historical Full release')
+                prefix = 'Curated-Full-Setup' if fmt == 'exe' else 'Curated-Full'
+                name = f'{prefix}-{version}-windows-x64.{fmt}'
+            else:
+                name = artifact_name(component, version, platform, arch, fmt)
             result[name] = {'component': component, 'variant': 'bundle' if component == 'full' else 'standalone',
                             'version': version, 'channel': 'stable', 'platform': platform, 'arch': arch,
                             'format': fmt, 'fileName': name}

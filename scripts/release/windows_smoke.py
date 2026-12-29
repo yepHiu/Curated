@@ -47,14 +47,14 @@ def run(file, *args, success=True):
 def main():
     """在隔离的 Windows Runner 上执行旧版升级、全新安装、降级拦截与卸载验证。"""
     parser = argparse.ArgumentParser()
-    parser.add_argument('--component', required=True, choices=('server', 'desktop', 'both', 'full'))
+    parser.add_argument('--component', required=True, choices=('server', 'desktop', 'both'))
     args = parser.parse_args()
     current = versions(ROOT)
-    selected = ('server', 'desktop') if args.component in ('full', 'both') else (args.component,)
+    selected = ('server', 'desktop') if args.component == 'both' else (args.component,)
     for component in selected:
         if installed(component):
             raise RuntimeError('Smoke checks require a clean runner, refusing to alter an existing installation')
-    check_login = 'server' in selected and args.component != 'full'
+    check_login = 'server' in selected
     if check_login and server_login_command() is not None:
         raise RuntimeError('Smoke checks require a clean Server login entry')
     packages = ROOT / 'release/windows-components'
@@ -118,7 +118,7 @@ def main():
                         except Exception:
                             if running[0].poll() is not None or attempt == 59: raise
                             time.sleep(0.5)
-                for target in (selected if args.component == 'both' else (args.component,)):
+                for target in selected:
                     run(setup(target), '/LANG=chinesesimp', '/CLOSECURATED=1')
                 for process in running:
                     assert process.wait(timeout=30) == 0, 'Old component did not exit gracefully'
@@ -135,27 +135,15 @@ def main():
                     assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
             for c in selected:
                 run(installed(c)[1] / 'unins000.exe')
-            if args.component == 'full':
-                # Failure after Server succeeds must retain Server and report nonzero.
-                desktop_key = KEY.format('desktop'.title())
-                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, desktop_key) as key:
-                    winreg.SetValueEx(key, 'DisplayVersion', 0, winreg.REG_SZ, 'invalid')
-                try:
-                    run(setup('full'), success=False)
-                    assert installed('server') is not None
-                finally:
-                    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, desktop_key)
-                run(setup('full'))  # retry composes the same Server identity
-            else:
-                for target in selected:
-                    tasks = ['/TASKS=autostart'] if target == 'server' else []
-                    run(setup(target), '/DIR=' + str(base / target), *tasks)
-                if check_login:
-                    server_exe = installed('server')[1] / 'curated.exe'
-                    login = f'"{server_exe}" -mode tray -autostart'
-                    assert server_login_command() == login
-                    settings = data / 'config/library-config.cfg'
-                    assert json.loads(settings.read_text(encoding='utf-8'))['launchAtLogin'] is True
+            for target in selected:
+                tasks = ['/TASKS=autostart'] if target == 'server' else []
+                run(setup(target), '/DIR=' + str(base / target), *tasks)
+            if check_login:
+                server_exe = installed('server')[1] / 'curated.exe'
+                login = f'"{server_exe}" -mode tray -autostart'
+                assert server_login_command() == login
+                settings = data / 'config/library-config.cfg'
+                assert json.loads(settings.read_text(encoding='utf-8'))['launchAtLogin'] is True
             before = {c: installed(c) for c in selected}
             for c, info in before.items():
                 assert info and info[0] == current[c], (c, info)
@@ -198,11 +186,8 @@ def main():
                     server.terminate()
                     server.wait(timeout=20)
                 os.environ.pop('CURATED_SMOKE_SERVER', None)
-            if args.component == 'full':
-                run(setup('full'))
-                assert before == {c: installed(c) for c in selected}
             for c in selected:
-                # Standalone upgrade/reinstall preserves the exact Full install location.
+                # Standalone upgrade/reinstall preserves the registered install location.
                 run(setup(c))
                 assert installed(c) == before[c]
                 if check_login and c == 'server':
@@ -210,9 +195,6 @@ def main():
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY.format(c.title()), 0, winreg.KEY_SET_VALUE) as key:
                     winreg.SetValueEx(key, 'DisplayVersion', 0, winreg.REG_SZ, '99.0.0')
                 run(setup(c), success=False)
-                if args.component == 'full':
-                    run(setup('full'))
-                    assert installed(c)[0] == '99.0.0'
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY.format(c.title()), 0, winreg.KEY_SET_VALUE) as key:
                     winreg.SetValueEx(key, 'DisplayVersion', 0, winreg.REG_SZ, current[c])
             for c in selected:
@@ -229,7 +211,7 @@ def main():
                 info = installed(c)
                 if info:
                     run(info[1] / 'unins000.exe')
-    print('Independent install, reuse, downgrade, partial failure and uninstall checks passed')
+    print('Independent install, reuse, downgrade, login and uninstall checks passed')
 
 if __name__ == '__main__':
     main()

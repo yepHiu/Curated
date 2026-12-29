@@ -1,4 +1,4 @@
-"""Independent Windows payloads and an offline Full bootstrapper.
+"""Independent Server and Desktop Windows payloads.
 
 Only temporary build trees are cleaned; existing distribution files are immutable.
 """
@@ -78,8 +78,9 @@ def _patch_windows_exe_metadata(
 
 
 def versions(root: Path) -> dict[str, str]:
+    """Read just the two independently shipped versions."""
     return {c: component_plan(root, c, 'windows', 'x64', 'exe')['version']
-            for c in ('server', 'desktop', 'full')}
+            for c in IDENTITIES}
 
 
 def validate_payload(directory: Path, component: str) -> None:
@@ -145,16 +146,17 @@ def stage_desktop(root: Path, destination: Path, version: str, stamp: str, *, so
 
 def compile_installer(root: Path, work: Path, output: Path, component: str, version: str,
                       values: dict[str, str]) -> Path:
+    """Compile only the standalone template, rejecting retired targets before tool lookup."""
+    if component not in IDENTITIES:
+        raise ValueError('Expected server or desktop installer')
     compiler = _find_iscc()
     if compiler is None:
         raise FileNotFoundError('Inno Setup is required; refusing a partial release')
     name = artifact_name(component, version, 'windows', 'x64', 'exe')
-    template = 'Full.iss.tpl' if component == 'full' else 'Component.iss.tpl'
-    script = (root / 'scripts/release/windows' / template).read_text(encoding='utf-8')
+    script = (root / 'scripts/release/windows/Component.iss.tpl').read_text(encoding='utf-8')
     values = {'VERSION': version, 'COMPONENT': component.title(), 'OUTPUT': str(output),
               'BASENAME': name[:-4], 'WINDOWS_SUPPORT': str(root / 'scripts/release/windows'),
-              'EXTRA_TASKS': SERVER_AUTOSTART_TASK if component == 'server' else '',
-              'SETUP_ICON': str(root / 'backend/internal/assets/curated.ico'), **values}
+              'EXTRA_TASKS': SERVER_AUTOSTART_TASK if component == 'server' else '', **values}
     for key, value in values.items():
         script = script.replace(f'__{key}__', value)
     import re
@@ -168,18 +170,18 @@ def compile_installer(root: Path, work: Path, output: Path, component: str, vers
     return output / name
 
 
-def package_windows(root: Path, output: Path, component: str = 'full', *, release_tag: str | None = None) -> Path:
+def package_windows(root: Path, output: Path, component: str = 'both', *, release_tag: str | None = None) -> Path:
     """生成独立应用安装包和源码伴随资产，以同一精确发布标签关联二者。"""
+    if component != 'both' and component not in IDENTITIES:
+        raise ValueError('Expected server, desktop or both')
     if platform.system() != 'Windows' or platform.machine().lower() not in ('amd64', 'x86_64'):
         raise RuntimeError('Windows components require a Windows x64 host')
-    selected = ['server', 'desktop'] if component in ('full', 'both') else [component]
-    if component not in ('server', 'desktop', 'full', 'both'):
-        raise ValueError('Unknown component')
+    selected = tuple(IDENTITIES) if component == 'both' else (component,)
     current = versions(root)
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     names = [artifact_name(c, current[c], 'windows', 'x64', f)
-             for c in selected + (['full'] if component == 'full' else []) for f in ('exe', 'zip')]
+             for c in selected for f in ('exe', 'zip')]
     for name in names + ['windows-components.json']:
         if (output / name).exists():
             raise FileExistsError(output / name)
@@ -240,33 +242,18 @@ def package_windows(root: Path, output: Path, component: str = 'full', *, releas
                 for file in sorted(payload.rglob('*')):
                     if file.is_file():
                         archive.write(file, file.relative_to(payload))
-        if component == 'full':
-            installers = {c: output / artifact_name(c, current[c], 'windows', 'x64', 'exe') for c in selected}
-            compile_installer(root, work, output, 'full', current['full'], {
-                'SERVER_INSTALLER': str(installers['server']), 'DESKTOP_INSTALLER': str(installers['desktop']),
-                'MIGRATION_HELPER': str(helper),
-                'SETUP_ICON': str(root / 'backend/internal/assets/curated.ico'),
-                'SERVER_VERSION': current['server'], 'DESKTOP_VERSION': current['desktop'],
-            })
-            # Full ZIP bundles the two standalone installers without duplicating full-setup.exe.
-            with ZipFile(output / artifact_name('full', current['full'], 'windows', 'x64', 'zip'), 'w', ZIP_DEFLATED) as archive:
-                for installer in installers.values():
-                    archive.write(installer, installer.name)
-                archive.writestr('README.txt', 'Run Server and Desktop Setup installers to install both independent components.\nServer owns your data. Exiting Desktop does not stop Server.\n')
     from hashlib import file_digest
     artifacts = []
-    for c in selected + (['full'] if component == 'full' else []):
+    for c in selected:
         for fmt in ('exe', 'zip'):
             name = artifact_name(c, current[c], 'windows', 'x64', fmt)
             with (output / name).open('rb') as stream:
                 digest = file_digest(stream, 'sha256').hexdigest()
             previous = next((e for e in reused.get(c, []) if e['format'] == fmt), {})
-            entry = {**previous, 'component': c, 'variant': 'bundle' if c == 'full' else 'standalone',
+            entry = {**previous, 'component': c, 'variant': 'standalone',
                      'version': current[c], 'channel': 'stable', 'platform': 'windows', 'arch': 'x64',
                      'format': fmt, 'fileName': name, 'sha256': digest,
                      'sourceCommit': previous.get('sourceCommit', resolve_commit(root, 'HEAD'))}
-            if c == 'full':
-                entry['components'] = {k: current[k] for k in selected}
             artifacts.append(entry)
     (output / 'windows-components.json').write_text(json.dumps({'schema': 1,
         'sourceCommit': resolve_commit(root, 'HEAD'), 'buildStamp': stamp, 'artifacts': artifacts,
