@@ -53,6 +53,10 @@ Mac 正式包内置固定版本 libmpv、arm64 dylib 依赖闭包、对应源码
 
 用户已确认同一番号多文件；REQ-0056 / REQ-0057 已完成源码与本地验证，未发布。侧栏「影片」与「FC2」分开，共用存储池和标签；详情/播放器可选文件，每片独立续播。新 Server 自动执行 0064 迁移，旧索引覆盖过的其它文件须升级后重扫；无新增 library-config 字段。实现与证据见 `docs/plan/2026-10-04-multipart-movies-and-fc2-library.md`。该功能不恢复合规化工作。
 
+## Windows installers — current
+
+Build Server and Desktop separately. `both` produces the two standalone packages. The Full template, ZIP, version source and migration actions have been removed. Older Full sections below describe historical releases. For legacy installations, use the published Full 1.7.3 once and keep the resulting startup profile. See `docs/guide.md` §8.
+
 ## Release batches — 2026-10-01 (current)
 
 This supersedes older release policies below. New source supports one **Curated YYYYMMDD** Release, with **-2**, **-3**, etc. for later Beijing-date batches, containing Server, Desktop or both. `pnpm release:prepare` inspects each module against its published source; `--write` prepares independent versions, immutable batch metadata and Notes for review. No change means no release. `release:version:show` shows both source versions. CD consumes the batch and never creates Full; old all-in-one CLI/publication triggers are disabled. Shared/unknown delivery inputs conservatively affect both modules and need scope review. Same-source retries reuse versions and batch identity.

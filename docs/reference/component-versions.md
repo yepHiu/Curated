@@ -17,20 +17,20 @@ pnpm release:version:show
 | Server | `backend/internal/version/server.json` 的 `current.major/minor/patch` | 2.0.2 | `backend/internal/version/version.go` 用 `go:embed` 作为健康检查里的产品版本 |
 | Desktop | `scripts/release/versions/desktop.json` 的同样字段 | 1.0.2 | `scripts/release/release_lib/components.py`、`batches.py`、`macos_desktop.py` |
 
-不要把下面两个文件当成现行 Server 或 Desktop 版本：
+历史版本与当前组件分别管理。
 
 - `scripts/release/version.json` 仍是旧一体包版本文件（本节核对时为 1.5.8）。`version.go` 里的 `InstallerVersion` 注释仍把它当作发布注入例子。
-- `scripts/release/versions/full.json` 是历史 Full 组件记录（本节核对时为 1.7.3），不是 Server 健康检查版本。
+- Full 已停止构建，当前源码不再维护 Full 版本文件。旧一体包用户仍可使用[已发布的 Full 1.7.3](https://github.com/yepHiu/Curated/releases/tag/full-v1.7.3) 完成一次迁移。
 
 `package.json` 的 `version` 也不是产品版本。
 
 ## Server / Desktop 拆分
 
-独立安装包和旧一体包迁移已经在源码里：
+当前打包入口和兼容逻辑如下。
 
 - Windows 组件包：`scripts/release/component_cd.py`、`scripts/release/release_lib/windows_components.py`
 - Apple Silicon Desktop：`scripts/release/release_lib/macos_desktop.py`
-- 旧一体包迁移辅助：`backend/cmd/curated-migrate`
+- `backend/cmd/curated-migrate` 为独立安装器提供目录检查、运行探测、正常退出及 Server 登录启动配置。`backend/internal/launchprofile` 继续读取历史迁移留下的启动配置。
 
 仓库里提交的 `electron/release-config.json` 仍是 `distribution: legacy`、`updateFeed: null`。因此默认的开发 Electron 构建不会自己去拉正式 Desktop 更新源。这和「拆分包已经能构建」是两件事。
 

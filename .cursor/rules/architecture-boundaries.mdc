@@ -37,6 +37,10 @@ The prototype now uses an independently written Win32 helper HWND + mpv `wid` un
 
 This is a usable development prototype with native video/Web UI composition verified on Windows. Production routing/engine integration, capture/PiP, track selection/HDR, engine distribution and macOS remain pending. Real problem-file and mixed-DPI monitor comparisons are also pending; synthetic playback checks do not establish that all stuttering is fixed. This qualifies the general future-mpv statements below. See `docs/plan/2026-10-05-windows-native-player-prototype.md` §12 (REQ-0058).
 
+## Windows installers — current
+
+Build Server and Desktop separately. `both` produces the two standalone packages. The Full template, ZIP, version source and migration actions have been removed. Older Full sections below describe historical releases. For legacy installations, use the published Full 1.7.3 once and keep the resulting startup profile. See `docs/guide.md` §8.
+
 ## Release batches — 2026-10-01 (current)
 
 This supersedes older release policies below. New source supports one **Curated YYYYMMDD** Release, with **-2**, **-3**, etc. for later Beijing-date batches, containing Server, Desktop or both. `pnpm release:prepare` inspects each module against its published source; `--write` prepares independent versions, immutable batch metadata and Notes for review. No change means no release. `release:version:show` shows both source versions. CD consumes the batch and never creates Full; old all-in-one CLI/publication triggers are disabled. Shared/unknown delivery inputs conservatively affect both modules and need scope review. Same-source retries reuse versions and batch identity.

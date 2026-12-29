@@ -39,6 +39,10 @@ pnpm dev:native-player
 
 先完整构建原型，再在 Windows 设置 `CURATED_NATIVE_MPV` 后运行 `pnpm test:electron`。2026-10-06 当前 15 文件 / 98 项通过，包含认证原始 HTTP MP4/Range/控制/坏媒体、真实 HWND 播放、宿主缩放/全屏/最小化恢复、外部 HWND 拒绝、EOF/父 PID 退出回收，以及实际 Electron 入口的透明层八个边角命中、六组物理边界、最小化恢复与关闭回收。透明层测试使用独立临时 profile，只选择本次 Electron PID 的 helper/owner 窗口；其 PowerShell fixture 必须保留 UTF-8 BOM，兼容 Windows PowerShell 5.1 中文注释。无 mpv 时跳过真实引擎用例，无 Windows 或未编译产物时跳过对应集成用例；这些跳过不能视作嵌入验收。测试用 FFmpeg 生成合成片源，本机须可执行 `ffmpeg`。此前共享 UI 回归为 PlayerPage 的 progress-hover/loading/i18n/frame-markers、PlayerPlaybackSettingsMenu 和 PlayerView 六个测试文件，40 项通过。设置 `NODE_OPTIONS=--no-experimental-webstorage` 与现有 Vitest 范式一致。实际原生/Web 合成需桌面客户端截图；单独 Chromium 页面截图不能证明视频层显示。合成验证不能替代问题片源对照，本轮未运行完整 display-scaling 或发布打包。
 
+## Windows installers — current
+
+Build Server and Desktop separately. `both` produces the two standalone packages. The Full template, ZIP, version source and migration actions have been removed. Older Full sections below describe historical releases. For legacy installations, use the published Full 1.7.3 once and keep the resulting startup profile. See `docs/guide.md` §8.
+
 ## Release batches — 2026-10-01 (current)
 
 This supersedes older release policies below. New source supports one **Curated YYYYMMDD** Release, with **-2**, **-3**, etc. for later Beijing-date batches, containing Server, Desktop or both. `pnpm release:prepare` inspects each module against its published source; `--write` prepares independent versions, immutable batch metadata and Notes for review. No change means no release. `release:version:show` shows both source versions. CD consumes the batch and never creates Full; old all-in-one CLI/publication triggers are disabled. Shared/unknown delivery inputs conservatively affect both modules and need scope review. Same-source retries reuse versions and batch identity.
