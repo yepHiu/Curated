@@ -7,6 +7,7 @@ import { buildCoverageSummary, validateBoardCatalog } from "./reference-format"
 
 const sources = Object.keys(import.meta.glob([
   "/src/**/*.vue", "!/src/dev/**", "!/src/native-player-prototype/**",
+  "/src/router/index.ts", "/src/desktop-connection/main.ts", "/src/desktop-player/main.ts",
   "/src/components/jav-library/sidebar-library-icons.ts", "/src/composables/use-app-toast.ts",
   "/src/components/ui/*/index.ts", "/src/style.css", "/package.json", "/src/i18n/index.ts", "/src/components/dev/ControlInspector.vue",
 ])).map(path => path.slice(1))
@@ -21,6 +22,15 @@ describe("control board inventory", () => {
       } else if (file.endsWith(".vue") && !file.startsWith("src/components/dev/")) expect(paths.has(file), file).toBe(true)
     }
     for (const path of paths) expect(sources, path).toContain(path)
+  })
+
+  it("links reviewed compositions to searchable controls without counting their wrappers twice", () => {
+    expect(COVERAGE_MANIFEST.filter(entry => entry.classification === "pending")).toEqual([])
+    for (const entry of COVERAGE_MANIFEST.filter(entry => entry.classification === "deduped")) {
+      for (const id of entry.specimenIds) {
+        expect(BOARD_SPECIMENS.find(item => item.id === id)?.usedIn, id).toContain(entry.path)
+      }
+    }
   })
 
   it("uses product components or the shared typography styles in each wrapper", () => {

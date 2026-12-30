@@ -48,6 +48,8 @@ export const settings: Examples = {
     }],
     ["settings.library.list", "目录列表 · 编辑名称", "SettingsLibraryPathList", 510, 165, { ...list, editingLibraryPathId: path.id, editLibraryTitleDraft: path.title }],
     ["settings.library.actions", "影片目录 · 操作菜单", "SettingsLibraryPathActions", 300, 350, { path, canRebind: true }],
+  ],
+  "设置 · 目录管理与整理": [
     ["settings.library.add", "添加资料库目录", "SettingsLibraryPathAddDialog", 540, 520, { ...add, open: true, contentClass: "" }],
     ["settings.library.remove", "移除资料库目录", "SettingsLibraryPathRemoveDialog", 480, 330, { open: true, pending: path, busy: false, contentClass: "" }],
     ["settings.library.organize", "整理资料库", "SettingsOrganizeSection", 490, 230, { organizeLibrary: true, organizeLibrarySaving: false, organizeLibraryError: "" }],
@@ -75,6 +77,8 @@ export const settings: Examples = {
     ["settings.media.photo-paths", "写真目录与导入", "SettingsPhotoLibraryPathsSection", 540, 290, mediaPaths],
     ["settings.media.comic-actions", "漫画目录 · 操作菜单", "SettingsComicLibraryPathActions", 270, 245, { path }],
     ["settings.media.photo-actions", "写真目录 · 操作菜单", "SettingsPhotoLibraryPathActions", 270, 245, { path }],
+  ],
+  "设置 · 阅读与缓存": [
     ["settings.media.reader", "漫画 · 默认阅读方式", "SettingsComicReaderSection", 490, 400, { ...idle, reader }],
     ["settings.media.viewer", "写真 · 默认浏览方式", "SettingsPhotoViewerSection", 490, 400, { ...idle, viewer: reader }],
     ["settings.media.watch", "自动监控新文件", "SettingsMediaAutoWatchCard", 460, 190, {
@@ -115,6 +119,8 @@ export const settings: Examples = {
     ["settings.ai.editor", "模型编辑与测试", "SettingsAIModelEditor", 570, 545, {
       initial: { name: "Demo", baseUrl: "", apiKey: "", model: "demo", contextWindow: 8192 }, canActivate: true, saving: false, useWebApi: false,
     }],
+  ],
+  "设置 · 用量与 MCP": [
     ["settings.ai.usage", "用量概览", "SettingsAIUsageOverview", 510, 245, { ...usage, summary: { ...trend[3], failed: 1 } }],
     ["settings.ai.trend", "用量趋势 · 七天", "SettingsAIUsageTrend", 510, 230, { ...usage, trend }],
     ["settings.ai.mcp", "MCP 连接与权限", "SettingsMCPSection", 570, 530],
@@ -125,10 +131,14 @@ export const settings: Examples = {
     ["settings.system.maintenance", "全库扫描与维护", "SettingsMaintenanceSection", 540, 425, { fullScanBusy: false, backupSupported: true, healthSupported: true }],
     ["settings.system.backup", "备份与还原", "SettingsBackupSection", 530, 410, { supported: true }],
     ["settings.system.portable", "便携资料库", "SettingsPortableLibrary", 520, 340, { supported: true }],
+  ],
+  "设置 · 健康与日志": [
     ["settings.system.health", "资料库健康检查", "SettingsLibraryHealthSection", 520, 380, { supported: true }],
     ["settings.system.recovery", "文件恢复", "LibraryHealthFileRecoveryCard", 510, 275, { supported: true }],
     ["settings.system.review", "抓取结果复核", "LibraryHealthScrapeReviewCard", 510, 275, { supported: true }],
     ["settings.system.logging", "日志记录与级别", "SettingsLoggingSection", 520, 320, { autoSaveReady: false }],
+  ],
+  "设置 · 版本与更新": [
     ["settings.system.updates", "检查版本更新", "SettingsAppUpdateSection", 510, 330, { backendVersionDisplay: "Demo", backendVersionStatus: "default" }],
     ["settings.system.auto-update", "自动下载更新", "SettingsAutoUpdateCard", 460, 165, { ...idle, enabled: true }],
     ["settings.system.desktop-update", "桌面客户端版本", "SettingsDesktopUpdateSection", 460, 170, { info: { version: "Demo", development: true }, infoError: "", result: null }],

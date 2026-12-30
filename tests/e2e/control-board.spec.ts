@@ -337,3 +337,55 @@ test("opens the page drawer on a narrow screen and fills an empty page", async (
   await expect(page.locator("[data-specimen-frame]:visible")).toHaveCount(1)
   await expect(page.locator('[data-specimen-frame="typo.scale.hierarchy"]')).toBeInViewport({ ratio: 0.98 })
 })
+
+test("renders each feature page with isolated data and no blank product previews", async ({ page }) => {
+  test.setTimeout(120_000)
+  const requests: string[] = []
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.startsWith("/api/") && request.frame() !== page.mainFrame()) requests.push(request.url())
+  })
+  await page.goto("http://127.0.0.1:4174/#/control-board")
+  await expect(page.locator('[data-board-page="general"]')).toHaveAttribute("aria-current", "page")
+  const modules = page.locator("[data-board-module]")
+  await expect(modules).toHaveCount(16)
+  for (const button of await modules.all()) {
+    await button.click()
+    await page.getByRole("button", { name: "覆盖", exact: true }).click()
+    const summary = page.locator("[data-board-coverage-summary]")
+    await expect(summary).toBeVisible()
+    await expect(summary).not.toContainText("加载中", { timeout: 25_000 })
+    await expect(page.locator("[data-specimen-render-error]")).toHaveCount(0)
+    const previews = page.locator("[data-module-preview] iframe")
+    expect(await previews.count()).toBeGreaterThan(0)
+    await expect.poll(() => previews.evaluateAll(frames => frames.flatMap(frame => {
+      const body = (frame as HTMLIFrameElement).contentDocument?.body
+      const content = body?.querySelectorAll("button, img, svg, input, [role], section, span, [data-slot], [class*=animate-pulse]")
+      return body?.innerText.trim() || Array.from(content ?? []).some(element => element.getBoundingClientRect().height > 0)
+        ? [] : [frame.getAttribute("title")]
+    }))).toEqual([])
+  }
+  expect(requests).toEqual([])
+})
+
+test("locates a settings module, resets a controlled switch and preserves the host preferences", async ({ page }) => {
+  await page.goto("http://127.0.0.1:4173/#/control-board")
+  const search = page.locator("[data-board-search]")
+  await search.fill("settings.system.auto-update")
+  await search.press("Enter")
+  await expect(page.locator('[data-board-page="settings-system"]')).toHaveAttribute("aria-current", "page")
+  const target = page.locator('[data-specimen-frame="settings.system.auto-update"]')
+  await expect(target).toBeInViewport()
+  const storage = await page.evaluate(() => JSON.stringify(localStorage))
+  const inspector = page.locator("[data-board-inspector]")
+  await inspector.getByText("EN", { exact: true }).click()
+  await inspector.locator("[data-board-try]").click()
+  const control = target.frameLocator("iframe").locator('[role="switch"]')
+  await expect(control).toBeChecked()
+  await control.click()
+  await expect(control).not.toBeChecked()
+  await inspector.getByRole("button", { name: "重置样例" }).click()
+  await expect(control).toBeChecked()
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(storage)
+  await page.locator('[data-board-page="settings"]').click()
+  await expect(target).toHaveCount(0)
+})

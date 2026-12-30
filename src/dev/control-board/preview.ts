@@ -10,7 +10,6 @@ import { isolatePreview } from "./catalog/environment"
 import { OVERLAY_SPECIMENS } from "./registry/overlays"
 
 // Reka controls own their document's focus, portal, scroll lock and pointer handling.
-
 async function mountPreview(frame: Element) {
   const params = new URLSearchParams(location.hash.slice(1))
   const match = (item: typeof OVERLAY_SPECIMENS[number]) => item.isOverlay && item.id === params.get("id")
@@ -25,8 +24,13 @@ async function mountPreview(frame: Element) {
   syncHtmlLang(locale)
   await ensureLocaleMessages(locale)
   i18n.global.locale.value = locale
-  if (product) isolatePreview(product.platform === "desktop")
-  const app = product ? await (await import("./catalog/mount")).productApp(product, interactive) : createApp(specimen.component, { ...specimen.props, interactive, resetKey: 0 })
+  if (product?.sourceFile.startsWith("src/desktop-connection/")) {
+    const { connectionMessages } = await import("@/desktop-connection/messages")
+    i18n.global.setLocaleMessage(locale, connectionMessages[locale])
+  }
+  if (product) await isolatePreview(product.platform === "desktop", locale)
+  const demo = product ? await (await import("./catalog/mount")).productApp(product, interactive) : undefined
+  const app = demo?.app ?? createApp(specimen.component, { ...specimen.props, interactive, resetKey: 0 })
   let failed = false
   app.config.errorHandler = error => {
     console.error(specimen.id, error)
@@ -34,6 +38,7 @@ async function mountPreview(frame: Element) {
     frame.dispatchEvent(new Event("preview-failed"))
   }
   app.use(i18n).mount("#preview")
+  await demo?.expand()
   await nextTick()
   if (failed) return
   if (interactive) {

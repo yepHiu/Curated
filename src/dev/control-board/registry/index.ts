@@ -26,6 +26,9 @@ export const BOARD_SPECIMENS: ControlSpecimen[] = [
 for (const specimen of BOARD_SPECIMENS) {
   const source = specimen.sourceFile.split("/").at(-1)?.replace(/\.vue$/, "")
   if (source && usages[source]?.length) specimen.usedIn = usages[source]!
+  else if (specimen.sourceFile.startsWith("src/views/") || source === "AppShell") specimen.usedIn = ["src/router/index.ts"]
+  else if (source === "ConnectionPage") specimen.usedIn = ["src/desktop-connection/main.ts"]
+  else if (source === "DesktopPlayer") specimen.usedIn = ["src/desktop-player/main.ts"]
 }
 
 for (const entry of COVERAGE_MANIFEST) {

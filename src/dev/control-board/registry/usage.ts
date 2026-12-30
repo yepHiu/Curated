@@ -11,6 +11,7 @@ export const usages: Record<string, string[]> = {
   "ActorsPage": ["src/views/ActorsView.vue"],
   "AgentSelectionButton": ["src/components/jav-library/ActorProfileCard.vue","src/components/jav-library/CuratedFramesBatchActionBar.vue","src/components/jav-library/LibraryBatchActionBar.vue","src/components/jav-library/MediaBatchActionBar.vue","src/components/jav-library/ReferenceBatchActionBar.vue","src/views/HistoryView.vue","src/views/WishlistDetailView.vue"],
   "AgentSelectionDialog": ["src/layouts/AppShell.vue"],
+  "AppFaultState": ["src/App.vue"],
   "AppSidebar": ["src/layouts/AppShell.vue"],
   "BatchActionLayout": ["src/components/jav-library/ActorsPage.vue","src/views/ComicsView.vue","src/views/CuratedFramesView.vue","src/views/HistoryView.vue","src/views/LibraryView.vue","src/views/PhotosView.vue","src/views/WishlistView.vue"],
   "BatchActionToolbar": ["src/components/jav-library/CuratedFramesBatchActionBar.vue","src/components/jav-library/LibraryBatchActionBar.vue","src/components/jav-library/MediaBatchActionBar.vue","src/components/jav-library/ReferenceBatchActionBar.vue","src/views/HistoryView.vue"],
