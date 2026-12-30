@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
-import { BarChart3, LayoutGrid, Maximize2, Minus, Plus, RotateCcw, X } from "lucide-vue-next"
+import { BarChart3, File, Files, Maximize2, Minus, PanelLeft, Pencil, Plus, RotateCcw, X } from "lucide-vue-next"
 import { onBeforeRouteLeave, useRouter } from "vue-router"
 import { armHomeScrollRestore } from "@/composables/use-home-scroll-preserve"
 import { Button } from "@/components/ui/button"
 import { useTheme } from "@/composables/use-theme"
+import { randomUuid } from "@/lib/random-uuid"
+import { useMediaQuery } from "@vueuse/core"
+import BoardPageEditor from "./BoardPageEditor.vue"
+import { useBoardPages, type CustomPage } from "./board-pages"
 import BoardViewport from "./BoardViewport.vue"
 import BoardSearchBar from "./BoardSearchBar.vue"
 import BoardCoverageSummary from "./BoardCoverageSummary.vue"
@@ -31,6 +35,15 @@ const zoomLabel = ref<HTMLElement>()
 function updateZoom(percent: number) {
   if (zoomLabel.value) zoomLabel.value.textContent = percent + "%"
 }
+const { pages, custom, save, remove, homeFor, storageError } = useBoardPages(BOARD_SPECIMENS)
+const narrow = useMediaQuery("(max-width: 900px)")
+const sidebarOpen = ref(!narrow.value)
+watch(narrow, small => { sidebarOpen.value = !small })
+const editing = ref<CustomPage>()
+const currentId = ref("all")
+const current = computed(() => pages.value.find(page => page.id === currentId.value) ?? pages.value[0]!)
+const previewPage = ref<string>()
+const visiblePage = computed(() => pages.value.find(page => page.id === previewPage.value) ?? current.value)
 const showOverview = ref(true)
 const searchQuery = ref("")
 const coverageOpen = ref(false)
@@ -88,11 +101,18 @@ const groupedSections = computed(() =>
     }
     return {
       section,
-      count: items.length,
       groups: [...groups.entries()].map(([name, specimens]) => ({ name, specimens })),
     }
   }),
 )
+
+const pageSections = computed(() => groupedSections.value.map(entry => {
+  const groups = entry.groups.map(group => ({
+    ...group, count: group.specimens.filter(item => visiblePage.value.ids.has(item.id)).length,
+  }))
+  return { ...entry, groups, count: groups.reduce((sum, group) => sum + group.count, 0) }
+}))
+const visibleSections = computed(() => pageSections.value.filter(entry => entry.count))
 
 // All section columns have fixed widths. Keep the stacked left column in place
 // for the first fit and distribute the remaining component trees across frames.
@@ -178,10 +198,62 @@ async function copySpecimenRef(specimen: ControlSpecimen) {
 }
 
 // Preview the real instance beneath the results. Cancelling restores the previous view.
-let beforeSearch: { x: number; y: number; scale: number } | undefined
+type View = ReturnType<InstanceType<typeof BoardViewport>["snapshot"]>
+const views = new Map<string, { view: View; overview: boolean; selected: string | null }>()
+let beforeSearch: View | undefined
+
+function rememberView() {
+  const view = beforeSearch ?? viewportRef.value?.snapshot()
+  if (view) views.set(currentId.value, { view, overview: showOverview.value, selected: selectedId.value })
+}
+
+function switchPage(id: string, reset = false) {
+  if (id !== currentId.value) rememberView()
+  if (narrow.value) sidebarOpen.value = false
+  trySpecimenId.value = null
+  coverageOpen.value = false
+  searchQuery.value = ""
+  previewResult()
+  if (id === currentId.value && !reset) return overview()
+  currentId.value = id
+  const saved = reset ? undefined : views.get(id)
+  selectedId.value = saved?.selected ?? null
+  showOverview.value = saved?.overview ?? true
+  for (const entry of visibleSections.value) renderSection(entry.section.id)
+  void nextTick(() => {
+    if (saved && !saved.overview) viewportRef.value?.restore(saved.view)
+    else viewportRef.value?.fitOverview()
+  })
+}
+
+function editPage(id?: string) {
+  previewResult()
+  searchQuery.value = ""
+  editing.value = custom.value.find(page => page.id === id) ?? {
+    id: "page-" + randomUuid(), title: "", ids: selectedId.value ? [selectedId.value] : [],
+  }
+}
+function savePage(page: CustomPage) {
+  save(page)
+  editing.value = undefined
+  switchPage(page.id, true)
+}
+function deletePage() {
+  const id = editing.value!.id
+  if (currentId.value === id) switchPage("all")
+  remove(id)
+  views.delete(id)
+  editing.value = undefined
+}
+function toggleSidebar() {
+  sidebarOpen.value = !sidebarOpen.value
+  if (!narrow.value) void nextTick(handleResize)
+}
+
 const previewId = ref<string>()
 function previewResult(item?: ControlSpecimen) {
   previewId.value = item?.id
+  previewPage.value = item && !current.value.ids.has(item.id) ? homeFor(item.section) : undefined
   if (!item) {
     if (beforeSearch) {
       viewportRef.value?.restore(beforeSearch)
@@ -199,6 +271,11 @@ function previewResult(item?: ControlSpecimen) {
 }
 
 function locateSpecimen(specimen: ControlSpecimen) {
+  if (!current.value.ids.has(specimen.id)) {
+    rememberView()
+    currentId.value = homeFor(specimen.section)
+  }
+  if (narrow.value) sidebarOpen.value = false
   renderSection(specimen.section)
   previewResult()
   showOverview.value = false
@@ -222,8 +299,12 @@ function overview() {
 }
 
 function jumpToSection(sectionId: ControlSectionId) {
-  renderSection(sectionId)
   previewResult()
+  if ((coverageOpen.value && current.value.custom) || !visibleSections.value.some(entry => entry.section.id === sectionId)) {
+    switchPage(homeFor(sectionId))
+  }
+  if (narrow.value) sidebarOpen.value = false
+  renderSection(sectionId)
   coverageOpen.value = false
   showOverview.value = false
   trySpecimenId.value = null
@@ -257,6 +338,12 @@ onBeforeRouteLeave((to) => {
 })
 
 function handleKeydown(event: KeyboardEvent) {
+  if (editing.value) return
+  if (event.key === "Escape" && narrow.value && sidebarOpen.value) {
+    event.preventDefault()
+    sidebarOpen.value = false
+    return
+  }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.stopPropagation()
     event.preventDefault()
@@ -334,10 +421,13 @@ onBeforeUnmount(() => {
     aria-label="Curated UI 控件画板"
     class="flex size-full flex-col overflow-hidden overscroll-none bg-background text-foreground"
   >
-    <header class="relative z-30 flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
+    <header class="relative z-30 flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3 max-sm:gap-1 max-sm:px-2">
       <div class="flex items-center gap-2 shrink-0">
-        <LayoutGrid class="size-5 text-primary" />
+        <Button size="icon-sm" variant="ghost" aria-label="切换页面列表" aria-controls="board-pages" :aria-expanded="sidebarOpen" @click="toggleSidebar">
+          <PanelLeft class="size-4" />
+        </Button>
         <h1 class="font-semibold text-sm max-sm:sr-only">控件画板</h1>
+        <span v-if="!sidebarOpen" class="max-w-28 truncate text-xs text-muted-foreground max-sm:hidden">{{ current.title }}</span>
       </div>
 
       <BoardSearchBar
@@ -454,18 +544,6 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <nav aria-label="分区导航" class="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-surface px-3 py-1.5">
-      <button
-        v-for="(entry, index) in groupedSections"
-        :key="entry.section.id"
-        class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-        @click="jumpToSection(entry.section.id)"
-      >
-        <span class="font-mono text-muted-foreground">0{{ index + 1 }}</span>
-        {{ entry.section.title }}
-        <span class="text-muted-foreground">{{ entry.count }}</span>
-      </button>
-    </nav>
     <BoardCoverageSummary
       v-if="coverageOpen"
       :rows="coverageRows"
@@ -475,14 +553,52 @@ onBeforeUnmount(() => {
     />
 
     <div class="relative flex min-h-0 flex-1 overflow-hidden max-md:flex-col">
+      <button v-if="narrow && sidebarOpen" class="absolute inset-0 z-10 bg-foreground/10" aria-label="收起页面列表" @click="toggleSidebar" />
+      <aside v-show="sidebarOpen" id="board-pages" aria-label="画板目录"
+        class="z-20 h-full w-56 shrink-0 overflow-y-auto overscroll-contain border-r border-border bg-surface text-xs"
+        :class="{ 'absolute inset-y-0 left-0 shadow-float': narrow }">
+        <div class="flex items-center justify-between px-4 pt-3 pb-1">
+          <h2 class="font-semibold">页面</h2>
+          <Button size="icon-sm" variant="ghost" aria-label="新建页面" title="新建页面" @click="editPage()"><Plus /></Button>
+        </div>
+        <nav aria-label="页面列表" class="space-y-0.5 px-2 pb-3">
+          <div v-for="page in pages" :key="page.id" class="flex items-center rounded-lg hover:bg-accent"
+            :class="{ 'bg-primary/10 text-primary': page.id === currentId }">
+            <button :data-board-page="page.id" :aria-current="page.id === currentId ? 'page' : undefined" :title="page.title"
+              class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left font-medium focus-visible:ring-2 focus-visible:ring-ring"
+              @click="switchPage(page.id)">
+              <Files v-if="page.id === 'all'" class="size-3.5 shrink-0" /><File v-else class="size-3.5 shrink-0" />
+              <span class="flex-1 truncate">{{ page.title }}</span>
+              <span class="font-mono text-[11px] text-muted-foreground">{{ page.ids.size }}</span>
+            </button>
+            <Button v-if="page.custom" size="icon-sm" variant="ghost" :aria-label="'编辑页面 ' + page.title" title="编辑页面" @click="editPage(page.id)"><Pencil class="size-3.5" /></Button>
+          </div>
+        </nav>
+        <p v-if="storageError" role="alert" class="px-4 pb-3 text-destructive">无法读写本机页面，改动仅在本次打开期间保留。</p>
+        <nav aria-label="分区导航" class="border-t border-border p-2">
+          <h2 class="px-2 py-2 font-semibold">{{ previewPage ? '搜索预览' : '当前页分区' }}</h2>
+          <button v-for="entry in visibleSections" :key="entry.section.id"
+            class="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            @click="jumpToSection(entry.section.id)">
+            <span class="font-mono text-muted-foreground">0{{ BOARD_SECTIONS.indexOf(entry.section) + 1 }}</span>
+            <span class="flex-1">{{ entry.section.title }}</span>
+            <span class="font-mono text-[11px] text-muted-foreground">{{ entry.count }}</span>
+          </button>
+        </nav>
+      </aside>
+      <div v-if="!visiblePage.ids.size" class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground" :class="{ 'md:pl-56': sidebarOpen && !narrow }">
+        此页还没有控件
+        <Button size="sm" @click="editPage(currentId)"><Plus />添加控件</Button>
+      </div>
       <BoardViewport
         @manual-view="showOverview = false"
         ref="viewportRef"
         @zoom="updateZoom"
       >
-        <div class="board-layout">
+        <div class="board-layout" :class="visiblePage.custom ? 'layout-custom' : 'layout-' + visiblePage.id">
           <section
-            v-for="(entry, index) in groupedSections"
+            v-for="(entry, index) in pageSections"
+            v-show="entry.count > 0"
             :key="entry.section.id"
             :data-board-section="entry.section.id"
             :aria-busy="!renderedSections.has(entry.section.id)"
@@ -503,6 +619,7 @@ onBeforeUnmount(() => {
             <div
               v-for="group in renderedSections.has(entry.section.id) ? entry.groups : []"
               :key="group.name"
+              v-show="group.count > 0"
               class="flex flex-col gap-3"
             >
               <h3 class="text-sm font-semibold tracking-wide text-foreground">
@@ -512,6 +629,7 @@ onBeforeUnmount(() => {
                 <SpecimenFrame
                   v-for="specimen in group.specimens"
                   :key="specimen.id"
+                  v-show="visiblePage.ids.has(specimen.id)"
                   :specimen="specimen"
                   :selected="selectedId === specimen.id"
                   :highlighted="previewId === specimen.id"
@@ -607,6 +725,9 @@ onBeforeUnmount(() => {
         退出试用
       </Button>
     </div>
+    <BoardPageEditor v-if="editing" :page="editing" :existing="custom.some(page => page.id === editing?.id)"
+      :reserved="pages.filter(page => page.id !== editing?.id).map(page => page.title)"
+      @close="editing = undefined" @save="savePage" @remove="deletePage" />
   </main>
 </template>
 
@@ -634,6 +755,22 @@ onBeforeUnmount(() => {
   gap: 60px;
   padding: 12px;
 }
+.layout-foundations {
+  grid-template-columns: 1090px 1600px;
+  grid-template-areas: "typography icons" "surfaces icons";
+}
+.layout-controls {
+  grid-template-columns: 1540px 1360px;
+  grid-template-rows: auto;
+  grid-template-areas: "primitives overlays";
+}
+.layout-business { display: flex; width: 2540px; }
+.layout-business > section { width: 100%; }
+.layout-custom { display: flex; gap: 24px; }
+.layout-custom > section { flex: none; width: max-content; max-width: 1180px; gap: 20px; }
+.layout-custom > section > .section-heading { margin-block: 0 16px; font-size: 18px; }
+.layout-custom > section > div { padding-bottom: 0; }
+.layout-custom > [data-board-section="business"] { columns: auto; }
 .board-section { min-width: 0; }
 .board-section[aria-busy="true"] { align-self: stretch; }
 [data-board-section="business"] {

@@ -249,6 +249,9 @@ function fitOverview() {
   if (!viewport || !content) return
   const vw = viewport.clientWidth - 48
   const vh = viewport.clientHeight - 48
+  // Enlarged headings from a previous page can extend beyond the new canvas.
+  for (const heading of headings) heading.style.transform = ""
+  lastScale = 0
   const cw = content.scrollWidth
   const ch = content.scrollHeight
   if (vw <= 0 || vh <= 0 || cw <= 0 || ch <= 0) return
