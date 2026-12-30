@@ -35,7 +35,7 @@ const zoomLabel = ref<HTMLElement>()
 function updateZoom(percent: number) {
   if (zoomLabel.value) zoomLabel.value.textContent = percent + "%"
 }
-const { pages, custom, save, remove, homeFor, storageError } = useBoardPages(BOARD_SPECIMENS)
+const { pages, custom, save, remove, homeFor, pageFor, storageError } = useBoardPages(BOARD_SPECIMENS)
 const narrow = useMediaQuery("(max-width: 900px)")
 const sidebarOpen = ref(!narrow.value)
 watch(narrow, small => { sidebarOpen.value = !small })
@@ -253,7 +253,7 @@ function toggleSidebar() {
 const previewId = ref<string>()
 function previewResult(item?: ControlSpecimen) {
   previewId.value = item?.id
-  previewPage.value = item && !current.value.ids.has(item.id) ? homeFor(item.section) : undefined
+  previewPage.value = item && !current.value.ids.has(item.id) ? pageFor(item) : undefined
   if (!item) {
     if (beforeSearch) {
       viewportRef.value?.restore(beforeSearch)
@@ -273,7 +273,7 @@ function previewResult(item?: ControlSpecimen) {
 function locateSpecimen(specimen: ControlSpecimen) {
   if (!current.value.ids.has(specimen.id)) {
     rememberView()
-    currentId.value = homeFor(specimen.section)
+    currentId.value = pageFor(specimen)
   }
   if (narrow.value) sidebarOpen.value = false
   renderSection(specimen.section)
@@ -300,7 +300,7 @@ function overview() {
 
 function jumpToSection(sectionId: ControlSectionId) {
   previewResult()
-  if ((coverageOpen.value && current.value.custom) || !visibleSections.value.some(entry => entry.section.id === sectionId)) {
+  if ((coverageOpen.value && (current.value.custom || current.value.module)) || !visibleSections.value.some(entry => entry.section.id === sectionId)) {
     switchPage(homeFor(sectionId))
   }
   if (narrow.value) sidebarOpen.value = false
@@ -555,13 +555,13 @@ onBeforeUnmount(() => {
     <div class="relative flex min-h-0 flex-1 overflow-hidden max-md:flex-col">
       <button v-if="narrow && sidebarOpen" class="absolute inset-0 z-10 bg-foreground/10" aria-label="收起页面列表" @click="toggleSidebar" />
       <aside v-show="sidebarOpen" id="board-pages" aria-label="画板目录"
-        class="z-20 h-full w-56 shrink-0 overflow-y-auto overscroll-contain border-r border-border bg-surface text-xs"
+        class="z-20 flex h-full w-56 shrink-0 flex-col overflow-y-auto overscroll-contain border-r border-border bg-surface text-xs"
         :class="{ 'absolute inset-y-0 left-0 shadow-float': narrow }">
         <div class="flex items-center justify-between px-4 pt-3 pb-1">
           <h2 class="font-semibold">页面</h2>
           <Button size="icon-sm" variant="ghost" aria-label="新建页面" title="新建页面" @click="editPage()"><Plus /></Button>
         </div>
-        <nav aria-label="页面列表" class="space-y-0.5 px-2 pb-3">
+        <nav aria-label="页面列表" class="min-h-28 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
           <div v-for="page in pages" :key="page.id" class="flex items-center rounded-lg hover:bg-accent"
             :class="{ 'bg-primary/10 text-primary': page.id === currentId }">
             <button :data-board-page="page.id" :aria-current="page.id === currentId ? 'page' : undefined" :title="page.title"
@@ -575,7 +575,7 @@ onBeforeUnmount(() => {
           </div>
         </nav>
         <p v-if="storageError" role="alert" class="px-4 pb-3 text-destructive">无法读写本机页面，改动仅在本次打开期间保留。</p>
-        <nav aria-label="分区导航" class="border-t border-border p-2">
+        <nav aria-label="分区导航" class="shrink-0 border-t border-border p-2">
           <h2 class="px-2 py-2 font-semibold">{{ previewPage ? '搜索预览' : '当前页分区' }}</h2>
           <button v-for="entry in visibleSections" :key="entry.section.id"
             class="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
@@ -595,7 +595,7 @@ onBeforeUnmount(() => {
         ref="viewportRef"
         @zoom="updateZoom"
       >
-        <div class="board-layout" :class="visiblePage.custom ? 'layout-custom' : 'layout-' + visiblePage.id">
+        <div class="board-layout" :class="visiblePage.custom || visiblePage.module ? 'layout-custom' : 'layout-' + visiblePage.id">
           <section
             v-for="(entry, index) in pageSections"
             v-show="entry.count > 0"

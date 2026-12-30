@@ -9,10 +9,30 @@ export interface CustomPage {
 
 const storageKey = "curated.control-board.pages.v1"
 const builtins: { id: string; title: string; sections: ControlSectionId[] }[] = [
-  { id: "all", title: "全部控件", sections: BOARD_SECTIONS.map(section => section.id) },
+  { id: "all", title: "总览 · 全部控件", sections: BOARD_SECTIONS.map(section => section.id) },
   { id: "foundations", title: "设计基础", sections: ["typography", "surfaces", "icons"] },
   { id: "controls", title: "通用控件", sections: ["primitives", "overlays"] },
   { id: "business", title: "业务组合", sections: ["business"] },
+]
+
+// A module may contain both business components and their product dialogs.
+const modules: [string, string, string[]][] = [
+  ["home", "首页与导航", ["home.", "shell."]],
+  ["library", "资料库与导入", ["library.", "agent.", "media."]],
+  ["movies", "影片与演员", ["movie.", "actor.", "biz.movie-card"]],
+  ["wishlist", "愿望单", ["wishlist."]],
+  ["frames", "萃取帧", ["frames."]],
+  ["books", "漫画与写真", ["book.", "comic.", "photo."]],
+  ["player", "播放与字幕", ["player.", "desktop.player."]],
+  ["tasks", "任务与通知", ["tasks.", "biz.scan-progress-dock."]],
+  ["desktop", "桌面连接", ["desktop.connection."]],
+  ["settings", "设置 · General 总览", ["settings.general.", "settings.scope.", "settings.watch."]],
+  ["settings-library", "设置 · 资料库与元数据", ["settings.library.", "settings.metadata."]],
+  ["settings-media", "设置 · 漫画与写真", ["settings.media."]],
+  ["settings-player", "设置 · 播放与萃取", ["settings.player."]],
+  ["settings-network", "设置 · 网络与连接", ["settings.network."]],
+  ["settings-ai", "设置 · AI 与 MCP", ["settings.ai."]],
+  ["settings-system", "设置 · 维护与更新", ["settings.system."]],
 ]
 
 export function useBoardPages(specimens: readonly ControlSpecimen[]) {
@@ -36,9 +56,13 @@ export function useBoardPages(specimens: readonly ControlSpecimen[]) {
   const systemPages = builtins.map(page => ({
     ...page, ids: new Set(specimens.filter(item => page.sections.includes(item.section)).map(item => item.id)),
   }))
+  const modulePages = modules.map(([id, title, prefixes]) => ({
+    id, title, ids: new Set(specimens.filter(item => prefixes.some(prefix => item.id.startsWith(prefix))).map(item => item.id)),
+  })).filter(page => page.ids.size)
   const pages = computed(() => [
-    ...systemPages.map(page => ({ ...page, custom: false })),
-    ...custom.value.map(page => ({ ...page, custom: true, ids: new Set(page.ids) })),
+    ...systemPages.map(page => ({ ...page, custom: false, module: false })),
+    ...modulePages.map(page => ({ ...page, custom: false, module: true })),
+    ...custom.value.map(page => ({ ...page, custom: true, module: false, ids: new Set(page.ids) })),
   ])
   function persist(next: CustomPage[]) {
     custom.value = next
@@ -60,5 +84,8 @@ export function useBoardPages(specimens: readonly ControlSpecimen[]) {
   function homeFor(section: ControlSectionId) {
     return systemPages.find(page => page.id !== "all" && page.sections.includes(section))!.id
   }
-  return { pages, custom, storageError, save, remove, homeFor }
+  function pageFor(item: ControlSpecimen) {
+    return modulePages.find(page => page.ids.has(item.id))?.id ?? homeFor(item.section)
+  }
+  return { pageFor, pages, custom, storageError, save, remove, homeFor }
 }
