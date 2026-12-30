@@ -201,6 +201,7 @@ export function buildCoverageSummary(
         pendingInventory += 1
         continue
       }
+      if (entry.classification === "deduped") continue
       expected += 1
       const allExist = entry.specimenIds.length > 0 && entry.specimenIds.every((id) => byId.has(id))
       if (!allExist) missing += 1

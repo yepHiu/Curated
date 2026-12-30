@@ -16,6 +16,7 @@ const emit = defineEmits<{
 
 const specimens = new Map(BOARD_SPECIMENS.map(item => [item.id, item]))
 const issues = computed(() => COVERAGE_MANIFEST.flatMap(entry => {
+  if (entry.classification === "deduped" || entry.classification === "excluded") return []
   const item = specimens.get(entry.name)
   const reason = entry.classification === "pending" ? "待盘点" : !item ? "缺失"
     : props.failed.has(item.id) ? "加载失败" : item.verificationStatus === "pending-env" ? "待实测" : ""

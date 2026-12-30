@@ -5,14 +5,17 @@ import "@fontsource-variable/outfit/wght.css"
 import "vue-sonner/style.css"
 import "@/style.css"
 import { i18n, ensureLocaleMessages, syncHtmlLang } from "@/i18n"
+import { MODULE_SPECIMENS } from "./catalog"
+import { isolatePreview } from "./catalog/environment"
 import { OVERLAY_SPECIMENS } from "./registry/overlays"
 
 // Reka controls own their document's focus, portal, scroll lock and pointer handling.
-// This entry deliberately installs no router, application bootstrap or service adapters.
+
 async function mountPreview(frame: Element) {
   const params = new URLSearchParams(location.hash.slice(1))
   const match = (item: typeof OVERLAY_SPECIMENS[number]) => item.isOverlay && item.id === params.get("id")
-  const specimen = OVERLAY_SPECIMENS.find(match) ?? (await import("./registry/business")).BUSINESS_SPECIMENS.find(match)
+  const product = MODULE_SPECIMENS.find(match)
+  const specimen = product ?? OVERLAY_SPECIMENS.find(match) ?? (await import("./registry/business")).BUSINESS_SPECIMENS.find(match)
   if (!specimen) throw new Error("未知浮层")
   const lang = params.get("locale")
   const locale = lang === "en" || lang === "ja" ? lang : "zh-CN"
@@ -22,10 +25,17 @@ async function mountPreview(frame: Element) {
   syncHtmlLang(locale)
   await ensureLocaleMessages(locale)
   i18n.global.locale.value = locale
-  const app = createApp(specimen.component, { ...specimen.props, interactive, resetKey: 0 })
-  app.config.errorHandler = () => frame.dispatchEvent(new Event("preview-failed"))
+  if (product) isolatePreview(product.platform === "desktop")
+  const app = product ? await (await import("./catalog/mount")).productApp(product, interactive) : createApp(specimen.component, { ...specimen.props, interactive, resetKey: 0 })
+  let failed = false
+  app.config.errorHandler = error => {
+    console.error(specimen.id, error)
+    failed = true
+    frame.dispatchEvent(new Event("preview-failed"))
+  }
   app.use(i18n).mount("#preview")
   await nextTick()
+  if (failed) return
   if (interactive) {
     document.querySelector<HTMLElement>("#preview button, #preview [tabindex]")?.focus({ preventScroll: true })
     window.addEventListener("keydown", event => {
@@ -39,5 +49,8 @@ async function mountPreview(frame: Element) {
 
 const frame = window.frameElement
 if (frame?.hasAttribute("data-board-preview")) {
-  void mountPreview(frame).catch(() => frame.dispatchEvent(new Event("preview-failed")))
+  void mountPreview(frame).catch(error => {
+    console.error(error)
+    frame.dispatchEvent(new Event("preview-failed"))
+  })
 }
