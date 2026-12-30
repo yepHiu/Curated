@@ -40,10 +40,13 @@ const narrow = useMediaQuery("(max-width: 900px)")
 const sidebarOpen = ref(!narrow.value)
 watch(narrow, small => { sidebarOpen.value = !small })
 const editing = ref<CustomPage>()
-const currentId = ref("all")
+const currentId = ref("general")
 const current = computed(() => pages.value.find(page => page.id === currentId.value) ?? pages.value[0]!)
 const previewPage = ref<string>()
 const visiblePage = computed(() => pages.value.find(page => page.id === previewPage.value) ?? current.value)
+watch(currentId, id => {
+  void nextTick(() => board.value?.querySelector('[data-board-page="' + CSS.escape(id) + '"]')?.scrollIntoView({ block: "nearest" }))
+})
 const showOverview = ref(true)
 const searchQuery = ref("")
 const coverageOpen = ref(false)
@@ -77,9 +80,11 @@ const trySpecimen = computed(() =>
   trySpecimenId.value ? BOARD_SPECIMENS.find((s) => s.id === trySpecimenId.value) ?? null : null,
 )
 
-const coverageRows = computed(() =>
-  buildCoverageSummary(BOARD_SPECIMENS, COVERAGE_MANIFEST, failedIdSet.value, loadingIds),
-)
+const coverageManifest = computed(() => currentId.value === "all" ? COVERAGE_MANIFEST
+  : COVERAGE_MANIFEST.filter(entry => entry.specimenIds.some(id => current.value.ids.has(id))))
+const coverageRows = computed(() => buildCoverageSummary(
+  BOARD_SPECIMENS.filter(item => current.value.ids.has(item.id)), coverageManifest.value, failedIdSet.value, loadingIds,
+).filter(row => row.expected || row.pendingInventory))
 
 watch(selectedSpecimen, (item) => {
   if (!item) trySpecimenId.value = null
@@ -108,9 +113,15 @@ const groupedSections = computed(() =>
 
 const pageSections = computed(() => groupedSections.value.map(entry => {
   const groups = entry.groups.map(group => ({
-    ...group, count: group.specimens.filter(item => visiblePage.value.ids.has(item.id)).length,
+    ...group,
+    // Release module documents and their timers when leaving a page. Keep
+    // lightweight samples mounted to preserve their in-progress edits.
+    specimens: group.specimens.filter(item => !item.modulePreview || visiblePage.value.ids.has(item.id)),
+    count: group.specimens.filter(item => visiblePage.value.ids.has(item.id)).length,
   }))
-  return { ...entry, groups, count: groups.reduce((sum, group) => sum + group.count, 0) }
+  const section = visiblePage.value.module && entry.section.id === "business"
+    ? { ...entry.section, title: visiblePage.value.title } : entry.section
+  return { section, groups, count: groups.reduce((sum, group) => sum + group.count, 0) }
 }))
 const visibleSections = computed(() => pageSections.value.filter(entry => entry.count))
 
@@ -240,7 +251,7 @@ function savePage(page: CustomPage) {
 }
 function deletePage() {
   const id = editing.value!.id
-  if (currentId.value === id) switchPage("all")
+  if (currentId.value === id) switchPage("general")
   remove(id)
   views.delete(id)
   editing.value = undefined
@@ -300,7 +311,7 @@ function overview() {
 
 function jumpToSection(sectionId: ControlSectionId) {
   previewResult()
-  if ((coverageOpen.value && (current.value.custom || current.value.module)) || !visibleSections.value.some(entry => entry.section.id === sectionId)) {
+  if (!visibleSections.value.some(entry => entry.section.id === sectionId)) {
     switchPage(homeFor(sectionId))
   }
   if (narrow.value) sidebarOpen.value = false
@@ -547,6 +558,7 @@ onBeforeUnmount(() => {
     <BoardCoverageSummary
       v-if="coverageOpen"
       :rows="coverageRows"
+      :manifest="coverageManifest"
       :failed="failedIdSet"
       @locate="locateSpecimen"
       @jump-section="jumpToSection"
@@ -564,10 +576,10 @@ onBeforeUnmount(() => {
         <nav aria-label="页面列表" class="min-h-28 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
           <div v-for="page in pages" :key="page.id" class="flex items-center rounded-lg hover:bg-accent"
             :class="{ 'bg-primary/10 text-primary': page.id === currentId }">
-            <button :data-board-page="page.id" :aria-current="page.id === currentId ? 'page' : undefined" :title="page.title"
-              class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left font-medium focus-visible:ring-2 focus-visible:ring-ring"
+            <button :data-board-page="page.id" :data-board-module="page.module || undefined" :aria-current="page.id === currentId ? 'page' : undefined" :title="page.title"
+              class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left font-medium focus-visible:ring-2 focus-visible:ring-ring"
               @click="switchPage(page.id)">
-              <Files v-if="page.id === 'all'" class="size-3.5 shrink-0" /><File v-else class="size-3.5 shrink-0" />
+              <Files v-if="page.id === 'all' || page.id === 'general'" class="size-3.5 shrink-0" /><File v-else class="size-3.5 shrink-0" />
               <span class="flex-1 truncate">{{ page.title }}</span>
               <span class="font-mono text-[11px] text-muted-foreground">{{ page.ids.size }}</span>
             </button>
@@ -580,7 +592,7 @@ onBeforeUnmount(() => {
           <button v-for="entry in visibleSections" :key="entry.section.id"
             class="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             @click="jumpToSection(entry.section.id)">
-            <span class="font-mono text-muted-foreground">0{{ BOARD_SECTIONS.indexOf(entry.section) + 1 }}</span>
+            <span class="font-mono text-muted-foreground">0{{ BOARD_SECTIONS.findIndex(section => section.id === entry.section.id) + 1 }}</span>
             <span class="flex-1">{{ entry.section.title }}</span>
             <span class="font-mono text-[11px] text-muted-foreground">{{ entry.count }}</span>
           </button>
@@ -595,7 +607,7 @@ onBeforeUnmount(() => {
         ref="viewportRef"
         @zoom="updateZoom"
       >
-        <div class="board-layout" :class="visiblePage.custom || visiblePage.module ? 'layout-custom' : 'layout-' + visiblePage.id">
+        <div class="board-layout" :class="visiblePage.custom ? 'layout-custom' : visiblePage.module ? 'layout-module' : 'layout-' + visiblePage.id">
           <section
             v-for="(entry, index) in pageSections"
             v-show="entry.count > 0"
@@ -603,7 +615,7 @@ onBeforeUnmount(() => {
             :data-board-section="entry.section.id"
             :aria-busy="!renderedSections.has(entry.section.id)"
             :data-board-theme="globalPreviewTheme"
-            :class="{ dark: globalPreviewTheme === 'dark' }"
+            :class="{ dark: globalPreviewTheme === 'dark', 'large-module': visiblePage.module && entry.count >= 16 }"
             :style="{ gridArea: entry.section.id, colorScheme: globalPreviewTheme }"
             class="board-section flex flex-col gap-8 bg-background p-7 text-foreground"
           >
@@ -630,6 +642,7 @@ onBeforeUnmount(() => {
                   v-for="specimen in group.specimens"
                   :key="specimen.id"
                   v-show="visiblePage.ids.has(specimen.id)"
+                  :data-module-preview="specimen.modulePreview || undefined"
                   :specimen="specimen"
                   :selected="selectedId === specimen.id"
                   :highlighted="previewId === specimen.id"
@@ -746,7 +759,7 @@ onBeforeUnmount(() => {
 }
 .board-layout {
   display: grid;
-  grid-template-columns: 1090px 1600px 1540px 1360px 2540px;
+  grid-template-columns: 1090px 1600px 1540px 1360px 7650px;
   grid-template-rows: min-content 1fr;
   grid-template-areas:
     "typography icons primitives overlays business"
@@ -755,6 +768,12 @@ onBeforeUnmount(() => {
   gap: 60px;
   padding: 12px;
 }
+.layout-general { grid-template-columns: 1090px 1600px 1540px 1360px 2540px; }
+.layout-general [data-board-section="business"] { columns: 2; }
+.layout-module { display: flex; gap: 32px; }
+.layout-module > section { width: 1110px; }
+.layout-module [data-board-section="business"].large-module { width: 3790px; columns: 3; }
+.layout-module [data-board-section="business"] { width: 2540px; columns: 2; }
 .layout-foundations {
   grid-template-columns: 1090px 1600px;
   grid-template-areas: "typography icons" "surfaces icons";
@@ -764,7 +783,7 @@ onBeforeUnmount(() => {
   grid-template-rows: auto;
   grid-template-areas: "primitives overlays";
 }
-.layout-business { display: flex; width: 2540px; }
+.layout-business { display: flex; width: 7650px; }
 .layout-business > section { width: 100%; }
 .layout-custom { display: flex; gap: 24px; }
 .layout-custom > section { flex: none; width: max-content; max-width: 1180px; gap: 20px; }
@@ -775,7 +794,7 @@ onBeforeUnmount(() => {
 .board-section[aria-busy="true"] { align-self: stretch; }
 [data-board-section="business"] {
   display: block;
-  columns: 2;
+  columns: 6;
   column-gap: 44px;
 }
 [data-board-section="business"] > button { column-span: all; display: flex; margin-bottom: 58px; }

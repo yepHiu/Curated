@@ -9,7 +9,8 @@ export interface CustomPage {
 
 const storageKey = "curated.control-board.pages.v1"
 const builtins: { id: string; title: string; sections: ControlSectionId[] }[] = [
-  { id: "all", title: "总览 · 全部控件", sections: BOARD_SECTIONS.map(section => section.id) },
+  { id: "general", title: "General 总览", sections: BOARD_SECTIONS.map(section => section.id) },
+  { id: "all", title: "全部控件", sections: BOARD_SECTIONS.map(section => section.id) },
   { id: "foundations", title: "设计基础", sections: ["typography", "surfaces", "icons"] },
   { id: "controls", title: "通用控件", sections: ["primitives", "overlays"] },
   { id: "business", title: "业务组合", sections: ["business"] },
@@ -54,7 +55,8 @@ export function useBoardPages(specimens: readonly ControlSpecimen[]) {
   }
 
   const systemPages = builtins.map(page => ({
-    ...page, ids: new Set(specimens.filter(item => page.sections.includes(item.section)).map(item => item.id)),
+    ...page, ids: new Set(specimens.filter(item => page.sections.includes(item.section)
+      && (page.id !== "general" || !item.modulePreview || item.id.startsWith("settings.general."))).map(item => item.id)),
   }))
   const modulePages = modules.map(([id, title, prefixes]) => ({
     id, title, ids: new Set(specimens.filter(item => prefixes.some(prefix => item.id.startsWith(prefix))).map(item => item.id)),
@@ -82,7 +84,7 @@ export function useBoardPages(specimens: readonly ControlSpecimen[]) {
     persist(custom.value.filter(page => page.id !== id))
   }
   function homeFor(section: ControlSectionId) {
-    return systemPages.find(page => page.id !== "all" && page.sections.includes(section))!.id
+    return systemPages.find(page => page.id !== "general" && page.id !== "all" && page.sections.includes(section))!.id
   }
   function pageFor(item: ControlSpecimen) {
     return modulePages.find(page => page.ids.has(item.id))?.id ?? homeFor(item.section)

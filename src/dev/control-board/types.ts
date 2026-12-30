@@ -90,6 +90,8 @@ export interface ControlSpecimen {
   stageMinHeight?: number
   /** 是否为浮层类样例（在独立文档内展示与试用） */
   isOverlay?: boolean
+  /** 需在独立的演示环境内按模块加载。 */
+  modulePreview?: boolean
   /** 直接引用产品唯一实现的渲染组件 */
   component: Component
   /** 传给渲染包装的固定标识数据（不含业务副本样式） */

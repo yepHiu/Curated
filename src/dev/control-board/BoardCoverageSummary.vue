@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue"
-import { COVERAGE_MANIFEST } from "./coverage-manifest"
 import { BOARD_SPECIMENS } from "./registry"
-import type { ControlSectionId, CoverageSummaryRow, ControlSpecimen } from "./types"
+import type { ControlSectionId, CoverageEntry, CoverageSummaryRow, ControlSpecimen } from "./types"
 
 const props = defineProps<{
+  manifest: readonly CoverageEntry[]
   failed: ReadonlySet<string>
   rows: readonly CoverageSummaryRow[]
 }>()
@@ -15,7 +15,7 @@ const emit = defineEmits<{
 }>()
 
 const specimens = new Map(BOARD_SPECIMENS.map(item => [item.id, item]))
-const issues = computed(() => COVERAGE_MANIFEST.flatMap(entry => {
+const issues = computed(() => props.manifest.flatMap(entry => {
   if (entry.classification === "deduped" || entry.classification === "excluded") return []
   const item = specimens.get(entry.name)
   const reason = entry.classification === "pending" ? "待盘点" : !item ? "缺失"
@@ -30,6 +30,7 @@ const issues = computed(() => COVERAGE_MANIFEST.flatMap(entry => {
     class="max-h-[32vh] overflow-y-auto border-b border-border bg-surface/90 px-3 py-2 text-xs"
   >
     <div class="flex flex-wrap items-center gap-2">
+      <span class="text-muted-foreground">当前页</span>
       <button
         v-for="row in rows"
         :key="row.section"

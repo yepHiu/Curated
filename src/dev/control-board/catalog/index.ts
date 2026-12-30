@@ -19,7 +19,7 @@ export const MODULE_SPECIMENS = Object.entries({ ...settings }).flatMap(([group,
       reuseNote: group, platform: desktop ? "desktop" : "all", specCompliance: "pending-review",
       platformNote: desktop ? "使用演示数据，需在桌面端复核。" : undefined,
       verificationStatus: desktop ? "pending-env" : "verified", states: ["default"],
-      stageMinWidth, stageMinHeight, isOverlay: true, usedIn: [sourceFile], props,
+      stageMinWidth, stageMinHeight, isOverlay: true, modulePreview: true, usedIn: [sourceFile], props,
       component: defineAsyncComponent(loaders[path]!),
     }
   }),

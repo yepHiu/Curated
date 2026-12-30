@@ -311,7 +311,7 @@ test("creates, edits and removes a local page with shared specimens", async ({ p
   await button("编辑页面 确认对照").click()
   await button("删除页面").click()
   await button("确认删除").click()
-  await expect(page.locator('[data-board-page="all"]')).toHaveAttribute("aria-current", "page")
+  await expect(page.locator('[data-board-page="general"]')).toHaveAttribute("aria-current", "page")
   await expect(button("编辑页面 确认对照")).toHaveCount(0)
   await expect(page.locator('[data-specimen-frame="ui.button.outline.default"]')).toBeVisible()
 })
