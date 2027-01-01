@@ -72,6 +72,9 @@ const chips = computed(() => tags.value.map(tag => ({ key: tag, label: tag, clea
 function applyTags(values: string[]) {
   void router.replace({ query: { ...route.query, actorTag: values.length ? values : undefined } })
 }
+function applyCardTag(tag: string) {
+  if (!tags.value.includes(tag)) applyTags([...tags.value, tag])
+}
 function toggleTag(tag: string) {
   applyTags(tags.value.includes(tag) ? tags.value.filter(v => v !== tag) : [...tags.value, tag])
 }
@@ -341,6 +344,7 @@ onBeforeUnmount(() => {
             :batch="batch"
             :selected="!!a.actorId && selected.has(a.actorId)"
             @toggle="toggle"
+            @filter-tag="applyCardTag"
             :compact="layout === 'compact'"
           />
         </div>

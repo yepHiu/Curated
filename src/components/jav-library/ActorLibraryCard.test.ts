@@ -69,6 +69,23 @@ describe("ActorLibraryCard", () => {
     expect(wrapper.text()).not.toContain("common.add")
   })
 
+  it("filters by tag without opening the actor or changing batch selection", async () => {
+    const { default: ActorLibraryCard } = await import("./ActorLibraryCard.vue")
+    const wrapper = mount(ActorLibraryCard, {
+      props: { actor: actor({ actorId: "1", userTags: ["Portrait"] }), compact: true },
+    })
+    routerPush.mockClear()
+    const tag = wrapper.get('button[title="Portrait"]')
+    await tag.trigger("click")
+    expect(wrapper.emitted("filterTag")).toEqual([["Portrait"]])
+    await wrapper.setProps({ batch: true })
+    expect(tag.attributes("disabled")).toBeDefined()
+    await tag.trigger("click")
+    expect(wrapper.emitted("filterTag")).toHaveLength(1)
+    expect(wrapper.emitted("toggle")).toBeUndefined()
+    expect(routerPush).not.toHaveBeenCalled()
+  })
+
   it("uses a larger portrait-forward avatar treatment", async () => {
     const { default: ActorLibraryCard } = await import("./ActorLibraryCard.vue")
 

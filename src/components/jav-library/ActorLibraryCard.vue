@@ -29,7 +29,10 @@ const initials = computed(() => {
   return n.slice(0, 2).toUpperCase()
 })
 
-const emit = defineEmits<{ toggle: [id: string, shift: boolean] }>()
+const emit = defineEmits<{
+  toggle: [id: string, shift: boolean]
+  filterTag: [tag: string]
+}>()
 function goFilmography(event: MouseEvent) {
   if (props.batch) {
     if (props.actor.actorId) emit("toggle", props.actor.actorId, event.shiftKey)
@@ -43,18 +46,15 @@ function goFilmography(event: MouseEvent) {
 </script>
 
 <template>
-  <button
-    type="button"
-    :aria-pressed="batch ? selected : undefined"
-    :disabled="batch && !actor.actorId"
-    class="group relative select-none aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2 aria-pressed:ring-offset-background flex w-full min-w-0 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-    :class="compact ? 'items-center gap-3 p-1 hover:bg-muted' : 'flex-col gap-1.5'"
-    :aria-description="visibleTags.length ? visibleTags.join(' · ') : undefined"
-    :aria-label="`${actor.name} · ${t('actors.movieCount', { n: actor.movieCount })}`"
-    :title="[actor.name, ...visibleTags].join(' · ')"
-    @click="goFilmography"
+  <div
+    data-actor-card
+    class="group relative flex w-full min-w-0 select-none rounded-xl"
+    :class="[
+      compact ? 'items-center gap-3 p-1 hover:bg-muted' : 'flex-col gap-1.5',
+      batch && selected && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
+    ]"
   >
-    <span v-if="batch" aria-hidden="true" class="absolute top-2 right-2 z-[3] grid size-5 place-items-center rounded-full border shadow-sm" :class="selected ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground bg-background/90'">
+    <span v-if="batch" aria-hidden="true" class="pointer-events-none absolute top-2 right-2 z-[3] grid size-5 place-items-center rounded-full border shadow-sm" :class="selected ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground bg-background/90'">
       <Check v-if="selected" class="size-4" />
     </span>
     <Avatar
@@ -75,21 +75,39 @@ function goFilmography(event: MouseEvent) {
       </AvatarFallback>
     </Avatar>
     <span class="flex w-full min-w-0 flex-col gap-1">
-      <span
-        class="flex min-w-0 text-sm leading-5"
+      <button
+        type="button"
+        :aria-pressed="batch ? selected : undefined"
+        :disabled="batch && !actor.actorId"
+        :aria-description="visibleTags.length ? visibleTags.join(' · ') : undefined"
+        :aria-label="`${actor.name} · ${t('actors.movieCount', { n: actor.movieCount })}`"
+        :title="[actor.name, ...visibleTags].join(' · ')"
+        class="flex min-w-0 cursor-pointer text-left text-sm leading-5 outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
         :class="compact ? 'flex-1 flex-col gap-0.5' : 'w-full items-center justify-between gap-1'"
+        @click="goFilmography"
       >
         <span class="truncate font-medium group-hover:text-primary">{{ actor.name }}</span>
         <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
           {{ t(compact ? 'actors.movieCount' : 'actors.shortMovieCount', { n: actor.movieCount }) }}
         </span>
-      </span>
+      </button>
       <span v-if="visibleTags.length" class="flex min-w-0 items-center gap-1">
-        <Badge v-for="tag in visibleTags.slice(0, 2)" :key="tag" variant="secondary" class="min-w-0 shrink border-border/60 bg-secondary/70 px-1.5">
+        <Badge
+          v-for="tag in visibleTags.slice(0, 2)"
+          :key="tag"
+          as="button"
+          type="button"
+          variant="secondary"
+          class="relative z-[1] min-h-6 min-w-0 shrink border-border/60 bg-secondary/70 px-1.5 enabled:cursor-pointer enabled:hover:bg-secondary enabled:hover:underline"
+          :aria-label="t('actors.ariaFilterActorTag', { tag })"
+          :title="tag"
+          :disabled="batch"
+          @click="emit('filterTag', tag)"
+        >
           <span class="truncate">{{ tag }}</span>
         </Badge>
         <span v-if="visibleTags.length > 2" class="text-xs text-muted-foreground">+{{ visibleTags.length - 2 }}</span>
       </span>
     </span>
-  </button>
+  </div>
 </template>
