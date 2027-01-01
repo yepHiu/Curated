@@ -19,6 +19,16 @@ export async function prepareDemo(name: string) {
     for (const { row } of items) await putCuratedFrame(row)
   }
   if (name.startsWith("Wishlist")) localStorage.setItem("curated-wishlist-mock-v1", JSON.stringify([wish]))
+  if (name === "ActorPhotos") {
+    const { mockPhotoLibraryService } = await import("@/services/adapters/mock/mock-photo-library-service")
+    const { mockLibraryService } = await import("@/services/adapters/mock/mock-library-service")
+    await mockPhotoLibraryService.setPhotoLibraryEnabled(true)
+    mockLibraryService.actorPhotos = async () => ({ items: movies, total: movies.length })
+  }
+  if (["ActorsPage", "ActorCurationDialog"].includes(name)) {
+    const { mockLibraryService } = await import("@/services/adapters/mock/mock-library-service")
+    await mockLibraryService.patchActorUserTags("Mina Kaze", ["自然", "关注"])
+  }
   if (name === "HomeTopicSection") {
     const { mockLibraryService } = await import("@/services/adapters/mock/mock-library-service")
     mockLibraryService.getHomepageTopics = async () => [{ topic: { id: "demo", name: "自然与旅行", movieCount: 3, hidden: false, description: "" }, movies }]

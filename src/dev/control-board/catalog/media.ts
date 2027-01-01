@@ -112,7 +112,9 @@ export const media: Examples = {
   ],
   "演员 · 档案与合并": [
     ["actor.profile", "演员档案与操作", "ActorProfileCard", 420, 385, { actorName: "Lin" }],
-    ["actor.list", "演员列表与排序", "ActorsPage", 810, 460],
+    ["actor.curation", "个人标签与变更历史", "ActorCurationDialog", 520, 360, { subject: { name: "Mina Kaze" } }],
+    ["actor.photos", "演员关联写真", "ActorPhotos", 520, 335, { actorId: "Mina Kaze" }],
+    ["actor.list", "演员列表、筛选与排序", "ActorsPage", 810, 460],
     ["actor.detail", "演员详情与作品", "ActorDetailPage", 720, 470, { actorName: "Lin" }],
     ["actor.picker", "搜索合并目标", "ActorMergePicker", 510, 375, { sourceName: "Lin" }],
   ],

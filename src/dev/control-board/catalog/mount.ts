@@ -20,7 +20,7 @@ async function installRoutes(app: App, name: string) {
   app.provide(matchedRouteKey, computed(() => router.currentRoute.value.matched[0]))
 }
 
-const expandTrigger = new Set(["SettingsServerAddDialog", "BookCardContextMenu", "BookReaderSettingsMenu",
+const expandTrigger = new Set(["ActorCurationDialog", "SettingsServerAddDialog", "BookCardContextMenu", "BookReaderSettingsMenu",
   "PlayerPlaybackSettingsMenu", "PlayerSubtitleMenu", "ImportMenu", "LibrarySpotlight", "NotificationCenter"])
 
 export async function productApp(item: ControlSpecimen, interactive: boolean) {

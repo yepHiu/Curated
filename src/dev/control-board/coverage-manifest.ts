@@ -120,6 +120,8 @@ const required: [ControlSectionId, string, string[]][] = [
   ["business", "src/components/jav-library/UserCoverCollagePreview.vue", ["movie.collage"]],
   ["business", "src/components/jav-library/PreviewImageViewer.vue", ["movie.preview"]],
   ["business", "src/components/jav-library/ActorProfileCard.vue", ["actor.profile"]],
+  ["business", "src/components/jav-library/ActorCurationDialog.vue", ["actor.curation"]],
+  ["business", "src/components/jav-library/ActorPhotos.vue", ["actor.photos"]],
   ["business", "src/components/jav-library/ActorsPage.vue", ["actor.list"]],
   ["business", "src/components/jav-library/ActorDetailPage.vue", ["actor.detail"]],
   ["business", "src/components/jav-library/ActorMergePicker.vue", ["actor.picker"]],

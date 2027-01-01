@@ -77,7 +77,7 @@ const saved = ref(true)
     <LibraryBatchToggle v-else-if="kind === 'batch'" :disabled="state === 'disabled'" />
     <MovieCard v-else-if="kind === 'movie'" :movie="movie" :batch-mode="state === 'selected'" :batch-checked="checked" show-card-actions show-favorite
       @toggle-favorite="movie.isFavorite = $event.nextValue" @toggle-batch-select="checked = !checked" />
-    <ActorLibraryCard v-else-if="kind === 'actor'" :actor="{ name: 'Lin Song', movieCount: 24, actorId: 'demo-actor' }" compact :batch="state === 'selected'" :selected="checked" @toggle="checked = !checked" />
+    <ActorLibraryCard v-else-if="kind === 'actor'" :actor="{ name: 'Lin Song', movieCount: 24, actorId: 'demo-actor', userTags: ['关注', '自然'] }" compact :batch="state === 'selected'" :selected="checked" @toggle="checked = !checked" />
     <WishlistCard v-else-if="kind === 'wish'" :item="wish" :batch="state === 'selected'" :selected="checked" @toggle="checked = !checked" />
     <LibraryBatchActions v-else-if="kind === 'actions'" :select-visible-disabled="state === 'disabled' || checked" @select-visible="checked = true" @exit="checked = false" />
     <AgentSelectionButton v-else-if="kind === 'copy'" :disabled="state === 'disabled'" />
