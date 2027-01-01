@@ -1,3 +1,4 @@
+import { createMockActorCuration, mergeMockCuration } from "./mock-actor-curation"
 import type {
   ActorListItemDTO,
   ActorMergeAuditDTO,
@@ -112,6 +113,7 @@ export function createMockLibraryActors(state: MockLibraryState): {
     const names = [...counts.keys()].sort((x, y) => x.localeCompare(y))
     return names.map((name) => ({
       name,
+      actorId: name,
       avatarUrl: "",
       movieCount: counts.get(name) ?? 0,
       userTags: [...(state.mockActorUserTags.value.get(name) ?? [])].sort((x, y) => x.localeCompare(y)),
@@ -124,7 +126,7 @@ export function createMockLibraryActors(state: MockLibraryState): {
     const matches = new Map<string, string>()
     for (const name of names) {
       const key = normalizeMockActorIdentity(name)
-      if ([...key].length < 3) continue
+      if (!key) continue
       const candidates = actors.filter(/* 同一演员的主名和别名只计一次。 */ actor =>
         [actor.name, ...state.mockActorAliasesFor(actor.name)].some(/* 对齐 Server 的归一化比较。 */ alias => normalizeMockActorIdentity(alias) === key),
       )
@@ -148,6 +150,7 @@ export function createMockLibraryActors(state: MockLibraryState): {
     }
     return {
       name: actor.name,
+      actorId: actor.name,
       avatarUrl: actor.avatarUrl,
       userTags: actor.userTags ?? [],
       externalLinks: [...(state.mockActorExternalLinks.value.get(actor.name) ?? [])],
@@ -321,6 +324,7 @@ export function createMockLibraryActors(state: MockLibraryState): {
       ),
     }))
 
+    mergeMockCuration(preview.source.name, preview.target.name, preview.userTags.result)
     const nextTags = new Map(state.mockActorUserTags.value)
     nextTags.set(preview.target.name, [...preview.userTags.result])
     nextTags.delete(preview.source.name)
@@ -395,7 +399,9 @@ export function createMockLibraryActors(state: MockLibraryState): {
     return audit
   }
 
+  const curation = createMockActorCuration(state, mockActorsFromMovies, matchMockPhotoActors)
   const contract: LibraryActorsContract = {
+    ...curation.contract,
     async listActors(params?: ListActorsParams): Promise<ActorsListDTO> {
       let rows = mockActorsFromMovies().filter((r) => r.movieCount > 0)
       const q = params?.q?.trim().toLowerCase() ?? ""
@@ -410,8 +416,7 @@ export function createMockLibraryActors(state: MockLibraryState): {
           return (r.userTags ?? []).some((t) => t.toLowerCase().includes(q))
         })
       }
-      const actorTag = params?.actorTag?.trim() ?? ""
-      if (actorTag) {
+      for (const actorTag of [params?.actorTag?.trim(), ...(params?.actorTags ?? [])].filter(Boolean)) {
         rows = rows.filter((r) => (r.userTags ?? []).some((t) => t === actorTag))
       }
       if (params?.sort === "movieCount") {
@@ -434,16 +439,7 @@ export function createMockLibraryActors(state: MockLibraryState): {
       if (!mockActorsFromMovies().some((r) => r.name === n)) {
         throw mockHttpError(404, "COMMON_NOT_FOUND", "actor not found")
       }
-      const normalized = [
-        ...new Set(
-          userTags
-            .map((t) => t.trim())
-            .filter((t) => t !== ""),
-        ),
-      ].sort((x, y) => x.localeCompare(y))
-      const next = new Map(state.mockActorUserTags.value)
-      next.set(n, normalized)
-      state.mockActorUserTags.value = next
+      curation.setTags(n, userTags)
       const row = mockActorsFromMovies().find((r) => r.name === n)
       if (!row) {
         throw mockHttpError(404, "COMMON_NOT_FOUND", "actor not found")

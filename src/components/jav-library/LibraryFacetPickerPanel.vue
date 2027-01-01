@@ -24,6 +24,7 @@ const props = defineProps<{
   searchLabel: string
   emptyLabel: string
   selected: readonly string[]
+  caseSensitive?: boolean
   selectedLabel?: (value: string) => string
   groups: readonly FacetPickerGroup[]
   testId: string
@@ -48,7 +49,7 @@ const selectedSet = computed(() => {
   const set = new Set<string>()
   for (const value of props.selected) {
     const trimmed = value.trim()
-    if (trimmed) set.add(trimmed.toLocaleLowerCase())
+    if (trimmed) set.add(props.caseSensitive ? trimmed : trimmed.toLocaleLowerCase())
   }
   return set
 })
@@ -80,7 +81,7 @@ const hasAnyOptions = computed(() => props.groups.some((group) => group.rows.len
 const hasVisibleOptions = computed(() => visibleGroups.value.length > 0)
 
 function isSelected(name: string): boolean {
-  return selectedSet.value.has(name.trim().toLocaleLowerCase())
+  return selectedSet.value.has(props.caseSensitive ? name.trim() : name.trim().toLocaleLowerCase())
 }
 </script>
 

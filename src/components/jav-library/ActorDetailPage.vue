@@ -6,6 +6,7 @@ import { getBrowseSourceMode } from "@/lib/library-query"
 import { moviesInBrowseCategory } from "@/lib/movie-category"
 import { useRoute, useRouter } from "vue-router"
 import { GitMerge, Images } from "lucide-vue-next"
+import ActorPhotos from "./ActorPhotos.vue"
 import ActorMergeDialog from "@/components/jav-library/ActorMergeDialog.vue"
 import ActorProfileCard from "@/components/jav-library/ActorProfileCard.vue"
 import VirtualMovieMasonry from "@/components/jav-library/VirtualMovieMasonry.vue"
@@ -31,6 +32,7 @@ const libraryService = useLibraryService()
 
 const resolvedActorName = ref(props.actorName.trim())
 const mergeDialogOpen = ref(false)
+const actorId = ref("")
 const profileRevision = ref(0)
 const actorDisplayName = computed(() => resolvedActorName.value || props.actorName.trim())
 const framesRegion = ref<HTMLElement | null>(null)
@@ -47,6 +49,7 @@ function jumpToFrames() {
 watch(
   () => props.actorName,
   (name) => {
+    actorId.value = ""
     resolvedActorName.value = name.trim()
   },
 )
@@ -143,6 +146,7 @@ async function toggleFavorite(payload: { movieId: string; nextValue: boolean }) 
               :key="profileRevision"
               :actor-name="actorDisplayName"
               :show-clear-filter="false"
+              @resolved-id="actorId = $event"
               @resolved-name="onActorNameResolved"
             >
               <template #actions>
@@ -169,6 +173,7 @@ async function toggleFavorite(payload: { movieId: string; nextValue: boolean }) 
                 </Button>
               </template>
             </ActorProfileCard>
+            <ActorPhotos v-if="actorId" :actor-id="actorId" />
 
             <div class="flex shrink-0 flex-wrap items-end justify-between gap-2">
               <h2 class="text-lg font-semibold tracking-tight">

@@ -7,7 +7,7 @@ import BatchActionLayout from "@/components/jav-library/BatchActionLayout.vue"
 import ReferenceBatchActionBar from "@/components/jav-library/ReferenceBatchActionBar.vue"
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { ArrowUpDown, Check, LayoutGrid, List, ListChecks, X, CheckSquare } from "lucide-vue-next"
+import { Tags, ArrowUpDown, Check, LayoutGrid, List, ListChecks, X, CheckSquare } from "lucide-vue-next"
 import { useRoute, useRouter } from "vue-router"
 import type { ActorListItemDTO } from "@/api/types"
 import { Button } from "@/components/ui/button"
@@ -21,6 +21,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
+import LibraryFilterChips from "./LibraryFilterChips.vue"
+import LibraryFacetPickerPanel from "./LibraryFacetPickerPanel.vue"
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import ActorLibraryCard from "@/components/jav-library/ActorLibraryCard.vue"
 import { useLibraryScrollPreserve } from "@/composables/use-library-scroll-preserve"
@@ -58,6 +61,31 @@ const sort = computed(() => route.query.actorSort === "name" ? "name" : "movieCo
 const sortLabel = computed(() => t(sort.value === "name" ? "actors.sortName" : "actors.sortMovieCount"))
 const search = computed(() => getActorsSearchQuery(route.query).trim())
 
+const tags = computed(() => {
+  const raw = route.query.actorTag
+  return [...new Set((Array.isArray(raw) ? raw : [raw]).flatMap(tag => tag?.trim() ? [tag.trim()] : []))]
+})
+const tagKey = computed(() => JSON.stringify(tags.value))
+const tagOptions = ref<{ name: string; count: number }[]>([])
+const tagStatus = ref("")
+const chips = computed(() => tags.value.map(tag => ({ key: tag, label: tag, clear: () => toggleTag(tag) })))
+function applyTags(values: string[]) {
+  void router.replace({ query: { ...route.query, actorTag: values.length ? values : undefined } })
+}
+function toggleTag(tag: string) {
+  applyTags(tags.value.includes(tag) ? tags.value.filter(v => v !== tag) : [...tags.value, tag])
+}
+async function loadOptions(open: boolean) {
+  if (!open) return
+  tagStatus.value = t("common.loading")
+  try {
+    tagOptions.value = await libraryService.actorTagOptions()
+    tagStatus.value = ""
+  } catch {
+    tagStatus.value = t("actors.loadError")
+  }
+}
+
 function updateOptions(patch: { actorView?: "compact" | undefined; actorSort?: "name" | undefined }) {
   void router.replace({ query: { ...route.query, ...patch } })
 }
@@ -81,7 +109,7 @@ useMobileHeaderOverflowItems("actors", () => {
 
 useLibraryScrollPreserve({
   scrollElRef: scrollRoot,
-  preserveKey: computed(() => `actors:${layout.value}:${sort.value}:${search.value}`),
+  preserveKey: computed(() => `actors:${tagKey.value}:${layout.value}:${sort.value}:${search.value}`),
 })
 
 // Discard any in-flight page from a previous search or sort, including its loading state.
@@ -93,6 +121,7 @@ async function fetchPage(offset: number) {
   loadError.value = ""
   try {
     const res = await libraryService.listActors({
+      ...(tags.value.length ? { actorTags: tags.value } : {}),
       q: search.value || undefined,
       sort: sort.value,
       limit: PAGE_SIZE,
@@ -113,7 +142,7 @@ async function fetchPage(offset: number) {
   }
 }
 
-watch([search, sort], () => {
+watch([search, sort, tagKey], () => {
   revision++
   clear()
   actors.value = []
@@ -198,6 +227,19 @@ onBeforeUnmount(() => {
           <LibraryBatchActions v-if="batch" @select-visible="selectVisible" @exit="exit" />
           <LibraryBatchToggle v-else-if="visibleIds.length" @click="batch = true" />
         </template>
+        <Popover @update:open="loadOptions">
+          <PopoverTrigger as-child>
+            <Button data-actor-tag-filter size="icon" variant="ghost" class="size-11 rounded-2xl text-muted-foreground aria-pressed:text-primary lg:size-9"
+              :title="t('actors.actorTagLabel')" :aria-label="t('actors.actorTagLabel')" :aria-pressed="tags.length > 0">
+              <Tags class="size-5" aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" class="w-auto p-0" data-mobile-sheet>
+            <LibraryFacetPickerPanel test-id="actor-tags" case-sensitive :selected="tags" :title="t('actors.curation.filter')"
+              :groups="[{ id: 'actor', rows: tagOptions }]" :search-label="t('actors.actorTagPlaceholder')"
+              :empty-label="tagStatus || t('actors.curation.empty')" @clear="applyTags([])" @toggle="toggleTag" />
+          </PopoverContent>
+        </Popover>
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <Button
@@ -260,13 +302,17 @@ onBeforeUnmount(() => {
       <Separator v-if="!isMobileHeader" orientation="vertical" class="bg-foreground/20 data-[orientation=vertical]:h-5" />
     </Teleport>
 
+    <div v-if="chips.length" class="mx-auto mb-3 flex max-w-[88rem] items-center gap-2">
+      <LibraryFilterChips :chips="chips" />
+      <Button variant="ghost" size="sm" @click="applyTags([])">{{ t('actors.clearTagFilter') }}</Button>
+    </div>
     <div v-if="loadError || (!loading && actors.length === 0)" class="mx-auto w-full max-w-[88rem]">
       <div v-if="loadError" class="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
         {{ loadError }}
       </div>
       <MediaEmptyState
         v-else
-        :filtered="Boolean(search)"
+        :filtered="Boolean(search || tags.length)"
         :description="t('actors.emptyDescription')"
       />
     </div>

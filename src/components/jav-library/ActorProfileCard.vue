@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { copyForAgent } from "@/composables/use-agent-selection"
+import ActorCurationDialog from "./ActorCurationDialog.vue"
+import { Badge } from "@/components/ui/badge"
 import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
@@ -34,7 +36,6 @@ const useWeb = import.meta.env.VITE_USE_WEB_API === "true"
 const props = withDefaults(
   defineProps<{
     actorName: string
-    /** Kept for parent compatibility while actor tag UI is hidden. */
     userTagSuggestions?: readonly string[]
     showClearFilter?: boolean
   }>(),
@@ -46,6 +47,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   clearFilter: []
+  resolvedId: [id: string]
   resolvedName: [name: string]
 }>()
 
@@ -97,6 +99,7 @@ async function fetchProfileForSeq(seq: number, name: string): Promise<void> {
   }
   profile.value = data
   emit("resolvedName", data.name)
+  emit("resolvedId", data.actorId ?? "")
 }
 
 function needsAutoScrape(p: ActorProfileDTO): boolean {
@@ -417,6 +420,12 @@ onUnmounted(() => {
             >
               {{ profile.summary }}
             </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <Badge v-for="tag in profile.userTags" :key="tag" variant="secondary" class="max-w-full border-border/60 bg-secondary/70">
+              <span class="truncate" :title="tag">{{ tag }}</span>
+            </Badge>
+            <ActorCurationDialog :key="profile.name" :subject="{ name: profile.name }" @saved="profile.userTags = $event.tags ?? []" />
           </div>
           <dl
             v-if="profile.birthday || (profile.height && profile.height > 0) || profile.homepage"

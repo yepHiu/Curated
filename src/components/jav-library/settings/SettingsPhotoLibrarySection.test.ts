@@ -55,6 +55,8 @@ vi.mock("./SettingsBookAIOrganizationCard.vue", () => ({
   default: { name: "SettingsBookAIOrganizationCard", props: ["kind"], template: "<div :data-stub-book-ai='kind' />" },
 }))
 
+vi.mock("@/services/library-service", () => ({ useLibraryService: () => ({ linkPhotoModels: vi.fn() }) }))
+
 vi.mock("@/services/photo-library-service", () => ({
   usePhotoLibraryService: () => mockState.photoService,
 }))

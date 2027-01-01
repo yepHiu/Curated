@@ -1223,6 +1223,7 @@ export interface ListActorsParams {
   q?: string
   /** 精确匹配演员用户标签（勿与影片路由 tag= 混用） */
   actorTag?: string
+  actorTags?: string[]
   sort?: "name" | "movieCount"
   limit?: number
   offset?: number

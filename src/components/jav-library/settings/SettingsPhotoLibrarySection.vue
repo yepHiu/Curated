@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from "@/components/ui/button"
+import { useLibraryService } from "@/services/library-service"
 import { usePhotoStitchPreference } from "@/composables/use-photo-stitch"
 import { useServerLocalAccess } from "@/composables/use-server-local-access"
 import SettingsHint from "./SettingsHint.vue"
@@ -41,6 +43,31 @@ const defaultPhotoImportLibraryPathId = computed(
 )
 const photoViewer = computed(() => photoService.photoViewer.value)
 const photoCache = computed(() => photoService.photoCache.value)
+
+const linking = ref(false)
+const linkStatus = ref("")
+async function linkModels() {
+  if (linking.value) return
+  linking.value = true
+  let after = ""
+  let checked = 0
+  let linked = 0
+  linkStatus.value = t("common.loading")
+  try {
+    const library = useLibraryService()
+    do {
+      const page = await library.linkPhotoModels(after)
+      after = page.next
+      checked += page.checked
+      linked += page.linked
+      linkStatus.value = t("actors.curation.result", { checked, linked })
+    } while (after)
+  } catch {
+    linkStatus.value = t("actors.curation.result", { checked, linked }) + " · " + t("actors.curation.failed")
+  } finally {
+    linking.value = false
+  }
+}
 
 const enableBusy = ref(false)
 const autoWatchBusy = ref(false)
@@ -356,6 +383,13 @@ async function patchCache(maxBytes: number) {
             <SettingsScopeBadge scope="client" />
           </div>
           <Switch id="photo-auto-stitch" v-model="autoStitch" data-photo-auto-stitch :aria-label="t('settings.photoAutoStitch')" />
+        </Field>
+        <Field v-if="photoLibraryEnabled && isServerLocal" orientation="horizontal" class="items-center justify-between">
+          <div class="min-w-0 space-y-1">
+            <FieldLabel for="link-models">{{ t('actors.curation.batchTitle') }}</FieldLabel>
+            <p class="text-xs text-muted-foreground" aria-live="polite">{{ linkStatus || t('actors.curation.batchHint') }}</p>
+          </div>
+          <Button id="link-models" variant="outline" :disabled="linking" @click="linkModels">{{ t(linking ? 'common.loading' : 'actors.curation.check') }}</Button>
         </Field>
       </FieldGroup>
       <p v-if="enableBusy" class="mt-3 text-xs text-muted-foreground motion-safe:animate-pulse">

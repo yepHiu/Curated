@@ -1,3 +1,4 @@
+import type { ActorCurationContract } from "./actor-curation"
 import { HttpClientError, httpClient } from "./http-client"
 import {
   assertApiResponse,
@@ -365,7 +366,16 @@ function normalizeActorMergePreviewResponse(value: unknown): unknown {
   return value
 }
 
+const actorCurationApi: ActorCurationContract = {
+  actorTagOptions: () => httpClient.get("/library/actors/tags"),
+  curationHistory: (subject, cursor) => httpClient.get("/library/actors/curation", { ...subject, cursor }),
+  editCuration: edit => httpClient.patch("/library/actors/curation", edit),
+  linkPhotoModels: after => httpClient.post(`/library/photos/link-models?after=${encodeURIComponent(after ?? "")}`, {}),
+  actorPhotos: (actorId, offset) => httpClient.get("/library/photos", { actorId, offset, limit: 24 }),
+}
+
 export const api = {
+  ...actorCurationApi,
   health(): Promise<HealthDTO> {
     return httpClient
       .get<unknown>("/health")
@@ -534,7 +544,12 @@ export const api = {
   },
 
   listActors(params?: ListActorsParams): Promise<ActorsListDTO> {
-    return httpClient.get<ActorsListDTO>("/library/actors", params as Record<string, string | number | undefined>)
+    const { actorTags = [], ...query } = params ?? {}
+    if (!actorTags.length) return httpClient.get<ActorsListDTO>("/library/actors", query)
+    const tags = new URLSearchParams()
+    for (const tag of actorTags) tags.append("actorTag", tag)
+    if (query.actorTag) tags.append("actorTag", query.actorTag)
+    return httpClient.get<ActorsListDTO>("/library/actors?" + tags, { ...query, actorTag: undefined })
   },
 
   patchActorUserTags(name: string, userTags: string[]): Promise<ActorListItemDTO> {

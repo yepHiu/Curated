@@ -85,7 +85,7 @@ describe("ActorsPage", () => {
     wrapper.unmount()
   })
 
-  it("does not expose actor-tag filtering UI or pass actorTag to the list query", async () => {
+  it("applies actor tags before pagination and clears without changing the layout", async () => {
     routeState.query = { actorTag: "Hidden Actor Tag" }
     listActors.mockResolvedValueOnce({
       total: 1,
@@ -103,12 +103,15 @@ describe("ActorsPage", () => {
     await flushPromises()
 
     expect(listActors).toHaveBeenCalledWith(
-      expect.not.objectContaining({ actorTag: "Hidden Actor Tag" }),
+      expect.objectContaining({ actorTags: ["Hidden Actor Tag"] }),
     )
     expect(wrapper.text()).toContain("Alpha Star")
-    expect(wrapper.text()).not.toContain("actors.filteredByTag")
-    expect(wrapper.text()).not.toContain("Hidden Actor Tag")
-    expect(wrapper.text()).not.toContain("actors.clearTagFilter")
+    expect(wrapper.text()).toContain("Hidden Actor Tag")
+    expect(wrapper.text()).toContain("actors.clearTagFilter")
+    listActors.mockResolvedValueOnce({ actors: [], total: 0 })
+    await wrapper.get("[data-library-filter-chip]").trigger("click")
+    await flushPromises()
+    expect(routeState.query.actorTag).toBeUndefined()
     wrapper.unmount()
   })
 })

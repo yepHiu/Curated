@@ -28,6 +28,7 @@ vi.mock("@vueuse/core", () => ({
 }))
 
 vi.mock("lucide-vue-next", () => ({
+  Tags: { template: "<span />" },
   Plus: { name: "Plus", template: "<span />" },
   X: { name: "X", template: "<span />" },
 }))
@@ -108,6 +109,7 @@ vi.mock("@/components/ui/dialog", () => ({
     emits: ["update:open"],
     template: "<div><slot /></div>",
   },
+  DialogTrigger: { template: "<slot />" },
   DialogClose: {
     emits: ["click"],
     template: "<button @click=\"$emit('click', $event)\"><slot /></button>",
@@ -345,7 +347,7 @@ describe("ActorProfileCard", () => {
     expect(text).toContain("https://example.com/a")
   })
 
-  it("does not render actor user tags or tag editing controls", async () => {
+  it("shows actor tags without writing on load", async () => {
     getActorProfile.mockResolvedValue({
       name: "Alpha Star",
       externalLinks: [],
@@ -358,7 +360,7 @@ describe("ActorProfileCard", () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain("Alpha Star")
-    expect(wrapper.text()).not.toContain("Hidden Actor Tag")
+    expect(wrapper.text()).toContain("Hidden Actor Tag")
     expect(wrapper.text()).not.toContain("common.add")
     expect(patchActorUserTags).not.toHaveBeenCalled()
   })

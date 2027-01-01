@@ -1,3 +1,4 @@
+import { linkMockModels, mockPhotoLinks } from "./library/mock-actor-curation"
 import type { BookMetadata } from "@/api/types"
 import { readMockBookMetadata, writeMockBookMetadata } from "@/lib/mock-book-metadata"
 import { computed, ref } from "vue"
@@ -165,12 +166,8 @@ for (const photo of photosState.value) {
   }
 }
 
-/** 在详情读取与更新响应时计算演员入口，避免缓存已失效的别名。 */
 async function withActorMatches(photo: PhotoBook): Promise<PhotoBook> {
-  if (!photo.metadata?.models?.length) return photo
-  const { matchMockPhotoActors } = await import("./mock-library-service")
-  const names = photo.metadata.models.map(/* 保留确认的署名作为键。 */ model => model.name)
-  return { ...photo, modelActorMatches: matchMockPhotoActors(names) }
+  return { ...photo, modelActorMatches: mockPhotoLinks(photo) }
 }
 
 export const mockPhotoLibraryService: PhotoLibraryService = {
@@ -361,6 +358,8 @@ export const mockPhotoLibraryService: PhotoLibraryService = {
 export async function applyMockPhotoMetadata(id: string, metadata: BookMetadata) {
   const book = photosState.value.find(item => item.id === id)
   if (!book) throw new Error("Book not found")
+  const { matchMockPhotoActors } = await import("./mock-library-service")
+  linkMockModels(book, matchMockPhotoActors((metadata.models ?? []).map(m => m.name)), "ai")
   writeMockBookMetadata("photo", id, metadata)
   await mockPhotoLibraryService.patchPhoto(id, { title: metadata.translatedTitle })
   photosState.value = photosState.value.map(item => item.id === id ? { ...item, metadata } : item)

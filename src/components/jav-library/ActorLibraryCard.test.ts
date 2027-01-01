@@ -43,7 +43,7 @@ function actor(overrides: Partial<ActorListItemDTO> = {}): ActorListItemDTO {
 }
 
 describe("ActorLibraryCard", () => {
-  it("hides actor user tags and tag editing controls", async () => {
+  it("shows personal tags without embedding editing controls", async () => {
     const { default: ActorLibraryCard } = await import("./ActorLibraryCard.vue")
 
     const wrapper = mount(ActorLibraryCard, {
@@ -55,9 +55,8 @@ describe("ActorLibraryCard", () => {
     expect(wrapper.text()).toContain("Alpha Star")
     expect(wrapper.text()).toContain("actors.shortMovieCount:12")
     expect(wrapper.get("button").attributes("aria-label")).toBe("Alpha Star · actors.movieCount:12")
-    expect(wrapper.text()).not.toContain("Hidden Actor Tag")
+    expect(wrapper.text()).toContain("Hidden Actor Tag")
     expect(wrapper.text()).not.toContain("common.add")
-    expect(wrapper.findAll("[data-badge]")).toHaveLength(0)
   })
 
   it("uses a larger portrait-forward avatar treatment", async () => {

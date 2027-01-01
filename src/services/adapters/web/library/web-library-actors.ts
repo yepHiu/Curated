@@ -13,6 +13,11 @@ export function createWebLibraryActors(deps: {
   reloadMoviesFromApiImmediate: (options?: { includeTrash?: boolean }, fresh?: boolean) => Promise<boolean>
 }): LibraryActorsContract {
   return {
+    actorTagOptions: () => api.actorTagOptions(),
+    curationHistory: (subject, cursor) => api.curationHistory(subject, cursor),
+    editCuration: edit => api.editCuration(edit),
+    linkPhotoModels: after => api.linkPhotoModels(after),
+    actorPhotos: (id, offset) => api.actorPhotos(id, offset),
     async listActors(params?: ListActorsParams) {
       return await api.listActors(params)
     },

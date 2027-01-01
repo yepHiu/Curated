@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from "lucide-vue-next"
 import type { PhotoBook } from "@/domain/photo/types"
+import ActorCurationDialog from "../ActorCurationDialog.vue"
 import PhotoModelCard from "./PhotoModelCard.vue"
 import DetailTagAddControl from "../DetailTagAddControl.vue"
 import BookOrganizationConfirmDialog from "@/components/jav-library/books/BookOrganizationConfirmDialog.vue"
@@ -157,7 +158,9 @@ function browseByTag(tag: string) {
               :name="model.name"
               :actor-name="model.actorName"
               @browse-by-tag="browseByTag"
-            />
+            >
+              <ActorCurationDialog :key="photo.id" :subject="{ photoId: photo.id, model: model.name }" @saved="emit('reload')" />
+            </PhotoModelCard>
           </ul>
           <p v-else class="text-sm text-muted-foreground">{{ t("photos.noModels") }}</p>
         </section>

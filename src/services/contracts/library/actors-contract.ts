@@ -1,3 +1,4 @@
+import type { ActorCurationContract } from "@/api/actor-curation"
 import type {
   ActorListItemDTO,
   ActorMergeAuditDTO,
@@ -11,7 +12,7 @@ import type {
   TaskDTO,
 } from "@/api/types"
 
-export interface LibraryActorsContract {
+export interface LibraryActorsContract extends ActorCurationContract {
   /** Web：GET /library/actors；Mock：由内存影片聚合 */
   listActors(params?: ListActorsParams): Promise<ActorsListDTO>
   /** Web：GET /library/actors/profile；Mock：由内存演员聚合基础资料 */

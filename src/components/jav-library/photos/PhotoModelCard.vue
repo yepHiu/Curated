@@ -64,5 +64,6 @@ watch(() => props.actorName, async (name, _, onCleanup) => {
       <span class="[overflow-wrap:anywhere]">{{ actorName === name ? t('library.actorCardTitle') : actorName }}</span>
       <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
     </RouterLink>
+    <slot />
   </li>
 </template>
