@@ -17,6 +17,8 @@ const props = defineProps<{
 const { t } = useI18n()
 const router = useRouter()
 
+const visibleTags = computed(() => props.compact ? props.actor.userTags ?? [] : [])
+
 const initials = computed(() => {
   const n = props.actor.name.trim()
   if (!n) return "?"
@@ -47,9 +49,9 @@ function goFilmography(event: MouseEvent) {
     :disabled="batch && !actor.actorId"
     class="group relative select-none aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2 aria-pressed:ring-offset-background flex w-full min-w-0 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     :class="compact ? 'items-center gap-3 p-1 hover:bg-muted' : 'flex-col gap-1.5'"
-    :aria-description="actor.userTags?.join(' · ')"
+    :aria-description="visibleTags.length ? visibleTags.join(' · ') : undefined"
     :aria-label="`${actor.name} · ${t('actors.movieCount', { n: actor.movieCount })}`"
-    :title="[actor.name, ...(actor.userTags ?? [])].join(' · ')"
+    :title="[actor.name, ...visibleTags].join(' · ')"
     @click="goFilmography"
   >
     <span v-if="batch" aria-hidden="true" class="absolute top-2 right-2 z-[3] grid size-5 place-items-center rounded-full border shadow-sm" :class="selected ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground bg-background/90'">
@@ -82,11 +84,11 @@ function goFilmography(event: MouseEvent) {
           {{ t(compact ? 'actors.movieCount' : 'actors.shortMovieCount', { n: actor.movieCount }) }}
         </span>
       </span>
-      <span v-if="actor.userTags?.length" class="flex min-w-0 items-center gap-1">
-        <Badge v-for="tag in actor.userTags.slice(0, 2)" :key="tag" variant="secondary" class="min-w-0 shrink border-border/60 bg-secondary/70 px-1.5">
+      <span v-if="visibleTags.length" class="flex min-w-0 items-center gap-1">
+        <Badge v-for="tag in visibleTags.slice(0, 2)" :key="tag" variant="secondary" class="min-w-0 shrink border-border/60 bg-secondary/70 px-1.5">
           <span class="truncate">{{ tag }}</span>
         </Badge>
-        <span v-if="actor.userTags.length > 2" class="text-xs text-muted-foreground">+{{ actor.userTags.length - 2 }}</span>
+        <span v-if="visibleTags.length > 2" class="text-xs text-muted-foreground">+{{ visibleTags.length - 2 }}</span>
       </span>
     </span>
   </button>

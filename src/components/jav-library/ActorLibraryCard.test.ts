@@ -43,7 +43,7 @@ function actor(overrides: Partial<ActorListItemDTO> = {}): ActorListItemDTO {
 }
 
 describe("ActorLibraryCard", () => {
-  it("shows personal tags without embedding editing controls", async () => {
+  it("shows personal tags only in the compact directory", async () => {
     const { default: ActorLibraryCard } = await import("./ActorLibraryCard.vue")
 
     const wrapper = mount(ActorLibraryCard, {
@@ -55,7 +55,17 @@ describe("ActorLibraryCard", () => {
     expect(wrapper.text()).toContain("Alpha Star")
     expect(wrapper.text()).toContain("actors.shortMovieCount:12")
     expect(wrapper.get("button").attributes("aria-label")).toBe("Alpha Star · actors.movieCount:12")
-    expect(wrapper.text()).toContain("Hidden Actor Tag")
+    expect(wrapper.html()).not.toContain("Hidden Actor Tag")
+    expect(wrapper.get("button").attributes("title")).toBe("Alpha Star")
+
+    await wrapper.setProps({ compact: true, actor: actor({ userTags: ["First", "Second", "Third"] }) })
+    expect(wrapper.text()).toContain("First")
+    expect(wrapper.text()).toContain("Second")
+    expect(wrapper.text()).toContain("+1")
+    expect(wrapper.get("button").attributes("aria-description")).toBe("First · Second · Third")
+    await wrapper.setProps({ compact: false })
+    expect(wrapper.html()).not.toContain("First")
+    expect(wrapper.text()).not.toContain("+1")
     expect(wrapper.text()).not.toContain("common.add")
   })
 
