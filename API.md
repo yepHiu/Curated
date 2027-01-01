@@ -1842,6 +1842,23 @@ Success: `204 No Content`
 
 Note: does not delete the directory on disk.
 
+#### `POST /api/library/transfers`
+
+Direct Server-local connections only. Send one JSON object up to 4096 bytes. Unknown fields and client paths are rejected. Success returns `200 TransferReport[]` with one report except for the history query. A running report acknowledges background work. Closing the client leaves it running.
+
+| `action` | Other fields | Behavior |
+| --- | --- | --- |
+| `preview` | `sourceId`, `targetId`, optional `merge` (default false) | Read-only plan for two distinct, non-overlapping movie roots. Preserve a source subfolder unless merging. Skip conflicts. |
+| `start` | Same fields and 64-character preview `token` | Rebuild plan and check space. Test destination hard links, back up the catalog, copy and verify SHA-256 before switching each movie. Keep originals. |
+| `status` | Optional `jobId` | Omit for newest-first history. Supply the ID for progress or a detailed report. Interrupted work appears paused. |
+| `pause`, `cancel`, `resume` | `jobId` | Request a stop or retry unfinished copies. Completed transfers and removals remain in effect. |
+| `review` | `jobId` | Recheck original and target content, identities and references. Poll until reviewed. No deletion. |
+| `clean` | `jobId`, review `token`, `confirm: true` | Consume the review, verify again, permanently remove only eligible source videos. Leave sidecars and folders. Repeat review after interruption. |
+
+Use `id` as `jobId`. Reports include `state` (preview, running, paused, cancelled, partial, completed, reviewed), `operation`, `phase`, `processed/planned`, `source/target`, byte counts `total/free/bytes/copied`, `movies/videos/assets`, `done/failed`, `eligible/cleaned/retained`, `cleanBytes` and `issues[]` with code, path and reason. Optional fields include `problem`, `current`, `backup`, `originals` and `token`. Inspect issues even after completion. Only use a detailed reviewed report to authorize cleanup.
+
+Errors include `400` for malformed input, `403` for remote requests, `409` for busy, changed or invalid state, `500` for internal errors and `503` when unavailable. Removing a movie root during active transfer work also returns `409`.
+
 #### `POST /api/library/paths/{id}/directory-repair`
 
 Direct Server-local requests only. Send `{"action":"preview"}` for a read-only preview of one configured movie root. On confirmation send `{"action":"apply","previewId":"…"}` with the 64-character hexadecimal ID from the preview. Server recomputes the plan and accepts no client-supplied source or destination paths. Only loose videos directly under the root move. Name conflicts get a numeric suffix. Artwork references require a matching catalog code in the NFO and an existing image.
@@ -3788,6 +3805,7 @@ This table maps 1:1 to all **235** routes currently registered across `backend/i
 | `POST` | `/api/library/paths` | `AddLibraryPathResponse` (local only) |
 | `GET` | `/api/library/paths/storage-status` | `LibraryPathStorageStatusListDTO` |
 | `POST` | `/api/library/paths/storage-status/check` | `LibraryPathStorageStatusListDTO` |
+| `POST` | `/api/library/transfers` | `TransferReport[]` (local only) |
 | `POST` | `/api/library/paths/{id}/directory-repair` | `DirectoryRepairReport` (local only) |
 | `POST` | `/api/library/paths/{id}/reveal` | `204` (local only) |
 | `POST` | `/api/library/paths/{id}/storage-binding/rebind` | `LibraryPathStorageStatusDTO` (local only) |

@@ -512,6 +512,7 @@ mark{color:var(--ink);background:var(--warm);border-bottom:2px solid var(--amber
 <div class="tablebox"><table>
 <thead><tr><th scope="col">现象</th><th scope="col">选择</th><th scope="col">程序会做什么</th></tr></thead>
 <tbody><tr><td>新增了文件</td><td>重新扫描</td><td>识别、整理并登记目录中的视频。</td></tr>
+<tr><td>多块盘的影片归入同一目录</td><td>迁移影片</td><td>使用已登记的两个库根。Server 先备份资料库，逐文件复制并重读校验 SHA-256，按影片事务切换原有记录。SQLite 持久化进度和扫描保护。原件清理另行复核和确认。</td></tr>
 <tr><td>同名版本散落在根目录</td><td>修复目录结构</td><td>预览后保留两份，更新索引与可核对的图片路径。</td></tr>
 <tr><td>有影片，没有资料</td><td>刷新元数据</td><td>以已登记的作品为范围，重新获取资料。</td></tr>
 <tr><td>外部改名或移动后失联</td><td>重新扫描与文件找回</td><td>按文件身份评估，歧义项进入候选列表。</td></tr>
@@ -736,6 +737,7 @@ mark{color:var(--ink);background:var(--warm);border-bottom:2px solid var(--amber
 <tr><td>查询作品</td><td><code>GET /api/library/movies</code><br><code>GET /api/library/movies/{movieId}</code></td><td>先获取列表，再读取单片详情。</td></tr>
 <tr><td>请求播放</td><td><code>GET /api/library/movies/{movieId}/playback</code></td><td>使用返回的 <code>mode</code> 和 <code>url</code>，必要时跟踪 <code>sessionId</code>。</td></tr>
 <tr><td>发起扫描</td><td><code>POST /api/scans</code></td><td>202 接收任务。通过任务 ID 查询完成情况。</td></tr>
+<tr><td>影片迁移</td><td><code>POST /api/library/transfers</code></td><td>本机直连。预览、后台复制、暂停与继续、迁移报告、复核和单独授权的原视频清理。</td></tr>
 <tr><td>目录维护</td><td><code>POST /api/library/paths/{id}/directory-repair</code></td><td>本机直连。先 <code>preview</code>，确认后提交 <code>apply</code> 与 <code>previewId</code>。</td></tr>
 <tr><td>演员标签与写真关联</td><td><code>GET /api/library/actors/tags</code><br><code>GET / PATCH /api/library/actors/curation</code><br><code>POST /api/library/photos/link-models</code></td><td>按演员或单条署名查看和恢复历史。本机批量补关联，按 <code>actorId</code> 反查写真。</td></tr>
 <tr><td>资源组引用</td><td><code>GET / POST /api/agent-selections</code><br><code>GET / DELETE /api/agent-selections/{code}</code></td><td>查看能力、创建、预览或撤销引用。仅创建端保存撤销凭据。</td></tr>

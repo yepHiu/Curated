@@ -32,6 +32,7 @@ In **Settings → General → Login startup**, you can [start Desktop and Server
 
 ## What you can do
 
+- [Transfer registered movies between drives](docs/guide.md#transfer-movies-between-storage-directories) on one Server. Verify copies before switching playback and review originals separately.
 - [Repair movie folders](docs/guide.md#repair-movie-folders) on the Server computer. Preview loose videos and artwork paths before applying changes.
 
 - **Add media.** Import movies, comics, and photo collections in one dialog. Curated queues only the newly added files for scanning. Large movie uploads can resume and finish in the background. [Import and recovery](docs/guide.md#添加媒体2026-09-11)

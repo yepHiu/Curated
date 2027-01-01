@@ -1838,6 +1838,23 @@ Body：
 
 说明：不会删除磁盘上的库目录本身。
 
+#### `POST /api/library/transfers`
+
+仅允许 Server 本机直连。请求为不超过 4096 字节的单个 JSON 对象，拒绝未知字段和客户端路径。成功返回 `200 TransferReport[]`，除历史列表外只含一项。运行中回执表示已启动后台任务，关闭客户端不会停止任务。
+
+| `action` | 其他字段 | 行为 |
+| --- | --- | --- |
+| `preview` | `sourceId`、`targetId`、可选 `merge`（默认 false） | 只读预览。两个影片库根须不同且互不包含。默认保留来源子目录，合并时省去此层。跳过冲突。 |
+| `start` | 同上并带 64 位预览 `token` | 重算清单并检查容量。验证目标硬链接能力、备份资料库、复制并校验 SHA-256 后逐部切换。保留原件。 |
+| `status` | 可选 `jobId` | 省略时按新到旧列出历史，指定时查进度或详细报告。意外中断显示暂停。 |
+| `pause`、`cancel`、`resume` | `jobId` | 请求暂停、停止或重试未完成的复制。已完成的切换和删除不回退。 |
+| `review` | `jobId` | 复核两端内容、身份及引用，轮询至复核完成。不删除。 |
+| `clean` | `jobId`、复核 `token`、`confirm: true` | 消耗复核回执，再次核验后永久删除合格的源视频。保留附件与目录。中断后重新复核。 |
+
+使用返回的 `id` 作为 `jobId`。报告包含 `state`（preview、running、paused、cancelled、partial、completed、reviewed）、`operation`、`phase`、`processed/planned`、`source/target`、字节数 `total/free/bytes/copied`、`movies/videos/assets`、`done/failed`、`eligible/cleaned/retained`、`cleanBytes` 及带番号、路径和原因的 `issues[]`。可选字段包括 `problem`、`current`、`backup`、`originals` 和 `token`。完成后仍须检查跳过项。清理只能使用详细复核报告授权。
+
+请求格式错误返回 `400`，远程请求 `403`，繁忙、清单变化或状态无效 `409`，内部错误 `500`，服务不可用 `503`。迁移执行期间尝试移除影片库根也返回 `409`。
+
 #### `POST /api/library/paths/{id}/directory-repair`
 
 只允许 Server 本机直连。对已配置的单个影片库根目录发送 `{"action":"preview"}` 获取只读预览。确认后发送 `{"action":"apply","previewId":"…"}`，使用预览返回的 64 位十六进制标识。Server 重新计算预览，不接收客户端源路径或目标路径。只移动根目录直下的视频，重名追加序号。仅在番号与 NFO 匹配且图片存在时更新图片引用。
@@ -3784,6 +3801,7 @@ interface ActorMergeValuesSummaryDTO {
 | `POST` | `/api/library/paths` | `AddLibraryPathResponse`（仅本机直连） |
 | `GET` | `/api/library/paths/storage-status` | `LibraryPathStorageStatusListDTO` |
 | `POST` | `/api/library/paths/storage-status/check` | `LibraryPathStorageStatusListDTO` |
+| `POST` | `/api/library/transfers` | `TransferReport[]`（仅本机直连） |
 | `POST` | `/api/library/paths/{id}/directory-repair` | `DirectoryRepairReport`（仅本机直连） |
 | `POST` | `/api/library/paths/{id}/reveal` | `204`（仅本机直连） |
 | `POST` | `/api/library/paths/{id}/storage-binding/rebind` | `LibraryPathStorageStatusDTO`（仅本机直连） |
