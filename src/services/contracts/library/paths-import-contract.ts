@@ -1,4 +1,5 @@
 import type { ComputedRef } from "vue"
+import type { TransferRequest, TransferReport } from "@/api/movie-transfer"
 import type {
   DirectoryRepairReport,
   ImportMovieCodeCheckDTO,
@@ -27,6 +28,7 @@ export interface LibraryPathsImportContract {
   defaultImportLibraryPathId: ComputedRef<string>
   checkLibraryPathStorageStatus(libraryPathIds?: string[]): Promise<void>
   repairMovieDirectory(id: string, previewId?: string): Promise<DirectoryRepairReport>
+  movieTransfer(request: TransferRequest): Promise<TransferReport[]>
   rebindLibraryPathStorage(id: string): Promise<void>
   /** Web：后端会尝试对该路径启动初次扫描，返回任务供上层轮询；Mock 恒为 null */
   addLibraryPath(path: string, title?: string): Promise<TaskDTO | null>

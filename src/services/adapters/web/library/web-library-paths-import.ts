@@ -1,4 +1,5 @@
 import { computed } from "vue"
+import { movieTransfer } from "@/api/movie-transfer"
 import type { MetadataRefreshQueuedDTO, TaskDTO } from "@/api/types"
 import { HttpClientError } from "@/api/http-client"
 import { api, movieImportUploadFileManifests } from "@/api/endpoints"
@@ -54,6 +55,8 @@ export function createWebLibraryPathsImport(
     defaultImportLibraryPathId: computed(() => state.defaultImportLibraryPathIdState.value),
 
     checkLibraryPathStorageStatus,
+
+    movieTransfer,
 
     async repairMovieDirectory(id, previewId) {
       const report = await api.repairMovieDirectory(id, previewId)

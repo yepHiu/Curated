@@ -3,6 +3,9 @@ import { mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import SettingsLibraryPathsSection from "./SettingsLibraryPathsSection.vue"
 
+/** 目录卡片测试隔离后台任务服务，交互由迁移窗口测试覆盖。 */
+vi.mock("./MovieTransferDialog.vue", () => ({ default: { template: "<span />" } }))
+
 const access = vi.hoisted(() => ({ allowed: true }))
 vi.mock("@/composables/use-library-path-access", () => ({
   useLibraryPathAccess: () => ({ canManagePaths: computed(() => access.allowed) }),

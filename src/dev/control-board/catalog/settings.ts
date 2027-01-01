@@ -47,7 +47,8 @@ export const settings: Examples = {
       removePathBusy: false, addPathDialogOpen: false, dialogContentClass: "",
     }],
     ["settings.library.list", "目录列表 · 编辑名称", "SettingsLibraryPathList", 510, 165, { ...list, editingLibraryPathId: path.id, editLibraryTitleDraft: path.title }],
-    ["settings.library.actions", "影片目录 · 操作菜单", "SettingsLibraryPathActions", 300, 350, { path, canRebind: true }],
+    ["settings.library.actions", "影片目录 · 操作菜单", "SettingsLibraryPathActions", 300, 375, { path, canRebind: true, canTransfer: true }],
+    ["settings.library.transfer", "迁移影片 · 存储目录", "MovieTransferDialog", 420, 120, { paths: [path] }],
   ],
   "设置 · 目录管理与整理": [
     ["settings.library.add", "添加资料库目录", "SettingsLibraryPathAddDialog", 540, 520, { ...add, open: true, contentClass: "" }],

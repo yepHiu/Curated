@@ -3,6 +3,7 @@ import {
   Check,
   Download,
   FolderOpen,
+  FolderInput,
   MoreVertical,
   Pencil,
   RefreshCw,
@@ -32,6 +33,7 @@ defineProps<{
   isDefault?: boolean
   defaultImportPathSaving?: boolean
   canRebind?: boolean
+  canTransfer?: boolean
   rebindBusy?: boolean
 }>()
 
@@ -39,6 +41,7 @@ const emit = defineEmits<{
   reveal: [path: LibraryPathActionTarget]
   edit: [path: LibraryPathActionTarget]
   rescan: [path: LibraryPathActionTarget]
+  transfer: [id: string]
   remove: [path: LibraryPathActionTarget]
   setDefault: [id: string]
   rebindStorage: [path: LibraryPathActionTarget]
@@ -97,6 +100,10 @@ const { t } = useI18n()
             aria-hidden="true"
           />
           {{ t("settings.rescan") }}
+        </DropdownMenuItem>
+        <DropdownMenuItem v-if="canTransfer" :disabled="scanBusy || scanDisabled" @click="emit('transfer', path.id)">
+          <FolderInput aria-hidden="true" />
+          {{ t('transfer.title') }}
         </DropdownMenuItem>
         <DropdownMenuItem
           v-if="canRebind"

@@ -11,6 +11,7 @@ import SettingsLibraryPathActions from "./SettingsLibraryPathActions.vue"
 
 const props = defineProps<{
   readOnly?: boolean
+  canTransfer?: boolean
   paths: readonly LibraryPathDTO[]
   storageStatuses: readonly LibraryPathStorageStatusDTO[]
   storageBindingBusy: string | null
@@ -32,6 +33,7 @@ const emit = defineEmits<{
   reveal: [path: LibraryPathDTO]
   edit: [path: LibraryPathDTO]
   rescan: [path: LibraryPathDTO]
+  transfer: [id: string]
   rebindStorage: [path: LibraryPathDTO]
   remove: [path: LibraryPathDTO]
 }>()
@@ -161,6 +163,8 @@ function canRebindStorage(status?: LibraryPathStorageStatusDTO): boolean {
           </Badge>
           <div v-if="!readOnly" class="library-path-toolbar shrink-0">
             <SettingsLibraryPathActions
+              :can-transfer="canTransfer"
+              @transfer="emit('transfer', $event)"
               :path="path"
               :is-default="path.id === defaultImportLibraryPathId"
               :default-import-path-saving="defaultImportPathSaving"

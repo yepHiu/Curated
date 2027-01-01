@@ -116,6 +116,7 @@ export const usages: Record<string, string[]> = {
   "MovieProvenanceDialog": ["src/components/jav-library/DetailPanel.vue"],
   "MovieRatingStars": ["src/components/jav-library/DetailPanel.vue","src/components/jav-library/books/BookRatingCard.vue"],
   "MovieReleaseBadge": ["src/components/jav-library/DetailPanel.vue","src/components/jav-library/wishlist/WishlistCard.vue"],
+  "MovieTransferDialog": ["src/components/jav-library/settings/SettingsLibraryPathsSection.vue","src/views/TaskCenterView.vue"],
   "NativeClipCaptureFeedback": ["src/desktop-player/DesktopPlayer.vue"],
   "NativePlaybackInfo": ["src/desktop-player/DesktopPlayer.vue"],
   "NotFoundState": ["src/views/DetailView.vue","src/views/NotFoundView.vue","src/views/PlayerView.vue","src/views/WishlistDetailView.vue"],

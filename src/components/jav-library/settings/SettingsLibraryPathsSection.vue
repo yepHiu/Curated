@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import SettingsScopeBadge from "./SettingsScopeBadge.vue"
+import { ref } from "vue"
+import MovieTransferDialog from "./MovieTransferDialog.vue"
 import { useLibraryPathAccess } from "@/composables/use-library-path-access"
 import { useI18n } from "vue-i18n"
 import { Database, Download, RefreshCw } from "lucide-vue-next"
@@ -71,6 +73,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { canManagePaths } = useLibraryPathAccess()
+const web = import.meta.env.VITE_USE_WEB_API === 'true'
+const transfer = ref<InstanceType<typeof MovieTransferDialog>>()
 
 </script>
 
@@ -121,6 +125,8 @@ const { canManagePaths } = useLibraryPathAccess()
           />
 
           <SettingsLibraryPathList
+            :can-transfer="web && canManagePaths"
+            @transfer="transfer?.open($event)"
             :read-only="!canManagePaths"
             :edit-library-title-draft="editLibraryTitleDraft"
             :paths="paths"
@@ -149,6 +155,7 @@ const { canManagePaths } = useLibraryPathAccess()
           </p>
 
           <div v-if="canManagePaths" class="flex flex-wrap justify-end gap-2 pt-1">
+            <MovieTransferDialog v-if="web" ref="transfer" :paths="paths" />
             <SettingsLibraryPathAddDialog
               :open="addPathDialogOpen"
               :new-path="newPath"

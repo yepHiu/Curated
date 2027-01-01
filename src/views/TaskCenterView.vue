@@ -14,11 +14,17 @@ import MediaEmptyState from "@/components/jav-library/MediaEmptyState.vue"
 import "@/components/jav-library/task-center.css"
 import TaskKindIcon from "@/components/jav-library/TaskKindIcon.vue"
 import TaskStatusBadge from "@/components/jav-library/TaskStatusBadge.vue"
+import MovieTransferDialog from "@/components/jav-library/settings/MovieTransferDialog.vue"
+import { useLibraryPathAccess } from "@/composables/use-library-path-access"
+
 import { useTaskCenterService } from "@/services/task-center-service"
 import { useTaskCenter } from "@/composables/use-task-center"
 import type { CenterTask, TaskKind, TaskFilter } from "@/services/contracts/task-center-service"
 import { taskActive, taskAttention, taskPercent } from "@/lib/task-center"
 import { taskDate, taskStage, taskSubject, taskTitle } from "@/lib/task-center-text"
+
+const { canManagePaths } = useLibraryPathAccess()
+const webTransfers = import.meta.env.VITE_USE_WEB_API === 'true'
 
 const { t } = useI18n(), route = useRoute(), router = useRouter(), service = useTaskCenterService()
 const center = useTaskCenter()
@@ -83,7 +89,10 @@ onBeforeUnmount(() => generation++)
 <template>
   <div ref="scrollEl" class="h-full min-h-0 shell-scroll page-scroll-inset overflow-y-auto" data-task-center>
     <div class="mx-auto flex max-w-6xl flex-col gap-6 px-1 py-3 sm:px-4 sm:py-5">
-      <h1 class="text-2xl font-semibold tracking-tight">{{ t('tasks.title') }}</h1>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-semibold tracking-tight">{{ t('tasks.title') }}</h1>
+        <MovieTransferDialog v-if="webTransfers && canManagePaths" />
+      </div>
       <Alert v-if="failed || !center.connected.value"><AlertDescription class="flex flex-wrap items-center justify-between gap-3"><span>{{ items.length ? t('tasks.stale', { time: taskDate(center.updatedAt.value) }) : t('tasks.loadFailed') }}</span><Button variant="outline" size="sm" @click="load()"><RefreshCw data-icon="inline-start" />{{ t('tasks.reload') }}</Button></AlertDescription></Alert>
       <div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <Tabs class="min-w-0 max-w-full" :model-value="state" @update:model-value="filter('state', $event)">

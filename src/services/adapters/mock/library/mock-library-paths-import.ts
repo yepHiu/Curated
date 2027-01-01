@@ -76,6 +76,11 @@ export function createMockLibraryPathsImport(state: MockLibraryState): LibraryPa
       state.libraryPathStorageStatusesMock.value = [...next.values()]
     },
 
+    /** Mock 无物理目录，不模拟已成功迁移。 */
+    async movieTransfer() {
+      throw mockHttpError(501, "COMMON_NOT_IMPLEMENTED", "Requires Curated Server")
+    },
+
     async repairMovieDirectory() {
       throw mockHttpError(501, "COMMON_NOT_IMPLEMENTED", "Requires Curated Server")
     },

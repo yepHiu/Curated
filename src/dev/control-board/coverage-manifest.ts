@@ -171,6 +171,7 @@ const required: [ControlSectionId, string, string[]][] = [
   ["business", "src/components/jav-library/settings/SettingsLibraryPathsSection.vue", ["settings.library.paths"]],
   ["business", "src/components/jav-library/settings/SettingsLibraryPathList.vue", ["settings.library.list"]],
   ["business", "src/components/jav-library/settings/SettingsLibraryPathActions.vue", ["settings.library.actions"]],
+  ["business", "src/components/jav-library/settings/MovieTransferDialog.vue", ["settings.library.transfer"]],
   ["business", "src/components/jav-library/settings/SettingsLibraryPathAddDialog.vue", ["settings.library.add"]],
   ["business", "src/components/jav-library/settings/SettingsLibraryPathRemoveDialog.vue", ["settings.library.remove"]],
   ["business", "src/components/jav-library/settings/SettingsOrganizeSection.vue", ["settings.library.organize"]],
