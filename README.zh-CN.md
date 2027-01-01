@@ -12,6 +12,8 @@ Curated 是一款本地优先的个人媒体库。把存放影片的文件夹加
 
 [复制给 Agent](docs/guide.md#agent-selections)，在外部对话中按编号讨论选中的资源。
 
+在演员详情管理[个人标签与关联写真](docs/guide.md#actor-tags-and-photo-links)。
+
 ## 安装与首次使用
 
 前往 [GitHub Releases](https://github.com/yepHiu/Curated/releases) 下载对应组件。Server 和 Desktop 独立更新，每批发布包含的组件见该批说明。

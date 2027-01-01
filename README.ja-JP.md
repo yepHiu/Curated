@@ -12,6 +12,8 @@ Curated は、手元のメディアを整理して楽しむための個人用ラ
 
 [選択した項目を Agent にコピー](docs/guide.md#agent-selections)して、外部の MCP クライアントで番号を指定できます。
 
+出演者の詳細から[個人タグと関連写真集](docs/guide.md#actor-tags-and-photo-links)を管理できます。
+
 ## ダウンロードと初期設定
 
 用途に合うパッケージを [GitHub Releases](https://github.com/yepHiu/Curated/releases) からダウンロードしてください。Server と Desktop は個別に更新されます。各リリースに含まれるパッケージはリリースノートで確認できます。

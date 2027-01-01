@@ -3,6 +3,10 @@ description: 仓库当前实现事实（前后端、目录、契约）
 alwaysApply: true
 ---
 
+## 演员个人标签与写真关联（REQ-0095 · 2027-01-01）
+
+演员库重复 `actorTag` 参数按全部命中筛选，`GET /api/library/actors/tags` 给出在库演员标签计数。`GET/PATCH /api/library/actors/curation` 以主名或写真 ID 和模特原署名查询、修改和恢复，写入校验历史版本。迁移 `0083_actor_curation.sql` 保存独立历史与 `photo_model_actors`。AI、MCP 保存写真时逐个署名按完整主名或别名唯一命中关联，允许短名。主动解除会保留空关联。演员合并迁移关系。Server 本机 `POST /api/library/photos/link-models` 逐批补历史，`GET /api/library/photos?actorId=` 反查相关写真。漫画不参与。无新增配置。操作见 guide 的 Actor tags and photo links。
+
 消息中心（2026-12-25）打开时每两秒读取 `GET /api/tasks/recent?limit=1` 的可选 `scrapeQueue`。红点只计未解除待办，历史保留在客户端。策略见 `docs/prd/message-catalog.csv`，操作见 guide 的消息中心章节。
 
 现行 Server / Desktop 版本和 macOS libmpv 是否随包，只看 `docs/reference/component-versions.md`。下文日期段落里的版本号是当时快照。
@@ -658,7 +662,7 @@ Translate回调在AI用量记录结束前调用共用ValidateTranslations。合�
 
 ## 2026-12-22 漫画和写真资料整理
 
-当前提示词 `book-metadata-v3`。每次任务构建一次只读统计，排除 detached 和待确认资料。漫画参考重复前缀和作者、社团册数，写真参考模特、摄影师册数和演员名或别名的精确原文命中。署名仍须有原文连续证据。写真详情及其编辑、替换标签响应增加可选 `modelActorMatches`，以已确认的模特原名映射当前唯一演员主名，归一化后至少三个字符。写真详情在标签上方独立展示模特卡片，按匹配主名只读加载已有演员头像、生日和身高并提供演员详情入口，点击原署名仍按原名筛选写真。无新端点、数据库迁移或配置。见 docs/guide.md 的 Book AI metadata。
+当前提示词 `book-metadata-v3`。每次任务构建一次只读统计，排除 detached 和待确认资料。漫画参考重复前缀和作者、社团册数，写真参考模特、摄影师册数和演员名或别名的精确原文命中。署名仍须有原文连续证据。写真详情及其编辑、替换标签响应的 `modelActorMatches` 自 REQ-0095 起使用持久化关联，见本文开头。
 
 ## 2026-10-17 书库识别角色纠正
 

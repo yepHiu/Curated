@@ -737,6 +737,7 @@ mark{color:var(--ink);background:var(--warm);border-bottom:2px solid var(--amber
 <tr><td>请求播放</td><td><code>GET /api/library/movies/{movieId}/playback</code></td><td>使用返回的 <code>mode</code> 和 <code>url</code>，必要时跟踪 <code>sessionId</code>。</td></tr>
 <tr><td>发起扫描</td><td><code>POST /api/scans</code></td><td>202 接收任务。通过任务 ID 查询完成情况。</td></tr>
 <tr><td>目录维护</td><td><code>POST /api/library/paths/{id}/directory-repair</code></td><td>本机直连。先 <code>preview</code>，确认后提交 <code>apply</code> 与 <code>previewId</code>。</td></tr>
+<tr><td>演员标签与写真关联</td><td><code>GET /api/library/actors/tags</code><br><code>GET / PATCH /api/library/actors/curation</code><br><code>POST /api/library/photos/link-models</code></td><td>按演员或单条署名查看和恢复历史。本机批量补关联，按 <code>actorId</code> 反查写真。</td></tr>
 <tr><td>资源组引用</td><td><code>GET / POST /api/agent-selections</code><br><code>GET / DELETE /api/agent-selections/{code}</code></td><td>查看能力、创建、预览或撤销引用。仅创建端保存撤销凭据。</td></tr>
 <tr><td>设置变更</td><td><code>PATCH /api/settings</code></td><td>本机管理。远程端不能修改全局配置。</td></tr></tbody></table></div>
 <h3 id="access">为什么能看影片，却不能管理目录？</h3>
@@ -821,6 +822,7 @@ mark{color:var(--ink);background:var(--warm);border-bottom:2px solid var(--amber
 <details id="people">
 <summary>演员、标签与元数据复核</summary>
 <div class="answer">
+<p>演员库按个人标签组合筛选。AI 和 MCP 写入写真时逐条查主名和别名，唯一匹配后将演员 ID 与写真原署名一起保存。演员合并迁移关联，漫画不参与。标签和模特关联的变更分别在写入事务中保存前后快照，恢复时核对当前版本。</p>
 <p>演员页可编辑别名关联与个人标签。合并演员前可以预览影响，执行后查看审计。作品的刮削结果与人工修改会涉及字段归属，对应批次的变更可单独复核。</p>
 <div class="refs">
 <a class="ref" href="../../src/views/ActorDetailView.vue" title="src/views/ActorDetailView.vue"><svg aria-hidden="true"><use href="#i-code"/></svg><span>views/ActorDetailView.vue</span><svg aria-hidden="true"><use href="#i-link"/></svg></a>
