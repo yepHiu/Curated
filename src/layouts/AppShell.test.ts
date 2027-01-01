@@ -110,6 +110,7 @@ vi.mock("@/components/jav-library/AppSidebar.vue", () => ({
 }))
 
 vi.mock("@/components/dev/DevEnvironmentBadge.vue", () => ({
+  __esModule: true,
   default: { name: "DevEnvironmentBadge", template: "<div />" },
 }))
 
