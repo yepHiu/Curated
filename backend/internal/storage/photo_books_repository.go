@@ -239,6 +239,10 @@ func (s *SQLiteStore) ListPhotoBooks(ctx context.Context, req contracts.ListPhot
 func photoBookWhere(req contracts.ListPhotoBooksRequest) (string, []any) {
 	clauses := []string{"pb.detached = 0"}
 	var args []any
+	if req.ActorID != "" {
+		clauses = append(clauses, `EXISTS(SELECT 1 FROM photo_model_actors l WHERE l.photo_id=pb.id AND l.actor_id=? AND `+activePhotoCredit+`)`)
+		args = append(args, req.ActorID)
+	}
 	if q := strings.TrimSpace(req.Query); q != "" {
 		like := "%" + strings.ToLower(q) + "%"
 		clauses = append(clauses, `(LOWER(`+photoDisplayTitleSQL+`) LIKE ? OR LOWER(pb.title) LIKE ? OR LOWER(pb.source_file_name) LIKE ? OR LOWER(pb.location) LIKE ? OR LOWER(pb.metadata_json) LIKE ? OR EXISTS (

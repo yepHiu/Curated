@@ -732,7 +732,7 @@ func mcpUpdatePhotoMetadataTool(w MCPSnapshotWriter) core.ToolDefinition {
 	}
 	return core.ToolDefinition{
 		Name:         MCPUpdatePhotoMetadataName,
-		Description:  "Update a photo book's display title, structured metadata (models/photographers/translatedTitle), favorite, rating, and tags with automatic snapshot rollback.",
+		Description:  "Update a photo book's display title, structured metadata (models/photographers/translatedTitle), favorite, rating, and tags with automatic snapshot rollback. Check actors_list and actors_get for model names and aliases first. Preserve original credits. Unique matches link automatically on save.",
 		ParamsSchema: mcpBookPatchArgsSchema("photoId"),
 		Permission:   core.PermissionSnapshotWrite,
 		Domain:       core.DomainMCPWrite,

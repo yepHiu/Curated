@@ -57,4 +57,49 @@ func TestPhotoActorMatchesAfterConfirmation(t *testing.T) {
 			t.Fatalf("missing actor link: %+v", d)
 		}
 	}
+
+	request := func(method, url, body string, status int) []byte {
+		t.Helper()
+		req := httptest.NewRequest(method, "http://127.0.0.1"+url, strings.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:8000"
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != status {
+			t.Fatalf("%s: %d %s", url, w.Code, w.Body.String())
+		}
+		return w.Body.Bytes()
+	}
+	const api = "/api/library/actors/curation"
+	const add = `{"name":"Summer Lake","head":0,"tags":["blue","green"]}`
+	request("PATCH", api, add, 200)
+	request("PATCH", api, add, 409)
+	var filtered contracts.ListActorsResponse
+	if err = json.Unmarshal(request("GET", "/api/library/actors?actorTag=blue&actorTag=green", "", 200), &filtered); err != nil || filtered.Total != 1 {
+		t.Fatal(filtered, err)
+	}
+	request("GET", "/api/library/actors/tags", "", 200)
+	var history contracts.CurationHistory
+	if err = json.Unmarshal(request("GET", api+"?photoId="+b.ID+"&model=Summer+Lake", "", 200), &history); err != nil || history.Current.ActorID != filtered.Actors[0].ActorID || len(history.Changes) != 1 {
+		t.Fatal(history, err)
+	}
+	var list contracts.PhotoBooksPageDTO
+	query := "/api/library/photos?actorId=" + history.Current.ActorID
+	if err = json.Unmarshal(request("GET", query, "", 200), &list); err != nil || list.Total != 1 {
+		t.Fatal(list, err)
+	}
+	edit := contracts.CurationEdit{CurationSubject: contracts.CurationSubject{PhotoID: b.ID, Model: "Summer Lake"}, Head: &history.Head, RestoreID: history.Head, Side: "before"}
+	body, _ := json.Marshal(edit)
+	request("PATCH", api, string(body), 200)
+	request("POST", "/api/library/photos/link-models", "{}", 200)
+	if err = json.Unmarshal(request("GET", query, "", 200), &list); err != nil || list.Total != 0 {
+		t.Fatal(list, err)
+	}
+	if d := read("GET", path, ""); len(d.ModelActorMatches) != 0 || len(d.Metadata.Models) != 1 {
+		t.Fatal(d)
+	}
+	remote := httptest.NewRecorder()
+	router.ServeHTTP(remote, httptest.NewRequest("POST", "/api/library/photos/link-models", nil))
+	if remote.Code != http.StatusForbidden {
+		t.Fatal(remote.Code)
+	}
 }

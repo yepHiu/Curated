@@ -258,7 +258,7 @@ func (s *SQLiteStore) UpdateActorProfile(ctx context.Context, p scraper.ActorPro
 // with counts and actor-scoped user tags (not movie tags).
 func (s *SQLiteStore) ListActors(ctx context.Context, req contracts.ListActorsRequest) (contracts.ListActorsResponse, error) {
 	q := strings.TrimSpace(req.Q)
-	tagFilter := strings.TrimSpace(req.ActorTag)
+	filters := append([]string{req.ActorTag}, req.ActorTags...)
 	limit := req.Limit
 	if limit <= 0 {
 		limit = 50
@@ -290,7 +290,11 @@ func (s *SQLiteStore) ListActors(ctx context.Context, req contracts.ListActorsRe
 		)`)
 		args = append(args, q, q, q)
 	}
-	if tagFilter != "" {
+	for _, tagFilter := range filters {
+		tagFilter = strings.TrimSpace(tagFilter)
+		if tagFilter == "" {
+			continue
+		}
 		whereParts = append(whereParts, `EXISTS (SELECT 1 FROM actor_user_tags aut WHERE aut.actor_id = a.id AND aut.tag = ?)`)
 		args = append(args, tagFilter)
 	}
@@ -435,14 +439,8 @@ func (s *SQLiteStore) ReplaceActorUserTagsByName(ctx context.Context, name strin
 		return err
 	}
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM actor_user_tags WHERE actor_id = ?`, identity.ID); err != nil {
+	if err = replaceTagsTx(ctx, tx, fmt.Sprint(identity.ID), tags, "manual"); err != nil {
 		return err
-	}
-	for _, t := range tags {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO actor_user_tags (actor_id, tag) VALUES (?, ?)`, identity.ID, t); err != nil {
-			return err
-		}
 	}
 	return tx.Commit()
 }

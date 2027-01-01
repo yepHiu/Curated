@@ -687,6 +687,11 @@ func (s *SQLiteStore) MCPSnapshotUpdateBookData(
 			Noop:        true,
 		}, nil
 	}
+	if kind == "photo" && patch.Metadata != nil {
+		if _, err := linkPhotoCredits(ctx, tx, bookID, after.Metadata.Models, "mcp"); err != nil {
+			return MCPSnapshotWriteReceipt{}, err
+		}
+	}
 	if err := restoreBookSnapshotTx(ctx, tx, kind, bookID, after); err != nil {
 		return MCPSnapshotWriteReceipt{}, err
 	}
@@ -1056,7 +1061,7 @@ func (s *SQLiteStore) MCPSnapshotUpdateActorData(
 			Noop:        true,
 		}, nil
 	}
-	if err := restoreActorDataSnapshotTx(ctx, tx, actorID, after); err != nil {
+	if err := restoreActorDataSnapshotTx(ctx, tx, actorID, after, "mcp"); err != nil {
 		return MCPSnapshotWriteReceipt{}, err
 	}
 	summary := "updated actor " + strings.Join(changed, ", ")

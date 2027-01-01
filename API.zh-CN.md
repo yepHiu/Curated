@@ -1234,6 +1234,14 @@ alias 请求会解析到 canonical profile；响应中的 `name` 始终是 canon
 - `400 COMMON_BAD_REQUEST`：缺少 `name`。
 - `404 COMMON_NOT_FOUND`
 
+#### 演员个人标签与写真模特关联
+
+- `GET /api/library/actors/tags` 返回 `{name, count}` 数组，统计有在库影片的演员。`GET /api/library/actors` 可重复传 `actorTag`，分页前要求同时命中全部所选标签。
+- `GET /api/library/actors/curation` 传演员主名 `name` 查询个人标签，或传 `photoId` 与原署名 `model` 查询单条关联。返回 `{current, head, changes}`，每页最多 50 条，按最新在前排列。用末条变更 ID 作为 `cursor` 继续查询。变更含 `id`、`source`、`createdAt`、`before` 和 `after`。状态包含 `tags` 或 `actorId`、`actorName`，空状态为 `{}`。
+- `PATCH /api/library/actors/curation` 的 JSON 请求体传相同对象标识及上次读取的 `head`（初始为 0）。传 `tags` 数组替换标签，传字符串 `actorId` 改绑（空串解除），或传 `restoreId` 和 `side`（`before` 或 `after`）恢复。成功返回 `200 {}`，版本过期返回 `409 COMMON_CONFLICT`。恢复只影响该对象，并追加变更。已合并消失的演员 ID 无法恢复。
+- `POST /api/library/photos/link-models?after=…` 仅限 Server 本机直连。首次省略 `after`，每次事务检查最多 100 册有模特署名的在库写真，返回 `{checked, linked, next}`。用 `after=next` 继续，直到 `next` 为空。保留已有关系及主动解除的记录。
+- `GET /api/library/photos?actorId=…` 按演员查询相关写真，按册去重并沿用原分页。写真相关操作需启用写真库。AI 与 MCP 保存资料时按规范化完整主名或别名唯一匹配并保留原署名。写真详情 `modelActorMatches` 基于已保存关联返回。漫画不参与。
+
 #### `PATCH /api/library/actors/tags?name={name}`
 
 用途：替换演员用户标签。
@@ -3717,6 +3725,10 @@ interface ActorMergeValuesSummaryDTO {
 | `GET` | `/api/library/actors/profile` | `ActorProfileDTO` |
 | `GET` | `/api/library/actors/{name}/asset/avatar` | image |
 | `POST` | `/api/library/actors/scrape` | `TaskDTO` |
+| `GET` | `/api/library/actors/tags` | `ActorTagOption[]` |
+| `GET` | `/api/library/actors/curation` | `CurationHistory` |
+| `PATCH` | `/api/library/actors/curation` | `{}` |
+| `POST` | `/api/library/photos/link-models` | `PhotoLinkBatch` |
 | `PATCH` | `/api/library/actors/tags` | `ActorListItemDTO` |
 | `PATCH` | `/api/library/actors/external-links` | `ActorProfileDTO` |
 | `POST` | `/api/library/actors/merge-preview` | `ActorMergePreviewDTO` |

@@ -29,8 +29,9 @@ func (h *Handler) handleListPhotos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req := contracts.ListPhotoBooksRequest{
-		Query: strings.TrimSpace(r.URL.Query().Get("q")),
-		Tag:   strings.TrimSpace(r.URL.Query().Get("tag")),
+		ActorID: strings.TrimSpace(r.URL.Query().Get("actorId")),
+		Query:   strings.TrimSpace(r.URL.Query().Get("q")),
+		Tag:     strings.TrimSpace(r.URL.Query().Get("tag")),
 	}
 	if raw := strings.TrimSpace(r.URL.Query().Get("favorite")); raw != "" {
 		v := raw == "true" || raw == "1"
@@ -245,7 +246,7 @@ func (h *Handler) loadPhotoPageForRequest(w http.ResponseWriter, r *http.Request
 
 // enrichPhotoDetail 只在详情响应中匹配演员，不影响列表、扫描和逐页读图。
 func (h *Handler) enrichPhotoDetail(r *http.Request, detail *contracts.PhotoBookDetailDTO) {
-	matches, err := h.store.PhotoActorMatches(r.Context(), detail.Metadata.Models)
+	matches, err := h.store.PhotoActorLinks(r.Context(), detail.ID)
 	if err == nil {
 		detail.ModelActorMatches = matches
 	} else if h.logger != nil {

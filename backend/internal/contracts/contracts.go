@@ -346,6 +346,7 @@ type ActorListItemDTO struct {
 // ListActorsRequest is the query for GET /api/library/actors.
 type ListActorsRequest struct {
 	Q        string // substring match on actors.name or actor_user_tags.tag (case-insensitive)
+	ActorTags []string // additional exact tags, all required
 	ActorTag string // exact match on actor_user_tags.tag
 	Sort     string // "name" (default) or "movieCount"
 	Limit    int

@@ -68,6 +68,11 @@ func (s *SQLiteStore) ApplyBookMetadata(ctx context.Context, kind, id string, me
 	if err := contracts.ValidateBookMetadata(kind, metadata, state); err != nil {
 		return state, err
 	}
+	if kind == "photo" {
+		if _, err = linkPhotoCredits(ctx, tx, id, metadata.Models, "ai"); err != nil {
+			return state, err
+		}
+	}
 	raw, err := json.Marshal(metadata)
 	if err != nil {
 		return state, err

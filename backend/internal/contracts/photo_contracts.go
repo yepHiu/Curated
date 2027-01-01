@@ -52,6 +52,7 @@ type PhotoBookDetailDTO struct {
 }
 
 type ListPhotoBooksRequest struct {
+	ActorID string `json:"actorId,omitempty"`
 	Query    string `json:"query,omitempty"`
 	Tag      string `json:"tag,omitempty"`
 	Favorite *bool  `json:"favorite,omitempty"`

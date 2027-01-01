@@ -79,12 +79,16 @@ func (h *Handler) handleListActors(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 {
 		limit = 50
 	}
+	if len(q["actorTag"]) > 100 {
+		writeAppError(w, http.StatusBadRequest, contracts.ErrorCodeBadRequest, "too many actor tags")
+		return
+	}
 	req := contracts.ListActorsRequest{
-		Q:        strings.TrimSpace(q.Get("q")),
-		ActorTag: strings.TrimSpace(q.Get("actorTag")),
-		Sort:     strings.TrimSpace(q.Get("sort")),
-		Limit:    limit,
-		Offset:   offset,
+		Q:         strings.TrimSpace(q.Get("q")),
+		ActorTags: q["actorTag"],
+		Sort:      strings.TrimSpace(q.Get("sort")),
+		Limit:     limit,
+		Offset:    offset,
 	}
 	result, err := h.store.ListActors(r.Context(), req)
 	if err != nil {

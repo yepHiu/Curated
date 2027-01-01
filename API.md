@@ -1238,6 +1238,14 @@ Errors:
 - `400 COMMON_BAD_REQUEST`: missing `name`.
 - `404 COMMON_NOT_FOUND`
 
+#### Actor tags and photo model links
+
+- `GET /api/library/actors/tags` returns an array of `{name, count}` for actors with active movies. Repeat `actorTag` on `GET /api/library/actors` to require every selected tag before pagination.
+- `GET /api/library/actors/curation` accepts either the canonical actor `name` for personal tags or `photoId` and exact `model` credit for one link. Returns `{current, head, changes}` with up to 50 newest changes. Pass the last change ID as `cursor` for older entries. Each change includes `id`, `source`, `createdAt`, `before` and `after`. Values hold `tags` or `actorId` and `actorName`. Empty values are `{}`.
+- `PATCH /api/library/actors/curation` accepts the same subject in the JSON body, the last read `head` (initially 0), and one action. Send `tags` as a replacement array, `actorId` as a string (empty to unlink), or `restoreId` with `side` set to `before` or `after`. Success returns `200 {}`. A stale head returns `409 COMMON_CONFLICT`. Restores affect only this subject and record a new change. Merged-away actor IDs cannot be restored.
+- `POST /api/library/photos/link-models?after=…` requires a direct Server-local request. Omit `after` initially. Returns `{checked, linked, next}` for up to 100 active photo books with credits per transaction. Repeat with `after=next` until `next` is empty. Existing links and deliberate unlinks are preserved.
+- `GET /api/library/photos?actorId=…` lists linked books once each, with normal pagination. Photo features require the photo library to be enabled. AI and MCP metadata writes link unique normalized full names or aliases, preserving original credits. Photo detail `modelActorMatches` reflects saved links. Comics are excluded.
+
 #### `PATCH /api/library/actors/tags?name={name}`
 
 Purpose: replace an actor's user tags.
@@ -3721,6 +3729,10 @@ This table maps 1:1 to all **235** routes currently registered across `backend/i
 | `GET` | `/api/library/actors/profile` | `ActorProfileDTO` |
 | `GET` | `/api/library/actors/{name}/asset/avatar` | image |
 | `POST` | `/api/library/actors/scrape` | `TaskDTO` |
+| `GET` | `/api/library/actors/tags` | `ActorTagOption[]` |
+| `GET` | `/api/library/actors/curation` | `CurationHistory` |
+| `PATCH` | `/api/library/actors/curation` | `{}` |
+| `POST` | `/api/library/photos/link-models` | `PhotoLinkBatch` |
 | `PATCH` | `/api/library/actors/tags` | `ActorListItemDTO` |
 | `PATCH` | `/api/library/actors/external-links` | `ActorProfileDTO` |
 | `POST` | `/api/library/actors/merge-preview` | `ActorMergePreviewDTO` |

@@ -773,6 +773,9 @@ func (s *SQLiteStore) ApplyActorMerge(ctx context.Context, req contracts.ApplyAc
 	if _, err := tx.ExecContext(ctx, `UPDATE agent_selection_items SET merged=1 WHERE actor_id=?`, build.source.id); err != nil {
 		return contracts.ActorMergeAuditDTO{}, err
 	}
+	if err := mergeActorCuration(ctx, tx, build); err != nil {
+		return contracts.ActorMergeAuditDTO{}, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM actors WHERE id = ?`, build.source.id); err != nil {
 		return contracts.ActorMergeAuditDTO{}, err
 	}

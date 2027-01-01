@@ -643,7 +643,7 @@ func applySingleSnapshotRevertTx(ctx context.Context, tx *sql.Tx, entry snapshot
 		if err := json.Unmarshal([]byte(entry.beforeJSON), &before); err != nil {
 			return "", err
 		}
-		return "", restoreActorDataSnapshotTx(ctx, tx, actorID, before)
+		return "", restoreActorDataSnapshotTx(ctx, tx, actorID, before, "mcpRestore")
 
 	case MCPSnapshotEntityCuratedFrame:
 		current, _, err := readCuratedFrameTagsSnapshotTx(ctx, tx, entry.entityID)
@@ -1411,14 +1411,9 @@ func readActorDataSnapshotTx(ctx context.Context, tx *sql.Tx, actorName string) 
 	return state, identity.ID, nil
 }
 
-func restoreActorDataSnapshotTx(ctx context.Context, tx *sql.Tx, actorID int64, target mcpActorDataState) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM actor_user_tags WHERE actor_id = ?`, actorID); err != nil {
+func restoreActorDataSnapshotTx(ctx context.Context, tx *sql.Tx, actorID int64, target mcpActorDataState, source string) error {
+	if err := replaceTagsTx(ctx, tx, fmt.Sprint(actorID), target.UserTags, source); err != nil {
 		return err
-	}
-	for _, tag := range sortedUniqueStrings(target.UserTags) {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO actor_user_tags (actor_id, tag) VALUES (?, ?)`, actorID, tag); err != nil {
-			return err
-		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM actor_external_links WHERE actor_id = ?`, actorID); err != nil {
 		return err

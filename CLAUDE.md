@@ -351,6 +351,10 @@ PUT    /api/library/movies/{id}/comment     # Upsert user comment for movie
 GET    /api/library/actors                  # List actors (query: q, actorTag, sort, limit, offset)
 GET    /api/library/actors/profile          # Get actor profile (query: name)
 GET    /api/library/actors/{name}/asset/avatar # Get same-origin cached actor avatar
+GET    /api/library/actors/tags             # Actor tag counts. Repeat actorTag on the list to require all tags.
+GET    /api/library/actors/curation         # Tags by name or one link by photoId and model, with cursor history
+PATCH  /api/library/actors/curation         # Edit or restore a single subject at the expected head
+POST   /api/library/photos/link-models      # Local batch, resume by after. Query /photos?actorId= for the reverse list.
 PATCH  /api/library/actors/tags             # Update actor user tags (query: name)
 PATCH  /api/library/actors/external-links   # Update actor user external links (query: name)
 POST   /api/library/actors/scrape           # Scrape actor metadata (async task)
@@ -722,7 +726,7 @@ Both libraries default off. `GET/PATCH /api/settings` reads/persists independent
 | POST | `/api/import/comics` | Copy uploaded archives to default comic root; preserve source and reject overwrite |
 | POST | `/api/import/photos` | Upload ZIP/CBZ to default photo root; Beta required; preserve source; no overwrite; queue photo scan |
 | GET | `/api/library/comics`, `/api/library/photos` | List books |
-| GET | `/api/library/comics/{id}`, `/api/library/photos/{id}` | Book detail. Photo detail may include `modelActorMatches` mapping confirmed model spellings to unique canonical actor names, including alias matches. Also returned on photo and tag updates. |
+| GET | `/api/library/comics/{id}`, `/api/library/photos/{id}` | Book detail. Photo detail may include `modelActorMatches` mapping stored model links to current canonical actor names. Also returned on photo and tag updates. |
 | PATCH / DELETE | `/api/library/photos/{id}` | Photo display title (`title`), favorite (`favorite`), local rating (`ratingSet` / `ratingClear` / `rating` 0–5), or index deletion that preserves the source archive |
 | PATCH | `/api/library/photos/books/{id}/tags` | Replace photo tags with `{ tags: string[] }`; returns updated detail, requires photo Beta |
 | GET / PUT | `/api/library/comics/books/{id}/comment`, `/api/library/photos/books/{id}/comment` | Per-book personal notes (`{ body, updatedAt }`); empty body when none saved; 10000 Unicode scalars; Beta required |
