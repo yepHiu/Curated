@@ -20,7 +20,7 @@ const builtins: { id: string; title: string; sections: ControlSectionId[] }[] = 
 const modules: [string, string, string[]][] = [
   ["home", "首页与导航", ["home.", "shell."]],
   ["library", "资料库与导入", ["library.", "agent.", "media."]],
-  ["movies", "影片与演员", ["movie.", "actor.", "biz.movie-card"]],
+  ["movies", "影片与演员", ["movie.", "actor.", "detail.userTag", "biz.movie-card"]],
   ["wishlist", "愿望单", ["wishlist."]],
   ["frames", "萃取帧", ["frames."]],
   ["books", "漫画与写真", ["book.", "comic.", "photo."]],
