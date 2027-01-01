@@ -80,6 +80,9 @@ func (s *SQLiteStore) SaveScanItem(ctx context.Context, result contracts.ScanFil
 
 // PersistScanMovie inserts a new movie or updates location for an existing one, deduplicating by code and path.
 func (s *SQLiteStore) PersistScanMovie(ctx context.Context, result contracts.ScanFileResultDTO) (ScanPersistOutcome, error) {
+	if protected, e := s.TransferProtected(ctx, result.Path); e != nil || protected {
+		return ScanPersistOutcome{Status: "skipped", Reason: "transfer_copy"}, e
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ScanPersistOutcome{}, err

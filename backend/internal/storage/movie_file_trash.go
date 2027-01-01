@@ -42,6 +42,13 @@ var (
 // BeginMovieFileScan 在自动整理前检查回收状态，调用方须在本次文件处理结束后释放读锁。
 func (s *SQLiteStore) BeginMovieFileScan(ctx context.Context, path string) (release func(), skip bool, err error) {
 	s.fileLifecycle.RLock()
+	if protected, e := s.TransferProtected(ctx, path); e != nil || protected {
+		if e != nil {
+			s.fileLifecycle.RUnlock()
+			return nil, false, e
+		}
+		return s.fileLifecycle.RUnlock, true, nil
+	}
 	err = s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM movie_files WHERE location=? AND trashed_at<>'')`, filepath.Clean(path)).Scan(&skip)
 	if err != nil {
 		s.fileLifecycle.RUnlock()

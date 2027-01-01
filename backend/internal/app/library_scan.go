@@ -248,10 +248,20 @@ func (a *App) runScan(parentCtx context.Context, output io.Writer, taskID string
 			}
 			defer release()
 			if skip {
-				recordSkip("trashed_path_indexed")
+				// 保留的源副本和待提交的目标都无需整理。
+				seenPaths[filepath.Clean(result.Path)] = struct{}{}
+				recordSkip("protected_path_indexed")
 				return nil
 			}
-			if a.OrganizeLibrary() {
+			organize := a.OrganizeLibrary()
+			if organize {
+				target, err := a.store.TransferTarget(ctx, result.Path)
+				if err != nil {
+					return err
+				}
+				organize = !target
+			}
+			if organize {
 				var published func(bool)
 				if dest, e := library.OrganizedVideoPath(result.Path, result.Number); e == nil && dest != result.Path {
 					published = a.TrackImportFile("scan.library", dest)

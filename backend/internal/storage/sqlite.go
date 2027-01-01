@@ -36,6 +36,7 @@ type SQLiteStore struct {
 	wishlistJobsReady    chan struct{}
 	wishlistLinksChanged chan struct{}
 	fileLifecycle        sync.RWMutex
+	transferRoots        sync.RWMutex
 	streamMu             sync.Mutex
 	streamRoots          []string
 	streamRootsFresh     bool

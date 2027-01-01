@@ -196,6 +196,10 @@ func (s *SQLiteStore) UpdateLibraryPathTitle(ctx context.Context, id, title stri
 
 // DeleteLibraryPath removes a row by id. ErrLibraryPathNotFound if no row deleted.
 func (s *SQLiteStore) DeleteLibraryPath(ctx context.Context, id string) error {
+	if !s.transferRoots.TryLock() {
+		return contracts.ErrDirectoryChanged
+	}
+	defer s.transferRoots.Unlock()
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return fmt.Errorf("id is required")
@@ -220,6 +224,10 @@ func (s *SQLiteStore) DeleteLibraryPath(ctx context.Context, id string) error {
 // (so nested/overlapping roots still cover the same files). Only the database is updated; the
 // configured library directory and any media files on disk are never deleted here.
 func (s *SQLiteStore) DeleteLibraryPathAndPruneOrphanMovies(ctx context.Context, id string) (pruned int, err error) {
+	if !s.transferRoots.TryLock() {
+		return 0, contracts.ErrDirectoryChanged
+	}
+	defer s.transferRoots.Unlock()
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return 0, fmt.Errorf("id is required")

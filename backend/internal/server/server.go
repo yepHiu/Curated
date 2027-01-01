@@ -39,6 +39,7 @@ type Handler struct {
 	importScanner                  ImportScanner
 	scanStarter                    ScanStarter
 	directoryRepairer              DirectoryRepairer
+	movieTransfer                  MovieTransferService
 	organizeLibraryCtl             OrganizeLibraryController
 	autoLibraryWatchCtl            AutoLibraryWatchController
 	autoActorProfileScrapeCtl      AutoActorProfileScrapeController
@@ -108,6 +109,7 @@ type Deps struct {
 	ImportScanner                    ImportScanner
 	ScanStarter                      ScanStarter
 	DirectoryRepairer                     DirectoryRepairer
+	MovieTransfer                         MovieTransferService
 	ComicScanStarter                 ComicScanStarter
 	PhotoScanStarter                 PhotoScanStarter
 	OrganizeLibraryCtl               OrganizeLibraryController
@@ -213,6 +215,7 @@ func NewHandler(deps Deps) *Handler {
 		importScanner:                  deps.ImportScanner,
 		scanStarter:                    deps.ScanStarter,
 		directoryRepairer:              deps.DirectoryRepairer,
+		movieTransfer:                  deps.MovieTransfer,
 		organizeLibraryCtl:             deps.OrganizeLibraryCtl,
 		autoLibraryWatchCtl:            deps.AutoLibraryWatchCtl,
 		autoActorProfileScrapeCtl:      deps.AutoActorProfileScrapeCtl,
@@ -398,6 +401,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/import/photos", h.handleImportPhotos)
 	mux.HandleFunc("POST /api/library/paths", localLibraryPathManagement(h.handleAddLibraryPath))
 	mux.HandleFunc("POST /api/library/paths/{id}/directory-repair", localLibraryPathManagement(h.handleDirectoryRepair))
+	mux.HandleFunc("POST /api/library/transfers", localLibraryPathManagement(h.handleMovieTransfer))
 	mux.HandleFunc("GET /api/library/paths/storage-status", h.handleGetLibraryPathStorageStatus)
 	mux.HandleFunc("POST /api/library/paths/storage-status/check", h.handleCheckLibraryPathStorageStatus)
 	mux.HandleFunc("POST /api/library/paths/{id}/reveal", localLibraryPathManagement(h.handleRevealLibraryPathInFileManager))

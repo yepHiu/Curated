@@ -129,6 +129,7 @@ type App struct {
 	appCtx           context.Context
 	writeMu          sync.Mutex
 	scanning         atomic.Bool
+	transfers        transferRuntime
 	importQueue      importScanQueue
 	importWatch      importWatch
 	httpHandlerOnce  sync.Once
@@ -288,6 +289,7 @@ func (a *App) Close() {
 	if a == nil {
 		return
 	}
+	a.transfers.shutdown()
 	// Queued manifests survive shutdown. Finish current publications and scans
 	// before shutting down the services and database they use.
 	a.importQueue.mu.Lock()
@@ -349,6 +351,7 @@ func (a *App) HTTPHandler() http.Handler {
 			ScrapeQueue:                      a.scrapeQueueSnapshot,
 			ScanStarter:                      a,
 			DirectoryRepairer:                     a,
+			MovieTransfer:                         a,
 			ImportScanner:                    a,
 			OrganizeLibraryCtl:               a,
 			AutoLibraryWatchCtl:              a,

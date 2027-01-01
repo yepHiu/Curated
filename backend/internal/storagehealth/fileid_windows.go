@@ -16,7 +16,7 @@ type FileIdentity struct {
 	OSFileID string
 }
 
-// ReadFileIdentity returns size, mtime (ns), and NTFS/FAT volSerial:idxHi:idxLo without reading file contents.
+// ReadFileIdentity opens files and directories for attributes only and returns size, mtime (ns), and NTFS/FAT volSerial:idxHi:idxLo without reading file contents.
 func ReadFileIdentity(path string) (FileIdentity, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -32,11 +32,11 @@ func ReadFileIdentity(path string) (FileIdentity, error) {
 	}
 	handle, err := windows.CreateFile(
 		ptr,
-		windows.GENERIC_READ,
+		windows.FILE_READ_ATTRIBUTES,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
 		nil,
 		windows.OPEN_EXISTING,
-		windows.FILE_ATTRIBUTE_NORMAL,
+		windows.FILE_FLAG_BACKUP_SEMANTICS,
 		0,
 	)
 	if err != nil {

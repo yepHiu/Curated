@@ -53,6 +53,9 @@ func (s *SQLiteStore) PersistScanMovieWithIdentity(
 	result contracts.ScanFileResultDTO,
 	ident ScannedFileIdentity,
 ) (ScanReconcileOutcome, error) {
+	if protected, e := s.TransferProtected(ctx, result.Path); e != nil || protected {
+		return ScanReconcileOutcome{ScanPersistOutcome: ScanPersistOutcome{Status: "skipped", Reason: "transfer_copy"}}, e
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ScanReconcileOutcome{}, err

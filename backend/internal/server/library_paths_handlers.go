@@ -219,6 +219,10 @@ func (h *Handler) handleDeleteLibraryPath(w http.ResponseWriter, r *http.Request
 	}
 
 	_, err := h.store.DeleteLibraryPathAndPruneOrphanMovies(r.Context(), id)
+	if errors.Is(err, contracts.ErrDirectoryChanged) {
+		writeAppError(w, 409, contracts.ErrorCodeConflict, "transfer active")
+		return
+	}
 	if err != nil {
 		if errors.Is(err, storage.ErrLibraryPathNotFound) {
 			writeAppError(w, http.StatusNotFound, contracts.ErrorCodeNotFound, "library path not found")
