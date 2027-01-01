@@ -400,6 +400,20 @@ describe("DetailPanel", () => {
     expect(wrapper.find("[data-metadata-provider]").exists()).toBe(false)
   })
 
+  it("keeps filtering and removing a movie tag independent", async () => {
+    const wrapper = mount(DetailPanel, {
+      props: { movie: makeMovie({ userTags: ["mine", "keep"] }) },
+    })
+    const tag = wrapper.get('[title="mine"]')
+    await tag.get('button[aria-label="detailPanel.ariaSearchInLibrary"]').trigger("click")
+    expect(wrapper.emitted("browseByTag")).toEqual([[{ tag: "mine" }]])
+    expect(wrapper.emitted("updateUserTags")).toBeUndefined()
+
+    await tag.get('button[aria-label="detailPanel.ariaRemoveMyTag"]').trigger("click")
+    expect(wrapper.emitted("updateUserTags")).toEqual([[{ movieId: "movie-1", tags: ["keep"] }]])
+    expect(wrapper.emitted("browseByTag")).toHaveLength(1)
+  })
+
   it("places the compact rating card below tags in the info column", () => {
     // 评分卡跟在我的标签后面，固定 250px 宽，不再贴在封面列。
     const wrapper = mount(DetailPanel, {

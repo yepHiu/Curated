@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { copyForAgent } from "@/composables/use-agent-selection"
 import ActorCurationDialog from "./ActorCurationDialog.vue"
-import { Badge } from "@/components/ui/badge"
+import DetailUserTag from "./DetailUserTag.vue"
+import { useRouter } from "vue-router"
 import AgentSelectionButton from "@/components/jav-library/AgentSelectionButton.vue"
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
@@ -53,6 +54,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const libraryService = useLibraryService()
+const router = useRouter()
+const removingTag = ref(false)
 const externalLinksSaving = ref(false)
 const actorEditDialogOpen = ref(false)
 const newExternalLinkDraft = ref("")
@@ -71,6 +74,31 @@ const primaryExternalLink = computed(() => externalLinks.value[0]?.trim() ?? "")
 
 let disposed = false
 let loadSeq = 0
+
+function browseActorTag(tag: string) {
+  void router.push({ name: "actors", query: { actorTag: tag } })
+}
+
+async function removeActorTag(tag: string) {
+  if (!profile.value || removingTag.value) return
+  const { name } = profile.value
+  const seq = loadSeq
+  removingTag.value = true
+  try {
+    // Use the latest tags and revision so an MCP edit cannot be overwritten by a stale card.
+    const { current, head } = await libraryService.curationHistory({ name })
+    const latest = current.tags ?? []
+    const tags = latest.filter(value => value !== tag)
+    if (tags.length !== latest.length) {
+      await libraryService.editCuration({ name, head, tags })
+    }
+    if (seq === loadSeq && profile.value?.name === name) profile.value.userTags = tags
+  } catch {
+    if (seq === loadSeq) pushAppToast(t("actors.tagsSaveError"), { variant: "destructive" })
+  } finally {
+    removingTag.value = false
+  }
+}
 
 function isTerminalStatus(s: TaskDTO["status"]): boolean {
   return (
@@ -422,9 +450,16 @@ onUnmounted(() => {
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <Badge v-for="tag in profile.userTags" :key="tag" variant="secondary" class="max-w-full border-border/60 bg-secondary/70">
-              <span class="truncate" :title="tag">{{ tag }}</span>
-            </Badge>
+            <DetailUserTag
+              v-for="tag in profile.userTags"
+              :key="tag"
+              :tag="tag"
+              :filter-label="t('actors.ariaFilterActorTag', { tag })"
+              removable
+              :busy="removingTag"
+              @filter="browseActorTag"
+              @remove="removeActorTag"
+            />
             <ActorCurationDialog :key="profile.name" :subject="{ name: profile.name }" @saved="profile.userTags = $event.tags ?? []" />
           </div>
           <dl

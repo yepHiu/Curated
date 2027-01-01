@@ -96,6 +96,7 @@ export const media: Examples = {
     ["movie.detail.panel", "影片信息与操作", "DetailPanel", 765, 530, { movie }],
   ],
   "影片 · 标签、评论与文件": [
+    ["detail.userTag", "详情 · 可筛选和移除的个人标签", "DetailUserTag", 240, 110, { tag: "自然", filterLabel: "按自然筛选", removable: true }],
     ["movie.detail.tags", "详情 · 添加用户标签", "DetailTagAddControl", 330, 195, { tags: movie.tags, saveErrorMessage: "" }],
     ["movie.detail.comments", "影片短评", "MovieCommentSection", 500, 330, { movieId: movie.id }],
     ["movie.detail.files", "影片分片与文件管理", "MovieFilesPanel", 575, 375, { movie }],
@@ -111,7 +112,7 @@ export const media: Examples = {
     ["movie.preview", "预览图 · 切换与缩放", "PreviewImageViewer", 640, 470, { open: true, images, movieCode: movie.code }],
   ],
   "演员 · 档案与合并": [
-    ["actor.profile", "演员档案与操作", "ActorProfileCard", 420, 385, { actorName: "Lin" }],
+    ["actor.profile", "演员档案与操作", "ActorProfileCard", 420, 385, { actorName: "Mina Kaze" }],
     ["actor.curation", "个人标签与变更历史", "ActorCurationDialog", 520, 360, { subject: { name: "Mina Kaze" } }],
     ["actor.photos", "演员关联写真", "ActorPhotos", 520, 335, { actorId: "Mina Kaze" }],
     ["actor.list", "演员列表、筛选与排序", "ActorsPage", 810, 460],

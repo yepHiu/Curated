@@ -25,7 +25,7 @@ export async function prepareDemo(name: string) {
     await mockPhotoLibraryService.setPhotoLibraryEnabled(true)
     mockLibraryService.actorPhotos = async () => ({ items: movies, total: movies.length })
   }
-  if (["ActorsPage", "ActorCurationDialog"].includes(name)) {
+  if (["ActorsPage", "ActorCurationDialog", "ActorProfileCard"].includes(name)) {
     const { mockLibraryService } = await import("@/services/adapters/mock/mock-library-service")
     await mockLibraryService.patchActorUserTags("Mina Kaze", ["自然", "关注"])
   }

@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const getActorProfile = vi.fn()
 const patchActorExternalLinks = vi.fn()
 const patchActorUserTags = vi.fn()
+const curationHistory = vi.fn()
+const editCuration = vi.fn()
+const routerPush = vi.fn()
 const scrapeActorProfile = vi.fn()
 const getTaskStatus = vi.fn()
 const pushAppToastMock = vi.hoisted(() => vi.fn())
@@ -17,7 +20,7 @@ vi.mock("vue-i18n", () => ({
 
 vi.mock("vue-router", () => ({
   useRouter: () => ({
-    push: vi.fn(),
+    push: routerPush,
   }),
 }))
 
@@ -54,6 +57,8 @@ vi.mock("@/services/library-service", () => ({
     getActorProfile,
     patchActorExternalLinks,
     patchActorUserTags,
+    curationHistory,
+    editCuration,
     scrapeActorProfile,
     getTaskStatus,
   }),
@@ -161,6 +166,9 @@ describe("ActorProfileCard", () => {
     getActorProfile.mockReset()
     patchActorExternalLinks.mockReset()
     patchActorUserTags.mockReset()
+    curationHistory.mockReset()
+    editCuration.mockReset()
+    routerPush.mockReset()
     scrapeActorProfile.mockReset()
     getTaskStatus.mockReset()
     pushAppToastMock.mockReset()
@@ -363,6 +371,40 @@ describe("ActorProfileCard", () => {
     expect(wrapper.text()).toContain("Hidden Actor Tag")
     expect(wrapper.text()).not.toContain("common.add")
     expect(patchActorUserTags).not.toHaveBeenCalled()
+  })
+
+  it("filters the actor library by the clicked profile tag without writing", async () => {
+    getActorProfile.mockResolvedValue({ name: "Alpha Star", summary: "Bio", userTags: ["A & B"] })
+    const wrapper = await mountComponent()
+    await flushPromises()
+    await wrapper.get('button[aria-label="actors.ariaFilterActorTag"]').trigger("click")
+    expect(routerPush).toHaveBeenCalledWith({ name: "actors", query: { actorTag: "A & B" } })
+    expect(editCuration).not.toHaveBeenCalled()
+  })
+
+  it("removes one tag from the current revision, preserving newer tags without navigating", async () => {
+    getActorProfile.mockResolvedValue({ name: "Alpha Star", summary: "Bio", userTags: ["Old"] })
+    curationHistory.mockResolvedValue({ head: 5, current: { tags: ["Old", "New"] } })
+    const wrapper = await mountComponent()
+    await flushPromises()
+    await wrapper.get('button[aria-label="detailPanel.ariaRemoveMyTag"]').trigger("click")
+    await flushPromises()
+    expect(editCuration).toHaveBeenCalledWith({ name: "Alpha Star", head: 5, tags: ["New"] })
+    expect(wrapper.text()).toContain("New")
+    expect(wrapper.text()).not.toContain("Old")
+    expect(routerPush).not.toHaveBeenCalled()
+  })
+
+  it("keeps the profile tag if a conflicting write prevents removal", async () => {
+    getActorProfile.mockResolvedValue({ name: "Alpha Star", summary: "Bio", userTags: ["Keep"] })
+    curationHistory.mockResolvedValue({ head: 5, current: { tags: ["Keep"] } })
+    editCuration.mockRejectedValue(new Error("conflict"))
+    const wrapper = await mountComponent()
+    await flushPromises()
+    await wrapper.get('button[aria-label="detailPanel.ariaRemoveMyTag"]').trigger("click")
+    await flushPromises()
+    expect(wrapper.text()).toContain("Keep")
+    expect(pushAppToastMock).toHaveBeenCalledWith("actors.tagsSaveError", { variant: "destructive" })
   })
 
   it("can hide the legacy clear-filter action on actor-owned pages", async () => {

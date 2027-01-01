@@ -111,6 +111,7 @@ const required: [ControlSectionId, string, string[]][] = [
   ["business", "src/components/jav-library/MovieLibraryContextMenu.vue", ["movie.menu"]],
   ["business", "src/components/jav-library/DetailPage.vue", ["movie.detail.page"]],
   ["business", "src/components/jav-library/DetailPanel.vue", ["movie.detail.panel"]],
+  ["business", "src/components/jav-library/DetailUserTag.vue", ["detail.userTag"]],
   ["business", "src/components/jav-library/DetailTagAddControl.vue", ["movie.detail.tags"]],
   ["business", "src/components/jav-library/MovieCommentSection.vue", ["movie.detail.comments"]],
   ["business", "src/components/jav-library/MovieFilesPanel.vue", ["movie.detail.files"]],

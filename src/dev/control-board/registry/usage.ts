@@ -72,6 +72,7 @@ export const usages: Record<string, string[]> = {
   "DetailPage": ["src/views/DetailView.vue","src/views/WishlistDetailView.vue"],
   "DetailPanel": ["src/components/jav-library/DetailPage.vue"],
   "DetailTagAddControl": ["src/components/jav-library/DetailPanel.vue","src/components/jav-library/comics/ComicDetailPanel.vue","src/components/jav-library/photos/PhotoDetailPanel.vue"],
+  "DetailUserTag": ["src/components/jav-library/ActorProfileCard.vue","src/components/jav-library/DetailPanel.vue"],
   "DevDebugTools": ["src/layouts/AppShell.vue"],
   "DevEnvironmentBadge": ["src/layouts/AppShell.vue"],
   "DialogOverlay": ["src/components/ui/dialog/DialogContent.vue"],

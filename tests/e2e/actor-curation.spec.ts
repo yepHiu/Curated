@@ -44,6 +44,28 @@ test("actor tags survive reload, filter the wall and roll back independently", a
   await expect(page.getByText("Studio pick", { exact: true })).toHaveCount(0)
 })
 
+test("profile tags open filtered actors and the remove button saves a reversible edit", async ({ page }) => {
+  await page.goto(base + "/actors/Mina%20Kaze")
+  const dialog = page.getByRole("dialog")
+  await page.locator("[data-actor-curation]").click()
+  await dialog.getByRole("textbox").fill("Studio & travel")
+  await dialog.getByRole("button", { name: "Save", exact: true }).click()
+  const filter = page.getByRole("button", { name: /Filter list by actor tag.*Studio & travel/ })
+  await filter.click()
+  await expect(page.locator('[data-library-filter-chip="Studio & travel"]')).toBeVisible()
+  const cards = page.locator("[data-actor-card]")
+  await expect(cards).toHaveCount(1)
+  await cards.getByRole("button", { name: /Mina Kaze/ }).click()
+  await page.getByRole("button", { name: "Remove tag Studio & travel" }).click()
+  await expect(filter).toHaveCount(0)
+  await expect(page.locator("[data-actor-detail-page]")).toBeVisible()
+  await page.reload()
+  await page.locator("[data-actor-curation]").click()
+  await dialog.getByRole("button", { name: "Restore", exact: true }).first().click()
+  await dialog.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(filter).toBeVisible()
+})
+
 test("batch links an existing model, then undo prevents repeat linking", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("curated-mock-book-metadata-v1", JSON.stringify({

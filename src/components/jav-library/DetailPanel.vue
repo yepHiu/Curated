@@ -59,6 +59,7 @@ import { getMovieImageVersion } from "@/lib/image-version"
 import { movieCodeSeries } from "@/lib/movie-search"
 import { isFC2MovieCode } from "@/lib/movie-category"
 import { sourcePageLink } from "@/lib/source-page-link"
+import DetailUserTag from "./DetailUserTag.vue"
 import DetailTagAddControl from "./DetailTagAddControl.vue"
 import { cn } from "@/lib/utils"
 
@@ -723,33 +724,15 @@ watch(
         <div v-if="!props.readOnly" class="flex flex-col gap-3">
           <p class="text-sm font-medium">{{ t("detailPanel.myTags") }}</p>
           <div class="flex flex-wrap items-center gap-2">
-            <Badge
+            <DetailUserTag
               v-for="tag in movie.userTags"
-              :key="`user-${tag}`"
-              variant="secondary"
-              as-child
-              class="h-[29px] max-h-[29px] min-h-[29px] rounded-full border border-border/60 bg-secondary/70 py-0 pl-2 pr-1"
-            >
-              <span class="inline-flex h-full max-w-full items-center gap-0.5 rounded-[inherit] py-0 pl-1">
-                <button
-                  type="button"
-                  class="flex h-full min-w-0 max-w-[12rem] cursor-pointer items-center truncate rounded-md px-1.5 text-left text-xs font-medium transition hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                  :aria-label="t('detailPanel.ariaSearchInLibrary', { tag })"
-                  @click="browseByTagLabel(tag)"
-                >
-                  {{ tag }}
-                </button>
-                <button
-                  v-if="!isTrashed"
-                  type="button"
-                  class="inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-destructive/15 hover:text-destructive"
-                  :aria-label="t('detailPanel.ariaRemoveMyTag', { tag })"
-                  @click.stop="removeUserTag(tag)"
-                >
-                  <X class="size-3" />
-                </button>
-              </span>
-            </Badge>
+              :key="tag"
+              :tag="tag"
+              :filter-label="t('detailPanel.ariaSearchInLibrary', { tag })"
+              :removable="!isTrashed"
+              @filter="browseByTagLabel"
+              @remove="removeUserTag"
+            />
 
             <DetailTagAddControl
               v-if="!isTrashed"
